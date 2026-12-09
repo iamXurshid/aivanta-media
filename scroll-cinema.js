@@ -9,6 +9,8 @@
     const progress = Math.min(1, Math.max(0, window.scrollY / max));
     root.style.setProperty('--cinema-progress', progress.toFixed(4));
     root.style.setProperty('--page-progress', (progress * 100).toFixed(2) + '%');
+    root.style.setProperty('--hero-shift', (-progress * 26).toFixed(2) + 'px');
+    root.style.setProperty('--hero-scale', (1 - progress * 0.045).toFixed(4));
     ticking = false;
   };
   const onScroll = () => {
