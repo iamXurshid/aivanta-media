@@ -69,9 +69,39 @@ function render(){
 filterButtons.forEach(btn=>btn.addEventListener('click',()=>{filterButtons.forEach(b=>b.classList.remove('active'));btn.classList.add('active');activeFilter=btn.dataset.filter;render()}));
 document.querySelectorAll('[data-nav-filter]').forEach(link=>link.addEventListener('click',()=>{const target=link.dataset.navFilter;const btn=filterButtons.find(b=>b.dataset.filter===target);if(btn)btn.click();}));
 searchEl.addEventListener('input',()=>{searchTerm=searchEl.value;render();});
+function showFeedError(error){
+ const detail=String(error?.message||'Network error');
+ const message=detail.includes('HTTP 503')
+  ? 'News API sozlanmagan. Netlify Environment variables ichida SUPABASE_URL va SUPABASE_ANON_KEY (yoki SUPABASE_PUBLISHABLE_KEY) borligini tekshiring.'
+  : detail.includes('HTTP 502')
+   ? 'Supabase bilan bog‘lanishda xatolik. Netlify Function logs va Supabase URL / public key sozlamalarini tekshiring.'
+   : 'Yangiliklar serveriga ulanib bo‘lmadi. Internet yoki Netlify Function holatini tekshiring.';
+ const html='<div class="empty feed-error"><strong>News feed vaqtincha ishlamayapti</strong><p>'+escapeHTML(message)+'</p><small>Texnik tafsilot: '+escapeHTML(detail)+'</small><p><button type="button" id="retry-news" class="subscribe">Qayta urinish ↻</button></p></div>';
+ articlesEl.innerHTML=html;
+ countEl.textContent='News feed unavailable';
+ ['data-stories','data-views','data-category','data-week'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='—';});
+ ['radar-grid','brief-list','company-grid','heatmap-wrap'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=html;});
+ const mostRead=document.querySelector('#most-read');if(mostRead)mostRead.hidden=true;
+ if(featuredStrip)featuredStrip.hidden=true;
+ const retry=document.querySelector('#retry-news');if(retry)retry.addEventListener('click',loadStories);
+}
 async function loadStories(){
- try{const res=await fetch('/.netlify/functions/articles');if(!res.ok)throw new Error('API request failed (HTTP '+res.status+')');const data=await res.json();stories=Array.isArray(data)?data:[];updateHero();updateTrending();updateDataStrip();updateMostRead();updateTrendRadar();updateDailyBrief();updateCompanyTracker();updateHeatmap();render();}
- catch(err){articlesEl.innerHTML='<div class="empty">Stories could not be loaded right now. Please try again later.</div>';countEl.textContent='News feed unavailable';console.error('AIVANTA article feed:',err);}
+ try{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  let res;
+  try{res=await fetch('/.netlify/functions/articles',{signal:controller.signal,headers:{Accept:'application/json'}});}
+  finally{clearTimeout(timeout);}
+  if(!res.ok)throw new Error('API request failed (HTTP '+res.status+')');
+  const data=await res.json();
+  if(!Array.isArray(data))throw new Error('API returned an unexpected response');
+  stories=data;
+  updateHero();updateTrending();updateDataStrip();updateMostRead();updateTrendRadar();updateDailyBrief();updateCompanyTracker();updateHeatmap();render();
+ }catch(err){
+  if(err?.name==='AbortError')err=new Error('API request timed out after 12 seconds');
+  showFeedError(err);
+  console.error('AIVANTA article feed:',err);
+ }
 }
 loadStories();
 document.querySelector('#signup').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#formmsg').textContent='Newsletter signup is not connected yet.';});
