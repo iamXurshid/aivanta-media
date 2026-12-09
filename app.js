@@ -39,7 +39,7 @@ function updateHero(){
  heroLink.innerHTML='Read the story <b>↗</b>';
  const image=safeImage(story.image_url);
  const orb=document.querySelector('#hero-orb');
- if(image){orb.innerHTML='<img class="hero-image" src="'+escapeHTML(image)+'" alt="" loading="lazy">';orb.classList.add('has-image');}
+ if(image){let heroImage=orb.querySelector('.hero-image');if(!heroImage){heroImage=document.createElement('img');heroImage.className='hero-image';heroImage.alt='';heroImage.loading='lazy';orb.insertBefore(heroImage,orb.firstChild);}heroImage.src=image;orb.classList.add('has-image');}else{const heroImage=orb.querySelector('.hero-image');if(heroImage)heroImage.remove();orb.classList.remove('has-image');}
 }
 function updateTrending(){
  const top=stories.slice(0,3);
