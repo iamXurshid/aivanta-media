@@ -107,12 +107,20 @@ if (orb) {
     if (!renderer || !scene) return;
     pointer.x += (pointer.tx - pointer.x) * 0.035;
     pointer.y += (pointer.ty - pointer.y) * 0.035;
-    core.parent.rotation.y = pointer.x * 0.22;
-    core.parent.rotation.x = pointer.y * 0.16;
-    core.rotation.y += reducedMotion ? 0 : 0.002;
+    const scroll = Number(getComputedStyle(document.documentElement).getPropertyValue('--cinema-progress')) || 0;
+    const phase = scroll * Math.PI * 2;
+    core.parent.rotation.y = pointer.x * 0.22 + phase * 0.22;
+    core.parent.rotation.x = pointer.y * 0.16 + Math.sin(phase) * 0.08;
+    core.parent.rotation.z = Math.sin(phase * 0.5) * 0.07;
+    core.rotation.y += reducedMotion ? 0 : 0.002 + scroll * 0.0015;
     core.rotation.x += reducedMotion ? 0 : 0.001;
-    halo.scale.setScalar(1 + (reducedMotion ? 0 : Math.sin(performance.now() * 0.0007) * 0.025));
-    rings.forEach(ring => { if (!reducedMotion) ring.rotation.z += ring.userData.speed; });
+    core.scale.setScalar(1 + Math.sin(phase) * 0.055);
+    core.material.color.setHSL(0.73 - scroll * 0.12, 0.62 + scroll * 0.12, 0.62);
+    halo.scale.setScalar(1 + (reducedMotion ? 0 : Math.sin(performance.now() * 0.0007) * 0.025) + scroll * 0.12);
+    rings.forEach((ring, index) => {
+      if (!reducedMotion) ring.rotation.z += ring.userData.speed * (1 + scroll * (index + 1) * 0.65);
+      ring.material.opacity = 0.72 - scroll * 0.2 + index * 0.025;
+    });
     renderer.render(scene, camera);
     if (!reducedMotion) raf = requestAnimationFrame(draw);
   }
