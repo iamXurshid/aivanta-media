@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 concurrency:
   group: aivanta-short-video-pipeline
@@ -25,12 +27,19 @@ jobs:
         with:
           node-version: 20
 
+      - name: Validate JavaScript syntax
+        run: |
+          node --check automation/video-pipeline.mjs
+          node --check automation/social-publish.mjs
+
       - name: Install FFmpeg
+        if: github.event_name != 'pull_request'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
       - name: Generate 15-second videos for new articles
+        if: github.event_name != 'pull_request'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
@@ -40,7 +49,7 @@ jobs:
         run: node automation/video-pipeline.mjs
 
       - name: Publish videos to connected platforms
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
