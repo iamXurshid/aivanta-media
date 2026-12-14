@@ -239,11 +239,19 @@ async function main() {
     const bytesResponse = await fetch(job.video_url, { signal: AbortSignal.timeout(60000) });
     if (!bytesResponse.ok) throw new Error(`Could not download rendered video: HTTP ${bytesResponse.status}`);
     const videoBytes = Buffer.from(await bytesResponse.arrayBuffer());
+    const [instagramCache, tiktokCache] = await Promise.all([cachedToken("instagram"), cachedToken("tiktok")]);
     const platforms = [
-      ["youtube", () => publishYoutube(job, article, job.script, videoBytes)],
-      ["instagram", () => publishInstagram(job, article, job.script)],
-      ["tiktok", () => publishTikTok(job, article, job.script, videoBytes)],
+      ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && process.env.YOUTUBE_REFRESH_TOKEN
+        ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
+      ...(process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
+        ? [["instagram", () => publishInstagram(job, article, job.script)]] : []),
+      ...(process.env.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_REFRESH_TOKEN || tiktokCache?.access_token || tiktokCache?.refresh_token
+        ? [["tiktok", () => publishTikTok(job, article, job.script, videoBytes)]] : []),
     ];
+    if (!platforms.length) {
+      console.log("Video rendered; no social platform credentials configured yet.");
+      continue;
+    }
     for (const [platform, publish] of platforms) {
       const existing = await db(`video_publications?job_id=eq.${job.id}&platform=eq.${platform}&select=status,attempts`);
       if (existing[0]?.status === "published" || (existing[0]?.attempts || 0) >= 5) continue;
@@ -266,7 +274,7 @@ async function main() {
     }
     const states = await db(`video_publications?job_id=eq.${job.id}&select=platform,status`);
     const published = states.filter(x => x.status === "published").length;
-    const status = published === 3 ? "published" : published > 0 ? "partial_failed" : "partial_failed";
+    const status = published === 3 ? "published" : "partial_failed";
     await db(`video_jobs?id=eq.${job.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
