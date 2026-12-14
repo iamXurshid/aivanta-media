@@ -111,7 +111,7 @@ async function instagramAccessToken() {
   if (!access) throw new Error("Missing INSTAGRAM_ACCESS_TOKEN.");
   const expiry = cached?.expires_at ? Date.parse(cached.expires_at) : 0;
   if (expiry && expiry - Date.now() < 7 * 24 * 60 * 60 * 1000) {
-    const response = await fetch(`https://graph.instagram.com/${graphVersion}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(access)}`);
+    const response = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(access)}`);
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.access_token) throw new Error(`Instagram token refresh failed: ${JSON.stringify(data).slice(0, 600)}`);
     access = data.access_token;
@@ -188,7 +188,7 @@ async function publishTikTok(job, article, script, videoBytes) {
       disable_stitch: false,
       video_cover_timestamp_ms: 1000,
     },
-    source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 },
+    source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: Math.max(5 * 1024 * 1024, size), total_chunk_count: 1 },
   });
   const uploadUrl = init.data?.upload_url;
   const publishId = init.data?.publish_id;
