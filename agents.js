@@ -44,6 +44,7 @@
     ]);
     agents = agentData.agents || [];
     renderAgents(); renderRuns(runData.runs || []);
+    await loadSocialReviews();
     notice("Connected · " + agents.length + " agent(s) · " + (runData.runs || []).length + " recent run(s).");
   }
   function renderAgents() {
@@ -59,6 +60,90 @@
       return '<article class="run-row"><div><div class="row-title">' + esc(r.status) + '</div><div class="row-sub">' + esc(new Date(r.created_at).toLocaleString()) + '</div><div class="row-sub">Attempt ' + esc(r.attempts || 0) + '/' + esc(r.max_attempts || 1) + '</div></div><div><div class="row-sub">' + esc(tokens) + ' · ' + esc(cost) + '</div><div class="run-output">' + esc(output.slice(0, 3500)) + '</div></div><span class="status ' + esc(r.status) + '">' + esc(r.status) + '</span></article>';
     }).join("") : '<div class="empty">No executions yet. Queue a task to start.</div>';
   }
+  function reviewNotice(message, error = false) {
+    $("review-notice").textContent = message;
+    $("review-notice").classList.toggle("error", error);
+  }
+  async function socialApi(method, body) {
+    const response = await fetch("/.netlify/functions/social-review", {
+      method,
+      headers: { "Content-Type":"application/json", Authorization:"Bearer " + session.access_token },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Social review request failed.");
+    return payload;
+  }
+  function renderSocialReviews(items) {
+    $("review-count").textContent = items.length + " NEED REVIEW";
+    if (!items.length) {
+      $("social-review-list").innerHTML = '<div class="empty">No unresolved social publications. The queue is clear.</div>';
+      return;
+    }
+    $("social-review-list").innerHTML = items.map(item => {
+      const platform = esc(item.platform);
+      const status = esc(item.status);
+      const jobId = esc(item.job_id);
+      const claimed = item.claimed_at ? new Date(item.claimed_at).toLocaleString() : "Unknown";
+      const age = item.claimed_at ? Math.max(0, Math.floor((Date.now() - Date.parse(item.claimed_at)) / 60000)) : 0;
+      const stale = Boolean(item.is_stale);
+      return '<article class="review-row" data-review-job="' + jobId + '" data-review-platform="' + platform + '">' +
+        '<div class="review-summary"><div class="row-title">' + esc(item.title) + '</div><div class="row-sub">' + platform.toUpperCase() + ' · Job ' + jobId + '</div><div class="row-sub">Claimed ' + esc(claimed) + ' · ' + age + ' min ago</div>' +
+        (item.error_message ? '<p class="review-error">' + esc(item.error_message) + '</p>' : '') +
+        (item.permalink ? '<a class="review-link" href="' + esc(item.permalink) + '" target="_blank" rel="noopener noreferrer">Open platform post ↗</a>' : '') +
+        '</div><div class="review-actions">' +
+        '<label>Platform post ID <input data-external-id type="text" maxlength="300" placeholder="Post / video ID" autocomplete="off"></label>' +
+        '<label>Permalink <input data-permalink type="url" maxlength="1000" placeholder="https://…" autocomplete="url"></label>' +
+        '<button type="button" class="review-confirm" data-mark-published>Confirm published</button>' +
+        '<label class="review-check"><input data-confirm-no-post type="checkbox" ' + (!stale ? 'disabled' : '') + '> I checked the platform and no post exists.</label>' +
+        '<button type="button" class="secondary review-retry" data-release-retry ' + (!stale ? 'disabled' : '') + '>Release claim for retry</button>' +
+        (!stale ? '<small class="review-wait">Retry unlocks after 15 minutes.</small>' : '') +
+        '</div></article>';
+    }).join("");
+  }
+  async function loadSocialReviews() {
+    try {
+      reviewNotice("Loading unresolved publications…");
+      const result = await socialApi("GET");
+      renderSocialReviews(result.items || []);
+      reviewNotice((result.items || []).length + " unresolved publication(s).");
+    } catch (error) {
+      $("review-count").textContent = "UNAVAILABLE";
+      $("social-review-list").innerHTML = '<div class="empty">Review queue unavailable. Apply the social publication idempotency migration, then refresh.</div>';
+      reviewNotice(error.message, true);
+    }
+  }
+  $("social-review-list").addEventListener("click", async (event) => {
+    const row = event.target.closest("[data-review-job]");
+    if (!row) return;
+    const base = { job_id: row.dataset.reviewJob, platform: row.dataset.reviewPlatform };
+    const mark = event.target.closest("[data-mark-published]");
+    const release = event.target.closest("[data-release-retry]");
+    if (mark) {
+      const externalId = row.querySelector("[data-external-id]").value.trim();
+      const permalink = row.querySelector("[data-permalink]").value.trim();
+      if (!externalId && !permalink) return reviewNotice("Enter a platform post ID or permalink before confirming.", true);
+      if (permalink && !/^https:\/\//i.test(permalink)) return reviewNotice("Permalink must start with https://.", true);
+      mark.disabled = true;
+      try {
+        const result = await socialApi("POST", { ...base, action:"mark_published", external_id:externalId, permalink });
+        reviewNotice(result.message || "Publication reconciled.");
+        await loadAll();
+      } catch (error) { reviewNotice(error.message, true); mark.disabled = false; }
+    }
+    if (release) {
+      const confirmation = row.querySelector("[data-confirm-no-post]");
+      if (!confirmation.checked) return reviewNotice("Confirm that you checked the platform and no post exists.", true);
+      if (!window.confirm("This removes the duplicate-protection claim and allows another automatic publish attempt. Have you verified that no post exists on the platform?")) return;
+      release.disabled = true;
+      try {
+        const result = await socialApi("POST", { ...base, action:"release_for_retry", confirm_no_post:true });
+        reviewNotice(result.message || "Retry claim released.");
+        await loadAll();
+      } catch (error) { reviewNotice(error.message, true); release.disabled = false; }
+    }
+  });
+  $("refresh-reviews").addEventListener("click", () => loadSocialReviews());
   function resetForm() {
     $("agent-form").reset(); $("agent-id").value = ""; $("temperature").value = "0.4"; $("retries").value = "2"; $("timeout").value = "90"; $("input-cost").value = "0"; $("output-cost").value = "0";
     $("form-title").textContent = "Create an agent"; $("save-agent").textContent = "Save agent";
