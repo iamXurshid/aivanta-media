@@ -340,32 +340,14 @@ async function main() {
       }
 
       await setPublication(job.id, platform, { status: "publishing", error: null, updated_at: new Date().toISOString() });
+      let result;
       try {
-        const result = await publish();
-        await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: "published",
-            external_id: result.external_id || null,
-            permalink: result.permalink || null,
-            completed_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-            error_message: null,
-          }),
-        });
-        await setPublication(job.id, platform, {
-          status: "published",
-          external_id: result.external_id || null,
-          permalink: result.permalink || null,
-          error: null,
-          published_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
-        postsPublished++;
-        console.log(`Published ${platform}:`, result.permalink || result.external_id);
+        result = await publish();
       } catch (error) {
         postsFailed++;
         console.error(`Publish outcome requires review on ${platform}:`, error.message);
+        // The request may have reached the platform even if the response was lost.
+        // Keep the durable claim blocked from automatic retries until reconciled.
         await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
           method: "PATCH",
           body: JSON.stringify({
@@ -375,7 +357,32 @@ async function main() {
           }),
         });
         await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
+        continue;
       }
+
+      // Persist confirmed external success separately from the network request catch.
+      // A database write failure must never trigger a second platform publish.
+      await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "published",
+          external_id: result.external_id || null,
+          permalink: result.permalink || null,
+          completed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          error_message: null,
+        }),
+      });
+      await setPublication(job.id, platform, {
+        status: "published",
+        external_id: result.external_id || null,
+        permalink: result.permalink || null,
+        error: null,
+        published_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+      postsPublished++;
+      console.log(`Published ${platform}:`, result.permalink || result.external_id);
     }
     const states = await db(`video_publications?job_id=eq.${job.id}&select=platform,status`);
     const configuredPlatforms = new Set(platforms.map(([platform]) => platform));
