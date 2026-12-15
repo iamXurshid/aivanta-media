@@ -1,0 +1,38 @@
+name: AIVANTA Social Review Quality
+on:
+  pull_request:
+    branches: [main, feat/full-ecosystem-foundation]
+    paths:
+      - "agents.html"
+      - "agents.js"
+      - "agents.css"
+      - "netlify/functions/social-review.js"
+      - ".github/workflows/social-review-quality.yml"
+  push:
+    branches: [feat/social-publication-review-console]
+    paths:
+      - "agents.html"
+      - "agents.js"
+      - "agents.css"
+      - "netlify/functions/social-review.js"
+      - ".github/workflows/social-review-quality.yml"
+jobs:
+  syntax-and-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Agent Manager JavaScript
+        run: node --check agents.js
+      - name: Check social review function
+        run: node --check netlify/functions/social-review.js
+      - name: Verify review safety guards
+        run: |
+          grep -q 'confirm_no_post !== true' netlify/functions/social-review.js
+          grep -q '15 \* 60 \* 1000' netlify/functions/social-review.js
+          grep -q 'social_publication.retry_released' netlify/functions/social-review.js
+          grep -q 'social_publication.reconciled_published' netlify/functions/social-review.js
+          grep -q 'data-confirm-no-post' agents.js
+          grep -q 'aria-live="polite"' agents.html
