@@ -60,7 +60,7 @@
     }).join("") : '<div class="empty">No executions yet. Queue a task to start.</div>';
   }
   function resetForm() {
-    $("agent-form").reset(); $("agent-id").value = ""; $("temperature").value = "0.4"; $("retries").value = "2"; $("timeout").value = "90";
+    $("agent-form").reset(); $("agent-id").value = ""; $("temperature").value = "0.4"; $("retries").value = "2"; $("timeout").value = "90"; $("input-cost").value = "0"; $("output-cost").value = "0";
     $("form-title").textContent = "Create an agent"; $("save-agent").textContent = "Save agent";
   }
   function editAgent(id) {
@@ -68,7 +68,7 @@
     $("agent-id").value = a.id; $("agent-name").value = a.name; $("agent-key").value = a.agent_key;
     $("agent-key").disabled = true; $("module").value = a.module; $("model").value = a.model || "gemini-2.5-flash";
     $("description").value = a.description || ""; $("system-prompt").value = a.config?.system_prompt || "";
-    $("temperature").value = a.config?.temperature ?? 0.4; $("retries").value = a.max_retries ?? 2;
+    $("temperature").value = a.config?.temperature ?? 0.4; $("input-cost").value = a.config?.input_cost_per_1m_usd ?? 0; $("output-cost").value = a.config?.output_cost_per_1m_usd ?? 0; $("retries").value = a.max_retries ?? 2;
     $("timeout").value = a.timeout_seconds ?? 90; $("form-title").textContent = "Edit " + a.name; $("save-agent").textContent = "Update agent";
     $("form-message").textContent = "";
   }
@@ -84,7 +84,7 @@
   $("agent-form").addEventListener("submit", async (event) => {
     event.preventDefault(); $("save-agent").disabled = true; $("form-message").textContent = "Saving…";
     const id = $("agent-id").value;
-    const config = { system_prompt:$("system-prompt").value, temperature:Number($("temperature").value) };
+    const config = { system_prompt:$("system-prompt").value, temperature:Number($("temperature").value), input_cost_per_1m_usd:Number($("input-cost").value), output_cost_per_1m_usd:Number($("output-cost").value) };
     const base = { name:$("agent-name").value, module:$("module").value, model:$("model").value, description:$("description").value, config, max_retries:Number($("retries").value), timeout_seconds:Number($("timeout").value) };
     try {
       if (id) await api("PATCH", { action:"update_agent", id, ...base });
