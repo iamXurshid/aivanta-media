@@ -1,0 +1,28 @@
+name: AIVANTA X News Publisher
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: aivanta-x-news-publisher
+  cancel-in-progress: false
+jobs:
+  publish-one-news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate X publisher
+        run: node --check automation/x-news-publisher.mjs
+      - name: Publish one image-led news post
+        run: node automation/x-news-publisher.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
