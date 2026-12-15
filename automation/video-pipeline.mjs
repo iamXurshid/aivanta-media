@@ -1,3 +1,4 @@
+import { startAgentRun, finishAgentRun, recordVideoAsset } from "./agent-observability.mjs";
 // AIVANTA 15-second vertical video worker.
 // Runs on GitHub Actions with Node 20 + ffmpeg. No third-party npm packages required.
 import { spawn } from "node:child_process";
@@ -189,7 +190,14 @@ async function main() {
     });
     if (!claimed?.length) continue;
     let directory;
+    let agentRun = null;
     try {
+      agentRun = await startAgentRun({ agentKey: "short-video-producer", name: "15-Second Video Producer", module: "studio", model: "gemini-3.8-flash", input: { workflow: "article-to-short-video", article_id: job.article_id, video_job_id: job.id } });
+      if (agentRun?.disabled) {
+        await db(`video_jobs?id=eq.${job.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() }) });
+        console.log("Video Producer agent paused in Agent Manager; returned job to queue.");
+        continue;
+      }
       const rows = await db(`articles?id=eq.${job.article_id}&select=id,title,excerpt,body,category,source_urls,image_url,published_at`);
       const article = rows?.[0];
       if (!article) throw new Error("Source article not found.");
@@ -209,9 +217,12 @@ async function main() {
           updated_at: new Date().toISOString(),
         }),
       });
+      await recordVideoAsset(agentRun, article, uploaded, script);
+      await finishAgentRun(agentRun, { output: { article_id: article.id, video_url: uploaded.videoUrl, status: "rendered" } });
       console.log("Rendered 15-second video:", article.title, uploaded.videoUrl);
     } catch (error) {
       console.error("Video job failed:", job.id, error.message);
+      await finishAgentRun(agentRun, { status: "failed", error: error.message, output: { article_id: job.article_id, video_job_id: job.id } });
       await db(`video_jobs?id=eq.${job.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
