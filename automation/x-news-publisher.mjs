@@ -60,7 +60,10 @@ async function main(){
   const article=articles.find(a=>!done.has(a.id)&&a.image_url&&a.slug);
   if(!article){await finish(ctx,"succeeded",{checked:articles.length,published:0,reason:"No new published article with an image is ready."});console.log("No eligible article (article must be published and have image_url).");return}
   const permalink="https://aivanta-news.netlify.app/article.html?slug="+encodeURIComponent(article.slug);
-  const rows=await db("x_publications",{method:"POST",body:JSON.stringify({article_id:article.id,status:"publishing",article_url:permalink,attempts:1,started_at:new Date().toISOString()})});
+  const prior=(existing||[]).find(x=>x.article_id===article.id&&x.status==="failed");
+  const rows=prior
+   ? await db("x_publications?article_id=eq."+article.id,{method:"PATCH",body:JSON.stringify({status:"publishing",article_url:permalink,attempts:(prior.attempts||0)+1,error:null,started_at:new Date().toISOString(),updated_at:new Date().toISOString()})})
+   : await db("x_publications",{method:"POST",body:JSON.stringify({article_id:article.id,status:"publishing",article_url:permalink,attempts:1,started_at:new Date().toISOString()})});
   reservation=rows?.[0];if(!reservation)throw new Error("Could not reserve article for X publishing.");
   const access=await xToken(),mediaId=await uploadImage(access,article.image_url),teaser=await makePostText(article,permalink);
   const postText=(teaser+"\n\n"+permalink).slice(0,280);
