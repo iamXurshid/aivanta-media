@@ -30,3 +30,15 @@ Future integrations should use separate least-privilege credentials per environm
 4. Verify `/.netlify/functions/health` returns `ok: true`.
 5. Verify existing homepage, article pages, RSS monitor and Telegram moderation still work.
 6. Confirm Netlify deploy logs and browser bundles contain no secret values.
+
+
+## AI Agent Manager
+The Agent Manager requires these Netlify server-side variables:
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY` (server functions only; never expose to browser assets)
+- `GEMINI_API_KEY` (used only by the scheduled agent worker)
+- `AIVANTA_ALLOWED_ORIGIN` (optional; set to the exact deployed origin to restrict API CORS)
+
+Apply migrations in order: Core foundation (`202612150001_aivanta_core.sql`), then Agent Manager (`202612150002_agent_manager.sql`). Run `supabase/bootstrap_owner.sql` once after confirming the intended administrator email.
+
+The scheduled worker checks the queue every five minutes and handles up to three tasks per invocation. Provider usage is captured from Gemini response metadata. Cost values are estimates and require manually configured input/output USD-per-million-token rates per agent.
