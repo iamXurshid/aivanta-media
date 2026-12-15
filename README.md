@@ -59,3 +59,54 @@ The netlify/functions/articles.js endpoint reads published articles from Supabas
 4. Public homepage includes Submit News. Submission is saved and sent to Telegram with ACCEPT/CANCEL buttons. Only IDs listed in TELEGRAM_ADMIN_IDS can act on them. ACCEPT invokes Gemini, publishes immediately, and labels the article With Follower; CANCEL prevents publishing.
 
 Security note: The webhook rejects requests without a matching secret token. Keep news_submissions without public RLS policies; Netlify functions access it via service role.
+
+
+## Automatic 15-second social video pipeline
+
+The video pipeline is added in `automation/video-pipeline.mjs` and `automation/social-publish.mjs`. It scans published articles, creates one private queue record per article, generates an English 15-second script with Gemini, creates narration with Google Cloud Text-to-Speech, renders a vertical MP4 with FFmpeg, stores it in Supabase Storage, and independently attempts publication to YouTube, Instagram and TikTok.
+
+### One-time Supabase setup
+
+1. Run `video_pipeline_schema.sql` in the Supabase SQL Editor.
+2. Run `video_platform_tokens.sql` in the Supabase SQL Editor.
+3. Create a Storage bucket named `aivanta-videos` and make it public so Instagram can fetch the video URL. Do not store credentials or private source material in this bucket.
+4. Keep Row Level Security enabled on the two video tables. They intentionally have no public policies.
+
+### GitHub Actions secrets
+
+Required for video generation:
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `GEMINI_API_KEY`
+- `GOOGLE_TTS_API_KEY` (enable the Google Cloud Text-to-Speech API)
+
+Optional platform credentials; a platform is skipped until its credentials are present:
+- YouTube: `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`. Enable YouTube Data API v3 and authorize the channel with the `youtube.upload` OAuth scope.
+- Instagram: `INSTAGRAM_USER_ID`, `INSTAGRAM_ACCESS_TOKEN`. The account must be an Instagram professional account with publishing permissions and the appropriate Meta app setup. The video must be publicly reachable.
+- TikTok: `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_ACCESS_TOKEN`, `TIKTOK_REFRESH_TOKEN`. The TikTok app needs Content Posting API and approved `video.publish` scope. The account must authorize the app.
+
+Optional GitHub Actions variable:
+- `META_GRAPH_API_VERSION` (for example, the currently supported Graph API version for your Meta app).
+
+### How it runs
+
+- `.github/workflows/video-automation.yml` checks every 10 minutes and can also be run manually.
+- Each article is queued once; platform results are stored independently in `video_publications`.
+- Failed platform posts do not undo successful posts on the other platforms. A failed platform can retry up to five times.
+- YouTube uploads use public privacy settings. Instagram publishes as a Reel. TikTok requests `PUBLIC_TO_EVERYONE`.
+- If the TikTok app has not passed the required audit, TikTok may restrict posts to private or reject public posting. Public TikTok posting is not considered active until the app and scope are approved.
+- The current renderer uses the article hero image when available, otherwise a branded dark motion background. It does not download copyrighted news footage.
+
+### Enablement checklist
+
+1. Merge the video-pipeline branch into the default branch after reviewing the changes.
+2. Apply both SQL files and create the public Storage bucket.
+3. Add the required GitHub Actions secrets and platform OAuth credentials.
+4. Run the workflow manually with one test article and verify each platform result in `video_publications`.
+5. Confirm TikTok's app audit and public-posting permission before treating TikTok as fully public.
+
+
+### Agent Manager integration
+- The social publisher now registers a managed `Social Media Distributor` agent in the AIVANTA workspace and records each distribution invocation in `agent_runs`.
+- Pausing this agent in the Agent Manager skips the next scheduled social publication run.
+- This integration depends on the Core and Agent Manager migrations and owner bootstrap from PR #3. Apply those before running the social publishing workflow if you want unified agent monitoring and pause controls.

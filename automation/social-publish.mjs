@@ -1,0 +1,358 @@
+// Publish each rendered AIVANTA short independently to YouTube Shorts, Instagram Reels and TikTok.
+// Node 20; no third-party packages. All credentials are server-side GitHub Actions secrets / private Supabase token cache.
+const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!base || !serviceKey) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
+const dbHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+const graphVersion = process.env.META_GRAPH_API_VERSION || "v24.0";
+
+async function db(path, options = {}) {
+  const response = await fetch(`${base}/rest/v1/${path}`, {
+    ...options,
+    headers: { ...dbHeaders, Prefer: options.prefer || "return=representation", ...(options.headers || {}) },
+    signal: AbortSignal.timeout(30000),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Supabase ${response.status}: ${text.slice(0, 500)}`);
+  return text ? JSON.parse(text) : null;
+}
+async function form(url, values, headers = {}) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
+    body: new URLSearchParams(values),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(data).slice(0, 700)}`);
+  return data;
+}
+async function jsonPost(url, token, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.error?.code && data.error.code !== "ok") {
+    throw new Error(`HTTP ${response.status}: ${JSON.stringify(data).slice(0, 900)}`);
+  }
+  return data;
+}
+async function saveToken(platform, token) {
+  await db("video_platform_tokens?on_conflict=platform", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      platform,
+      access_token: token.access_token,
+      refresh_token: token.refresh_token || null,
+      expires_at: token.expires_in ? new Date(Date.now() + token.expires_in * 1000).toISOString() : null,
+      refresh_expires_at: token.refresh_expires_in ? new Date(Date.now() + token.refresh_expires_in * 1000).toISOString() : null,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+async function cachedToken(platform) {
+  const rows = await db(`video_platform_tokens?platform=eq.${platform}&select=access_token,refresh_token,expires_at,refresh_expires_at`);
+  return rows?.[0] || null;
+}
+
+
+async function startDistributionRun() {
+  try {
+    const workspaces = await db("workspaces?slug=eq.aivanta&select=id&limit=1");
+    const workspaceId = workspaces?.[0]?.id;
+    if (!workspaceId) return null;
+    let agents = await db(`ai_agents?workspace_id=eq.${workspaceId}&agent_key=eq.social-distributor&select=id,status&limit=1`);
+    let agentId = agents?.[0]?.id;
+    if (agentId && agents[0].status !== "active") {
+      console.log("Social Distributor is paused in Agent Manager; skipping publication.");
+      return { disabled: true };
+    }
+    if (!agentId) {
+      const created = await db("ai_agents", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_id: workspaceId, agent_key: "social-distributor",
+          name: "Social Media Distributor", module: "distribution",
+          description: "System-managed publisher for YouTube Shorts, Instagram Reels and TikTok.",
+          provider: "platform-api", model: "native-platform-apis",
+          config: { managed_workflow: true }, status: "active"
+        })
+      });
+      agentId = created?.[0]?.id;
+    }
+    if (!agentId) return null;
+    const runs = await db("agent_runs", {
+      method: "POST",
+      body: JSON.stringify({
+        workspace_id: workspaceId, agent_id: agentId,
+        trigger_type: "schedule", status: "running",
+        provider: "platform-api", model: "native-platform-apis",
+        input_summary: { workflow: "social-video-distribution" }
+      })
+    });
+    return { runId: runs?.[0]?.id };
+  } catch (error) {
+    console.warn("Social distribution telemetry unavailable:", error.message);
+    return null;
+  }
+}
+async function finishDistributionRun(context, status, output, error = null) {
+  if (!context?.runId) return;
+  try {
+    await db(`agent_runs?id=eq.${context.runId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        status, output_summary: output,
+        error_code: error ? "DISTRIBUTION_FAILED" : null,
+        error_message: error ? String(error).slice(0, 1000) : null,
+        finished_at: new Date().toISOString()
+      })
+    });
+  } catch (trackingError) {
+    console.warn("Social distribution completion tracking failed:", trackingError.message);
+  }
+}
+
+async function youtubeAccessToken() {
+  const { YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN } = process.env;
+  if (!YOUTUBE_CLIENT_ID || !YOUTUBE_CLIENT_SECRET || !YOUTUBE_REFRESH_TOKEN) {
+    throw new Error("Missing YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET or YOUTUBE_REFRESH_TOKEN.");
+  }
+  const data = await form("https://oauth2.googleapis.com/token", {
+    client_id: YOUTUBE_CLIENT_ID,
+    client_secret: YOUTUBE_CLIENT_SECRET,
+    refresh_token: YOUTUBE_REFRESH_TOKEN,
+    grant_type: "refresh_token",
+  });
+  return data.access_token;
+}
+async function publishYoutube(job, article, script, videoBytes) {
+  const token = await youtubeAccessToken();
+  const title = (script.title || article.title).slice(0, 100);
+  const description = [script.caption || article.excerpt || "", (script.hashtags || []).map(x => "#" + String(x).replace(/^#/, "")).join(" "), "Sources:", ...(article.source_urls || [])].filter(Boolean).join("\n\n").slice(0, 5000);
+  const metadata = {
+    snippet: { title, description, tags: ["AIVANTA", "AI", "Technology", "Shorts"], categoryId: "28" },
+    status: { privacyStatus: "public", selfDeclaredMadeForKids: false },
+  };
+  const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": "video/mp4",
+      "X-Upload-Content-Length": String(videoBytes.length),
+    },
+    body: JSON.stringify(metadata),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!init.ok) throw new Error(`YouTube upload init ${init.status}: ${(await init.text()).slice(0, 600)}`);
+  const uploadUrl = init.headers.get("location");
+  if (!uploadUrl) throw new Error("YouTube did not return a resumable upload URL.");
+  const upload = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "video/mp4", "Content-Length": String(videoBytes.length) },
+    body: videoBytes,
+    signal: AbortSignal.timeout(180000),
+  });
+  const data = await upload.json().catch(() => ({}));
+  if (!upload.ok) throw new Error(`YouTube upload ${upload.status}: ${JSON.stringify(data).slice(0, 700)}`);
+  return { external_id: data.id, permalink: data.id ? `https://www.youtube.com/shorts/${data.id}` : null };
+}
+
+async function instagramAccessToken() {
+  const cached = await cachedToken("instagram");
+  let access = cached?.access_token || process.env.INSTAGRAM_ACCESS_TOKEN;
+  if (!access) throw new Error("Missing INSTAGRAM_ACCESS_TOKEN.");
+  const expiry = cached?.expires_at ? Date.parse(cached.expires_at) : 0;
+  if (expiry && expiry - Date.now() < 7 * 24 * 60 * 60 * 1000) {
+    const response = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(access)}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) throw new Error(`Instagram token refresh failed: ${JSON.stringify(data).slice(0, 600)}`);
+    access = data.access_token;
+    await saveToken("instagram", { access_token: access, expires_in: data.expires_in });
+  }
+  return access;
+}
+async function publishInstagram(job, article, script) {
+  const token = await instagramAccessToken();
+  const igId = process.env.INSTAGRAM_USER_ID;
+  if (!igId) throw new Error("Missing INSTAGRAM_USER_ID.");
+  const caption = [script.caption || article.excerpt || article.title, (script.hashtags || []).map(x => "#" + String(x).replace(/^#/, "")).join(" "), "Read more at AIVANTA."].filter(Boolean).join("\n\n").slice(0, 2200);
+  const create = await form(`https://graph.facebook.com/${graphVersion}/${igId}/media`, {
+    media_type: "REELS",
+    video_url: job.video_url,
+    caption,
+    share_to_feed: "true",
+    access_token: token,
+  });
+  if (!create.id) throw new Error(`Instagram container creation failed: ${JSON.stringify(create)}`);
+  let ready = false;
+  for (let i = 0; i < 18; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    const statusResponse = await fetch(`https://graph.facebook.com/${graphVersion}/${create.id}?fields=status_code,status&access_token=${encodeURIComponent(token)}`);
+    const status = await statusResponse.json().catch(() => ({}));
+    if (!statusResponse.ok) throw new Error(`Instagram status check failed: ${JSON.stringify(status).slice(0, 500)}`);
+    if (status.status_code === "FINISHED") { ready = true; break; }
+    if (status.status_code === "ERROR" || status.status_code === "EXPIRED") throw new Error(`Instagram media processing: ${JSON.stringify(status)}`);
+  }
+  if (!ready) throw new Error("Instagram media processing timed out.");
+  const published = await form(`https://graph.facebook.com/${graphVersion}/${igId}/media_publish`, {
+    creation_id: create.id,
+    access_token: token,
+  });
+  if (!published.id) throw new Error(`Instagram publish failed: ${JSON.stringify(published)}`);
+  return { external_id: published.id, permalink: null };
+}
+
+async function tiktokAccessToken() {
+  const cached = await cachedToken("tiktok");
+  let access = cached?.access_token || process.env.TIKTOK_ACCESS_TOKEN;
+  const refresh = cached?.refresh_token || process.env.TIKTOK_REFRESH_TOKEN;
+  const expiry = cached?.expires_at ? Date.parse(cached.expires_at) : 0;
+  if ((!access || expiry && expiry - Date.now() < 60 * 60 * 1000) && refresh) {
+    const { TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET } = process.env;
+    if (!TIKTOK_CLIENT_KEY || !TIKTOK_CLIENT_SECRET) throw new Error("TikTok refresh requires TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET.");
+    const data = await form("https://open.tiktokapis.com/v2/oauth/token/", {
+      client_key: TIKTOK_CLIENT_KEY,
+      client_secret: TIKTOK_CLIENT_SECRET,
+      grant_type: "refresh_token",
+      refresh_token: refresh,
+    });
+    if (!data.access_token) throw new Error(`TikTok token refresh failed: ${JSON.stringify(data).slice(0, 600)}`);
+    await saveToken("tiktok", data);
+    access = data.access_token;
+  }
+  if (!access) throw new Error("Missing TIKTOK_ACCESS_TOKEN or TIKTOK_REFRESH_TOKEN.");
+  return access;
+}
+async function publishTikTok(job, article, script, videoBytes) {
+  const token = await tiktokAccessToken();
+  const creator = await jsonPost("https://open.tiktokapis.com/v2/post/publish/creator_info/query/", token, {});
+  const options = creator.data?.privacy_level_options || [];
+  if (!options.includes("PUBLIC_TO_EVERYONE")) {
+    throw new Error("TikTok account/API does not currently allow PUBLIC_TO_EVERYONE. Check account privacy and app audit status.");
+  }
+  const size = videoBytes.length;
+  const init = await jsonPost("https://open.tiktokapis.com/v2/post/publish/video/init/", token, {
+    post_info: {
+      title: (script.caption || script.title || article.title).slice(0, 2200),
+      privacy_level: "PUBLIC_TO_EVERYONE",
+      disable_duet: false,
+      disable_comment: false,
+      disable_stitch: false,
+      video_cover_timestamp_ms: 1000,
+    },
+    source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: Math.max(5 * 1024 * 1024, size), total_chunk_count: 1 },
+  });
+  const uploadUrl = init.data?.upload_url;
+  const publishId = init.data?.publish_id;
+  if (!uploadUrl || !publishId) throw new Error(`TikTok upload init failed: ${JSON.stringify(init).slice(0, 700)}`);
+  const upload = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "video/mp4", "Content-Length": String(size), "Content-Range": `bytes 0-${size - 1}/${size}` },
+    body: videoBytes,
+    signal: AbortSignal.timeout(180000),
+  });
+  if (!upload.ok && upload.status !== 201) throw new Error(`TikTok file upload ${upload.status}: ${(await upload.text()).slice(0, 700)}`);
+  let finalStatus = null;
+  for (let i = 0; i < 12; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    const status = await jsonPost("https://open.tiktokapis.com/v2/post/publish/status/fetch/", token, { publish_id: publishId });
+    finalStatus = status.data?.status;
+    if (finalStatus === "PUBLISH_COMPLETE") {
+      return { external_id: publishId, permalink: status.data?.share_url || null };
+    }
+    if (finalStatus === "FAILED") throw new Error(`TikTok publish failed: ${JSON.stringify(status.data).slice(0, 700)}`);
+  }
+  throw new Error(`TikTok publish is still processing (publish_id ${publishId}, status ${finalStatus || "unknown"}).`);
+}
+
+async function setPublication(jobId, platform, patch) {
+  const existing = await db(`video_publications?job_id=eq.${jobId}&platform=eq.${platform}&select=id,attempts,status`);
+  if (!existing.length) {
+    await db("video_publications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ job_id: jobId, platform, ...patch }),
+    });
+  } else {
+    await db(`video_publications?id=eq.${existing[0].id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...patch, attempts: (existing[0].attempts || 0) + (patch.status === "publishing" ? 1 : 0), updated_at: new Date().toISOString() }),
+    });
+  }
+}
+async function main() {
+  const jobs = await db("video_jobs?select=id,article_id,video_url,script,status&status=in.(rendered,partial_failed)&order=rendered_at.asc&limit=3");
+  if (!jobs.length) {
+    console.log("No rendered videos waiting for social publication.");
+    return;
+  }
+  const distributionRun = await startDistributionRun();
+  if (distributionRun?.disabled) return;
+  let postsPublished = 0, postsFailed = 0;
+  try {
+  for (const job of jobs) {
+    if (!job.video_url || !job.script) continue;
+    const articleRows = await db(`articles?id=eq.${job.article_id}&select=title,excerpt,source_urls`);
+    const article = articleRows?.[0];
+    if (!article) continue;
+    const bytesResponse = await fetch(job.video_url, { signal: AbortSignal.timeout(60000) });
+    if (!bytesResponse.ok) throw new Error(`Could not download rendered video: HTTP ${bytesResponse.status}`);
+    const videoBytes = Buffer.from(await bytesResponse.arrayBuffer());
+    const [instagramCache, tiktokCache] = await Promise.all([cachedToken("instagram"), cachedToken("tiktok")]);
+    const platforms = [
+      ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && process.env.YOUTUBE_REFRESH_TOKEN
+        ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
+      ...(process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
+        ? [["instagram", () => publishInstagram(job, article, job.script)]] : []),
+      ...(process.env.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_REFRESH_TOKEN || tiktokCache?.access_token || tiktokCache?.refresh_token
+        ? [["tiktok", () => publishTikTok(job, article, job.script, videoBytes)]] : []),
+    ];
+    if (!platforms.length) {
+      console.log("Video rendered; no social platform credentials configured yet.");
+      continue;
+    }
+    for (const [platform, publish] of platforms) {
+      const existing = await db(`video_publications?job_id=eq.${job.id}&platform=eq.${platform}&select=status,attempts`);
+      if (existing[0]?.status === "published" || (existing[0]?.attempts || 0) >= 5) continue;
+      await setPublication(job.id, platform, { status: "publishing", error: null, updated_at: new Date().toISOString() });
+      try {
+        const result = await publish();
+        await setPublication(job.id, platform, {
+          status: "published",
+          external_id: result.external_id || null,
+          permalink: result.permalink || null,
+          error: null,
+          published_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+        postsPublished++;
+        console.log(`Published ${platform}:`, result.permalink || result.external_id);
+      } catch (error) {
+        postsFailed++;
+        console.error(`Publish failed on ${platform}:`, error.message);
+        await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
+      }
+    }
+    const states = await db(`video_publications?job_id=eq.${job.id}&select=platform,status`);
+    const published = states.filter(x => x.status === "published").length;
+    const status = published === 3 ? "published" : "partial_failed";
+    await db(`video_jobs?id=eq.${job.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, published_at: published === 3 ? new Date().toISOString() : null, updated_at: new Date().toISOString() }),
+    });
+  }
+  } catch (error) {
+    await finishDistributionRun(distributionRun, "failed", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed }, error.message);
+    throw error;
+  }
+  await finishDistributionRun(distributionRun, "succeeded", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed });
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
