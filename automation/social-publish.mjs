@@ -64,7 +64,7 @@ async function startDistributionRun() {
   try {
     const workspaces = await db("workspaces?slug=eq.aivanta&select=id&limit=1");
     const workspaceId = workspaces?.[0]?.id;
-    if (!workspaceId) return null;
+    if (!workspaceId) return { disabled: true, reason: "AIVANTA workspace is not initialized; social publishing is blocked." };
     let agents = await db(`ai_agents?workspace_id=eq.${workspaceId}&agent_key=eq.social-distributor&select=id,status&limit=1`);
     let agentId = agents?.[0]?.id;
     if (agentId && agents[0].status !== "active") {
@@ -84,7 +84,7 @@ async function startDistributionRun() {
       });
       agentId = created?.[0]?.id;
     }
-    if (!agentId) return null;
+    if (!agentId) return { disabled: true, reason: "Social Distributor agent could not be initialized; social publishing is blocked." };
     const runs = await db("agent_runs", {
       method: "POST",
       body: JSON.stringify({
@@ -94,10 +94,11 @@ async function startDistributionRun() {
         input_summary: { workflow: "social-video-distribution" }
       })
     });
-    return { runId: runs?.[0]?.id };
+    if (!runs?.[0]?.id) return { disabled: true, reason: "Social distribution run could not be recorded; social publishing is blocked." };
+    return { runId: runs[0].id };
   } catch (error) {
-    console.warn("Social distribution telemetry unavailable:", error.message);
-    return null;
+    console.error("Social distribution control plane unavailable; refusing to publish:", error.message);
+    return { disabled: true, reason: "Agent Manager control plane unavailable." };
   }
 }
 async function finishDistributionRun(context, status, output, error = null) {
