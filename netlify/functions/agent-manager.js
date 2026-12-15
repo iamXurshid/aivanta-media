@@ -4,7 +4,7 @@ const MODULES = new Set(["newsroom", "studio", "distribution", "analytics", "tru
 const STATUSES = new Set(["draft", "active", "paused", "retired"]);
 
 exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
   if (!["GET", "POST", "PATCH"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
 
   try {
