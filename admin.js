@@ -72,22 +72,34 @@ function renderVideos(){
  const q=$('videoSearch').value.trim().toLowerCase(),category=$('videoCategoryFilter').value;
  const filtered=videos.filter(v=>{const a=Array.isArray(v.articles)?v.articles[0]:v.articles;return v.status==='rendered'&&(category==='all'||a?.category===category)&&(!q||[a?.title,a?.slug].some(x=>String(x||'').toLowerCase().includes(q)))}).sort(newestFirst);
  const rows=filtered.slice(0,videoVisible);
- $('videoList').innerHTML=rows.map(v=>{
-  const article=Array.isArray(v.articles)?v.articles[0]:v.articles,url=safeVideoUrl(v.video_url),statusText=String(v.status||'unknown'),title=article?.title||'Article deleted or unavailable';
-  const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">'+(statusText==='failed'?'Video generation failed':'Preview not available')+'</div>';
+ const cards=rows.map(v=>{
+  const article=Array.isArray(v.articles)?v.articles[0]:v.articles,url=safeVideoUrl(v.video_url),statusText='rendered',title=article?.title||'Article deleted or unavailable';
+  const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">Preview not available</div>';
   const download=url?'<a class="video-download" href="'+esc(url)+'" download target="_blank" rel="noopener">↓ Download MP4</a>':'';
   const pubs=(v.video_publications||[]).map(p=>'<span class="video-platform">'+esc(p.platform)+' · '+esc(p.status)+'</span>').join('');
   const testUpload=youtubeUploads.find(x=>x.video_job_id===v.id&&x.youtube_video_id&&['uploaded','published'].includes(x.status));
-  const privateTest=statusText==='rendered'&&url&&!testUpload?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Upload private test to YouTube</button>':'';
+  const privateTest=url&&!testUpload?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Upload private test to YouTube</button>':'';
   const publicRelease=testUpload?.status==='uploaded'?'<button class="video-public-release" data-public-release="'+esc(testUpload.id)+'" type="button">Publish this video PUBLIC</button>':'';
   const publishedLink=testUpload?.status==='published'?'<a class="video-platform" href="https://www.youtube.com/shorts/'+esc(testUpload.youtube_video_id)+'" target="_blank" rel="noopener">YouTube · PUBLIC ↗</a>':'';
-  return '<article class="video-card" data-video-card="'+esc(v.id)+'"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-'+esc(statusText)+'">'+esc(statusText.replace('_',' '))+'</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+privateTest+publicRelease+publishedLink+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
- }).join('')||'<div class="empty">No rendered videos match these filters.</div>'+(filtered.length>rows.length?'<button type="button" id="videoLoadMore" class="load-more">Load 20 more</button>':'');
+  return '<article class="video-card" data-video-card="'+esc(v.id)+'"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-rendered">rendered</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+privateTest+publicRelease+publishedLink+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
+ }).join('');
+ $('videoList').innerHTML='<button type="button" id="deleteNonRenderedVideos" class="danger-button">Delete all non-rendered video records</button>'+(cards||'<div class="empty">No rendered videos match these filters.</div>')+(filtered.length>rows.length?'<button type="button" id="videoLoadMore" class="load-more">Load 20 more</button>':'');
  $('videoList').querySelectorAll('[data-del-video]').forEach(b=>b.onclick=()=>delVideo(b.dataset.delVideo));
  $('videoList').querySelectorAll('[data-private-test]').forEach(b=>b.onclick=()=>uploadPrivateYoutubeTest(b.dataset.privateTest,b));
  $('videoList').querySelectorAll('[data-public-release]').forEach(b=>b.onclick=()=>publishYoutubePublic(b.dataset.publicRelease,b));
  $('videoLoadMore')?.addEventListener('click',()=>{videoVisible+=ADMIN_PAGE_SIZE;renderVideos()});
+ $('deleteNonRenderedVideos')?.addEventListener('click',deleteNonRenderedVideos);
  msg('videoStatus','Showing '+rows.length+' of '+filtered.length+' rendered videos');
+}
+async function deleteNonRenderedVideos(){
+ if(!confirm('PERMANENT DELETE: barcha rendered bo‘lmagan video_jobs yozuvlari (queued, processing, failed va boshqalar) hamda ularga tegishli MP4 fayllari o‘chiriladi. Rendered videolar saqlanadi. Davom etasizmi?'))return;
+ const button=$('deleteNonRenderedVideos');if(button){button.disabled=true;button.textContent='Deleting…'}
+ msg('videoStatus','Deleting non-rendered video records and stored MP4 files…');
+ try{
+  const result=await api('/.netlify/functions/media-admin',{method:'POST',body:JSON.stringify({action:'delete_non_rendered_videos'})});
+  await loadVideos();
+  msg('videoStatus',(result.deleted_count||0)+' non-rendered video records deleted. Rendered videos kept.');
+ }catch(error){if(button){button.disabled=false;button.textContent='Retry delete non-rendered records'}msg('videoStatus','Bulk delete failed: '+error.message)}
 }
 async function uploadPrivateYoutubeTest(id,button){
  const video=videos.find(v=>v.id===id),article=Array.isArray(video?.articles)?video.articles[0]:video?.articles;
