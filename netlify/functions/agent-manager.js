@@ -68,6 +68,10 @@ exports.handler = async (event) => {
       }
       if (body.name !== undefined) patch.name = String(body.name).trim().slice(0, 100);
       if (body.description !== undefined) patch.description = String(body.description).slice(0, 500);
+      if (body.module !== undefined) {
+        if (!MODULES.has(body.module)) return json(400, { error: "Invalid agent module." });
+        patch.module = body.module;
+      }
       if (body.model !== undefined) patch.model = String(body.model).trim().slice(0, 100);
       if (body.config !== undefined && body.config && typeof body.config === "object" && !Array.isArray(body.config)) {
         patch.config = {
