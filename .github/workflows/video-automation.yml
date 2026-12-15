@@ -57,7 +57,7 @@ jobs:
         run: node automation/video-pipeline.mjs
 
       - name: Publish videos to connected platforms
-        if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_social))
+        if: always() && ((github.event_name == 'schedule' && vars.ENABLE_SOCIAL_AUTO_PUBLISH == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish_social))
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
