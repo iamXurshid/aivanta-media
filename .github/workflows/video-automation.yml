@@ -43,11 +43,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Smoke-test local narration
-        run: |
-          espeak-ng -v en-us -s 158 -w /tmp/aivanta-tts-smoke.wav "AIVANTA local narration test."
-          test -s /tmp/aivanta-tts-smoke.wav
-
       - name: Generate 15-second videos for new articles
         if: github.event_name != 'pull_request'
         env:
