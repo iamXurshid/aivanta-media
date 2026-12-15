@@ -324,7 +324,7 @@ async function uploadStorage(filePath, articleId) {
 
 async function main() {
   await ensureJobs();
-  const jobs = await db("video_jobs?select=id,article_id,status,attempts&status=eq.queued&order=created_at.asc&limit=5");
+  const jobs = await db("video_jobs?select=id,article_id,status,attempts&status=eq.queued&order=created_at.asc&limit=1");
   if (!jobs.length) {
     console.log("No queued video jobs.");
     return;
