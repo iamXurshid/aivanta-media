@@ -294,9 +294,10 @@ async function setPublication(jobId, platform, patch) {
 async function main() {
   const youtubeOnly = process.env.YOUTUBE_ONLY === "true";
   if (youtubeOnly) {
-    const pacific = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    const [year, month, day] = pacific.split("-");
-    const dayStart = new Date(Date.UTC(Number(year), Number(month)-1, Number(day), 8)).toISOString();
+    const now = new Date();
+    const local = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
+    const elapsed = ((Number(local.hour) * 60 + Number(local.minute)) * 60 + Number(local.second)) * 1000;
+    const dayStart = new Date(now.getTime() - elapsed).toISOString();
     const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=100`);
     if (uploadsToday.length >= 100) {
       console.log("YouTube daily upload cap reached (100); remaining videos stay queued.");
