@@ -14,9 +14,13 @@ $('login').addEventListener('submit',async e=>{e.preventDefault();msg('authmsg',
 $('logout').onclick=async()=>{await sb.auth.signOut();check()};
 async function loadList(){
  msg('status','Loading articles…');
- const{data,error}=await sb.from('articles').select('id,title,slug,category,status,published_at,created_at,excerpt').order('created_at',{ascending:false}).limit(2000);
- if(error){msg('status','Load error: '+error.message);return}
- articles=data||[];$('articleCount').textContent=articles.length;msg('status',articles.length+' articles · all records loaded');renderArticles();
+ let all=[],from=0;
+ while(true){
+  const{data,error}=await sb.from('articles').select('id,title,slug,category,status,published_at,created_at,excerpt').order('created_at',{ascending:false}).range(from,from+999);
+  if(error){msg('status','Load error: '+error.message);return}
+  all=all.concat(data||[]);if(!data||data.length<1000)break;from+=1000;
+ }
+ articles=all;$('articleCount').textContent=articles.length;msg('status',articles.length+' articles · complete database loaded');renderArticles();
 }
 function renderArticles(){
  const q=$('articleSearch').value.trim().toLowerCase(),status=$('articleStatus').value,category=$('articleCategory').value;
