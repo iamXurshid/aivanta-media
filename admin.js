@@ -11,7 +11,7 @@ async function api(path,options={}){const{data:{session}}=await sb.auth.getSessi
 async function check(){const{data:{session}}=await sb.auth.getSession();if(session){currentUser=session.user;await showDash()}else{$('authbox').hidden=false;$('dash').hidden=true}}
 async function showDash(){$('authbox').hidden=true;$('dash').hidden=false;await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);handleYoutubeReturn()}
 async function loadYoutubeStatus(){
- try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel'):'Not connected yet.';$('connectYoutube').hidden=Boolean(data.connected);$('disconnectYoutube').hidden=!data.connected}
+ try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel')+' · video publishing permission may need reauthorization.':'Not connected yet.';$('connectYoutube').hidden=false;$('connectYoutube').textContent=data.connected?'Reauthorize YouTube ↗':'Connect YouTube ↗';$('disconnectYoutube').hidden=!data.connected}
  catch(error){$('youtubeConnectionStatus').textContent='Connection status unavailable: '+error.message}
 }
 function handleYoutubeReturn(){
