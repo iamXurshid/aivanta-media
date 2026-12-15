@@ -34,6 +34,30 @@ exports.handler = async (event) => {
     try { body = JSON.parse(event.body || "{}"); }
     catch { return json(400, { error: "Request body must be valid JSON." }); }
 
+    if (body.action === "delete_non_rendered_videos") {
+      const jobs = [];
+      const pageSize = 100;
+      for (let offset = 0; offset < 50000; offset += pageSize) {
+        const page = await rest(
+          `video_jobs?select=id,storage_path,status&or=(status.neq.rendered,status.is.null)&order=created_at.asc&limit=${pageSize}&offset=${offset}`
+        );
+        jobs.push(...(page || []));
+        if (!page || page.length < pageSize) break;
+      }
+      for (const job of jobs) {
+        if (job.storage_path) await removeStoredVideo(job.storage_path);
+      }
+      await rest("video_jobs?or=(status.neq.rendered,status.is.null)", {
+        method: "DELETE",
+        prefer: "return=minimal"
+      });
+      await audit(auth.user.id, "video.non_rendered_bulk_deleted", "video_job", null, {
+        deleted_count: jobs.length,
+        statuses_excluded: ["rendered"]
+      });
+      return json(200, { ok: true, deleted_count: jobs.length });
+    }
+
     if (body.action === "delete_video") {
       const id = String(body.video_id || "");
       if (!UUID.test(id)) return json(400, { error: "A valid video id is required." });
