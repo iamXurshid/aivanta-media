@@ -222,7 +222,7 @@ async function discoverNewsImages(article, directory) {
           if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
           const meta = info.extmetadata || {};
           const license = meta.LicenseShortName?.value || "";
-          if (!/(creative commons|public domain|cc0|\\bcc\\s*(by|zero|0|\+|[-a-z0-9. ]*)?)/i.test(license)) continue;
+          if (!/(creative commons|public domain|cc0|\bcc\s*(by|zero|0|\+|[-a-z0-9. ]*)?)/i.test(license)) continue;
           const artist = (meta.Artist?.value || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").slice(0, 90);
           await addImage(info.thumburl, [artist, license].filter(Boolean).join(" · ") || "Wikimedia Commons", license, "Wikimedia Commons");
         }
@@ -276,8 +276,8 @@ async function render(article, script, directory) {
   await synthesize(script.narration, audioPath);
   const assets = await discoverNewsImages(article, directory);
   script.visual_assets = assets.map(({ credit, license, source }) => ({ credit, license, source }));
-  const cleanHook = String(script.hook || article.title || "").replace(/[\\p{Extended_Pictographic}\\uFE0F]/gu, "").trim();
-  const cleanHeadline = String(article.title || "").replace(/[\\p{Extended_Pictographic}\\uFE0F]/gu, "").trim();
+  const cleanHook = String(script.hook || article.title || "").replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").trim();
+  const cleanHeadline = String(article.title || "").replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").trim();
   await writeFile(hookPath, wrapText(cleanHook, 22), "utf8");
   await writeFile(headlinePath, wrapText(cleanHeadline, 34), "utf8");
 
