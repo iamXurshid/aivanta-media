@@ -1,7 +1,7 @@
 const {createClient}=supabase;
 const sb=createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY);
 const $=id=>document.getElementById(id);
-let currentUser=null,articles=[],videos=[];
+let currentUser=null,articles=[],videos=[],youtubeUploads=[];
 const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function msg(id,t){$(id).textContent=t}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -11,7 +11,7 @@ async function api(path,options={}){const{data:{session}}=await sb.auth.getSessi
 async function check(){const{data:{session}}=await sb.auth.getSession();if(session){currentUser=session.user;await showDash()}else{$('authbox').hidden=false;$('dash').hidden=true}}
 async function showDash(){$('authbox').hidden=true;$('dash').hidden=false;await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);handleYoutubeReturn()}
 async function loadYoutubeStatus(){
- try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel'):'Not connected yet.';$('connectYoutube').hidden=Boolean(data.connected);$('disconnectYoutube').hidden=!data.connected}
+ try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel')+' · video publishing permission may need reauthorization.':'Not connected yet.';$('connectYoutube').hidden=false;$('connectYoutube').textContent=data.connected?'Reauthorize YouTube ↗':'Connect YouTube ↗';$('disconnectYoutube').hidden=!data.connected}
  catch(error){$('youtubeConnectionStatus').textContent='Connection status unavailable: '+error.message}
 }
 function handleYoutubeReturn(){
@@ -60,7 +60,7 @@ async function delArticle(id){const article=articles.find(a=>a.id===id);if(!conf
 $('editor').addEventListener('submit',async e=>{e.preventDefault();msg('editmsg','Saving…');const title=$('title').value.trim();const payload={title,slug:slugify($('slug').value||title),excerpt:$('excerpt').value.trim(),category:$('category').value,body:$('body').value.trim(),source_urls:$('sources').value.split(',').map(x=>x.trim()).filter(Boolean),status:$('state').value,published_at:$('state').value==='published'?new Date().toISOString():null};const q=$('articleId').value?sb.from('articles').update(payload).eq('id',$('articleId').value):sb.from('articles').insert(payload);const{error}=await q;if(error){msg('editmsg','Save failed: '+error.message);return}msg('editmsg','Saved to database!');clearForm();await loadList()});
 async function loadVideos(){
  const target=$('videoList');if(!target)return;msg('videoStatus','Loading video library…');
- try{const payload=await api('/.netlify/functions/videos');videos=payload.videos||[];$('videoCount').textContent=videos.length;renderVideos();msg('videoStatus',videos.length+' video records loaded')}
+ try{const [payload,uploads]=await Promise.all([api('/.netlify/functions/videos'),api('/.netlify/functions/youtube-private-test-list')]);videos=payload.videos||[];youtubeUploads=uploads.uploads||[];$('videoCount').textContent=videos.length;renderVideos();msg('videoStatus',videos.length+' video records loaded')}
  catch(error){msg('videoStatus','Video Library error: '+error.message);target.innerHTML='<div class="empty">Could not load videos.</div>'}
 }
 function renderVideos(){
@@ -71,11 +71,15 @@ function renderVideos(){
   const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">'+(statusText==='failed'?'Video generation failed':'Preview not available')+'</div>';
   const download=url?'<a class="video-download" href="'+esc(url)+'" download target="_blank" rel="noopener">↓ Download MP4</a>':'';
   const pubs=(v.video_publications||[]).map(p=>'<span class="video-platform">'+esc(p.platform)+' · '+esc(p.status)+'</span>').join('');
-  const privateTest=statusText==='rendered'&&url?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Upload private test to YouTube</button>':'';
-  return '<article class="video-card" data-video-card="'+esc(v.id)+'"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-'+esc(statusText)+'">'+esc(statusText.replace('_',' '))+'</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+privateTest+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
+  const testUpload=youtubeUploads.find(x=>x.video_job_id===v.id&&x.youtube_video_id&&['uploaded','published'].includes(x.status));
+  const privateTest=statusText==='rendered'&&url&&!testUpload?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Upload private test to YouTube</button>':'';
+  const publicRelease=testUpload?.status==='uploaded'?'<button class="video-public-release" data-public-release="'+esc(testUpload.id)+'" type="button">Publish this video PUBLIC</button>':'';
+  const publishedLink=testUpload?.status==='published'?'<a class="video-platform" href="https://www.youtube.com/shorts/'+esc(testUpload.youtube_video_id)+'" target="_blank" rel="noopener">YouTube · PUBLIC ↗</a>':'';
+  return '<article class="video-card" data-video-card="'+esc(v.id)+'"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-'+esc(statusText)+'">'+esc(statusText.replace('_',' '))+'</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+privateTest+publicRelease+publishedLink+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
  }).join('')||'<div class="empty">No videos match these filters.</div>';
  $('videoList').querySelectorAll('[data-del-video]').forEach(b=>b.onclick=()=>delVideo(b.dataset.delVideo));
  $('videoList').querySelectorAll('[data-private-test]').forEach(b=>b.onclick=()=>uploadPrivateYoutubeTest(b.dataset.privateTest,b));
+ $('videoList').querySelectorAll('[data-public-release]').forEach(b=>b.onclick=()=>publishYoutubePublic(b.dataset.publicRelease,b));
  msg('videoStatus',rows.length+' of '+videos.length+' videos shown');
 }
 async function uploadPrivateYoutubeTest(id,button){
@@ -96,9 +100,22 @@ async function uploadPrivateYoutubeTest(id,button){
   if(result?.status==='failed')throw new Error(result.error||'YouTube upload failed.');
   if(result?.status!=='uploaded'||!result.permalink)throw new Error('Upload is still processing. Refresh the video list and check the upload status later.');
   button.textContent='Private test uploaded ✓';button.disabled=true;
+  await loadVideos();
   const link=document.createElement('a');link.href=result.permalink;link.target='_blank';link.rel='noopener';link.textContent='Open private YouTube test ↗';link.className='video-platform';button.insertAdjacentElement('afterend',link);
   msg('videoStatus','Private YouTube test uploaded. Visibility: PRIVATE. '+(result.video_id||''));
  }catch(error){button.disabled=false;button.textContent='Retry private YouTube test';msg('videoStatus','Private upload failed: '+error.message)}
+}
+async function publishYoutubePublic(uploadId,button){
+ const upload=youtubeUploads.find(x=>x.id===uploadId);
+ if(!upload||upload.status!=='uploaded'){msg('videoStatus','Only a completed private test upload can be published.');return}
+ if(!confirm('FINAL CONFIRMATION: Publish this video PUBLIC on YouTube now? Anyone may watch it. This cannot be undone automatically.'))return;
+ button.disabled=true;button.textContent='Publishing PUBLIC…';msg('videoStatus','Changing YouTube visibility to PUBLIC…');
+ try{
+  const result=await api('/.netlify/functions/youtube-private-test-publish',{method:'POST',body:JSON.stringify({upload_id:uploadId})});
+  if(result.status!=='published'||!result.permalink)throw new Error('YouTube did not confirm public visibility.');
+  await loadVideos();
+  msg('videoStatus','Published PUBLIC on YouTube: '+result.video_id);
+ }catch(error){button.disabled=false;button.textContent='Retry public release';msg('videoStatus','Public release failed: '+error.message)}
 }
 async function delVideo(id){if(!confirm('Delete this video and its MP4 file permanently? The article will remain.'))return;msg('videoStatus','Deleting video…');try{await api('/.netlify/functions/media-admin',{method:'POST',body:JSON.stringify({action:'delete_video',video_id:id})});await loadVideos();msg('videoStatus','Video and MP4 deleted.')}catch(e){msg('videoStatus','Delete failed: '+e.message)}}
 ['videoSearch','videoStatusFilter','videoCategoryFilter'].forEach(id=>$(id).addEventListener(id==='videoSearch'?'input':'change',renderVideos));
