@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080d16">
+  <title>AIVANTA Platform</title>
+  <link rel="stylesheet" href="platform.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">AI<span>VANTA</span></a>
+    <div class="bar-right"><span class="live-dot"></span><span>PLATFORM CONTROL</span><a href="/agents.html">AI Agent Manager ↗</a><a href="/admin.html">Editorial admin ↗</a></div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <div class="eyebrow">FULL ECOSYSTEM · CONTROL CENTER</div>
+      <h1>Platform <i>overview.</i></h1>
+      <p>One place to monitor AIVANTA workspaces, AI agents, runs and content assets.</p>
+    </section>
+    <section id="login-panel" class="panel login-panel">
+      <h2>Administrator sign in</h2>
+      <p>Sign in with the authorized AIVANTA Supabase account.</p>
+      <form id="login-form">
+        <label>Email<input id="email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in <span>↗</span></button>
+      </form>
+      <div id="login-message" class="message" role="status"></div>
+    </section>
+    <section id="dashboard" hidden>
+      <div class="toolbar"><div><span class="eyebrow">SYSTEM SNAPSHOT</span><div id="welcome" class="welcome">Welcome back</div></div><div class="toolbar-actions"><a class="button secondary" href="/agents.html">Manage AI agents ↗</a><button id="refresh" class="button secondary">Refresh data</button><button id="logout" class="button secondary">Sign out</button></div></div>
+      <div id="notice" class="notice" role="status">Loading platform data…</div>
+      <div class="metrics">
+        <article class="metric"><span>Workspaces</span><strong id="workspaces-count">—</strong><small>Registered environments</small></article>
+        <article class="metric"><span>AI agents</span><strong id="agents-count">—</strong><small>Configured agents</small></article>
+        <article class="metric"><span>Agent runs</span><strong id="runs-count">—</strong><small>Execution records</small></article>
+        <article class="metric"><span>Content assets</span><strong id="assets-count">—</strong><small>Editorial and media assets</small></article>
+      </div>
+      <div class="grid">
+        <section class="panel"><div class="panel-heading"><div><span class="eyebrow">AUTOMATION</span><h2>Recent agent runs</h2></div><span class="pill">LIVE DATABASE</span></div><div id="runs-list" class="rows"><div class="empty">No data loaded.</div></div></section>
+        <section class="panel"><div class="panel-heading"><div><span class="eyebrow">ORCHESTRATION</span><h2>Registered agents</h2></div><span class="pill">AGENT REGISTRY</span></div><div id="agents-list" class="rows"><div class="empty">No data loaded.</div></div></section>
+      </div>
+      <section class="panel workspace-panel"><div class="panel-heading"><div><span class="eyebrow">ENVIRONMENTS</span><h2>Workspaces</h2></div></div><div id="workspace-list" class="rows"><div class="empty">No data loaded.</div></div></section>
+      <footer> AIVANTA Core · Foundation 0.1.0 <span id="last-updated"></span></footer>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    window.AIVANTA_SUPABASE_URL = "https://jmeiqyktdzbrcbbrbdtl.supabase.co";
+    window.AIVANTA_SUPABASE_KEY = "sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";
+  </script>
+  <script src="platform.js"></script>
+</body>
+</html>
