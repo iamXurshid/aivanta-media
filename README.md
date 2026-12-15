@@ -59,3 +59,15 @@ The netlify/functions/articles.js endpoint reads published articles from Supabas
 4. Public homepage includes Submit News. Submission is saved and sent to Telegram with ACCEPT/CANCEL buttons. Only IDs listed in TELEGRAM_ADMIN_IDS can act on them. ACCEPT invokes Gemini, publishes immediately, and labels the article With Follower; CANCEL prevents publishing.
 
 Security note: The webhook rejects requests without a matching secret token. Keep news_submissions without public RLS policies; Netlify functions access it via service role.
+
+
+## AIVANTA Full Ecosystem Foundation
+
+The `feat/full-ecosystem-foundation` branch introduces the modular ecosystem architecture, an additive Supabase Core migration, a minimal platform health endpoint (`/.netlify/functions/health`), and server-side environment/deployment guidance.
+
+- Architecture: `docs/architecture/ECOSYSTEM.md`
+- Environment and deployment checklist: `docs/operations/ENVIRONMENT.md`
+- Core database migration: `supabase/migrations/202612150001_aivanta_core.sql`
+- Health endpoint: `netlify/functions/health.js`
+
+The migration adds workspace, membership, AI agent, agent run, content asset, revenue event, reward ledger and audit event foundations. Apply it in Supabase only after reviewing the migration and confirming the target project. Existing newsroom tables are not modified.
