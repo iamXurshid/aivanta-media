@@ -3,6 +3,15 @@
 -- This creates the initial AIVANTA workspace and grants its owner membership.
 -- Change the email below if your authorized admin account uses another address.
 
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admin_users enable row level security;
+drop policy if exists "admin can read own access" on public.admin_users;
+create policy "admin can read own access" on public.admin_users
+  for select to authenticated using (user_id = auth.uid());
+
 do $$
 declare
   owner_id uuid;
