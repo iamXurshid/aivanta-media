@@ -3,7 +3,8 @@ const sb=createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let currentUser=null,articles=[],videos=[],youtubeUploads=[],articleVisible=20,videoVisible=20;
 const ADMIN_PAGE_SIZE=20;
-const newestFirst=(a,b)=>new Date(b.published_at||b.rendered_at||b.created_at||0)-new Date(a.published_at||a.rendered_at||a.created_at||0);
+const newestFirst=(a,b)=>new Date(b.published_at||b.created_at||0)-new Date(a.published_at||a.created_at||0);
+const newestVideoFirst=(a,b)=>new Date(b.rendered_at||b.created_at||0)-new Date(a.rendered_at||a.created_at||0);
 const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function msg(id,t){$(id).textContent=t}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -65,12 +66,12 @@ async function delArticle(id){const article=articles.find(a=>a.id===id);if(!conf
 $('editor').addEventListener('submit',async e=>{e.preventDefault();msg('editmsg','Saving…');const title=$('title').value.trim();const payload={title,slug:slugify($('slug').value||title),excerpt:$('excerpt').value.trim(),category:$('category').value,body:$('body').value.trim(),source_urls:$('sources').value.split(',').map(x=>x.trim()).filter(Boolean),status:$('state').value,published_at:$('state').value==='published'?new Date().toISOString():null};const q=$('articleId').value?sb.from('articles').update(payload).eq('id',$('articleId').value):sb.from('articles').insert(payload);const{error}=await q;if(error){msg('editmsg','Save failed: '+error.message);return}msg('editmsg','Saved to database!');clearForm();await loadList()});
 async function loadVideos(){
  const target=$('videoList');if(!target)return;msg('videoStatus','Loading video library…');
- try{const [payload,uploads]=await Promise.all([api('/.netlify/functions/videos'),api('/.netlify/functions/youtube-private-test-list')]);videos=(payload.videos||[]).filter(v=>v.status==='rendered').sort(newestFirst);videoVisible=20;youtubeUploads=uploads.uploads||[];$('videoCount').textContent=videos.length;renderVideos();msg('videoStatus',videos.length+' video records loaded')}
+ try{const [payload,uploads]=await Promise.all([api('/.netlify/functions/videos'),api('/.netlify/functions/youtube-private-test-list')]);videos=(payload.videos||[]).filter(v=>v.status==='rendered').sort(newestVideoFirst);videoVisible=20;youtubeUploads=uploads.uploads||[];$('videoCount').textContent=videos.length;renderVideos();msg('videoStatus',videos.length+' video records loaded')}
  catch(error){msg('videoStatus','Video Library error: '+error.message);target.innerHTML='<div class="empty">Could not load videos.</div>'}
 }
 function renderVideos(){
  const q=$('videoSearch').value.trim().toLowerCase(),category=$('videoCategoryFilter').value;
- const filtered=videos.filter(v=>{const a=Array.isArray(v.articles)?v.articles[0]:v.articles;return v.status==='rendered'&&(category==='all'||a?.category===category)&&(!q||[a?.title,a?.slug].some(x=>String(x||'').toLowerCase().includes(q)))}).sort(newestFirst);
+ const filtered=videos.filter(v=>{const a=Array.isArray(v.articles)?v.articles[0]:v.articles;return v.status==='rendered'&&(category==='all'||a?.category===category)&&(!q||[a?.title,a?.slug].some(x=>String(x||'').toLowerCase().includes(q)))}).sort(newestVideoFirst);
  const rows=filtered.slice(0,videoVisible);
  const cards=rows.map(v=>{
   const article=Array.isArray(v.articles)?v.articles[0]:v.articles,url=safeVideoUrl(v.video_url),statusText='rendered',title=article?.title||'Article deleted or unavailable';
