@@ -79,15 +79,15 @@ function renderVideos(){
   const download=url?'<a class="video-download" href="'+esc(url)+'" download target="_blank" rel="noopener">↓ Download MP4</a>':'';
   const pubs=(v.video_publications||[]).map(p=>'<span class="video-platform">'+esc(p.platform)+' · '+esc(p.status)+'</span>').join('');
   const testUpload=youtubeUploads.find(x=>x.video_job_id===v.id&&x.youtube_video_id&&['uploaded','published'].includes(x.status));
-  const privateTest=url&&!testUpload?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Upload private test to YouTube</button>':'';
-  const publicRelease=testUpload?.status==='uploaded'?'<button class="video-public-release" data-public-release="'+esc(testUpload.id)+'" type="button">Publish this video PUBLIC</button>':'';
+  const privateTest=url&&!testUpload?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Publish PUBLIC on YouTube</button>':'';
+  const publicRelease='';
   const publishedLink=testUpload?.status==='published'?'<a class="video-platform" href="https://www.youtube.com/shorts/'+esc(testUpload.youtube_video_id)+'" target="_blank" rel="noopener">YouTube · PUBLIC ↗</a>':'';
   return '<article class="video-card" data-video-card="'+esc(v.id)+'"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-rendered">rendered</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+privateTest+publicRelease+publishedLink+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
  }).join('');
  $('videoList').innerHTML='<button type="button" id="deleteNonRenderedVideos" class="danger-button">Delete all non-rendered video records</button>'+(cards||'<div class="empty">No rendered videos match these filters.</div>')+(filtered.length>rows.length?'<button type="button" id="videoLoadMore" class="load-more">Load 20 more</button>':'');
  $('videoList').querySelectorAll('[data-del-video]').forEach(b=>b.onclick=()=>delVideo(b.dataset.delVideo));
- $('videoList').querySelectorAll('[data-private-test]').forEach(b=>b.onclick=()=>uploadPrivateYoutubeTest(b.dataset.privateTest,b));
- $('videoList').querySelectorAll('[data-public-release]').forEach(b=>b.onclick=()=>publishYoutubePublic(b.dataset.publicRelease,b));
+ $('videoList').querySelectorAll('[data-private-test]').forEach(b=>b.onclick=()=>publishYoutubePublicDirect(b.dataset.privateTest,b));
+
  $('videoLoadMore')?.addEventListener('click',()=>{videoVisible+=ADMIN_PAGE_SIZE;renderVideos()});
  $('deleteNonRenderedVideos')?.addEventListener('click',deleteNonRenderedVideos);
  msg('videoStatus','Showing '+rows.length+' of '+filtered.length+' rendered videos');
@@ -102,28 +102,27 @@ async function deleteNonRenderedVideos(){
   msg('videoStatus',(result.deleted_count||0)+' non-rendered video records deleted. Rendered videos kept.');
  }catch(error){if(button){button.disabled=false;button.textContent='Retry delete non-rendered records'}msg('videoStatus','Bulk delete failed: '+error.message)}
 }
-async function uploadPrivateYoutubeTest(id,button){
+async function publishYoutubePublicDirect(id,button){
  const video=videos.find(v=>v.id===id),article=Array.isArray(video?.articles)?video.articles[0]:video?.articles;
- if(!video||video.status!=='rendered'||!safeVideoUrl(video.video_url)){msg('videoStatus','Only rendered videos with a valid MP4 URL can be uploaded.');return}
- if(!confirm('Upload "'+(article?.title||'this video')+'" to YouTube as PRIVATE? It will not be publicly visible.'))return;
- button.disabled=true;button.textContent='Uploading private test…';msg('videoStatus','Uploading private test to YouTube. Please keep this page open…');
+ if(!video||video.status!=='rendered'||!safeVideoUrl(video.video_url)){msg('videoStatus','Only rendered videos with a valid MP4 URL can be published.');return}
+ if(!confirm('Publish "'+(article?.title||'this video')+'" PUBLIC on YouTube now? Anyone may watch it.'))return;
+ button.disabled=true;button.textContent='Publishing PUBLIC…';msg('videoStatus','Uploading directly as PUBLIC to YouTube…');
  try{
   const started=await api('/.netlify/functions/youtube-private-test-start',{method:'POST',body:JSON.stringify({video_job_id:id})});
-  const uploadId=started.upload_id;if(!uploadId)throw new Error('Upload task was not created.');
+  const uploadId=started.upload_id;if(!uploadId)throw new Error('Public upload task was not created.');
   let result=null;
   for(let attempt=0;attempt<90;attempt++){
    await new Promise(resolve=>setTimeout(resolve,4000));
    result=await api('/.netlify/functions/youtube-private-test-status?id='+encodeURIComponent(uploadId));
-   if(result.status==='uploaded'||result.status==='failed')break;
-   msg('videoStatus','YouTube private test upload: '+result.status+'…');
+   if(result.status==='published'||result.status==='failed')break;
+   msg('videoStatus','YouTube public upload: '+result.status+'…');
   }
-  if(result?.status==='failed')throw new Error(result.error||'YouTube upload failed.');
-  if(result?.status!=='uploaded'||!result.permalink)throw new Error('Upload is still processing. Refresh the video list and check the upload status later.');
-  button.textContent='Private test uploaded ✓';button.disabled=true;
+  if(result?.status==='failed')throw new Error(result.error||'YouTube public upload failed.');
+  if(result?.status!=='published'||!result.permalink)throw new Error('Upload is still processing. Refresh the video list and check later.');
   await loadVideos();
-  const link=document.createElement('a');link.href=result.permalink;link.target='_blank';link.rel='noopener';link.textContent='Open private YouTube test ↗';link.className='video-platform';button.insertAdjacentElement('afterend',link);
-  msg('videoStatus','Private YouTube test uploaded. Visibility: PRIVATE. '+(result.video_id||''));
- }catch(error){button.disabled=false;button.textContent='Retry private YouTube test';msg('videoStatus','Private upload failed: '+error.message)}
+  msg('videoStatus','Published PUBLIC on YouTube: '+result.video_id);
+  const link=document.createElement('a');link.href=result.permalink;link.target='_blank';link.rel='noopener';link.textContent='Open PUBLIC YouTube Short ↗';link.className='video-platform';button.insertAdjacentElement('afterend',link);
+ }catch(error){button.disabled=false;button.textContent='Retry PUBLIC YouTube publish';msg('videoStatus','Public upload failed: '+error.message)}
 }
 async function publishYoutubePublic(uploadId,button){
  const upload=youtubeUploads.find(x=>x.id===uploadId);
