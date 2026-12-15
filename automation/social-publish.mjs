@@ -9,7 +9,7 @@ const graphVersion = process.env.META_GRAPH_API_VERSION || "v24.0";
 async function db(path, options = {}) {
   const response = await fetch(`${base}/rest/v1/${path}`, {
     ...options,
-    headers: { ...dbHeaders, ...(options.headers || {}) },
+    headers: { ...dbHeaders, Prefer: options.prefer || "return=representation", ...(options.headers || {}) },
     signal: AbortSignal.timeout(30000),
   });
   const text = await response.text();
