@@ -27,8 +27,12 @@ export async function startAgentRun({ agentKey, name, module, model, input = {} 
     const workspaceId = workspaces?.[0]?.id;
     if (!workspaceId) return null;
 
-    let agents = await request(`ai_agents?workspace_id=eq.${workspaceId}&agent_key=eq.${encodeURIComponent(agentKey)}&select=id&limit=1`);
+    let agents = await request(`ai_agents?workspace_id=eq.${workspaceId}&agent_key=eq.${encodeURIComponent(agentKey)}&select=id,status&limit=1`);
     let agentId = agents?.[0]?.id;
+    if (agentId && agents[0].status !== "active") {
+      console.log(`Managed agent ${agentKey} is ${agents[0].status}; scheduled workflow paused.`);
+      return { workspaceId, agentId, disabled: true };
+    }
     if (!agentId) {
       const created = await request("ai_agents", {
         method: "POST",
