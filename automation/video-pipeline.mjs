@@ -106,6 +106,23 @@ async function synthesize(text, outputPath) {
   ]);
 }
 
+function wrapText(value, maxChars) {
+  const words = String(value || "").trim().split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxChars && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.join("\\n");
+}
+
 function escapeDrawtext(value) {
   return String(value || "").replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/\n/g, " ");
 }
@@ -140,16 +157,18 @@ async function render(article, script, directory) {
     }
   }
 
-  const hook = escapeDrawtext(script.hook || article.title);
-  const headline = escapeDrawtext(article.title);
+  const hookPath = join(directory, "hook.txt");
+  const headlinePath = join(directory, "headline.txt");
+  await writeFile(hookPath, wrapText(script.hook || article.title, 18), "utf8");
+  await writeFile(headlinePath, wrapText(article.title, 30), "utf8");
   const baseFilter = [
     "scale=1080:1920:force_original_aspect_ratio=increase",
     "crop=1080:1920",
     "zoompan=z='min(zoom+0.0007,1.08)':d=450:s=1080x1920:fps=30",
     "eq=contrast=1.08:saturation=0.9:brightness=-0.08",
     "drawbox=x=0:y=0:w=1080:h=1920:color=0x061225@0.28:t=fill",
-    `drawtext=text='${hook}':font='DejaVu Sans':fontcolor=white:fontsize=78:line_spacing=18:x=(w-text_w)/2:y=h*0.24:box=1:boxcolor=0x071426@0.62:boxborderw=34`,
-    `drawtext=text='${headline}':font='DejaVu Sans':fontcolor=white:fontsize=42:line_spacing=12:x=80:y=h*0.72:w=920:box=1:boxcolor=0x071426@0.72:boxborderw=24`,
+    `drawtext=textfile='${hookPath}':font='DejaVu Sans':fontcolor=white:fontsize=78:line_spacing=18:x=(w-text_w)/2:y=h*0.24:box=1:boxcolor=0x071426@0.62:boxborderw=34`,
+    `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=42:line_spacing=12:x=80:y=h*0.72:box=1:boxcolor=0x071426@0.72:boxborderw=24`,
     "fade=t=in:st=0:d=0.45",
     "fade=t=out:st=14.4:d=0.6",
   ].join(",");
