@@ -37,11 +37,11 @@ exports.handler = async (event) => {
     const bytes = Buffer.from(await file.arrayBuffer());
     if (!bytes.length || bytes.length > max) throw new Error("MP4 is empty or exceeds the 64 MB limit.");
     const token = await accessToken(), article = Array.isArray(job.articles) ? job.articles[0] : job.articles, script = job.script || {};
-    const title = String(script.title || article?.title || "AIVANTA private test").slice(0, 100);
-    const description = String(script.caption || article?.excerpt || "AIVANTA private upload test.").slice(0, 4500);
+    const title = String(script.title || article?.title || "AIVANTA").slice(0, 100);
+    const description = String(script.caption || article?.excerpt || "AIVANTA").slice(0, 4500);
     const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": String(bytes.length) },
-      body: JSON.stringify({ snippet: { title, description, tags: ["AIVANTA", "Private Test"], categoryId: "28" }, status: { privacyStatus: "private", selfDeclaredMadeForKids: false } }),
+      body: JSON.stringify({ snippet: { title, description, tags: ["AIVANTA", "AI", "Technology", "Shorts"], categoryId: "28" }, status: { privacyStatus: "public", selfDeclaredMadeForKids: false } }),
       signal: AbortSignal.timeout(30000)
     });
     if (!init.ok) throw new Error(`YouTube upload initialization failed (HTTP ${init.status}): ${(await init.text()).slice(0, 500)}`);
@@ -50,9 +50,9 @@ exports.handler = async (event) => {
     const uploaded = await fetch(url, { method: "PUT", headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.length) }, body: bytes, signal: AbortSignal.timeout(180000) });
     const result = await uploaded.json().catch(() => ({}));
     if (!uploaded.ok || !result.id) throw new Error(`YouTube upload failed (HTTP ${uploaded.status}): ${JSON.stringify(result).slice(0, 600)}`);
-    await patchUpload(id, { status: "uploaded", youtube_video_id: result.id, error_message: null });
+    await patchUpload(id, { status: "published", youtube_video_id: result.id, published_at: new Date().toISOString(), error_message: null });
   } catch (error) {
-    console.error("YouTube private test upload failed:", error.message);
+    console.error("YouTube public upload failed:", error.message);
     if (id) try { await patchUpload(id, { status: "failed", error_message: String(error.message).slice(0, 800) }); } catch (e) { console.error("Could not save upload failure:", e.message); }
   }
 };
