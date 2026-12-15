@@ -3,6 +3,7 @@ const { json, rest, authorize, audit } = require("./_shared/aivanta");
 
 const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
+  "https://www.googleapis.com/auth/youtube.force-ssl",
   "https://www.googleapis.com/auth/youtube.readonly"
 ];
 
