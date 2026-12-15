@@ -47,7 +47,7 @@ async function saveToken(platform, token) {
     body: JSON.stringify({
       platform,
       access_token: token.access_token,
-      refresh_token: token.refresh_token || null,
+      ...(token.refresh_token ? { refresh_token: token.refresh_token } : {}),
       expires_at: token.expires_in ? new Date(Date.now() + token.expires_in * 1000).toISOString() : null,
       refresh_expires_at: token.refresh_expires_in ? new Date(Date.now() + token.refresh_expires_in * 1000).toISOString() : null,
       updated_at: new Date().toISOString(),
@@ -119,16 +119,19 @@ async function finishDistributionRun(context, status, output, error = null) {
 }
 
 async function youtubeAccessToken() {
-  const { YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN } = process.env;
-  if (!YOUTUBE_CLIENT_ID || !YOUTUBE_CLIENT_SECRET || !YOUTUBE_REFRESH_TOKEN) {
-    throw new Error("Missing YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET or YOUTUBE_REFRESH_TOKEN.");
+  const cached = await cachedToken("youtube");
+  const refreshToken = cached?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN;
+  if (!process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET || !refreshToken) {
+    throw new Error("Connect the YouTube channel in AIVANTA Admin and ensure YOUTUBE_CLIENT_ID/YOUTUBE_CLIENT_SECRET are configured.");
   }
   const data = await form("https://oauth2.googleapis.com/token", {
-    client_id: YOUTUBE_CLIENT_ID,
-    client_secret: YOUTUBE_CLIENT_SECRET,
-    refresh_token: YOUTUBE_REFRESH_TOKEN,
+    client_id: process.env.YOUTUBE_CLIENT_ID,
+    client_secret: process.env.YOUTUBE_CLIENT_SECRET,
+    refresh_token: refreshToken,
     grant_type: "refresh_token",
   });
+  if (!data.access_token) throw new Error("Google did not return a YouTube access token.");
+  await saveToken("youtube", { access_token: data.access_token, expires_in: data.expires_in });
   return data.access_token;
 }
 async function publishYoutube(job, article, script, videoBytes) {
