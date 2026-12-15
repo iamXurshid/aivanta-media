@@ -165,8 +165,8 @@ async function discoverNewsImages(article, directory) {
       });
       if (!response.ok) continue;
       const html = (await response.text()).slice(0, 1_500_000);
-      const tags = [...html.matchAll(/<meta\\b[^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi)].map(m => m[0]);
-      const reverseTags = [...html.matchAll(/<meta\\b[^>]*content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi)].map(m => m[1]);
+      const tags = [...html.matchAll(/<meta\b[^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi)].map(m => m[0]);
+      const reverseTags = [...html.matchAll(/<meta\b[^>]*content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi)].map(m => m[1]);
       const candidates = [];
       for (const tag of tags) {
         const match = tag.match(/content=["']([^"']+)["']/i);
@@ -186,7 +186,7 @@ async function discoverNewsImages(article, directory) {
 
   // Fill remaining slots with explicitly reusable Wikimedia Commons images.
   if (assets.length < 3) {
-    const words = String(article.title || "").replace(/[^\\p{L}\\p{N} ]/gu, " ").split(/\\s+/).filter(word => word.length > 3).slice(0, 8);
+    const words = String(article.title || "").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(word => word.length > 3).slice(0, 8);
     const queries = [words.slice(0, 5).join(" "), words.slice(0, 3).join(" "), article.category].filter(Boolean);
     for (const query of queries) {
       if (assets.length >= 4) break;
@@ -206,7 +206,7 @@ async function discoverNewsImages(article, directory) {
         for (const page of Object.values(data.query?.pages || {})) {
           if (assets.length >= 4) break;
           const info = page.imageinfo?.[0];
-          if (!info?.thumburl || !/^image\\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
+          if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
           const meta = info.extmetadata || {};
           const license = meta.LicenseShortName?.value || "";
           if (!/creative commons|public domain|cc0/i.test(license)) continue;
@@ -242,7 +242,7 @@ function wrapText(value, maxChars) {
 }
 
 function escapeDrawtext(value) {
-  return String(value || "").replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/\n/g, " ");
+  return String(value || "").replace(/\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/\n/g, " ");
 }
 
 function run(command, args) {
