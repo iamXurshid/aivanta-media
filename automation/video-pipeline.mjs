@@ -156,13 +156,28 @@ async function discoverNewsImages(article, directory) {
     }
   };
 
+  // Recover images embedded in article HTML/Markdown as well as the primary image.
+  const embedded = [];
+  const body = String(article.body || "");
+  for (const match of body.matchAll(/!\\[[^\\]]*\\]\\((https?:\\/\\/[^\\s)]+)[^)]*\\)|<img\\b[^>]*src=[\"'](https?:\\/\\/[^\"']+)[\"'][^>]*>/gi)) {
+    const candidate = match[1] || match[2];
+    if (candidate) embedded.push(candidate.replace(/&amp;/g, "&"));
+  }
+  for (const url of embedded.slice(0, 8)) {
+    await addImage(url, "Article image", "Publisher image", "article_body");
+    if (assets.length >= 4) break;
+  }
+
   // Prefer the publisher's own article image first.
   if (article.image_url && /^https:\/\//i.test(article.image_url)) {
     await addImage(article.image_url, "Source article", "Publisher image", "article.image_url");
   }
 
-  // Many RSS records omit image_url. Recover Open Graph / Twitter images from source pages.
-  for (const sourceUrl of (article.source_urls || []).slice(0, 4)) {
+  // Recover Open Graph and editorial images from source pages.
+  const sourceUrls = (Array.isArray(article.source_urls) ? article.source_urls : [article.source_urls])
+    .map(item => typeof item === "string" ? item : item?.url || item?.href || "")
+    .filter(Boolean);
+  for (const sourceUrl of sourceUrls.slice(0, 4)) {
     if (assets.length >= 3 || !/^https:\/\//i.test(sourceUrl)) continue;
     try {
       const response = await fetch(sourceUrl, {
@@ -180,6 +195,14 @@ async function discoverNewsImages(article, directory) {
         if (match) candidates.push(match[1]);
       }
       candidates.push(...reverseTags);
+      // Inspect editorial image tags too; avoid obvious logos, avatars and trackers.
+      for (const match of html.matchAll(/<img\\b([^>]{0,1800})>/gi)) {
+        const attrs = match[1];
+        const src = attrs.match(/(?:src|data-src|data-original)=[\"']([^\"']+)[\"']/i)?.[1];
+        const alt = attrs.match(/alt=[\"']([^\"']*)[\"']/i)?.[1] || "";
+        const size = attrs.match(/(?:width|height)=[\"']?(\\d{2,4})/i)?.[1];
+        if (src && (!size || Number(size) >= 250) && !/logo|avatar|icon|pixel|tracking|author/i.test(alt)) candidates.push(src);
+      }
       for (const candidate of candidates) {
         let imageUrl;
         try { imageUrl = new URL(candidate.replace(/&amp;/g, "&"), response.url || sourceUrl).href; } catch { continue; }
@@ -193,8 +216,8 @@ async function discoverNewsImages(article, directory) {
 
   // Fill remaining slots with explicitly reusable Wikimedia Commons images.
   if (assets.length < 3) {
-    const words = String(article.title || "").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(word => word.length > 3).slice(0, 8);
-    const queries = [words.slice(0, 5).join(" "), words.slice(0, 3).join(" "), article.category].filter(Boolean);
+    const words = String(article.title || "").replace(/[^\\p{L}\\p{N} ]/gu, " ").split(/\\s+/).filter(word => word.length > 2).slice(0, 12);
+    const queries = [words.slice(0, 6).join(" "), words.slice(0, 4).join(" "), words.slice(0, 2).join(" "), article.category, "technology artificial intelligence computer"].filter(Boolean);
     for (const query of queries) {
       if (assets.length >= 4) break;
       const endpoint = new URL("https://commons.wikimedia.org/w/api.php");
@@ -262,6 +285,22 @@ function run(command, args) {
   });
 }
 
+function captionTimeline(narration, totalSeconds = 15) {
+  const words = String(narration || "").trim().split(/\\s+/).filter(Boolean);
+  const chunkCount = Math.min(5, Math.max(3, Math.ceil(words.length / 6)));
+  const chunks = [];
+  const perChunk = Math.ceil(words.length / chunkCount);
+  for (let i = 0; i < words.length; i += perChunk) chunks.push(words.slice(i, i + perChunk).join(" "));
+  const weights = chunks.map(chunk => chunk.split(/\\s+/).length);
+  const total = weights.reduce((sum, value) => sum + value, 0) || 1;
+  let cursor = 0;
+  return chunks.map((text, index) => {
+    const start = cursor;
+    cursor += totalSeconds * weights[index] / total;
+    return { text, start, end: index === chunks.length - 1 ? totalSeconds : cursor };
+  });
+}
+
 async function render(article, script, directory) {
   const audioPath = join(directory, "voice.wav");
   const videoPath = join(directory, "short.mp4");
@@ -269,6 +308,13 @@ async function render(article, script, directory) {
   const headlinePath = join(directory, "headline.txt");
   await synthesize(script.narration, audioPath);
   const assets = await discoverNewsImages(article, directory);
+  const captions = captionTimeline(script.narration, 15);
+  const captionFiles = [];
+  for (let i = 0; i < captions.length; i++) {
+    const path = join(directory, `caption-${i}.txt`);
+    await writeFile(path, wrapText(captions[i].text, 30), "utf8");
+    captionFiles.push(path);
+  }
   script.visual_assets = assets.map(({ credit, license, source }) => ({ credit, license, source }));
   await writeFile(hookPath, wrapText(script.hook || article.title, 22), "utf8");
   await writeFile(headlinePath, wrapText(article.title, 34), "utf8");
@@ -286,7 +332,14 @@ async function render(article, script, directory) {
       "eq=contrast=1.06:saturation=1.02:brightness=-0.06",
       "drawbox=x=0:y=0:w=1080:h=1920:color=0x061225@0.22:t=fill",
       `drawtext=textfile='${hookPath}':font='DejaVu Sans':fontcolor=white:fontsize=70:line_spacing=16:x=(w-text_w)/2:y=h*0.12:box=1:boxcolor=0x071426@0.58:boxborderw=28`,
-      `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=38:line_spacing=10:x=70:y=h*0.72:box=1:boxcolor=0x071426@0.72:boxborderw=22`,
+      `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=38:line_spacing=10:x=70:y=h*0.78:box=1:boxcolor=0x071426@0.72:boxborderw=22`,
+      ...captions.flatMap((caption, captionIndex) => {
+        const segmentStart = i * duration;
+        const localStart = Math.max(0, caption.start - segmentStart);
+        const localEnd = Math.min(duration, caption.end - segmentStart);
+        if (localEnd <= localStart) return [];
+        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\\\\,${localStart.toFixed(2)}\\\\,${localEnd.toFixed(2)})'`];
+      }),
       `drawtext=textfile='${creditPath}':font='DejaVu Sans':fontcolor=white@0.82:fontsize=19:x=48:y=h-64:box=1:boxcolor=black@0.45:boxborderw=10`,
       "fade=t=in:st=0:d=0.22", `fade=t=out:st=${Math.max(0.1,duration-0.22)}:d=0.22`,
     ].join(",");
