@@ -28,8 +28,8 @@ if(!known.ok){console.error("DB read failed",known.status,await known.text());pr
 const seen=new Set((await known.json()).map(a=>a.slug)),picked=[];
 for(const n of collected){const slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80);if(!seen.has(slug)){seen.add(slug);picked.push(n)}}
 if(!picked.length){console.log("No unseen news candidates");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
-const candidate=picked.slice(0,12);
-const prompt="You are AIVANTA's technology news editor. Select and write UP TO 4 different high-quality, current, non-duplicate stories from candidates. Prefer important AI/technology news, variety of topics and sources, skip weak stories. Return ONLY valid JSON as an array of article objects (empty array if nothing worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 sentences), body (Markdown, 350-600 words, factual, no invented quotes/details; disclose if source details are limited), category (AI, Models, Agents, Tools, Robotics, Tech), source_urls (array containing exact candidate URLs used), image_url (empty string unless candidate includes image URL). Do not use a story twice. Do not claim independent verification. Candidates:\n"+candidate.map(n=>JSON.stringify({source:n.source,title:n.title,url:n.link,summary:n.desc.slice(0,1300)})).join("\n");
+const candidate=picked.slice(0,40);
+const prompt="You are AIVANTA's technology news editor. Select and write UP TO 15 different high-quality, current, non-duplicate stories from candidates. Prefer important AI/technology news, variety of topics and sources, skip weak stories. Return ONLY valid JSON as an array of article objects (empty array if nothing worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 sentences), body (Markdown, 250-400 words, factual, no invented quotes/details; disclose if source details are limited), category (AI, Models, Agents, Tools, Robotics, Tech), source_urls (array containing exact candidate URLs used), image_url (empty string unless candidate includes image URL). Do not use a story twice. Do not claim independent verification. Candidates:\n"+candidate.map(n=>JSON.stringify({source:n.source,title:n.title,url:n.link,summary:n.desc.slice(0,1300)})).join("\n");
 let ai=null;
 const transientStatuses=new Set([408,429,500,502,503,504]);
 const retryDelays=[1500,4000,8000];
@@ -57,7 +57,7 @@ const raw=(await ai.json()).candidates?.[0]?.content?.parts?.[0]?.text;if(!raw){
 let articles;try{articles=JSON.parse(raw)}catch{console.error("Invalid JSON from Gemini",raw);process.exit(1)}
 if(!Array.isArray(articles)){console.error("Gemini response must be an array");await finishAgentRun(agentRun,{status:"failed",output:{reason:"Gemini response was not an array"}});process.exit(1)}
 const allowed=new Set(candidate.map(x=>x.link));let published=0;
-for(const a of articles.slice(0,4)){
+for(const a of articles.slice(0,15)){
  if(!a.title||!a.body||!Array.isArray(a.source_urls)||!a.source_urls.length||!a.source_urls.every(u=>allowed.has(u))){console.error("Skip invalid/incomplete article");continue}
  a.slug=(a.slug||a.title).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100);
  const check=await fetch(supabase+"/rest/v1/articles?slug=eq."+encodeURIComponent(a.slug)+"&select=id",{headers:{apikey:key,Authorization:"Bearer "+key}});

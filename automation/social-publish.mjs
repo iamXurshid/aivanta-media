@@ -292,12 +292,24 @@ async function setPublication(jobId, platform, patch) {
   }
 }
 async function main() {
-  const jobs = await db("video_jobs?select=id,article_id,video_url,script,status&status=in.(rendered,partial_failed)&order=rendered_at.asc&limit=3");
+  const youtubeOnly = process.env.YOUTUBE_ONLY === "true";
+  if (youtubeOnly) {
+    const now = new Date();
+    const local = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
+    const elapsed = ((Number(local.hour) * 60 + Number(local.minute)) * 60 + Number(local.second)) * 1000;
+    const dayStart = new Date(now.getTime() - elapsed).toISOString();
+    const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=100`);
+    if (uploadsToday.length >= 100) {
+      console.log("YouTube daily upload cap reached (100); remaining videos stay queued.");
+      return;
+    }
+  }
+  const jobs = await db(`video_jobs?select=id,article_id,video_url,script,status&status=in.(rendered,partial_failed)&order=rendered_at.asc&limit=${youtubeOnly ? 1 : 3}`);
   if (!jobs.length) {
     console.log("No rendered videos waiting for social publication.");
     return;
   }
-  const distributionRun = await startDistributionRun();
+  const distributionRun = youtubeOnly ? { runId: null } : await startDistributionRun();
   if (distributionRun?.disabled) return;
   let postsPublished = 0, postsFailed = 0;
   try {
@@ -309,13 +321,14 @@ async function main() {
     const bytesResponse = await fetch(job.video_url, { signal: AbortSignal.timeout(60000) });
     if (!bytesResponse.ok) throw new Error(`Could not download rendered video: HTTP ${bytesResponse.status}`);
     const videoBytes = Buffer.from(await bytesResponse.arrayBuffer());
-    const [youtubeCache, instagramCache, tiktokCache] = await Promise.all([cachedToken("youtube"), cachedToken("instagram"), cachedToken("tiktok")]);
+    const youtubeCache = await cachedToken("youtube");
+    const [instagramCache, tiktokCache] = youtubeOnly ? [null, null] : await Promise.all([cachedToken("instagram"), cachedToken("tiktok")]);
     const platforms = [
       ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN)
         ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
-      ...(process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
+      ...(!youtubeOnly && process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
         ? [["instagram", () => publishInstagram(job, article, job.script)]] : []),
-      ...(process.env.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_REFRESH_TOKEN || tiktokCache?.access_token || tiktokCache?.refresh_token
+      ...(!youtubeOnly && (process.env.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_REFRESH_TOKEN || tiktokCache?.access_token || tiktokCache?.refresh_token)
         ? [["tiktok", () => publishTikTok(job, article, job.script, videoBytes)]] : []),
     ];
     if (!platforms.length) {
@@ -405,9 +418,9 @@ async function main() {
     });
   }
   } catch (error) {
-    await finishDistributionRun(distributionRun, "failed", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed }, error.message);
+    if (!youtubeOnly) await finishDistributionRun(distributionRun, "failed", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed }, error.message);
     throw error;
   }
-  await finishDistributionRun(distributionRun, "succeeded", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed });
+  if (!youtubeOnly) await finishDistributionRun(distributionRun, "succeeded", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed });
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
