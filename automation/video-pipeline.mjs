@@ -27,7 +27,7 @@ async function db(path, options = {}) {
 }
 
 async function ensureJobs() {
-  const articles = await db("articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&order=published_at.desc&limit=40");
+  const articles = await db("articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&order=published_at.asc&limit=120");
   for (const article of articles) {
     await db("video_jobs?on_conflict=article_id", {
       method: "POST",
@@ -318,7 +318,7 @@ async function uploadStorage(filePath, articleId) {
 
 async function main() {
   await ensureJobs();
-  const jobs = await db("video_jobs?select=id,article_id,status,attempts&status=eq.queued&order=created_at.asc&limit=3");
+  const jobs = await db("video_jobs?select=id,article_id,status,attempts&status=eq.queued&order=created_at.asc&limit=5");
   if (!jobs.length) {
     console.log("No queued video jobs.");
     return;
