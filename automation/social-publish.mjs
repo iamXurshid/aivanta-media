@@ -309,9 +309,9 @@ async function main() {
     const bytesResponse = await fetch(job.video_url, { signal: AbortSignal.timeout(60000) });
     if (!bytesResponse.ok) throw new Error(`Could not download rendered video: HTTP ${bytesResponse.status}`);
     const videoBytes = Buffer.from(await bytesResponse.arrayBuffer());
-    const [instagramCache, tiktokCache] = await Promise.all([cachedToken("instagram"), cachedToken("tiktok")]);
+    const [youtubeCache, instagramCache, tiktokCache] = await Promise.all([cachedToken("youtube"), cachedToken("instagram"), cachedToken("tiktok")]);
     const platforms = [
-      ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && process.env.YOUTUBE_REFRESH_TOKEN
+      ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN)
         ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
       ...(process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
         ? [["instagram", () => publishInstagram(job, article, job.script)]] : []),
