@@ -84,7 +84,17 @@ async function uploadPrivateYoutubeTest(id,button){
  if(!confirm('Upload "'+(article?.title||'this video')+'" to YouTube as PRIVATE? It will not be publicly visible.'))return;
  button.disabled=true;button.textContent='Uploading private test…';msg('videoStatus','Uploading private test to YouTube. Please keep this page open…');
  try{
-  const result=await api('/.netlify/functions/youtube-private-test-upload',{method:'POST',body:JSON.stringify({video_job_id:id})});
+  const started=await api('/.netlify/functions/youtube-private-test-start',{method:'POST',body:JSON.stringify({video_job_id:id})});
+  const uploadId=started.upload_id;if(!uploadId)throw new Error('Upload task was not created.');
+  let result=null;
+  for(let attempt=0;attempt<90;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,4000));
+   result=await api('/.netlify/functions/youtube-private-test-status?id='+encodeURIComponent(uploadId));
+   if(result.status==='uploaded'||result.status==='failed')break;
+   msg('videoStatus','YouTube private test upload: '+result.status+'…');
+  }
+  if(result?.status==='failed')throw new Error(result.error||'YouTube upload failed.');
+  if(result?.status!=='uploaded'||!result.permalink)throw new Error('Upload is still processing. Refresh the video list and check the upload status later.');
   button.textContent='Private test uploaded ✓';button.disabled=true;
   const link=document.createElement('a');link.href=result.permalink;link.target='_blank';link.rel='noopener';link.textContent='Open private YouTube test ↗';link.className='video-platform';button.insertAdjacentElement('afterend',link);
   msg('videoStatus','Private YouTube test uploaded. Visibility: PRIVATE. '+(result.video_id||''));
