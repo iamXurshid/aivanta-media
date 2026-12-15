@@ -16,7 +16,7 @@ exports.handler=async function handler(event){
   url.searchParams.set("status","eq.published");if(slug)url.searchParams.set("slug","eq."+slug);
   if(category&&category.toLowerCase()!=="all")url.searchParams.set("category","eq."+category);
   if(query)url.searchParams.set("or","(title.ilike.*"+query+"*,excerpt.ilike.*"+query+"*,body.ilike.*"+query+"*)");
-  if(from)url.searchParams.set("published_at","gte."+from+"T00:00:00.000Z");if(to)url.searchParams.append("published_at","lte."+to+"T23:59:59.999Z");
+  if(from&&to)url.searchParams.set("and","(published_at.gte."+from+"T00:00:00.000Z,published_at.lte."+to+"T23:59:59.999Z)");else if(from)url.searchParams.set("published_at","gte."+from+"T00:00:00.000Z");else if(to)url.searchParams.set("published_at","lte."+to+"T23:59:59.999Z");
   url.searchParams.set("order",sort==="oldest"?"published_at.asc":sort==="popular"?"views.desc,published_at.desc":"published_at.desc");
   url.searchParams.set("limit",String(slug?1:limit));url.searchParams.set("offset",String(slug?0:offset));
   const response=await fetch(url,{headers:{apikey:anonKey,Authorization:"Bearer "+anonKey,Prefer:"count=exact"},signal:AbortSignal.timeout(10000)});
