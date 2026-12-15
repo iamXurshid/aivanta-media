@@ -110,3 +110,22 @@ Optional GitHub Actions variable:
 - The social publisher now registers a managed `Social Media Distributor` agent in the AIVANTA workspace and records each distribution invocation in `agent_runs`.
 - Pausing this agent in the Agent Manager skips the next scheduled social publication run.
 - This integration depends on the Core and Agent Manager migrations and owner bootstrap from PR #3. Apply those before running the social publishing workflow if you want unified agent monitoring and pause controls.
+
+
+## AIVANTA Full Ecosystem Foundation
+
+- Platform Control Center: `/platform.html`
+- AI Agent Manager: `/agents.html`
+- Architecture: `docs/architecture/ECOSYSTEM.md`
+- Environment and rollout checklist: `docs/operations/ENVIRONMENT.md`
+- Additive Core migration: `supabase/migrations/202612150001_aivanta_core.sql`
+- Agent Manager migration: `supabase/migrations/202612150002_agent_manager.sql`
+- Health endpoint: `/.netlify/functions/health`
+
+The Core migration creates workspace, membership, agent, run, content-asset, revenue, reward-ledger and audit foundations. The Agent Manager migration adds retry/usage fields and the service-role-only atomic queue claim function. Apply migrations only after reviewing the target Supabase project.
+
+The owner bootstrap script creates the initial AIVANTA workspace and owner membership. Before running it, create the intended Supabase Auth user and replace the placeholder administrator email in `supabase/bootstrap_owner.sql` with the confirmed account email.
+
+The Agent Manager requires server-side Netlify variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY`. Optionally set `AIVANTA_ALLOWED_ORIGIN` to the exact deployed origin. Never expose service-role or provider secrets in browser code.
+
+Manual agent tasks are queued and processed by a scheduled Netlify worker (up to three tasks per invocation). Cost estimates remain unset unless per-million-token rates are configured for each agent.
