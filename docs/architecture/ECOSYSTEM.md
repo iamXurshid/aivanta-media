@@ -105,3 +105,6 @@ Current integrations:
 - `automation/social-publish.mjs`: social-platform distribution is supplied by PR #2 and must be merged/configured separately.
 
 Manual Agent Manager prompts use the Netlify scheduled worker. Workflow-specific agents should continue using their dedicated GitHub Actions jobs for runtime-specific dependencies, credentials and timeouts.
+
+
+Managed workflow pause semantics: the scheduled newsroom and video scripts read their managed agent status before processing. Setting a managed agent to `paused`, `draft` or `retired` skips the next run; queued video work is returned to the queue rather than marked failed. Reactivating the agent allows later scheduled runs to resume.
