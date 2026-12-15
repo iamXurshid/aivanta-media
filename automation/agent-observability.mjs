@@ -107,3 +107,29 @@ export async function recordArticleAsset(context, article) {
     console.warn("Article asset tracking unavailable:", error.message);
   }
 }
+
+export async function recordVideoAsset(context, article, uploaded, script) {
+  if (!context?.workspaceId || !article?.title || !uploaded?.videoUrl) return;
+  try {
+    await request("content_assets", {
+      method: "POST",
+      body: JSON.stringify({
+        workspace_id: context.workspaceId,
+        asset_type: "video",
+        title: `15-second short: ${String(article.title).slice(0, 260)}`,
+        status: "approved",
+        public_url: uploaded.videoUrl,
+        storage_path: uploaded.storagePath || null,
+        source_url: article.source_urls?.[0] || null,
+        metadata: {
+          article_id: article.id,
+          article_title: article.title,
+          narration: script?.narration || null,
+          origin: "video-pipeline"
+        }
+      })
+    });
+  } catch (error) {
+    console.warn("Video asset tracking unavailable:", error.message);
+  }
+}
