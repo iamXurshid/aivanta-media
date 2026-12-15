@@ -19,3 +19,28 @@ create index if not exists x_publications_status_created_idx
 alter table public.x_publications enable row level security;
 revoke all on public.x_publications from anon, authenticated;
 grant all on public.x_publications to service_role;
+
+-- Register the dedicated AI agent in Agent Manager as soon as this migration is applied.
+insert into public.ai_agents (
+  workspace_id, agent_key, name, module, description, provider, model, config, status
+)
+select
+  w.id,
+  'x-news-publisher',
+  'X News Publisher',
+  'distribution',
+  'Creates factual image-led X news posts that direct readers to full AIVANTA articles. Does not publish video.',
+  'gemini',
+  'gemini-3.8-flash',
+  jsonb_build_object(
+    'managed_workflow', true,
+    'system_prompt', 'Act as AIVANTA News Publisher. Create concise, factual, image-led news teasers with a clear link to the full article. Never invent facts or imply old news is breaking.'
+  ),
+  'active'
+from public.workspaces w
+where w.slug = 'aivanta'
+on conflict (workspace_id, agent_key) do update
+set name = excluded.name,
+    description = excluded.description,
+    config = excluded.config,
+    updated_at = now();
