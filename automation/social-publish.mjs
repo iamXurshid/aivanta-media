@@ -64,7 +64,7 @@ async function startDistributionRun() {
   try {
     const workspaces = await db("workspaces?slug=eq.aivanta&select=id&limit=1");
     const workspaceId = workspaces?.[0]?.id;
-    if (!workspaceId) return null;
+    if (!workspaceId) return { disabled: true, reason: "AIVANTA workspace is not initialized; social publishing is blocked." };
     let agents = await db(`ai_agents?workspace_id=eq.${workspaceId}&agent_key=eq.social-distributor&select=id,status&limit=1`);
     let agentId = agents?.[0]?.id;
     if (agentId && agents[0].status !== "active") {
@@ -84,7 +84,7 @@ async function startDistributionRun() {
       });
       agentId = created?.[0]?.id;
     }
-    if (!agentId) return null;
+    if (!agentId) return { disabled: true, reason: "Social Distributor agent could not be initialized; social publishing is blocked." };
     const runs = await db("agent_runs", {
       method: "POST",
       body: JSON.stringify({
@@ -94,10 +94,11 @@ async function startDistributionRun() {
         input_summary: { workflow: "social-video-distribution" }
       })
     });
-    return { runId: runs?.[0]?.id };
+    if (!runs?.[0]?.id) return { disabled: true, reason: "Social distribution run could not be recorded; social publishing is blocked." };
+    return { runId: runs[0].id };
   } catch (error) {
-    console.warn("Social distribution telemetry unavailable:", error.message);
-    return null;
+    console.error("Social distribution control plane unavailable; refusing to publish:", error.message);
+    return { disabled: true, reason: "Agent Manager control plane unavailable." };
   }
 }
 async function finishDistributionRun(context, status, output, error = null) {
@@ -320,33 +321,84 @@ async function main() {
     }
     for (const [platform, publish] of platforms) {
       const existing = await db(`video_publications?job_id=eq.${job.id}&platform=eq.${platform}&select=status,attempts`);
-      if (existing[0]?.status === "published" || (existing[0]?.attempts || 0) >= 5) continue;
+      if (existing[0]?.status === "published" || existing[0]?.status === "publishing" || (existing[0]?.attempts || 0) >= 5) {
+        if (existing[0]?.status === "publishing") {
+          console.warn(`Existing ${platform} publication is still marked publishing; manual reconciliation is required.`);
+        }
+        continue;
+      }
+
+      // Atomic, durable claim. If another runner already claimed this job/platform,
+      // or a prior attempt has an ambiguous outcome, never send it again automatically.
+      const claimed = await db("rpc/aivanta_claim_social_publication", {
+        method: "POST",
+        body: JSON.stringify({ p_job_id: String(job.id), p_platform: platform }),
+      });
+      if (claimed !== true) {
+        console.log(`Skipping ${platform}: an idempotency claim already exists for job ${job.id}.`);
+        continue;
+      }
+
       await setPublication(job.id, platform, { status: "publishing", error: null, updated_at: new Date().toISOString() });
+      let result;
       try {
-        const result = await publish();
-        await setPublication(job.id, platform, {
+        result = await publish();
+      } catch (error) {
+        postsFailed++;
+        console.error(`Publish outcome requires review on ${platform}:`, error.message);
+        // The request may have reached the platform even if the response was lost.
+        // Keep the durable claim blocked from automatic retries until reconciled.
+        await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "review_required",
+            error_message: String(error.message).slice(0, 1500),
+            updated_at: new Date().toISOString(),
+          }),
+        });
+        await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
+        continue;
+      }
+
+      // Persist confirmed external success separately from the network request catch.
+      // A database write failure must never trigger a second platform publish.
+      await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
           status: "published",
           external_id: result.external_id || null,
           permalink: result.permalink || null,
-          error: null,
-          published_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
-        });
-        postsPublished++;
-        console.log(`Published ${platform}:`, result.permalink || result.external_id);
-      } catch (error) {
-        postsFailed++;
-        console.error(`Publish failed on ${platform}:`, error.message);
-        await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
-      }
+          error_message: null,
+        }),
+      });
+      await setPublication(job.id, platform, {
+        status: "published",
+        external_id: result.external_id || null,
+        permalink: result.permalink || null,
+        error: null,
+        published_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+      postsPublished++;
+      console.log(`Published ${platform}:`, result.permalink || result.external_id);
     }
     const states = await db(`video_publications?job_id=eq.${job.id}&select=platform,status`);
-    const published = states.filter(x => x.status === "published").length;
-    const status = published === 3 ? "published" : "partial_failed";
+    const configuredPlatforms = new Set(platforms.map(([platform]) => platform));
+    const relevantStates = states.filter((item) => configuredPlatforms.has(item.platform));
+    const allConfiguredPlatformsPublished = platforms.length > 0
+      && relevantStates.length === platforms.length
+      && relevantStates.every((item) => item.status === "published");
+    const status = allConfiguredPlatformsPublished ? "published" : "partial_failed";
     await db(`video_jobs?id=eq.${job.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, published_at: published === 3 ? new Date().toISOString() : null, updated_at: new Date().toISOString() }),
+      body: JSON.stringify({
+        status,
+        published_at: allConfiguredPlatformsPublished ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString()
+      }),
     });
   }
   } catch (error) {

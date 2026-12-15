@@ -5,7 +5,7 @@ on:
     - cron: "*/10 * * * *"
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, feature/auto-short-video-publishing, fix/social-publisher-platform-status]
 
 concurrency:
   group: aivanta-short-video-pipeline
