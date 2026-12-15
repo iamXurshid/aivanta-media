@@ -129,3 +129,7 @@ The owner bootstrap script creates the initial AIVANTA workspace and owner membe
 The Agent Manager requires server-side Netlify variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY`. Optionally set `AIVANTA_ALLOWED_ORIGIN` to the exact deployed origin. Never expose service-role or provider secrets in browser code.
 
 Manual agent tasks are queued and processed by a scheduled Netlify worker (up to three tasks per invocation). Cost estimates remain unset unless per-million-token rates are configured for each agent.
+
+
+## Video narration without cloud TTS billing
+The scheduled short-video workflow uses eSpeak NG installed on its GitHub Actions runner for local narration. It does not require a Google Cloud billing account or `GOOGLE_TTS_API_KEY`. The voice is functional but more synthetic/robotic than premium neural TTS services. Gemini script generation still uses `GEMINI_API_KEY`.
