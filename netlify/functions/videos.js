@@ -8,7 +8,7 @@ exports.handler = async (event) => {
     const auth = await authorize(event);
     if (auth.error) return auth.error;
     const videos = [];
-    const pageSize = 1000;
+    // Respect Supabase's configured 100-row API cap and paginate all records.\n    const pageSize = 100;
     for (let offset = 0; offset < 50000; offset += pageSize) {
       const page = await rest(
         `video_jobs?select=id,article_id,status,video_url,storage_path,error,attempts,created_at,updated_at,rendered_at,published_at,articles(title,slug,category,status,published_at),video_publications(platform,status,permalink,error)&order=created_at.desc&limit=${pageSize}&offset=${offset}`
