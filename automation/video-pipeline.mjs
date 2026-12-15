@@ -82,7 +82,7 @@ async function geminiScript(article) {
       const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!raw) throw new Error("Gemini returned no video script.");
       const parsed = JSON.parse(raw);
-      if (!parsed.narration || parsed.narration.trim().split(/\\s+/).length > 36) {
+      if (!parsed.narration || parsed.narration.trim().split(/\s+/).length > 36) {
         throw new Error("Narration is empty or exceeds the 15-second word limit.");
       }
       return parsed;
@@ -120,7 +120,7 @@ function wrapText(value, maxChars) {
     }
   }
   if (line) lines.push(line);
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 function escapeDrawtext(value) {
