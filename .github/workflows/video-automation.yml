@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_youtube:
-        description: "Publish one queued video to YouTube only (test mode)"
+        description: "Publish one rendered video PUBLIC to YouTube"
         required: false
         type: boolean
         default: false
@@ -60,7 +60,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_ONLY: "true"
         run: node automation/social-publish.mjs
-      - name: Publish one video manually to YouTube only
+      - name: Publish one video PUBLIC to YouTube manually
         if: github.event_name == 'workflow_dispatch' && inputs.publish_youtube
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
