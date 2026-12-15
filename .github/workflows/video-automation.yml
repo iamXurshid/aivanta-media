@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       publish_social:
-        description: "Publish rendered videos to connected social accounts (leave off for a safe render-only test)"
+        description: "Publish to all manually connected social platforms"
         required: false
         type: boolean
         default: false
   pull_request:
-    branches: [main, feature/auto-short-video-publishing, fix/social-publisher-platform-status]
+    branches: [main, feature/auto-short-video-publishing, fix/social-publisher-platform-status, feature/youtube-100-daily-auto]
 
 concurrency:
   group: aivanta-short-video-pipeline
@@ -25,34 +25,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Validate JavaScript syntax
         run: |
           node --check automation/video-pipeline.mjs
           node --check automation/social-publish.mjs
-
+          node --check automation/cleanup-published-videos.mjs
       - name: Install video tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-
-      - name: Generate 15-second videos for new articles
+      - name: Render queued article videos
         if: github.event_name != 'pull_request'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node automation/video-pipeline.mjs
-
-      - name: Publish videos to connected platforms
-        if: always() && ((github.event_name == 'schedule' && vars.ENABLE_SOCIAL_AUTO_PUBLISH == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publish_social))
+      - name: Publish one video per run to YouTube only
+        if: github.event_name == 'schedule'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_ONLY: "true"
+        run: node automation/social-publish.mjs
+      - name: Publish manually to connected platforms
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_social
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -67,3 +71,9 @@ jobs:
           TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
           TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
         run: node automation/social-publish.mjs
+      - name: Remove MP4 files 24 hours after confirmed YouTube publication
+        if: github.event_name == 'schedule'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node automation/cleanup-published-videos.mjs
