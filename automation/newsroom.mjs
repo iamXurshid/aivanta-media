@@ -9,7 +9,7 @@ const feeds=[
  ["OpenAI","https://openai.com/blog/rss.xml"]
 ];
 for(const k of ["GEMINI_API_KEY","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"])if(!process.env[k]){console.error("Missing secret:",k);process.exit(1)}
-const supabase=process.env.SUPABASE_URL.replace(/\\/+$/, ""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabase=process.env.SUPABASE_URL.replace(/\/+$/, ""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const agentRun=await startAgentRun({agentKey:"newsroom-scout-writer",name:"Newsroom Scout & Writer",module:"newsroom",model:"gemini-3.8-flash",input:{workflow:"rss-scout-and-publish",feed_count:6,window_hours:24}});
 let publishedCount=0;
 const cutoff=Date.now()-24*60*60*1000;
@@ -21,8 +21,7 @@ function parseFeed(xml,source){
 }
 const collected=[];
 for(const [name,url] of feeds){try{const r=await fetch(url,{headers:{"user-agent":"AIVANTA-NewsBot/0.1"},signal:AbortSignal.timeout(12000)});if(!r.ok){console.log("feed skipped",name,"HTTP",r.status);continue}const xml=await r.text(),parsed=parseFeed(xml,name);console.log("feed diagnostics",name,"HTTP",r.status,"items",(xml.match(new RegExp("<(item|entry)\\b","gi"))||[]).length,"recent",parsed.length);collected.push(...parsed)}catch(e){console.log("feed skipped",name,e.message)}}
-console.log("recent feed items:",collected.length);if(!collected.length)process.exit(0);
-const supabase=process.env.SUPABASE_URL.replace(/\/$/,""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+console.log("recent feed items:",collected.length);if(!collected.length){await finishAgentRun(agentRun,{output:{feed_items:0,articles_published:0,note:"No recent RSS items found."}});process.exit(0);}
 const known=await fetch(supabase+"/rest/v1/articles?select=slug,title&order=created_at.desc&limit=1000",{headers:{apikey:key,Authorization:"Bearer "+key}});
 if(!known.ok){console.error("DB read failed",known.status,await known.text());process.exit(1)}
 const seen=new Set((await known.json()).map(a=>a.slug)),picked=[];
