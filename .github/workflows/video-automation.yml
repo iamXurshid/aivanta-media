@@ -5,6 +5,11 @@ on:
     - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
+      publish_youtube:
+        description: "Publish one queued video to YouTube only (test mode)"
+        required: false
+        type: boolean
+        default: false
       publish_social:
         description: "Publish to all manually connected social platforms"
         required: false
@@ -47,6 +52,16 @@ jobs:
         run: node automation/video-pipeline.mjs
       - name: Publish one video per run to YouTube only
         if: github.event_name == 'schedule'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_ONLY: "true"
+        run: node automation/social-publish.mjs
+      - name: Publish one video manually to YouTube only
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_youtube
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
