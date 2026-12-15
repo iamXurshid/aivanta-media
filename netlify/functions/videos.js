@@ -8,7 +8,7 @@ exports.handler = async (event) => {
     const auth = await authorize(event);
     if (auth.error) return auth.error;
     const videos = await rest(
-      "video_jobs?select=id,article_id,status,video_url,storage_path,error,attempts,created_at,updated_at,rendered_at,published_at,articles(title,slug,category),video_publications(platform,status,permalink,error)&order=created_at.desc&limit=100"
+      "video_jobs?select=id,article_id,status,video_url,storage_path,error,attempts,created_at,updated_at,rendered_at,published_at,articles(title,slug,category,status,published_at),video_publications(platform,status,permalink,error)&order=created_at.desc&limit=1000"
     );
     return json(200, { videos: videos || [] });
   } catch (error) {
