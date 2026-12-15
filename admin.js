@@ -37,10 +37,11 @@ $('logout').onclick=async()=>{await sb.auth.signOut();check()};
 async function loadList(){
  msg('status','Loading articles…');
  let all=[],from=0;
+ // Supabase may enforce a 100-row API cap; fetch in 100-row pages.
  while(true){
-  const{data,error}=await sb.from('articles').select('id,title,slug,category,status,published_at,created_at,excerpt').order('created_at',{ascending:false}).range(from,from+999);
+  const{data,error}=await sb.from('articles').select('id,title,slug,category,status,published_at,created_at,excerpt').order('created_at',{ascending:false}).range(from,from+99);
   if(error){msg('status','Load error: '+error.message);return}
-  all=all.concat(data||[]);if(!data||data.length<1000)break;from+=1000;
+  all=all.concat(data||[]);if(!data||data.length<100)break;from+=100;
  }
  articles=all;$('articleCount').textContent=articles.length;msg('status',articles.length+' articles · complete database loaded');renderArticles();
 }
