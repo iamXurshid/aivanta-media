@@ -169,7 +169,7 @@ async function discoverNewsImages(article, directory) {
 
   // Many RSS records omit image_url. Recover Open Graph / Twitter images from source pages.
   for (const sourceUrl of (article.source_urls || []).slice(0, 4)) {
-    if (assets.length >= 3 || !/^https:\/\//i.test(sourceUrl)) continue;
+    if (assets.length >= 4 || !/^https:\/\//i.test(sourceUrl)) continue;
     try {
       const response = await fetch(sourceUrl, {
         headers: { "User-Agent": "Mozilla/5.0 (compatible; AIVANTA-Newsroom/1.0)", Accept: "text/html,application/xhtml+xml" },
@@ -190,7 +190,7 @@ async function discoverNewsImages(article, directory) {
         let imageUrl;
         try { imageUrl = new URL(candidate.replace(/&amp;/g, "&"), response.url || sourceUrl).href; } catch { continue; }
         if (/^https:\/\//i.test(imageUrl)) await addImage(imageUrl, new URL(sourceUrl).hostname, "Publisher image", "source_page");
-        if (assets.length >= 3) break;
+        if (assets.length >= 4) break;
       }
     } catch (error) {
       console.warn("Source-page image extraction skipped:", error.message);
@@ -198,15 +198,15 @@ async function discoverNewsImages(article, directory) {
   }
 
   // Fill remaining slots with explicitly reusable Wikimedia Commons images.
-  if (assets.length < 3) {
+  if (assets.length < 4) {
     const words = String(article.title || "").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(word => word.length > 3).slice(0, 8);
-    const queries = [words.slice(0, 5).join(" "), words.slice(0, 3).join(" "), article.category].filter(Boolean);
+    const queries = [words.slice(0, 5).join(" "), words.slice(0, 3).join(" "), ...words.slice(0, 5), article.category].filter(Boolean);
     for (const query of queries) {
       if (assets.length >= 4) break;
       const endpoint = new URL("https://commons.wikimedia.org/w/api.php");
       endpoint.search = new URLSearchParams({
         action: "query", generator: "search", gsrsearch: query,
-        gsrnamespace: "6", gsrlimit: "12", prop: "imageinfo",
+        gsrnamespace: "6", gsrlimit: "30", prop: "imageinfo",
         iiprop: "url|extmetadata", iiurlwidth: "1600", format: "json",
       }).toString();
       try {
@@ -222,7 +222,7 @@ async function discoverNewsImages(article, directory) {
           if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
           const meta = info.extmetadata || {};
           const license = meta.LicenseShortName?.value || "";
-          if (!/creative commons|public domain|cc0/i.test(license)) continue;
+          if (!/(creative commons|public domain|cc0|\\bcc\\s*(by|zero|0|\+|[-a-z0-9. ]*)?)/i.test(license)) continue;
           const artist = (meta.Artist?.value || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").slice(0, 90);
           await addImage(info.thumburl, [artist, license].filter(Boolean).join(" · ") || "Wikimedia Commons", license, "Wikimedia Commons");
         }
@@ -276,15 +276,15 @@ async function render(article, script, directory) {
   await synthesize(script.narration, audioPath);
   const assets = await discoverNewsImages(article, directory);
   script.visual_assets = assets.map(({ credit, license, source }) => ({ credit, license, source }));
-  await writeFile(hookPath, wrapText(script.hook || article.title, 22), "utf8");
-  await writeFile(headlinePath, wrapText(article.title, 34), "utf8");
+  const cleanHook = String(script.hook || article.title || "").replace(/[\\p{Extended_Pictographic}\\uFE0F]/gu, "").trim();
+  const cleanHeadline = String(article.title || "").replace(/[\\p{Extended_Pictographic}\\uFE0F]/gu, "").trim();
+  await writeFile(hookPath, wrapText(cleanHook, 22), "utf8");
+  await writeFile(headlinePath, wrapText(cleanHeadline, 34), "utf8");
 
   const duration = 15 / assets.length;
   const segments = [];
   for (let i = 0; i < assets.length; i++) {
     const segmentPath = join(directory, `segment-${i}.mp4`);
-    const creditPath = join(directory, `credit-${i}.txt`);
-    await writeFile(creditPath, (assets[i]?.credit || "AIVANTA News").replace(/\s+/g, " ").slice(0, 100), "utf8");
     const input = ["-loop", "1", "-i", assets[i].path];
     const filters = [
       "scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920",
@@ -292,8 +292,8 @@ async function render(article, script, directory) {
       "eq=contrast=1.06:saturation=1.02:brightness=-0.06",
       "drawbox=x=0:y=0:w=1080:h=1920:color=0x061225@0.22:t=fill",
       `drawtext=textfile='${hookPath}':font='DejaVu Sans':fontcolor=white:fontsize=70:line_spacing=16:x=(w-text_w)/2:y=h*0.12:box=1:boxcolor=0x071426@0.58:boxborderw=28`,
-      `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=38:line_spacing=10:x=70:y=h*0.72:box=1:boxcolor=0x071426@0.72:boxborderw=22`,
-      `drawtext=textfile='${creditPath}':font='DejaVu Sans':fontcolor=white@0.82:fontsize=19:x=48:y=h-64:box=1:boxcolor=black@0.45:boxborderw=10`,
+      `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=34:line_spacing=10:x=70:y=h*0.68:box=1:boxcolor=0x071426@0.72:boxborderw=22`,
+      "drawtext=text='AIVANTA':font='DejaVu Sans':fontcolor=white@0.72:fontsize=22:x=(w-text_w)/2:y=h-82",
       "fade=t=in:st=0:d=0.22", `fade=t=out:st=${Math.max(0.1,duration-0.22)}:d=0.22`,
     ].join(",");
     await run("ffmpeg", ["-y", ...input, "-vf", filters, "-t", String(duration), "-r", "30", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", segmentPath]);
