@@ -42,6 +42,12 @@
       </div>
       <section class="panel run-panel"><div class="panel-heading"><div><span class="eyebrow">TASK DISPATCH</span><h2>Run an agent</h2></div><span class="pill">ASYNC QUEUE</span></div><form id="run-form"><label>Agent<select id="run-agent" required></select></label><label>Task prompt<textarea id="run-prompt" rows="3" maxlength="12000" placeholder="Describe exactly what the agent should do…" required></textarea></label><button type="submit" id="run-button">Queue task ↗</button></form><div id="run-message" class="message"></div></section>
       <section class="panel"><div class="panel-heading"><div><span class="eyebrow">OBSERVABILITY</span><h2>Execution history</h2></div><span class="pill">LATEST 30</span></div><div id="run-list" class="run-list"><div class="empty">No runs yet.</div></div></section>
+      <section class="panel review-panel" aria-labelledby="social-review-title">
+        <div class="panel-heading"><div><span class="eyebrow">DISTRIBUTION SAFETY</span><h2 id="social-review-title">Social publication review</h2></div><div class="review-heading-actions"><span id="review-count" class="pill">0 NEED REVIEW</span><button id="refresh-reviews" class="secondary" type="button">Refresh queue</button></div></div>
+        <p class="review-intro">Unresolved platform submissions are held here. A claim is never retried automatically while its outcome is uncertain.</p>
+        <div id="review-notice" class="review-notice" role="status" aria-live="polite">Loading review queue…</div>
+        <div id="social-review-list" class="review-list"><div class="empty">No unresolved publications.</div></div>
+      </section>
       <footer>AIVANTA Agent Manager · Usage costs are estimated only when per-million token rates are configured on an agent.</footer>
     </section>
   </main>
