@@ -1,0 +1,118 @@
+const { json, rest, authorize, audit } = require("./_shared/aivanta");
+
+const MODULES = new Set(["newsroom", "studio", "distribution", "analytics", "trust", "earn"]);
+const STATUSES = new Set(["draft", "active", "paused", "retired"]);
+
+exports.handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (!["GET", "POST", "PATCH"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
+
+  try {
+    const auth = await authorize(event);
+    if (auth.error) return auth.error;
+    const user = auth.user;
+
+    if (event.httpMethod === "GET") {
+      const params = new URLSearchParams(event.rawQuery || "");
+      const resource = params.get("resource") || "agents";
+      const workspaceId = params.get("workspace_id");
+      if (!workspaceId) return json(400, { error: "workspace_id is required." });
+      if (resource === "agents") {
+        const agents = await rest(`ai_agents?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=id,workspace_id,agent_key,name,module,description,provider,model,config,status,max_retries,timeout_seconds,created_at,updated_at&order=created_at.desc`);
+        return json(200, { agents });
+      }
+      if (resource === "runs") {
+        const runs = await rest(`agent_runs?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=id,agent_id,status,trigger_type,provider,model,input_summary,output_summary,error_message,attempts,max_attempts,input_tokens,output_tokens,total_tokens,cost_usd,created_at,started_at,finished_at&order=created_at.desc&limit=30`);
+        return json(200, { runs });
+      }
+      return json(400, { error: "Unknown resource." });
+    }
+
+    let body;
+    try { body = JSON.parse(event.body || "{}"); }
+    catch { return json(400, { error: "Request body must be valid JSON." }); }
+
+    if (event.httpMethod === "POST" && body.action === "create_agent") {
+      const required = ["workspace_id", "name", "agent_key", "module"];
+      if (required.some((key) => !String(body[key] || "").trim())) return json(400, { error: "Workspace, name, key and module are required." });
+      if (!MODULES.has(body.module)) return json(400, { error: "Invalid agent module." });
+      const name = String(body.name).trim().slice(0, 100);
+      const agentKey = String(body.agent_key).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 80);
+      const config = {
+        system_prompt: String(body.system_prompt || "").slice(0, 12000),
+        temperature: Math.min(1, Math.max(0, Number(body.temperature ?? 0.4))),
+        input_cost_per_1m_usd: Math.max(0, Number(body.input_cost_per_1m_usd || 0)),
+        output_cost_per_1m_usd: Math.max(0, Number(body.output_cost_per_1m_usd || 0))
+      };
+      const rows = await rest("ai_agents", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_id: body.workspace_id, name, agent_key: agentKey,
+          module: body.module, description: String(body.description || "").slice(0, 500),
+          provider: "gemini", model: String(body.model || "gemini-2.5-flash"),
+          config, status: "active", max_retries: Math.min(5, Math.max(0, Number(body.max_retries ?? 2))),
+          timeout_seconds: Math.min(300, Math.max(10, Number(body.timeout_seconds ?? 90))),
+          created_by: user.id
+        })
+      });
+      await audit(user.id, "agent.created", "ai_agent", rows[0]?.id, { module: body.module });
+      return json(201, { agent: rows[0] });
+    }
+
+    if (event.httpMethod === "PATCH" && body.action === "update_agent") {
+      if (!body.id) return json(400, { error: "Agent id is required." });
+      const patch = {};
+      if (body.status !== undefined) {
+        if (!STATUSES.has(body.status)) return json(400, { error: "Invalid agent status." });
+        patch.status = body.status;
+      }
+      if (body.name !== undefined) patch.name = String(body.name).trim().slice(0, 100);
+      if (body.description !== undefined) patch.description = String(body.description).slice(0, 500);
+      if (body.model !== undefined) patch.model = String(body.model).trim().slice(0, 100);
+      if (body.config !== undefined && body.config && typeof body.config === "object" && !Array.isArray(body.config)) {
+        patch.config = {
+          system_prompt: String(body.config.system_prompt || "").slice(0, 12000),
+          temperature: Math.min(1, Math.max(0, Number(body.config.temperature ?? 0.4))),
+          input_cost_per_1m_usd: Math.max(0, Number(body.config.input_cost_per_1m_usd || 0)),
+          output_cost_per_1m_usd: Math.max(0, Number(body.config.output_cost_per_1m_usd || 0))
+        };
+      }
+      if (body.max_retries !== undefined) patch.max_retries = Math.min(5, Math.max(0, Number(body.max_retries)));
+      if (body.timeout_seconds !== undefined) patch.timeout_seconds = Math.min(300, Math.max(10, Number(body.timeout_seconds)));
+      patch.updated_at = new Date().toISOString();
+      const rows = await rest(`ai_agents?id=eq.${encodeURIComponent(body.id)}&select=id,workspace_id,name,agent_key,module,description,provider,model,config,status,max_retries,timeout_seconds,updated_at`, {
+        method: "PATCH", body: JSON.stringify(patch)
+      });
+      if (!rows?.length) return json(404, { error: "Agent not found." });
+      await audit(user.id, "agent.updated", "ai_agent", body.id, { changed_fields: Object.keys(patch) });
+      return json(200, { agent: rows[0] });
+    }
+
+    if (event.httpMethod === "POST" && body.action === "enqueue_run") {
+      if (!body.agent_id) return json(400, { error: "Agent id is required." });
+      const prompt = String(body.prompt || "").trim();
+      if (!prompt || prompt.length > 12000) return json(400, { error: "Task prompt must contain 1–12,000 characters." });
+      const agents = await rest(`ai_agents?id=eq.${encodeURIComponent(body.agent_id)}&select=id,workspace_id,status,provider,model,max_retries&limit=1`);
+      const agent = agents?.[0];
+      if (!agent) return json(404, { error: "Agent not found." });
+      if (agent.status !== "active") return json(409, { error: "Activate this agent before queuing a task." });
+      const runs = await rest("agent_runs", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_id: agent.workspace_id, agent_id: agent.id,
+          trigger_type: "manual", status: "queued",
+          provider: agent.provider || "gemini", model: agent.model,
+          input_summary: { prompt }, created_by: user.id,
+          max_attempts: Math.max(1, Math.min(6, Number(agent.max_retries ?? 2) + 1))
+        })
+      });
+      await audit(user.id, "agent.run_queued", "agent_run", runs[0]?.id, { agent_id: agent.id });
+      return json(202, { run: runs[0], message: "Task added to the agent queue." });
+    }
+
+    return json(400, { error: "Unsupported action." });
+  } catch (error) {
+    console.error("AIVANTA agent-manager error:", error.message);
+    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "Agent Manager request failed." });
+  }
+};
