@@ -1,6 +1,15 @@
 -- YouTube OAuth connection support for AIVANTA.
 -- Run once in the Supabase SQL Editor before deploying the OAuth functions.
 
+create table if not exists public.video_platform_tokens (
+  platform text primary key check (platform in ('instagram','tiktok')),
+  access_token text not null,
+  refresh_token text,
+  expires_at timestamptz,
+  refresh_expires_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
 alter table public.video_platform_tokens
   drop constraint if exists video_platform_tokens_platform_check;
 
