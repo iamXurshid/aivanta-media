@@ -32,11 +32,15 @@ jobs:
           node --check automation/video-pipeline.mjs
           node --check automation/social-publish.mjs
 
-      - name: Install FFmpeg
-        if: github.event_name != 'pull_request'
+      - name: Install video tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng
+
+      - name: Smoke-test local narration
+        run: |
+          espeak-ng -v en-us -s 158 -w /tmp/aivanta-tts-smoke.wav "AIVANTA local narration test."
+          test -s /tmp/aivanta-tts-smoke.wav
 
       - name: Generate 15-second videos for new articles
         if: github.event_name != 'pull_request'
