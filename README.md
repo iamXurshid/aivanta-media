@@ -110,3 +110,12 @@ Optional GitHub Actions variable:
 - The social publisher now registers a managed `Social Media Distributor` agent in the AIVANTA workspace and records each distribution invocation in `agent_runs`.
 - Pausing this agent in the Agent Manager skips the next scheduled social publication run.
 - This integration depends on the Core and Agent Manager migrations and owner bootstrap from PR #3. Apply those before running the social publishing workflow if you want unified agent monitoring and pause controls.
+
+
+### Social publishing idempotency guard
+- Apply `supabase/migrations/202612150003_social_publish_idempotency.sql` after the existing video tables and before enabling the social publisher.
+- Each `video_jobs.id + platform` pair receives one durable atomic claim before any public API publish request.
+- A confirmed success is recorded with the platform's external ID and permalink.
+- If the platform request fails or its response is ambiguous, the claim becomes `review_required` and is not automatically retried. This intentionally favors preventing duplicate public posts over blind retries.
+- A claim already present (including an interrupted `claimed` state) blocks another automatic publish. Reconcile the platform account first before any manual database repair or retry.
+- This provides at-most-once automatic dispatch, not a guarantee of exactly-once delivery; external platforms do not offer a shared transaction with Supabase.
