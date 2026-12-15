@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY", "GOOGLE_TTS_API_KEY"];
+const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY"];
 for (const key of required) {
   if (!process.env[key]) throw new Error(`Missing required secret: ${key}`);
 }
@@ -86,23 +86,16 @@ async function geminiScript(article) {
 }
 
 async function synthesize(text, outputPath) {
-  const response = await fetch(
-    `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(process.env.GOOGLE_TTS_API_KEY)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        input: { text },
-        voice: { languageCode: "en-US", name: process.env.GOOGLE_TTS_VOICE || "en-US-Neural2-D" },
-        audioConfig: { audioEncoding: "MP3", speakingRate: 1.04, pitch: -1.0 },
-      }),
-      signal: AbortSignal.timeout(45000),
-    },
-  );
-  if (!response.ok) throw new Error(`Google TTS HTTP ${response.status}: ${(await response.text()).slice(0, 400)}`);
-  const data = await response.json();
-  if (!data.audioContent) throw new Error("Google TTS returned no audio.");
-  await writeFile(outputPath, Buffer.from(data.audioContent, "base64"));
+  // Local eSpeak NG keeps narration generation independent of paid cloud TTS APIs.
+  // The GitHub Actions runner installs espeak-ng; no API key or billing account is needed.
+  await run("espeak-ng", [
+    "-v", process.env.ESPEAK_VOICE || "en-us",
+    "-s", process.env.ESPEAK_SPEED || "158",
+    "-p", process.env.ESPEAK_PITCH || "45",
+    "-a", "170",
+    "-w", outputPath,
+    text,
+  ]);
 }
 
 function escapeDrawtext(value) {
@@ -121,7 +114,7 @@ function run(command, args) {
 
 async function render(article, script, directory) {
   const imagePath = join(directory, "cover.jpg");
-  const audioPath = join(directory, "voice.mp3");
+  const audioPath = join(directory, "voice.wav");
   const videoPath = join(directory, "short.mp4");
   await synthesize(script.narration, audioPath);
 

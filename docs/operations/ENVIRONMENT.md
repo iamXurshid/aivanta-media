@@ -46,3 +46,7 @@ The scheduled worker checks the queue every five minutes and handles up to three
 
 ## Workflow tracking
 The scheduled newsroom and video-generation scripts now write managed agent runs and content assets to the AIVANTA Core tables. This requires the Core and Agent Manager migrations plus the owner bootstrap to have been applied. The workflows remain scheduled through GitHub Actions; the Platform Control Center displays their runs after they execute. The social publishing workflow is tracked in the separate PR #2 and is not active merely because these files exist.
+
+
+## Short-video narration (no cloud TTS billing)
+The scheduled video worker uses the locally installed eSpeak NG voice engine on the GitHub Actions runner. It does not require `GOOGLE_TTS_API_KEY`, a Google Cloud billing account, or a separate TTS provider. The default voice is `en-us`; optional `ESPEAK_VOICE`, `ESPEAK_SPEED`, and `ESPEAK_PITCH` environment values can tune it. Local eSpeak NG is more robotic than premium neural voices, but avoids per-character API charges.
