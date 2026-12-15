@@ -321,10 +321,38 @@ async function main() {
     }
     for (const [platform, publish] of platforms) {
       const existing = await db(`video_publications?job_id=eq.${job.id}&platform=eq.${platform}&select=status,attempts`);
-      if (existing[0]?.status === "published" || (existing[0]?.attempts || 0) >= 5) continue;
+      if (existing[0]?.status === "published" || existing[0]?.status === "publishing" || (existing[0]?.attempts || 0) >= 5) {
+        if (existing[0]?.status === "publishing") {
+          console.warn(`Existing ${platform} publication is still marked publishing; manual reconciliation is required.`);
+        }
+        continue;
+      }
+
+      // Atomic, durable claim. If another runner already claimed this job/platform,
+      // or a prior attempt has an ambiguous outcome, never send it again automatically.
+      const claimed = await db("rpc/aivanta_claim_social_publication", {
+        method: "POST",
+        body: JSON.stringify({ p_job_id: String(job.id), p_platform: platform }),
+      });
+      if (claimed !== true) {
+        console.log(`Skipping ${platform}: an idempotency claim already exists for job ${job.id}.`);
+        continue;
+      }
+
       await setPublication(job.id, platform, { status: "publishing", error: null, updated_at: new Date().toISOString() });
       try {
         const result = await publish();
+        await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "published",
+            external_id: result.external_id || null,
+            permalink: result.permalink || null,
+            completed_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            error_message: null,
+          }),
+        });
         await setPublication(job.id, platform, {
           status: "published",
           external_id: result.external_id || null,
@@ -337,7 +365,15 @@ async function main() {
         console.log(`Published ${platform}:`, result.permalink || result.external_id);
       } catch (error) {
         postsFailed++;
-        console.error(`Publish failed on ${platform}:`, error.message);
+        console.error(`Publish outcome requires review on ${platform}:`, error.message);
+        await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "review_required",
+            error_message: String(error.message).slice(0, 1500),
+            updated_at: new Date().toISOString(),
+          }),
+        });
         await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
       }
     }
