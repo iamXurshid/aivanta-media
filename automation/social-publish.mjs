@@ -341,12 +341,20 @@ async function main() {
       }
     }
     const states = await db(`video_publications?job_id=eq.${job.id}&select=platform,status`);
-    const published = states.filter(x => x.status === "published").length;
-    const status = published === 3 ? "published" : "partial_failed";
+    const configuredPlatforms = new Set(platforms.map(([platform]) => platform));
+    const relevantStates = states.filter((item) => configuredPlatforms.has(item.platform));
+    const allConfiguredPlatformsPublished = platforms.length > 0
+      && relevantStates.length === platforms.length
+      && relevantStates.every((item) => item.status === "published");
+    const status = allConfiguredPlatformsPublished ? "published" : "partial_failed";
     await db(`video_jobs?id=eq.${job.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, published_at: published === 3 ? new Date().toISOString() : null, updated_at: new Date().toISOString() }),
+      body: JSON.stringify({
+        status,
+        published_at: allConfiguredPlatformsPublished ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString()
+      }),
     });
   }
   } catch (error) {
