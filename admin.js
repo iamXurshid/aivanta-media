@@ -71,10 +71,34 @@ function renderVideos(){
   const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">'+(statusText==='failed'?'Video generation failed':'Preview not available')+'</div>';
   const download=url?'<a class="video-download" href="'+esc(url)+'" download target="_blank" rel="noopener">↓ Download MP4</a>':'';
   const pubs=(v.video_publications||[]).map(p=>'<span class="video-platform">'+esc(p.platform)+' · '+esc(p.status)+'</span>').join('');
-  return '<article class="video-card"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-'+esc(statusText)+'">'+esc(statusText.replace('_',' '))+'</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
+  const privateTest=statusText==='rendered'&&url?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Upload private test to YouTube</button>':'';
+  return '<article class="video-card" data-video-card="'+esc(v.id)+'"><div class="video-preview">'+preview+'</div><div class="video-card-body"><div class="video-card-top"><span class="video-status video-'+esc(statusText)+'">'+esc(statusText.replace('_',' '))+'</span><span class="video-date">'+esc(videoDate(v.rendered_at||v.created_at))+'</span></div><h3>'+esc(title)+'</h3><p>'+esc(article?.category||'Article')+' · '+esc(v.attempts)+' attempt(s)</p>'+(v.error?'<p class="video-error">'+esc(v.error)+'</p>':'')+'<div class="video-card-footer">'+download+privateTest+'<button class="danger-button" data-del-video="'+esc(v.id)+'" type="button">Delete video</button></div><div class="video-platforms">'+pubs+'</div></div></article>';
  }).join('')||'<div class="empty">No videos match these filters.</div>';
  $('videoList').querySelectorAll('[data-del-video]').forEach(b=>b.onclick=()=>delVideo(b.dataset.delVideo));
+ $('videoList').querySelectorAll('[data-private-test]').forEach(b=>b.onclick=()=>uploadPrivateYoutubeTest(b.dataset.privateTest,b));
  msg('videoStatus',rows.length+' of '+videos.length+' videos shown');
+}
+async function uploadPrivateYoutubeTest(id,button){
+ const video=videos.find(v=>v.id===id),article=Array.isArray(video?.articles)?video.articles[0]:video?.articles;
+ if(!video||video.status!=='rendered'||!safeVideoUrl(video.video_url)){msg('videoStatus','Only rendered videos with a valid MP4 URL can be uploaded.');return}
+ if(!confirm('Upload "'+(article?.title||'this video')+'" to YouTube as PRIVATE? It will not be publicly visible.'))return;
+ button.disabled=true;button.textContent='Uploading private test…';msg('videoStatus','Uploading private test to YouTube. Please keep this page open…');
+ try{
+  const started=await api('/.netlify/functions/youtube-private-test-start',{method:'POST',body:JSON.stringify({video_job_id:id})});
+  const uploadId=started.upload_id;if(!uploadId)throw new Error('Upload task was not created.');
+  let result=null;
+  for(let attempt=0;attempt<90;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,4000));
+   result=await api('/.netlify/functions/youtube-private-test-status?id='+encodeURIComponent(uploadId));
+   if(result.status==='uploaded'||result.status==='failed')break;
+   msg('videoStatus','YouTube private test upload: '+result.status+'…');
+  }
+  if(result?.status==='failed')throw new Error(result.error||'YouTube upload failed.');
+  if(result?.status!=='uploaded'||!result.permalink)throw new Error('Upload is still processing. Refresh the video list and check the upload status later.');
+  button.textContent='Private test uploaded ✓';button.disabled=true;
+  const link=document.createElement('a');link.href=result.permalink;link.target='_blank';link.rel='noopener';link.textContent='Open private YouTube test ↗';link.className='video-platform';button.insertAdjacentElement('afterend',link);
+  msg('videoStatus','Private YouTube test uploaded. Visibility: PRIVATE. '+(result.video_id||''));
+ }catch(error){button.disabled=false;button.textContent='Retry private YouTube test';msg('videoStatus','Private upload failed: '+error.message)}
 }
 async function delVideo(id){if(!confirm('Delete this video and its MP4 file permanently? The article will remain.'))return;msg('videoStatus','Deleting video…');try{await api('/.netlify/functions/media-admin',{method:'POST',body:JSON.stringify({action:'delete_video',video_id:id})});await loadVideos();msg('videoStatus','Video and MP4 deleted.')}catch(e){msg('videoStatus','Delete failed: '+e.message)}}
 ['videoSearch','videoStatusFilter','videoCategoryFilter'].forEach(id=>$(id).addEventListener(id==='videoSearch'?'input':'change',renderVideos));
