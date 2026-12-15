@@ -241,8 +241,7 @@ function wrapText(value, maxChars) {
   return lines.join("\n");
 }
 
-function escapeDrawtext(value) {
-  return String(value || "").replace(/\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/\n/g, " ");
+  return String(value || "").replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'").replace(/%/g, "\\%").replace(/\n/g, " ");
 }
 
 function run(command, args) {
