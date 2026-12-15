@@ -13,9 +13,9 @@ exports.handler = async (event) => {
     const user = auth.user;
 
     if (event.httpMethod === "GET") {
-      const params = new URLSearchParams(event.rawQuery || "");
-      const resource = params.get("resource") || "agents";
-      const workspaceId = params.get("workspace_id");
+      const params = event.queryStringParameters || {};
+      const resource = params.resource || "agents";
+      const workspaceId = params.workspace_id;
       if (!workspaceId) return json(400, { error: "workspace_id is required." });
       if (resource === "agents") {
         const agents = await rest(`ai_agents?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=id,workspace_id,agent_key,name,module,description,provider,model,config,status,max_retries,timeout_seconds,created_at,updated_at&order=created_at.desc`);
