@@ -23,7 +23,7 @@ async function main() {
       continue;
     }
     const del = await fetch(`${base}/storage/v1/object/aivanta-videos`, {
-      method: "DELETE",
+      method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ prefixes: [job.storage_path] }),
       signal: AbortSignal.timeout(30000),
