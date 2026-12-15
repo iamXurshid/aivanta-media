@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080812">
+  <meta name="robots" content="noindex,follow">
+  <title>Page not found — AIVANTA</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .not-found{min-height:calc(100svh - 76px);display:grid;place-items:center;padding:48px 22px;text-align:center}
+    .not-found-inner{max-width:620px}
+    .not-found-code{font-size:clamp(76px,18vw,150px);line-height:.9;font-weight:900;letter-spacing:-.09em;color:#b99aff;text-shadow:0 0 55px rgba(164,119,255,.2);margin:0 0 24px}
+    .not-found h1{font-size:clamp(30px,6vw,48px);letter-spacing:-.055em;margin:0 0 14px}
+    .not-found p{color:#aaa4bb;margin:0 auto 28px;max-width:470px}
+    .not-found-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+    .not-found-actions .primary-link{min-height:48px}
+    .not-found-actions .secondary-link{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:11px 18px;border:1px solid rgba(190,164,255,.25);border-radius:12px;color:#ded7ef}
+    @media(max-width:620px){.not-found{min-height:calc(100svh - 66px)}}
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="AIVANTA home">AI<span>VANTA</span></a>
+    <span class="eyebrow" style="margin:0">INDEPENDENT AI &amp; TECH MEDIA</span>
+  </header>
+  <main class="not-found">
+    <div class="not-found-inner">
+      <p class="not-found-code">404</p>
+      <p class="eyebrow">YOU'VE REACHED AN UNKNOWN PAGE</p>
+      <h1>This page isn't in our signal.</h1>
+      <p>The address may be incorrect, or the page may have moved. You can return to AIVANTA or open the secure admin sign-in.</p>
+      <div class="not-found-actions">
+        <a class="primary-link" href="/admin.html">AIVANTA Login <span aria-hidden="true">↗</span></a>
+        <a class="secondary-link" href="/">Back to homepage</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
