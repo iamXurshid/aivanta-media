@@ -27,16 +27,28 @@ if(!picked.length){console.log("No unseen news candidates");process.exit(0)}
 const candidate=picked.slice(0,12);
 const prompt="You are AIVANTA's technology news editor. Select and write UP TO 4 different high-quality, current, non-duplicate stories from candidates. Prefer important AI/technology news, variety of topics and sources, skip weak stories. Return ONLY valid JSON as an array of article objects (empty array if nothing worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 sentences), body (Markdown, 350-600 words, factual, no invented quotes/details; disclose if source details are limited), category (AI, Models, Agents, Tools, Robotics, Tech), source_urls (array containing exact candidate URLs used), image_url (empty string unless candidate includes image URL). Do not use a story twice. Do not claim independent verification. Candidates:\n"+candidate.map(n=>JSON.stringify({source:n.source,title:n.title,url:n.link,summary:n.desc.slice(0,1300)})).join("\n");
 let ai=null;
+const transientStatuses=new Set([408,429,500,502,503,504]);
+const retryDelays=[1500,4000,8000];
 for(const model of ["gemini-3.8-flash","gemini-3.5-flash-lite"]){
  const api="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY);
- try{ai=await fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.35}}),signal:AbortSignal.timeout(20000)});}catch(e){console.error("Gemini",model,"timeout/error",e.message);continue}
- if(ai.ok){console.log("Gemini model used:",model);break}
- const err=await ai.text();console.error("Gemini",model,"HTTP",ai.status,err.slice(0,900));
- if(ai.status===429&&/daily|per.day|quota exceeded|GenerateRequestsPerDay|limit: 20/i.test(err)){console.log("Gemini daily quota exhausted; skip publishing");process.exit(0)}
- if(ai.status===429||[500,502,503,504].includes(ai.status))continue;
- process.exit(1)
+ for(let attempt=0;attempt<=retryDelays.length;attempt++){
+  try{
+   ai=await fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",temperature:0.35}}),signal:AbortSignal.timeout(30000)});
+  }catch(e){
+   console.error("Gemini",model,"attempt",attempt+1,"network/timeout error",e.message);
+   if(attempt<retryDelays.length){await new Promise(resolve=>setTimeout(resolve,retryDelays[attempt]));continue}
+   break;
+  }
+  if(ai.ok){console.log("Gemini model used:",model,"attempt",attempt+1);break}
+  const err=await ai.text();
+  console.error("Gemini",model,"attempt",attempt+1,"HTTP",ai.status,err.slice(0,900));
+  if(ai.status===429&&/daily|per.day|quota exceeded|GenerateRequestsPerDay|limit: 20/i.test(err)){console.log("Gemini daily quota exhausted; skip publishing");process.exit(0)}
+  if(!transientStatuses.has(ai.status))process.exit(1);
+  if(attempt<retryDelays.length)await new Promise(resolve=>setTimeout(resolve,retryDelays[attempt]));
+ }
+ if(ai?.ok)break;
 }
-if(!ai?.ok){console.error("All Gemini models failed");process.exit(1)}
+if(!ai?.ok){console.error("All Gemini models failed after transient-error retries; no articles were published");process.exit(1)}
 const raw=(await ai.json()).candidates?.[0]?.content?.parts?.[0]?.text;if(!raw){console.log("AI declined/no content");process.exit(0)}
 let articles;try{articles=JSON.parse(raw)}catch{console.error("Invalid JSON from Gemini",raw);process.exit(1)}
 if(!Array.isArray(articles)){console.error("Gemini response must be an array");process.exit(1)}

@@ -1,0 +1,22 @@
+name: AIVANTA Newsroom Validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "automation/newsroom.mjs"
+      - ".github/workflows/newsroom-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "automation/newsroom.mjs"
+      - ".github/workflows/newsroom-validation.yml"
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Newsroom JavaScript syntax
+        run: node --check automation/newsroom.mjs
