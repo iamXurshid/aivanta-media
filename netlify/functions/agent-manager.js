@@ -41,8 +41,8 @@ exports.handler = async (event) => {
       const config = {
         system_prompt: String(body.system_prompt || "").slice(0, 12000),
         temperature: Math.min(1, Math.max(0, Number(body.temperature ?? 0.4))),
-        input_cost_per_1m_usd: Math.max(0, Number(body.input_cost_per_1m_usd || 0)),
-        output_cost_per_1m_usd: Math.max(0, Number(body.output_cost_per_1m_usd || 0))
+        input_cost_per_1m_usd: Math.max(0, Number(body.config?.input_cost_per_1m_usd || 0)),
+        output_cost_per_1m_usd: Math.max(0, Number(body.config?.output_cost_per_1m_usd || 0))
       };
       const rows = await rest("ai_agents", {
         method: "POST",
