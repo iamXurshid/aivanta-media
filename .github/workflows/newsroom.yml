@@ -21,6 +21,7 @@ jobs:
         run: |
           node --check automation/agent-observability.mjs
           node --check automation/newsroom.mjs
+          node --check automation/video-pipeline.mjs
       - run: node automation/newsroom.mjs
         if: github.event_name != 'pull_request'
         env:
