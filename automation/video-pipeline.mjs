@@ -57,38 +57,45 @@ async function geminiScript(article) {
   const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
   let lastError = "";
   for (const model of models) {
-    let response;
-    try {
-      response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.25 },
-          }),
-          // Give the model time to respond, but continue to the fallback on timeout.
-          signal: AbortSignal.timeout(60000),
-        },
-      );
-    } catch (error) {
-      lastError = `Gemini ${model} request failed: ${error.name === "TimeoutError" || error.name === "AbortError" ? "request timed out after 60 seconds" : error.message}`;
-      console.warn(lastError);
-      continue;
-    }
-    if (response.ok) {
-      const data = await response.json();
-      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) throw new Error("Gemini returned no video script.");
-      const parsed = JSON.parse(raw);
-      if (!parsed.narration || parsed.narration.trim().split(/\s+/).length > 36) {
-        throw new Error("Narration is empty or exceeds the 15-second word limit.");
+    // Retry brief transient capacity failures before falling back to the next model.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      let response;
+      try {
+        response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.25 },
+            }),
+            signal: AbortSignal.timeout(75000),
+          },
+        );
+      } catch (error) {
+        lastError = `Gemini ${model} attempt ${attempt}/2 failed: ${error.name === "TimeoutError" || error.name === "AbortError" ? "request timed out after 75 seconds" : error.message}`;
+        console.warn(lastError);
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 2500));
+        continue;
       }
-      return parsed;
+      if (response.ok) {
+        const data = await response.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!raw) throw new Error("Gemini returned no video script.");
+        const parsed = JSON.parse(raw);
+        if (!parsed.narration || parsed.narration.trim().split(/\\s+/).length > 36) {
+          throw new Error("Narration is empty or exceeds the 15-second word limit.");
+        }
+        return parsed;
+      }
+      const body = (await response.text()).slice(0, 400);
+      lastError = `Gemini ${model} attempt ${attempt}/2 HTTP ${response.status}: ${body}`;
+      console.warn(lastError);
+      if (![408, 429, 500, 502, 503, 504].includes(response.status)) break;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, response.status === 429 ? 5000 : 3000));
     }
-    lastError = `Gemini ${model} HTTP ${response.status}: ${(await response.text()).slice(0, 400)}`;
-    if (![408, 429, 500, 502, 503, 504].includes(response.status)) break;
+    if (/HTTP (400|401|403|404)\\b/.test(lastError)) break;
   }
   throw new Error(lastError || "Gemini script generation failed.");
 }
