@@ -94,3 +94,14 @@ GitHub Actions (scheduled and manual jobs)
 - RLS prevents cross-workspace reads.
 - No reward can be created from client-side input.
 - Publishing jobs are idempotent and leave an auditable result per destination.
+
+
+## Agent orchestration and observability
+The Agent Manager is the shared registry for both interactive and system-managed agents. System workflows keep their execution runtime in GitHub Actions where FFmpeg and long-running uploads are available; they write run summaries and content assets into the same Supabase workspace. This avoids forcing video rendering or long social-platform processing into short-lived Netlify Functions.
+
+Current integrations:
+- `automation/newsroom.mjs`: RSS discovery, Gemini article drafting and Supabase publication; records the `newsroom-scout-writer` agent and article assets.
+- `automation/video-pipeline.mjs`: 15-second Gemini/TTS/FFmpeg video generation; records the `short-video-producer` agent and rendered video assets.
+- `automation/social-publish.mjs`: social-platform distribution is supplied by PR #2 and must be merged/configured separately.
+
+Manual Agent Manager prompts use the Netlify scheduled worker. Workflow-specific agents should continue using their dedicated GitHub Actions jobs for runtime-specific dependencies, credentials and timeouts.
