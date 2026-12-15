@@ -86,5 +86,13 @@ The migration adds workspace, membership, AI agent, agent run, content asset, re
 - Manual tasks are added to `public.agent_runs`. A Netlify scheduled function claims queued work atomically and executes Gemini tasks every five minutes.
 - Run `supabase/migrations/202612150002_agent_manager.sql` after the Core migration. It adds retry/usage fields and the service-role-only atomic queue claim function.
 - Configure Netlify server-only variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY`. Optionally set `AIVANTA_ALLOWED_ORIGIN` to the deployed site origin.
-- Token usage is recorded from Gemini response metadata. Estimated USD cost remains zero unless the agent's input/output USD-per-million-token rates are configured; set those rates from your current provider pricing.
+- Token usage is recorded from Gemini response metadata. USD cost is left unset until the agent's input/output USD-per-million-token rates are configured; enter current provider rates rather than relying on a hard-coded estimate.
 - The worker processes up to three queued tasks per five-minute invocation. Review quotas and provider billing before enabling production agents.
+
+
+### Agent Manager workflow telemetry
+- The existing scheduled RSS newsroom job now creates/updates a managed `Newsroom Scout & Writer` agent and records each scheduled execution in `agent_runs`.
+- Published newsroom articles are mirrored into `content_assets` for the Platform Control Center.
+- The existing 15-second video renderer now creates/updates a managed `15-Second Video Producer` agent, tracks each render in `agent_runs`, and records completed MP4 assets in `content_assets`.
+- These managed agents are system workflows: their actual schedules remain in GitHub Actions. The Agent Manager is the shared registry and observability surface; manually queued prompts are processed by the Netlify worker.
+- Social publishing is maintained in the separate video automation PR (#2). Merge and configure that workflow before expecting YouTube, Instagram or TikTok publishing. Platform credentials and TikTok public-posting approval remain external prerequisites.
