@@ -39,7 +39,10 @@ async function executeClaim(claim) {
     const inputTokens = Number(usage.promptTokenCount || 0);
     const outputTokens = Number(usage.candidatesTokenCount || 0);
     const config = agent.config || {};
-    const cost = (inputTokens * Number(config.input_cost_per_1m_usd || 0) + outputTokens * Number(config.output_cost_per_1m_usd || 0)) / 1000000;
+    const inputRate = Number(config.input_cost_per_1m_usd || 0);
+    const outputRate = Number(config.output_cost_per_1m_usd || 0);
+    const hasRates = inputRate > 0 || outputRate > 0;
+    const cost = hasRates ? (inputTokens * inputRate + outputTokens * outputRate) / 1000000 : null;
     await updateRun(run.id, {
       status: "succeeded", output_summary: { text: output },
       input_tokens: inputTokens, output_tokens: outputTokens,
