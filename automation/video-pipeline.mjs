@@ -94,18 +94,37 @@ async function geminiScript(article) {
 }
 
 async function synthesize(text, outputPath) {
-  // Local eSpeak NG keeps narration generation independent of paid cloud TTS APIs.
-  // The GitHub Actions runner installs espeak-ng; no API key or billing account is needed.
-  await run("espeak-ng", [
-    "-v", process.env.ESPEAK_VOICE || "en-us",
-    "-s", process.env.ESPEAK_SPEED || "158",
-    "-p", process.env.ESPEAK_PITCH || "45",
-    "-a", "170",
-    "-w", outputPath,
-    text,
-  ]);
+  // Natural Gemini TTS narration. Never silently fall back to robotic local speech.
+  const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
+  const voice = process.env.GEMINI_TTS_VOICE || "Kore";
+  const style = process.env.GEMINI_TTS_STYLE || "Professional international English news anchor. Warm, confident, natural broadcast delivery; clear articulation, measured pace, subtle emphasis on key facts. Sound human and composed, not robotic, theatrical, or overly excited.";
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text, speechMetadata: { style } }] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: { voiceConfig: { voice } },
+        },
+      }),
+      signal: AbortSignal.timeout(90000),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Gemini TTS HTTP ${response.status}: ${(await response.text()).slice(0, 700)}`);
+  }
+  const data = await response.json();
+  const audio = data.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data)?.inlineData?.data;
+  if (!audio) throw new Error("Gemini TTS returned no audio data; refusing robotic fallback.");
+  const bytes = Buffer.from(audio, "base64");
+  if (bytes.length < 12000 || bytes.subarray(0, 4).toString() !== "RIFF") {
+    throw new Error("Gemini TTS response was not a valid WAV audio file.");
+  }
+  await writeFile(outputPath, bytes);
 }
-
 async function discoverNewsImages(article, directory) {
   const assets = [];
   const seen = new Set();
@@ -119,54 +138,92 @@ async function discoverNewsImages(article, directory) {
       const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!response.ok || !["image/jpeg", "image/png", "image/webp"].includes(type)) return;
       const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length < 12000 || bytes.length > 10 * 1024 * 1024) return;
+      if (bytes.length < 12000 || bytes.length > 12 * 1024 * 1024) return;
       const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
       const path = join(directory, `slide-${assets.length + 1}.${ext}`);
       await writeFile(path, bytes);
       seen.add(url);
-      assets.push({ path, credit: String(credit || "").slice(0, 120), license: license || "", source });
+      assets.push({ path, credit: String(credit || "Image source").replace(/<[^>]*>/g, "").slice(0, 120), license: license || "Source image", source });
     } catch (error) {
       console.warn("News image skipped:", error.message);
     }
   };
 
+  // Prefer the publisher's own article image first.
   if (article.image_url && /^https:\/\//i.test(article.image_url)) {
-    await addImage(article.image_url, "Article image", "Source article", "article");
+    await addImage(article.image_url, "Source article", "Publisher image", "article.image_url");
   }
 
-  if (assets.length < 4) {
-    const endpoint = new URL("https://commons.wikimedia.org/w/api.php");
-    endpoint.search = new URLSearchParams({
-      action: "query", generator: "search",
-      gsrsearch: [article.title, article.category].filter(Boolean).join(" "),
-      gsrnamespace: "6", gsrlimit: "12", prop: "imageinfo",
-      iiprop: "url|extmetadata", iiurlwidth: "1600", format: "json",
-    }).toString();
+  // Many RSS records omit image_url. Recover Open Graph / Twitter images from source pages.
+  for (const sourceUrl of (article.source_urls || []).slice(0, 4)) {
+    if (assets.length >= 3 || !/^https:\/\//i.test(sourceUrl)) continue;
     try {
-      const response = await fetch(endpoint, {
-        headers: { "User-Agent": "AIVANTA-Newsroom/1.0 (editorial video; contact: newsroom@aivanta.com)" },
-        signal: AbortSignal.timeout(20000),
+      const response = await fetch(sourceUrl, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; AIVANTA-Newsroom/1.0)", Accept: "text/html,application/xhtml+xml" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(12000),
       });
-      if (response.ok) {
+      if (!response.ok) continue;
+      const html = (await response.text()).slice(0, 1_500_000);
+      const tags = [...html.matchAll(/<meta\\b[^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi)].map(m => m[0]);
+      const reverseTags = [...html.matchAll(/<meta\\b[^>]*content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/gi)].map(m => m[1]);
+      const candidates = [];
+      for (const tag of tags) {
+        const match = tag.match(/content=["']([^"']+)["']/i);
+        if (match) candidates.push(match[1]);
+      }
+      candidates.push(...reverseTags);
+      for (const candidate of candidates) {
+        let imageUrl;
+        try { imageUrl = new URL(candidate.replace(/&amp;/g, "&"), response.url || sourceUrl).href; } catch { continue; }
+        if (/^https:\/\//i.test(imageUrl)) await addImage(imageUrl, new URL(sourceUrl).hostname, "Publisher image", "source_page");
+        if (assets.length >= 3) break;
+      }
+    } catch (error) {
+      console.warn("Source-page image extraction skipped:", error.message);
+    }
+  }
+
+  // Fill remaining slots with explicitly reusable Wikimedia Commons images.
+  if (assets.length < 3) {
+    const words = String(article.title || "").replace(/[^\\p{L}\\p{N} ]/gu, " ").split(/\\s+/).filter(word => word.length > 3).slice(0, 8);
+    const queries = [words.slice(0, 5).join(" "), words.slice(0, 3).join(" "), article.category].filter(Boolean);
+    for (const query of queries) {
+      if (assets.length >= 4) break;
+      const endpoint = new URL("https://commons.wikimedia.org/w/api.php");
+      endpoint.search = new URLSearchParams({
+        action: "query", generator: "search", gsrsearch: query,
+        gsrnamespace: "6", gsrlimit: "12", prop: "imageinfo",
+        iiprop: "url|extmetadata", iiurlwidth: "1600", format: "json",
+      }).toString();
+      try {
+        const response = await fetch(endpoint, {
+          headers: { "User-Agent": "AIVANTA-Newsroom/1.0 (editorial video; contact: newsroom@aivanta.com)" },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) continue;
         const data = await response.json();
         for (const page of Object.values(data.query?.pages || {})) {
           if (assets.length >= 4) break;
           const info = page.imageinfo?.[0];
-          if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
+          if (!info?.thumburl || !/^image\\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
           const meta = info.extmetadata || {};
           const license = meta.LicenseShortName?.value || "";
           if (!/creative commons|public domain|cc0/i.test(license)) continue;
           const artist = (meta.Artist?.value || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").slice(0, 90);
           await addImage(info.thumburl, [artist, license].filter(Boolean).join(" · ") || "Wikimedia Commons", license, "Wikimedia Commons");
         }
+      } catch (error) {
+        console.warn("Wikimedia image search unavailable:", error.message);
       }
-    } catch (error) {
-      console.warn("Wikimedia image search unavailable:", error.message);
     }
   }
+  if (!assets.length) {
+    throw new Error("No usable editorial images found. Video was not rendered with a black placeholder.");
+  }
+  console.log(`Collected ${assets.length} visual assets for article ${article.id}.`);
   return assets;
 }
-
 function wrapText(value, maxChars) {
   const words = String(value || "").trim().split(/\s+/);
   const lines = [];
@@ -209,13 +266,13 @@ async function render(article, script, directory) {
   await writeFile(hookPath, wrapText(script.hook || article.title, 22), "utf8");
   await writeFile(headlinePath, wrapText(article.title, 34), "utf8");
 
-  const duration = 15 / Math.max(assets.length, 1);
+  const duration = 15 / assets.length;
   const segments = [];
-  for (let i = 0; i < Math.max(assets.length, 1); i++) {
+  for (let i = 0; i < assets.length; i++) {
     const segmentPath = join(directory, `segment-${i}.mp4`);
     const creditPath = join(directory, `credit-${i}.txt`);
     await writeFile(creditPath, (assets[i]?.credit || "AIVANTA News").replace(/\s+/g, " ").slice(0, 100), "utf8");
-    const input = assets[i] ? ["-loop", "1", "-i", assets[i].path] : ["-f", "lavfi", "-i", "color=c=#071426:s=1080x1920:r=30:d=15"];
+    const input = ["-loop", "1", "-i", assets[i].path];
     const filters = [
       "scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920",
       `zoompan=z='min(zoom+0.0008,1.08)':d=${Math.ceil(duration*30)}:s=1080x1920:fps=30`,
