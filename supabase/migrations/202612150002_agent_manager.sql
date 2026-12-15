@@ -36,8 +36,8 @@ begin
     and ar.attempts < ar.max_attempts
     and aa.status = 'active'
   order by ar.created_at
-  for update of ar skip locked
-  limit 1;
+  limit 1
+  for update of ar skip locked;
 
   if not found then
     return null;
