@@ -104,3 +104,9 @@ Optional GitHub Actions variable:
 3. Add the required GitHub Actions secrets and platform OAuth credentials.
 4. Run the workflow manually with one test article and verify each platform result in `video_publications`.
 5. Confirm TikTok's app audit and public-posting permission before treating TikTok as fully public.
+
+
+### Agent Manager integration
+- The social publisher now registers a managed `Social Media Distributor` agent in the AIVANTA workspace and records each distribution invocation in `agent_runs`.
+- Pausing this agent in the Agent Manager skips the next scheduled social publication run.
+- This integration depends on the Core and Agent Manager migrations and owner bootstrap from PR #3. Apply those before running the social publishing workflow if you want unified agent monitoring and pause controls.
