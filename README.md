@@ -71,3 +71,10 @@ The `feat/full-ecosystem-foundation` branch introduces the modular ecosystem arc
 - Health endpoint: `netlify/functions/health.js`
 
 The migration adds workspace, membership, AI agent, agent run, content asset, revenue event, reward ledger and audit event foundations. Apply it in Supabase only after reviewing the migration and confirming the target project. Existing newsroom tables are not modified.
+
+ 
+## AIVANTA Platform Control Center
+- Open `/platform.html` to access the unified platform overview.
+- The console uses the existing Supabase Auth session and checks `public.admin_users` before showing data.
+- It reads workspace, agent, run and content-asset summaries through the Core RLS policies; it does not expose revenue or audit records to browser clients.
+- After applying the Core migration, run `supabase/bootstrap_owner.sql` in Supabase SQL Editor. Update the administrator email in that script if needed. The script creates the initial `AIVANTA` workspace and owner membership.
