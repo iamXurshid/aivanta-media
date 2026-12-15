@@ -106,6 +106,67 @@ async function synthesize(text, outputPath) {
   ]);
 }
 
+async function discoverNewsImages(article, directory) {
+  const assets = [];
+  const seen = new Set();
+  const addImage = async (url, credit, license, source) => {
+    if (!url || seen.has(url) || assets.length >= 4) return;
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": "AIVANTA-Newsroom/1.0 (editorial video; contact: newsroom@aivanta.com)" },
+        signal: AbortSignal.timeout(20000),
+      });
+      const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      if (!response.ok || !["image/jpeg", "image/png", "image/webp"].includes(type)) return;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length < 12000 || bytes.length > 10 * 1024 * 1024) return;
+      const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+      const path = join(directory, `slide-${assets.length + 1}.${ext}`);
+      await writeFile(path, bytes);
+      seen.add(url);
+      assets.push({ path, credit: String(credit || "").slice(0, 120), license: license || "", source });
+    } catch (error) {
+      console.warn("News image skipped:", error.message);
+    }
+  };
+
+  if (article.image_url && /^https:\/\//i.test(article.image_url)) {
+    await addImage(article.image_url, "Article image", "Source article", "article");
+  }
+
+  if (assets.length < 4) {
+    const endpoint = new URL("https://commons.wikimedia.org/w/api.php");
+    endpoint.search = new URLSearchParams({
+      action: "query", generator: "search",
+      gsrsearch: [article.title, article.category].filter(Boolean).join(" "),
+      gsrnamespace: "6", gsrlimit: "12", prop: "imageinfo",
+      iiprop: "url|extmetadata", iiurlwidth: "1600", format: "json",
+    }).toString();
+    try {
+      const response = await fetch(endpoint, {
+        headers: { "User-Agent": "AIVANTA-Newsroom/1.0 (editorial video; contact: newsroom@aivanta.com)" },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        for (const page of Object.values(data.query?.pages || {})) {
+          if (assets.length >= 4) break;
+          const info = page.imageinfo?.[0];
+          if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/i.test(info.thumbmime || "")) continue;
+          const meta = info.extmetadata || {};
+          const license = meta.LicenseShortName?.value || "";
+          if (!/creative commons|public domain|cc0/i.test(license)) continue;
+          const artist = (meta.Artist?.value || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").slice(0, 90);
+          await addImage(info.thumburl, [artist, license].filter(Boolean).join(" · ") || "Wikimedia Commons", license, "Wikimedia Commons");
+        }
+      }
+    } catch (error) {
+      console.warn("Wikimedia image search unavailable:", error.message);
+    }
+  }
+  return assets;
+}
+
 function wrapText(value, maxChars) {
   const words = String(value || "").trim().split(/\s+/);
   const lines = [];
@@ -138,47 +199,43 @@ function run(command, args) {
 }
 
 async function render(article, script, directory) {
-  const imagePath = join(directory, "cover.jpg");
   const audioPath = join(directory, "voice.wav");
   const videoPath = join(directory, "short.mp4");
-  await synthesize(script.narration, audioPath);
-
-  let hasImage = false;
-  if (article.image_url && /^https:\/\//i.test(article.image_url)) {
-    try {
-      const imageResponse = await fetch(article.image_url, { signal: AbortSignal.timeout(15000) });
-      const type = imageResponse.headers.get("content-type") || "";
-      if (imageResponse.ok && type.startsWith("image/")) {
-        await writeFile(imagePath, Buffer.from(await imageResponse.arrayBuffer()));
-        hasImage = true;
-      }
-    } catch (error) {
-      console.log("Article image unavailable; using generated motion background:", error.message);
-    }
-  }
-
   const hookPath = join(directory, "hook.txt");
   const headlinePath = join(directory, "headline.txt");
-  await writeFile(hookPath, wrapText(script.hook || article.title, 18), "utf8");
-  await writeFile(headlinePath, wrapText(article.title, 30), "utf8");
-  const baseFilter = [
-    "scale=1080:1920:force_original_aspect_ratio=increase",
-    "crop=1080:1920",
-    "zoompan=z='min(zoom+0.0007,1.08)':d=450:s=1080x1920:fps=30",
-    "eq=contrast=1.08:saturation=0.9:brightness=-0.08",
-    "drawbox=x=0:y=0:w=1080:h=1920:color=0x061225@0.28:t=fill",
-    `drawtext=textfile='${hookPath}':font='DejaVu Sans':fontcolor=white:fontsize=78:line_spacing=18:x=(w-text_w)/2:y=h*0.24:box=1:boxcolor=0x071426@0.62:boxborderw=34`,
-    `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=42:line_spacing=12:x=80:y=h*0.72:box=1:boxcolor=0x071426@0.72:boxborderw=24`,
-    "fade=t=in:st=0:d=0.45",
-    "fade=t=out:st=14.4:d=0.6",
-  ].join(",");
-  const args = hasImage
-    ? ["-y", "-loop", "1", "-i", imagePath, "-i", audioPath, "-vf", baseFilter, "-map", "0:v:0", "-map", "1:a:0", "-t", "15", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", videoPath]
-    : ["-y", "-f", "lavfi", "-i", "color=c=#071426:s=1080x1920:r=30:d=15", "-i", audioPath, "-vf", baseFilter, "-map", "0:v:0", "-map", "1:a:0", "-t", "15", "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", videoPath];
-  await run("ffmpeg", args);
+  await synthesize(script.narration, audioPath);
+  const assets = await discoverNewsImages(article, directory);
+  script.visual_assets = assets.map(({ credit, license, source }) => ({ credit, license, source }));
+  await writeFile(hookPath, wrapText(script.hook || article.title, 22), "utf8");
+  await writeFile(headlinePath, wrapText(article.title, 34), "utf8");
+
+  const duration = 15 / Math.max(assets.length, 1);
+  const segments = [];
+  for (let i = 0; i < Math.max(assets.length, 1); i++) {
+    const segmentPath = join(directory, `segment-${i}.mp4`);
+    const creditPath = join(directory, `credit-${i}.txt`);
+    await writeFile(creditPath, (assets[i]?.credit || "AIVANTA News").replace(/\s+/g, " ").slice(0, 100), "utf8");
+    const input = assets[i] ? ["-loop", "1", "-i", assets[i].path] : ["-f", "lavfi", "-i", "color=c=#071426:s=1080x1920:r=30:d=15"];
+    const filters = [
+      "scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920",
+      `zoompan=z='min(zoom+0.0008,1.08)':d=${Math.ceil(duration*30)}:s=1080x1920:fps=30`,
+      "eq=contrast=1.06:saturation=1.02:brightness=-0.06",
+      "drawbox=x=0:y=0:w=1080:h=1920:color=0x061225@0.22:t=fill",
+      `drawtext=textfile='${hookPath}':font='DejaVu Sans':fontcolor=white:fontsize=70:line_spacing=16:x=(w-text_w)/2:y=h*0.12:box=1:boxcolor=0x071426@0.58:boxborderw=28`,
+      `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=38:line_spacing=10:x=70:y=h*0.72:box=1:boxcolor=0x071426@0.72:boxborderw=22`,
+      `drawtext=textfile='${creditPath}':font='DejaVu Sans':fontcolor=white@0.82:fontsize=19:x=48:y=h-64:box=1:boxcolor=black@0.45:boxborderw=10`,
+      "fade=t=in:st=0:d=0.22", `fade=t=out:st=${Math.max(0.1,duration-0.22)}:d=0.22`,
+    ].join(",");
+    await run("ffmpeg", ["-y", ...input, "-vf", filters, "-t", String(duration), "-r", "30", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", segmentPath]);
+    segments.push(segmentPath);
+  }
+  const concatPath=join(directory,"slides.txt");
+  await writeFile(concatPath,segments.map(path=>`file '${path}'`).join("\n"),"utf8");
+  const silent=join(directory,"slides.mp4");
+  await run("ffmpeg",["-y","-f","concat","-safe","0","-i",concatPath,"-c","copy",silent]);
+  await run("ffmpeg",["-y","-i",silent,"-i",audioPath,"-map","0:v:0","-map","1:a:0","-t","15","-r","30","-c:v","copy","-c:a","aac","-b:a","160k","-af","loudnorm=I=-16:TP=-1.5:LRA=11","-shortest","-movflags","+faststart",videoPath]);
   return videoPath;
 }
-
 async function uploadStorage(filePath, articleId) {
   const bytes = await readFile(filePath);
   const storagePath = `articles/${articleId}/${Date.now()}-${randomUUID()}.mp4`;
