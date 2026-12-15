@@ -78,7 +78,7 @@ function renderVideos(){
   const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">Preview not available</div>';
   const download=url?'<a class="video-download" href="'+esc(url)+'" download target="_blank" rel="noopener">↓ Download MP4</a>':'';
   const pubs=(v.video_publications||[]).map(p=>'<span class="video-platform">'+esc(p.platform)+' · '+esc(p.status)+'</span>').join('');
-  const testUpload=youtubeUploads.find(x=>x.video_job_id===v.id&&x.youtube_video_id&&['uploaded','published'].includes(x.status));
+  const testUpload=youtubeUploads.find(x=>x.video_job_id===v.id&&x.youtube_video_id&&x.status==='published');
   const privateTest=url&&!testUpload?'<button class="video-private-test" data-private-test="'+esc(v.id)+'" type="button">Publish PUBLIC on YouTube</button>':'';
   const publicRelease='';
   const publishedLink=testUpload?.status==='published'?'<a class="video-platform" href="https://www.youtube.com/shorts/'+esc(testUpload.youtube_video_id)+'" target="_blank" rel="noopener">YouTube · PUBLIC ↗</a>':'';
