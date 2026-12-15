@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      publish_social:
+        description: "Publish rendered videos to connected social accounts (leave off for a safe render-only test)"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches: [main, feature/auto-short-video-publishing, fix/social-publisher-platform-status]
 
@@ -51,7 +57,7 @@ jobs:
         run: node automation/video-pipeline.mjs
 
       - name: Publish videos to connected platforms
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_social))
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
