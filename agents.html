@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080d16">
+  <title>AIVANTA · AI Agent Manager</title>
+  <link rel="stylesheet" href="agents.css">
+</head>
+<body>
+  <header class="bar"><a class="brand" href="/">AI<span>VANTA</span></a><div class="bar-right"><a href="/platform.html">Platform overview ↗</a><a href="/admin.html">Editorial admin ↗</a></div></header>
+  <main class="shell">
+    <section class="intro"><div class="eyebrow">FULL ECOSYSTEM · AUTOMATION</div><h1>AI Agent <i>Manager.</i></h1><p>Create, configure and run your AIVANTA agents. Tasks are queued and processed by the scheduled Gemini worker.</p></section>
+    <section id="login-panel" class="panel login-panel">
+      <h2>Administrator sign in</h2><p>Use the authorized AIVANTA Supabase account.</p>
+      <form id="login-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in ↗</button></form>
+      <div id="login-message" class="message" role="status"></div>
+    </section>
+    <section id="app" hidden>
+      <div class="toolbar"><div><span class="eyebrow">AGENT WORKSPACE</span><div id="welcome" class="welcome">Administrator</div></div><div class="toolbar-actions"><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div></div>
+      <div id="notice" class="notice" role="status">Loading…</div>
+      <div class="workspace-bar"><label>Workspace<select id="workspace"></select></label><span class="worker-state"><span class="live-dot"></span> Scheduled worker · every 5 minutes</span></div>
+      <div class="layout">
+        <section class="panel"><div class="panel-heading"><div><span class="eyebrow">REGISTRY</span><h2>Your agents</h2></div><span id="agent-count" class="pill">0 AGENTS</span></div><div id="agent-list" class="rows"><div class="empty">No agents yet.</div></div></section>
+        <section class="panel"><div class="panel-heading"><div><span class="eyebrow">CONFIGURATION</span><h2 id="form-title">Create an agent</h2></div><button id="new-agent" class="secondary">New</button></div>
+          <form id="agent-form" class="form-grid">
+            <input id="agent-id" type="hidden">
+            <label>Agent name<input id="agent-name" maxlength="100" placeholder="News Researcher" required></label>
+            <label>Agent key<input id="agent-key" maxlength="80" placeholder="news-researcher" required></label>
+            <label>Module<select id="module"><option value="newsroom">Newsroom</option><option value="studio">AI Studio</option><option value="distribution">Distribution</option><option value="analytics">Analytics</option><option value="trust">Trust & Safety</option><option value="earn">Earn</option></select></label>
+            <label>Gemini model<select id="model"><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.5-pro">Gemini 2.5 Pro</option><option value="gemini-2.0-flash">Gemini 2.0 Flash</option></select></label>
+            <label class="wide">Description<input id="description" maxlength="500" placeholder="What this agent is responsible for"></label>
+            <label class="wide">System instructions<textarea id="system-prompt" rows="5" maxlength="12000" placeholder="Define the agent's role, rules, tone and output format…"></textarea></label>
+            <label>Temperature <input id="temperature" type="number" min="0" max="1" step="0.1" value="0.4"></label>
+            <label>Retries <input id="retries" type="number" min="0" max="5" value="2"></label>
+            <label>Timeout (seconds)<input id="timeout" type="number" min="10" max="300" value="90"></label>
+            <div class="wide form-actions"><button type="submit" id="save-agent">Save agent</button><span id="form-message" class="message"></span></div>
+          </form>
+        </section>
+      </div>
+      <section class="panel run-panel"><div class="panel-heading"><div><span class="eyebrow">TASK DISPATCH</span><h2>Run an agent</h2></div><span class="pill">ASYNC QUEUE</span></div><form id="run-form"><label>Agent<select id="run-agent" required></select></label><label>Task prompt<textarea id="run-prompt" rows="3" maxlength="12000" placeholder="Describe exactly what the agent should do…" required></textarea></label><button type="submit" id="run-button">Queue task ↗</button></form><div id="run-message" class="message"></div></section>
+      <section class="panel"><div class="panel-heading"><div><span class="eyebrow">OBSERVABILITY</span><h2>Execution history</h2></div><span class="pill">LATEST 30</span></div><div id="run-list" class="run-list"><div class="empty">No runs yet.</div></div></section>
+      <footer>AIVANTA Agent Manager · Usage costs are estimated only when per-million token rates are configured on an agent.</footer>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
+  <script src="agents.js"></script>
+</body>
+</html>
