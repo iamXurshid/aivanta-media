@@ -27,15 +27,21 @@ async function db(path, options = {}) {
 }
 
 async function ensureJobs() {
-  const articles = await db("articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&order=published_at.asc&limit=120");
-  for (const article of articles) {
-    await db("video_jobs?on_conflict=article_id", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=minimal" },
-      body: JSON.stringify({ article_id: article.id, status: "queued" }),
-    });
+  let scanned = 0;
+  const pageSize = 100; // Supabase may cap REST responses at 100 rows.
+  for (let offset = 0; offset < 100000; offset += pageSize) {
+    const articles = await db(`articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&order=published_at.asc&limit=${pageSize}&offset=${offset}`);
+    for (const article of articles || []) {
+      await db("video_jobs?on_conflict=article_id", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify({ article_id: article.id, status: "queued" }),
+      });
+    }
+    scanned += articles?.length || 0;
+    if (!articles || articles.length < pageSize) break;
   }
-  console.log(`Scanned ${articles.length} published articles and ensured video jobs exist.`);
+  console.log(`Scanned ${scanned} published articles across all pages and ensured video jobs exist.`);
 }
 
 async function geminiScript(article) {
