@@ -94,5 +94,5 @@ The migration adds workspace, membership, AI agent, agent run, content asset, re
 - The existing scheduled RSS newsroom job now creates/updates a managed `Newsroom Scout & Writer` agent and records each scheduled execution in `agent_runs`.
 - Published newsroom articles are mirrored into `content_assets` for the Platform Control Center.
 - The existing 15-second video renderer now creates/updates a managed `15-Second Video Producer` agent, tracks each render in `agent_runs`, and records completed MP4 assets in `content_assets`.
-- These managed agents are system workflows: their actual schedules remain in GitHub Actions. The Agent Manager is the shared registry and observability surface; manually queued prompts are processed by the Netlify worker.
+- These managed agents are system workflows: their actual schedules remain in GitHub Actions. The Agent Manager is the shared registry and observability surface; manually queued prompts are processed by the Netlify worker. Pausing either managed agent in the Agent Manager makes its next scheduled workflow skip processing.
 - Social publishing is maintained in the separate video automation PR (#2). Merge and configure that workflow before expecting YouTube, Instagram or TikTok publishing. Platform credentials and TikTok public-posting approval remain external prerequisites.
