@@ -1,6 +1,6 @@
 // Delete only the Supabase MP4 object after a confirmed YouTube publication is at least 24 hours old.
 // Article rows, video_jobs, video_publications, YouTube IDs, permalinks and timestamps are retained.
-const base = (process.env.SUPABASE_URL || "").replace(/\\/+$/, "");
+const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!base || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
 const headers = { apikey: key, Authorization: `Bearer ${key}` };
