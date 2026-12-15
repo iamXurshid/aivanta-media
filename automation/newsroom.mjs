@@ -1,3 +1,4 @@
+import { startAgentRun, finishAgentRun, recordArticleAsset } from "./agent-observability.mjs";
 // AIVANTA Newsroom AI: RSS scout -> Gemini multi-article editor -> Supabase publishing
 const feeds=[
  ["Reuters Tech","https://news.google.com/rss/search?q=when:7d+site:reuters.com/technology&ceid=US:en&hl=en-US&gl=US"],
@@ -8,6 +9,10 @@ const feeds=[
  ["OpenAI","https://openai.com/blog/rss.xml"]
 ];
 for(const k of ["GEMINI_API_KEY","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"])if(!process.env[k]){console.error("Missing secret:",k);process.exit(1)}
+const supabase=process.env.SUPABASE_URL.replace(/\/+$/, ""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+const agentRun=await startAgentRun({agentKey:"newsroom-scout-writer",name:"Newsroom Scout & Writer",module:"newsroom",model:"gemini-3.8-flash",input:{workflow:"rss-scout-and-publish",feed_count:6,window_hours:24}});
+if(agentRun?.disabled){console.log("Newsroom agent paused in Agent Manager; skipping this scheduled run.");process.exit(0)}
+let publishedCount=0;
 const cutoff=Date.now()-24*60*60*1000;
 function decode(s){return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'")}
 function getTag(xml,tag){const m=xml.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">","i"));return m?decode(m[1].replace(/<[^>]*>/g,"").trim()):""}
@@ -17,13 +22,12 @@ function parseFeed(xml,source){
 }
 const collected=[];
 for(const [name,url] of feeds){try{const r=await fetch(url,{headers:{"user-agent":"AIVANTA-NewsBot/0.1"},signal:AbortSignal.timeout(12000)});if(!r.ok){console.log("feed skipped",name,"HTTP",r.status);continue}const xml=await r.text(),parsed=parseFeed(xml,name);console.log("feed diagnostics",name,"HTTP",r.status,"items",(xml.match(new RegExp("<(item|entry)\\b","gi"))||[]).length,"recent",parsed.length);collected.push(...parsed)}catch(e){console.log("feed skipped",name,e.message)}}
-console.log("recent feed items:",collected.length);if(!collected.length)process.exit(0);
-const supabase=process.env.SUPABASE_URL.replace(/\/$/,""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+console.log("recent feed items:",collected.length);if(!collected.length){await finishAgentRun(agentRun,{output:{feed_items:0,articles_published:0,note:"No recent RSS items found."}});process.exit(0)}
 const known=await fetch(supabase+"/rest/v1/articles?select=slug,title&order=created_at.desc&limit=1000",{headers:{apikey:key,Authorization:"Bearer "+key}});
 if(!known.ok){console.error("DB read failed",known.status,await known.text());process.exit(1)}
 const seen=new Set((await known.json()).map(a=>a.slug)),picked=[];
 for(const n of collected){const slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80);if(!seen.has(slug)){seen.add(slug);picked.push(n)}}
-if(!picked.length){console.log("No unseen news candidates");process.exit(0)}
+if(!picked.length){console.log("No unseen news candidates");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
 const candidate=picked.slice(0,12);
 const prompt="You are AIVANTA's technology news editor. Select and write UP TO 4 different high-quality, current, non-duplicate stories from candidates. Prefer important AI/technology news, variety of topics and sources, skip weak stories. Return ONLY valid JSON as an array of article objects (empty array if nothing worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 sentences), body (Markdown, 350-600 words, factual, no invented quotes/details; disclose if source details are limited), category (AI, Models, Agents, Tools, Robotics, Tech), source_urls (array containing exact candidate URLs used), image_url (empty string unless candidate includes image URL). Do not use a story twice. Do not claim independent verification. Candidates:\n"+candidate.map(n=>JSON.stringify({source:n.source,title:n.title,url:n.link,summary:n.desc.slice(0,1300)})).join("\n");
 let ai=null;
@@ -42,16 +46,16 @@ for(const model of ["gemini-3.8-flash","gemini-3.5-flash-lite"]){
   if(ai.ok){console.log("Gemini model used:",model,"attempt",attempt+1);break}
   const err=await ai.text();
   console.error("Gemini",model,"attempt",attempt+1,"HTTP",ai.status,err.slice(0,900));
-  if(ai.status===429&&/daily|per.day|quota exceeded|GenerateRequestsPerDay|limit: 20/i.test(err)){console.log("Gemini daily quota exhausted; skip publishing");process.exit(0)}
+  if(ai.status===429&&/daily|per.day|quota exceeded|GenerateRequestsPerDay|limit: 20/i.test(err)){console.log("Gemini daily quota exhausted; skip publishing");await finishAgentRun(agentRun,{status:"failed",output:{feed_items:collected.length,reason:"Gemini daily quota exhausted"}});process.exit(0)}
   if(!transientStatuses.has(ai.status))process.exit(1);
   if(attempt<retryDelays.length)await new Promise(resolve=>setTimeout(resolve,retryDelays[attempt]));
  }
  if(ai?.ok)break;
 }
 if(!ai?.ok){console.error("All Gemini models failed after transient-error retries; no articles were published");process.exit(1)}
-const raw=(await ai.json()).candidates?.[0]?.content?.parts?.[0]?.text;if(!raw){console.log("AI declined/no content");process.exit(0)}
+const raw=(await ai.json()).candidates?.[0]?.content?.parts?.[0]?.text;if(!raw){console.log("AI declined/no content");await finishAgentRun(agentRun,{output:{feed_items:collected.length,articles_published:0,note:"AI returned no content"}});process.exit(0)}
 let articles;try{articles=JSON.parse(raw)}catch{console.error("Invalid JSON from Gemini",raw);process.exit(1)}
-if(!Array.isArray(articles)){console.error("Gemini response must be an array");process.exit(1)}
+if(!Array.isArray(articles)){console.error("Gemini response must be an array");await finishAgentRun(agentRun,{status:"failed",output:{reason:"Gemini response was not an array"}});process.exit(1)}
 const allowed=new Set(candidate.map(x=>x.link));let published=0;
 for(const a of articles.slice(0,4)){
  if(!a.title||!a.body||!Array.isArray(a.source_urls)||!a.source_urls.length||!a.source_urls.every(u=>allowed.has(u))){console.error("Skip invalid/incomplete article");continue}
@@ -61,6 +65,6 @@ for(const a of articles.slice(0,4)){
  a.status="published";a.published_at=new Date().toISOString();
  const write=await fetch(supabase+"/rest/v1/articles",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(a)});
  if(!write.ok){console.error("Publish failed",write.status,await write.text());continue}
- published++;console.log("Published:",a.title)
+ published++;publishedCount++;await recordArticleAsset(agentRun,a);console.log("Published:",a.title)
 }
-console.log("Articles published this run:",published);
+console.log("Articles published this run:",published);await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:picked.length,articles_published:publishedCount}});
