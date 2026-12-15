@@ -59,6 +59,64 @@ async function cachedToken(platform) {
   return rows?.[0] || null;
 }
 
+
+async function startDistributionRun() {
+  try {
+    const workspaces = await db("workspaces?slug=eq.aivanta&select=id&limit=1");
+    const workspaceId = workspaces?.[0]?.id;
+    if (!workspaceId) return null;
+    let agents = await db(`ai_agents?workspace_id=eq.${workspaceId}&agent_key=eq.social-distributor&select=id,status&limit=1`);
+    let agentId = agents?.[0]?.id;
+    if (agentId && agents[0].status !== "active") {
+      console.log("Social Distributor is paused in Agent Manager; skipping publication.");
+      return { disabled: true };
+    }
+    if (!agentId) {
+      const created = await db("ai_agents", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_id: workspaceId, agent_key: "social-distributor",
+          name: "Social Media Distributor", module: "distribution",
+          description: "System-managed publisher for YouTube Shorts, Instagram Reels and TikTok.",
+          provider: "platform-api", model: "native-platform-apis",
+          config: { managed_workflow: true }, status: "active"
+        })
+      });
+      agentId = created?.[0]?.id;
+    }
+    if (!agentId) return null;
+    const runs = await db("agent_runs", {
+      method: "POST",
+      body: JSON.stringify({
+        workspace_id: workspaceId, agent_id: agentId,
+        trigger_type: "schedule", status: "running",
+        provider: "platform-api", model: "native-platform-apis",
+        input_summary: { workflow: "social-video-distribution" }
+      })
+    });
+    return { runId: runs?.[0]?.id };
+  } catch (error) {
+    console.warn("Social distribution telemetry unavailable:", error.message);
+    return null;
+  }
+}
+async function finishDistributionRun(context, status, output, error = null) {
+  if (!context?.runId) return;
+  try {
+    await db(`agent_runs?id=eq.${context.runId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        status, output_summary: output,
+        error_code: error ? "DISTRIBUTION_FAILED" : null,
+        error_message: error ? String(error).slice(0, 1000) : null,
+        finished_at: new Date().toISOString()
+      })
+    });
+  } catch (trackingError) {
+    console.warn("Social distribution completion tracking failed:", trackingError.message);
+  }
+}
+
 async function youtubeAccessToken() {
   const { YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN } = process.env;
   if (!YOUTUBE_CLIENT_ID || !YOUTUBE_CLIENT_SECRET || !YOUTUBE_REFRESH_TOKEN) {
@@ -231,6 +289,14 @@ async function setPublication(jobId, platform, patch) {
 }
 async function main() {
   const jobs = await db("video_jobs?select=id,article_id,video_url,script,status&status=in.(rendered,partial_failed)&order=rendered_at.asc&limit=3");
+  if (!jobs.length) {
+    console.log("No rendered videos waiting for social publication.");
+    return;
+  }
+  const distributionRun = await startDistributionRun();
+  if (distributionRun?.disabled) return;
+  let postsPublished = 0, postsFailed = 0;
+  try {
   for (const job of jobs) {
     if (!job.video_url || !job.script) continue;
     const articleRows = await db(`articles?id=eq.${job.article_id}&select=title,excerpt,source_urls`);
@@ -266,8 +332,10 @@ async function main() {
           published_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         });
+        postsPublished++;
         console.log(`Published ${platform}:`, result.permalink || result.external_id);
       } catch (error) {
+        postsFailed++;
         console.error(`Publish failed on ${platform}:`, error.message);
         await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
       }
@@ -281,5 +349,10 @@ async function main() {
       body: JSON.stringify({ status, published_at: published === 3 ? new Date().toISOString() : null, updated_at: new Date().toISOString() }),
     });
   }
+  } catch (error) {
+    await finishDistributionRun(distributionRun, "failed", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed }, error.message);
+    throw error;
+  }
+  await finishDistributionRun(distributionRun, "succeeded", { jobs_processed: jobs.length, posts_published: postsPublished, posts_failed: postsFailed });
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
