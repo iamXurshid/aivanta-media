@@ -42,3 +42,7 @@ The Agent Manager requires these Netlify server-side variables:
 Apply migrations in order: Core foundation (`202612150001_aivanta_core.sql`), then Agent Manager (`202612150002_agent_manager.sql`). Run `supabase/bootstrap_owner.sql` once after confirming the intended administrator email.
 
 The scheduled worker checks the queue every five minutes and handles up to three tasks per invocation. Provider usage is captured from Gemini response metadata. Cost values are estimates and require manually configured input/output USD-per-million-token rates per agent.
+
+
+## Workflow tracking
+The scheduled newsroom and video-generation scripts now write managed agent runs and content assets to the AIVANTA Core tables. This requires the Core and Agent Manager migrations plus the owner bootstrap to have been applied. The workflows remain scheduled through GitHub Actions; the Platform Control Center displays their runs after they execute. The social publishing workflow is tracked in the separate PR #2 and is not active merely because these files exist.
