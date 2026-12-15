@@ -199,6 +199,15 @@ async function main() {
         model: "gemini-3.8-flash",
         input: { workflow: "article-to-short-video", article_id: job.article_id, video_job_id: job.id }
       });
+      if (agentRun?.disabled) {
+        await db(`video_jobs?id=eq.${job.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() })
+        });
+        console.log("Video Producer agent paused in Agent Manager; returned job to queue.");
+        continue;
+      }
       const rows = await db(`articles?id=eq.${job.article_id}&select=id,title,excerpt,body,category,source_urls,image_url,published_at`);
       const article = rows?.[0];
       if (!article) throw new Error("Source article not found.");
