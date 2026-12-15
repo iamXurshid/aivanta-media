@@ -20,7 +20,8 @@ async function exchangeCode(code, clientId, clientSecret, redirectUri) {
 }
 exports.handler = async (event) => {
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
-  const params = new URLSearchParams(event.rawQuery || "");
+  const query = event.rawQuery || new URLSearchParams(event.queryStringParameters || {}).toString();
+  const params = new URLSearchParams(query);
   const code = params.get("code");
   const state = params.get("state");
   const baseUrl = process.env.URL || "https://aivanta-media.netlify.app";
