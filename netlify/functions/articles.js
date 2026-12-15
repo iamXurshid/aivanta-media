@@ -1,48 +1,27 @@
-// Public, read-only article API for the AIVANTA static site.
-// Only use the Supabase anon/publishable key here. Never expose the service-role key.
-exports.handler = async function handler(event) {
-  const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "public, max-age=60, s-maxage=60",
-    "X-Content-Type-Options": "nosniff",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-  };
-
-  if (event.httpMethod === "OPTIONS") return { statusCode: 204, headers, body: "" };
-  if (event.httpMethod !== "GET") {
-    return { statusCode: 405, headers: { ...headers, Allow: "GET, OPTIONS" }, body: JSON.stringify({ error: "Method not allowed" }) };
-  }
-
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!supabaseUrl || !anonKey) {
-    console.error("Articles API missing Supabase public configuration");
-    return { statusCode: 503, headers, body: JSON.stringify({ error: "Article service is not configured" }) };
-  }
-
-  try {
-    let baseUrl = supabaseUrl;
-    while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-    const url = new URL(baseUrl + "/rest/v1/articles");
-    url.searchParams.set("select", "slug,title,excerpt,body,category,source_urls,source_label,image_url,published_at,views");
-    url.searchParams.set("status", "eq.published");
-    url.searchParams.set("order", "published_at.desc");
-    url.searchParams.set("limit", "50");
-
-    const response = await fetch(url, {
-      headers: { apikey: anonKey, Authorization: "Bearer " + anonKey },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) {
-      console.error("Supabase articles query failed with HTTP", response.status);
-      return { statusCode: 502, headers, body: JSON.stringify({ error: "Article service temporarily unavailable" }) };
-    }
-    const data = await response.json();
-    return { statusCode: 200, headers, body: JSON.stringify(Array.isArray(data) ? data : []) };
-  } catch (error) {
-    console.error("Articles API request failed:", error?.message || "Unknown error");
-    return { statusCode: 502, headers, body: JSON.stringify({ error: "Article service temporarily unavailable" }) };
-  }
+// Public, read-only, paginated article API. Never expose the Supabase service-role key.
+exports.handler=async function handler(event){
+ const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"public, max-age=30, s-maxage=60, stale-while-revalidate=300","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Content-Type"};
+ if(event.httpMethod==="OPTIONS")return{statusCode:204,headers,body:""};
+ if(event.httpMethod!=="GET")return{statusCode:405,headers:{...headers,Allow:"GET, OPTIONS"},body:JSON.stringify({error:"Method not allowed"})};
+ const supabaseUrl=process.env.SUPABASE_URL,anonKey=process.env.SUPABASE_ANON_KEY||process.env.SUPABASE_PUBLISHABLE_KEY;
+ if(!supabaseUrl||!anonKey){console.error("Articles API missing Supabase public configuration");return{statusCode:503,headers,body:JSON.stringify({error:"Article service is not configured"})}}
+ try{
+  const p=event.queryStringParameters||{},limit=Math.min(10,Math.max(1,Number.parseInt(p.limit,10)||10)),offset=Math.max(0,Math.min(10000,Number.parseInt(p.offset,10)||0));
+  const slug=typeof p.slug==="string"?p.slug.trim().slice(0,180):"",category=typeof p.category==="string"?p.category.trim().slice(0,40):"";
+  const query=typeof p.q==="string"?p.q.replace(/[,*()%\\]/g," ").trim().slice(0,100):"";
+  const from=typeof p.from==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(p.from)?p.from:"",to=typeof p.to==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(p.to)?p.to:"";
+  const sort=["oldest","popular"].includes(p.sort)?p.sort:"newest";
+  const url=new URL(supabaseUrl.replace(/\\/+$/,"")+"/rest/v1/articles");
+  url.searchParams.set("select",slug?"slug,title,excerpt,body,category,source_urls,source_label,image_url,published_at,views":"slug,title,excerpt,category,image_url,published_at,views");
+  url.searchParams.set("status","eq.published");if(slug)url.searchParams.set("slug","eq."+slug);
+  if(category&&category.toLowerCase()!=="all")url.searchParams.set("category","eq."+category);
+  if(query)url.searchParams.set("or","(title.ilike.*"+query+"*,excerpt.ilike.*"+query+"*,body.ilike.*"+query+"*)");
+  if(from)url.searchParams.set("published_at","gte."+from+"T00:00:00.000Z");if(to)url.searchParams.append("published_at","lte."+to+"T23:59:59.999Z");
+  url.searchParams.set("order",sort==="oldest"?"published_at.asc":sort==="popular"?"views.desc,published_at.desc":"published_at.desc");
+  url.searchParams.set("limit",String(slug?1:limit));url.searchParams.set("offset",String(slug?0:offset));
+  const response=await fetch(url,{headers:{apikey:anonKey,Authorization:"Bearer "+anonKey,Prefer:"count=exact"},signal:AbortSignal.timeout(10000)});
+  if(!response.ok){console.error("Supabase articles query failed with HTTP",response.status);return{statusCode:502,headers,body:JSON.stringify({error:"Article service temporarily unavailable"})}}
+  const data=await response.json(),range=response.headers.get("content-range")||"",match=range.match(/\\/(\\d+|\\*)$/),total=match&&match[1]!=="*"?Number(match[1]):offset+data.length;
+  return{statusCode:200,headers,body:JSON.stringify({items:Array.isArray(data)?data:[],total,limit:slug?1:limit,offset:slug?0:offset,hasMore:!slug&&offset+data.length<total})};
+ }catch(error){console.error("Articles API request failed:",error?.message||"Unknown error");return{statusCode:502,headers,body:JSON.stringify({error:"Article service temporarily unavailable"})}}
 };
