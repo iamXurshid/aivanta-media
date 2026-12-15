@@ -78,3 +78,13 @@ The migration adds workspace, membership, AI agent, agent run, content asset, re
 - The console uses the existing Supabase Auth session and checks `public.admin_users` before showing data.
 - It reads workspace, agent, run and content-asset summaries through the Core RLS policies; it does not expose revenue or audit records to browser clients.
 - After applying the Core migration, run `supabase/bootstrap_owner.sql` in Supabase SQL Editor. Update the administrator email in that script if needed. The script creates the initial `AIVANTA` workspace and owner membership.
+
+
+## AIVANTA AI Agent Manager
+- Open `/agents.html` after deploying the platform branch and signing in with an account listed in `public.admin_users`.
+- Create and configure Gemini agents by workspace, assign a system prompt, choose a model, set retry/timeout limits, and pause or activate agents.
+- Manual tasks are added to `public.agent_runs`. A Netlify scheduled function claims queued work atomically and executes Gemini tasks every five minutes.
+- Run `supabase/migrations/202612150002_agent_manager.sql` after the Core migration. It adds retry/usage fields and the service-role-only atomic queue claim function.
+- Configure Netlify server-only variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY`. Optionally set `AIVANTA_ALLOWED_ORIGIN` to the deployed site origin.
+- Token usage is recorded from Gemini response metadata. Estimated USD cost remains zero unless the agent's input/output USD-per-million-token rates are configured; set those rates from your current provider pricing.
+- The worker processes up to three queued tasks per five-minute invocation. Review quotas and provider billing before enabling production agents.
