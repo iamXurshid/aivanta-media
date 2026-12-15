@@ -9,7 +9,7 @@ const feeds=[
  ["OpenAI","https://openai.com/blog/rss.xml"]
 ];
 for(const k of ["GEMINI_API_KEY","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"])if(!process.env[k]){console.error("Missing secret:",k);process.exit(1)}
-const supabase=process.env.SUPABASE_URL.replace(/\\/+$/, ""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabase=process.env.SUPABASE_URL.replace(/\/+$/, ""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const agentRun=await startAgentRun({agentKey:"newsroom-scout-writer",name:"Newsroom Scout & Writer",module:"newsroom",model:"gemini-3.8-flash",input:{workflow:"rss-scout-and-publish",feed_count:6,window_hours:24}});
 if(agentRun?.disabled){console.log("Newsroom agent paused in Agent Manager; skipping this scheduled run.");process.exit(0)}
 let publishedCount=0;
