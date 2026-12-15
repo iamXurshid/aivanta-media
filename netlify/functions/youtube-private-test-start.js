@@ -18,11 +18,11 @@ exports.handler = async (event) => {
     });
     if (!trigger.ok && trigger.status !== 202) {
       await rest(`youtube_private_test_uploads?id=eq.${uploadId}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error_message: "Could not start background upload.", updated_at: new Date().toISOString() }) });
-      throw new Error("Could not start the private YouTube upload task.");
+      throw new Error("Could not start the public YouTube upload task.");
     }
     return json(202, { ok: true, upload_id: uploadId, status: "queued" });
   } catch (error) {
-    console.error("YouTube private test start failed:", error.message);
-    return json(500, { error: "Could not start the private YouTube test upload." });
+    console.error("YouTube public upload start failed:", error.message);
+    return json(500, { error: "Could not start the public YouTube upload." });
   }
 };
