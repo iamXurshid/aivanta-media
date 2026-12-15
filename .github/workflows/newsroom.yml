@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: "17 */2 * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 concurrency:
   group: aivanta-newsroom
   cancel-in-progress: false
@@ -15,7 +17,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Validate newsroom workflow syntax
+        run: |
+          node --check automation/agent-observability.mjs
+          node --check automation/newsroom.mjs
+          node --check automation/video-pipeline.mjs
       - run: node automation/newsroom.mjs
+        if: github.event_name != 'pull_request'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
