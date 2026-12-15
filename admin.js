@@ -9,7 +9,29 @@ function safeVideoUrl(value){try{const u=new URL(value);return u.protocol==='htt
 function videoDate(value){if(!value)return 'Date unavailable';const d=new Date(value);return Number.isNaN(d.getTime())?'Date unavailable':d.toLocaleString()}
 async function api(path,options={}){const{data:{session}}=await sb.auth.getSession();if(!session?.access_token)throw new Error('Please sign in again.');const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,...(options.headers||{})}});const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||'Request failed');return payload}
 async function check(){const{data:{session}}=await sb.auth.getSession();if(session){currentUser=session.user;await showDash()}else{$('authbox').hidden=false;$('dash').hidden=true}}
-async function showDash(){$('authbox').hidden=true;$('dash').hidden=false;await Promise.all([loadList(),loadVideos()])}
+async function showDash(){$('authbox').hidden=true;$('dash').hidden=false;await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);handleYoutubeReturn()}
+async function loadYoutubeStatus(){
+ try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel'):'Not connected yet.';$('connectYoutube').hidden=Boolean(data.connected);$('disconnectYoutube').hidden=!data.connected}
+ catch(error){$('youtubeConnectionStatus').textContent='Connection status unavailable: '+error.message}
+}
+function handleYoutubeReturn(){
+ const params=new URLSearchParams(location.search),state=params.get('youtube');
+ if(!state)return;
+ const messages={connected:'YouTube connected successfully: '+(params.get('channel')||'channel')+'.',denied:'Google authorization was cancelled.',invalid_state:'The connection request expired or was invalid. Please try again.',error:'YouTube connection failed. Check Netlify function logs and OAuth settings.'};
+ msg('youtubeConnectionStatus',messages[state]||'YouTube connection status: '+state);
+ history.replaceState({},document.title,location.pathname);
+}
+$('connectYoutube').addEventListener('click',async()=>{
+ $('connectYoutube').disabled=true;$('youtubeConnectionStatus').textContent='Opening Google authorization…';
+ try{const data=await api('/.netlify/functions/youtube-oauth-start',{method:'POST',body:'{}'});if(!data.authorization_url)throw new Error('Google authorization URL was not returned.');location.assign(data.authorization_url)}
+ catch(error){$('youtubeConnectionStatus').textContent='Could not connect: '+error.message;$('connectYoutube').disabled=false}
+});
+$('disconnectYoutube').addEventListener('click',async()=>{
+ if(!confirm('Disconnect the AIVANTA YouTube channel?'))return;
+ $('youtubeConnectionStatus').textContent='Disconnecting…';
+ try{await api('/.netlify/functions/youtube-oauth-disconnect',{method:'POST',body:'{}'});await loadYoutubeStatus()}
+ catch(error){$('youtubeConnectionStatus').textContent='Disconnect failed: '+error.message}
+});
 $('login').addEventListener('submit',async e=>{e.preventDefault();msg('authmsg','Signing in…');const{error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)msg('authmsg',error.message);else await check()});
 $('logout').onclick=async()=>{await sb.auth.signOut();check()};
 async function loadList(){
