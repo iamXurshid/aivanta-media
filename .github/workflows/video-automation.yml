@@ -2,7 +2,8 @@ name: AIVANTA Short Video Automation
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    # Tashkent time: 09:00 and 17:00 (GitHub cron is UTC).
+    - cron: "0 4,12 * * *"
   workflow_dispatch:
     inputs:
       publish_youtube:

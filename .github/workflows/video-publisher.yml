@@ -1,9 +1,9 @@
-name: AIVANTA Hourly Video Publisher
+name: AIVANTA Twice-Daily Video Publisher
 
 on:
   schedule:
-    # Five evenly spaced publishing attempts per hour.
-    - cron: "5,17,29,41,53 * * * *"
+    # Tashkent time: 10:05 and 18:05 (GitHub cron is UTC).
+    - cron: "5 5,13 * * *"
   workflow_dispatch:
 
 concurrency:
