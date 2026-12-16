@@ -27,19 +27,24 @@ async function db(path, options = {}) {
 }
 
 async function ensureJobs() {
-  // Only consider fresh newsroom items. Never backfill the entire published archive.
+  // Consider only fresh newsroom items and enqueue at most five new ones per hour.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const articles = await db(
-    `articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&published_at=gte.${encodeURIComponent(since)}&order=published_at.desc&limit=5`,
+    `articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&published_at=gte.${encodeURIComponent(since)}&order=published_at.desc&limit=100`,
   );
-  for (const article of articles || []) {
+  if (!articles?.length) return;
+  const ids = articles.map(article => article.id);
+  const existing = await db(`video_jobs?select=article_id&article_id=in.(${ids.map(encodeURIComponent).join(",")})&limit=200`);
+  const known = new Set((existing || []).map(job => String(job.article_id)));
+  const fresh = articles.filter(article => !known.has(String(article.id))).slice(0, 5);
+  for (const article of fresh) {
     await db("video_jobs?on_conflict=article_id", {
       method: "POST",
       headers: { "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=minimal" },
       body: JSON.stringify({ article_id: article.id, status: "queued" }),
     });
   }
-  console.log(`Ensured video jobs for ${articles?.length || 0} fresh articles (maximum 5 per hourly batch).`);
+  console.log(`Enqueued ${fresh.length} new video jobs; maximum 5 per hourly batch.`);
 }
 async function geminiScript(article) {
   const prompt = [
