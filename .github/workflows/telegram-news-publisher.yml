@@ -22,8 +22,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Validate publisher syntax
-        run: node --check automation/telegram-news-publisher.mjs
+      - name: Validate publisher and image quality rules
+        run: |
+          node --check automation/telegram-news-publisher.mjs
+          node --check automation/image-quality.mjs
+          node --test automation/image-quality.test.mjs
       - name: Publish one article summary with image
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
