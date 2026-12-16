@@ -5,7 +5,7 @@ alter table public.video_publications
   drop constraint if exists video_publications_platform_check;
 alter table public.video_publications
   add constraint video_publications_platform_check
-  check (platform in ('youtube','instagram','tiktok','facebook','linkedin','threads','x'));
+  check (platform in ('youtube','instagram','tiktok','facebook','linkedin','threads','x','telegram'));
 
 alter table public.video_platform_tokens
   drop constraint if exists video_platform_tokens_platform_check;
