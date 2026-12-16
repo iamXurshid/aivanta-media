@@ -237,7 +237,9 @@ create policy "users can unlike as themselves" on public.social_likes for delete
 
 drop policy if exists "published comments are readable" on public.social_comments;
 create policy "published comments are readable" on public.social_comments for select to anon, authenticated using (
-  status = 'published' or author_id = auth.uid()
+  (status = 'published' and exists (
+    select 1 from public.social_posts p where p.id = post_id
+  )) or author_id = auth.uid()
 );
 drop policy if exists "users can create their own comments" on public.social_comments;
 create policy "users can create their own comments" on public.social_comments for insert to authenticated with check (
@@ -281,9 +283,20 @@ create policy "users delete their own social media" on storage.objects for delet
 );
 
 grant select on public.social_profiles, public.social_posts, public.social_follows, public.social_likes, public.social_comments to anon, authenticated;
-grant insert, update on public.social_profiles to authenticated;
-grant insert, update, delete on public.social_posts to authenticated;
+
+-- Column-level grants prevent users from forging verification flags or engagement counters.
+revoke insert, update on public.social_profiles from authenticated;
+grant insert (user_id, username, display_name, bio, avatar_url, website_url) on public.social_profiles to authenticated;
+grant update (username, display_name, bio, avatar_url, website_url) on public.social_profiles to authenticated;
+
+revoke insert, update, delete on public.social_posts from authenticated;
+grant insert (author_id, post_type, body, title, media_path, media_url, media_mime, media_size, source_url, visibility, status) on public.social_posts to authenticated;
+grant update (post_type, body, title, media_path, media_url, media_mime, media_size, source_url, visibility, status) on public.social_posts to authenticated;
+grant delete on public.social_posts to authenticated;
+
 grant select, insert, delete on public.social_follows, public.social_likes to authenticated;
 grant select, insert, delete on public.social_comments to authenticated;
 grant select, insert, delete on public.social_bookmarks to authenticated;
-grant select, update on public.social_notifications to authenticated;
+revoke update on public.social_notifications from authenticated;
+grant update (is_read) on public.social_notifications to authenticated;
+grant select on public.social_notifications to authenticated;
