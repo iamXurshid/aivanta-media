@@ -77,7 +77,7 @@ async function startDistributionRun() {
         body: JSON.stringify({
           workspace_id: workspaceId, agent_key: "social-distributor",
           name: "Social Media Distributor", module: "distribution",
-          description: "System-managed publisher for YouTube Shorts, Facebook Reels, Instagram Reels and TikTok.",
+          description: "System-managed publisher for YouTube Shorts, Facebook Reels, Instagram Reels, TikTok and Telegram.",
           provider: "platform-api", model: "native-platform-apis",
           config: { managed_workflow: true }, status: "active"
         })
@@ -165,6 +165,39 @@ async function publishYoutube(job, article, script, videoBytes) {
   const data = await upload.json().catch(() => ({}));
   if (!upload.ok) throw new Error(`YouTube upload ${upload.status}: ${JSON.stringify(data).slice(0, 700)}`);
   return { external_id: data.id, permalink: data.id ? `https://www.youtube.com/shorts/${data.id}` : null };
+}
+
+async function publishTelegram(job, article, script, videoBytes) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) throw new Error("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.");
+  if (videoBytes.length > 50 * 1024 * 1024) {
+    throw new Error("Telegram Bot API sendVideo currently supports uploads up to 50 MB; this rendered video is larger.");
+  }
+  const caption = [
+    script.caption || article.excerpt || article.title,
+    (script.hashtags || []).map(x => "#" + String(x).replace(/^#/, "")).join(" "),
+    "Full story: " + (article.slug ? "https://aivanta-news.netlify.app/article.html?slug=" + encodeURIComponent(article.slug) : "https://aivanta-news.netlify.app"),
+  ].filter(Boolean).join("\n\n").slice(0, 1024);
+  const formData = new FormData();
+  formData.append("chat_id", chatId);
+  formData.append("caption", caption);
+  formData.append("supports_streaming", "true");
+  formData.append("video", new Blob([videoBytes], { type: "video/mp4" }), "aivanta-short.mp4");
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendVideo`, {
+    method: "POST",
+    body: formData,
+    signal: AbortSignal.timeout(180000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok || !data.result?.message_id) {
+    throw new Error(`Telegram sendVideo ${response.status}: ${JSON.stringify(data).slice(0, 900)}`);
+  }
+  const channel = chatId.startsWith("@") ? chatId.slice(1) : null;
+  return {
+    external_id: String(data.result.message_id),
+    permalink: channel ? `https://t.me/${channel}/${data.result.message_id}` : null,
+  };
 }
 
 async function facebookPageToken() {
@@ -397,6 +430,8 @@ async function main() {
         ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
       ...(!youtubeOnly && process.env.FACEBOOK_PAGE_ID && (process.env.FACEBOOK_PAGE_ACCESS_TOKEN || facebookCache?.access_token) 
         ? [["facebook", () => publishFacebookReel(job, article, job.script, videoBytes)]] : []),
+      ...(!youtubeOnly && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID
+        ? [["telegram", () => publishTelegram(job, article, job.script, videoBytes)]] : []),
       ...(!youtubeOnly && process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
         ? [["instagram", () => publishInstagram(job, article, job.script)]] : []),
       ...(!youtubeOnly && (process.env.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_REFRESH_TOKEN || tiktokCache?.access_token || tiktokCache?.refresh_token)
