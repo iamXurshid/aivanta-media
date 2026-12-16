@@ -295,12 +295,12 @@ async function main() {
   const youtubeOnly = process.env.YOUTUBE_ONLY === "true";
   if (youtubeOnly) {
     const now = new Date();
-    const local = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
+    const local = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
     const elapsed = ((Number(local.hour) * 60 + Number(local.minute)) * 60 + Number(local.second)) * 1000;
     const dayStart = new Date(now.getTime() - elapsed).toISOString();
-    const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=120`);
-    if (uploadsToday.length >= 120) {
-      console.log("YouTube daily upload cap reached (120); remaining videos stay queued.");
+    const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=2`);
+    if (uploadsToday.length >= 2) {
+      console.log("YouTube daily upload cap reached (2); remaining videos stay queued.");
       return;
     }
   }
@@ -345,6 +345,21 @@ async function main() {
         continue;
       }
 
+      // A 400 uploadLimitExceeded response is an explicit rejection before the
+      // resumable upload starts. It is safe to release that stale claim and retry
+      // on the next scheduled day; ambiguous network outcomes remain blocked.
+      const priorClaims = await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}&select=status,error_message,external_id`);
+      const priorClaim = priorClaims?.[0];
+      if (platform === "youtube" && priorClaim?.status === "review_required"
+          && !priorClaim.external_id
+          && /uploadLimitExceeded|exceeded the number of videos/i.test(priorClaim.error_message || "")) {
+        await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+          method: "DELETE",
+          headers: { Prefer: "return=minimal" },
+        });
+        console.log(`Released rejected YouTube upload-limit claim for job ${job.id}; it can retry on the next schedule.`);
+      }
+
       // Atomic, durable claim. If another runner already claimed this job/platform,
       // or a prior attempt has an ambiguous outcome, never send it again automatically.
       let claimed;
@@ -385,17 +400,30 @@ async function main() {
       } catch (error) {
         postsFailed++;
         console.error(`Publish outcome requires review on ${platform}:`, error.message);
-        // The request may have reached the platform even if the response was lost.
-        // Keep the durable claim blocked from automatic retries until reconciled.
-        await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: "review_required",
-            error_message: String(error.message).slice(0, 1500),
-            updated_at: new Date().toISOString(),
-          }),
-        });
-        await setPublication(job.id, platform, { status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() });
+        const message = String(error.message || error);
+        const rejectedByUploadLimit = platform === "youtube"
+          && /upload init 400:.*uploadLimitExceeded|exceeded the number of videos/i.test(message);
+        if (rejectedByUploadLimit) {
+          // YouTube explicitly rejected the upload-init request; no video was accepted.
+          // Release the claim so a later scheduled attempt can retry after the limit resets.
+          await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=minimal" },
+          });
+          console.warn(`YouTube upload limit reached for job ${job.id}; safely released for a later retry.`);
+        } else {
+          // The request may have reached the platform even if the response was lost.
+          // Keep ambiguous outcomes blocked from automatic retries until reconciled.
+          await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              status: "review_required",
+              error_message: message.slice(0, 1500),
+              updated_at: new Date().toISOString(),
+            }),
+          });
+        }
+        await setPublication(job.id, platform, { status: "failed", error: message.slice(0, 1500), updated_at: new Date().toISOString() });
         continue;
       }
 
