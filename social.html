@@ -70,6 +70,7 @@
       </section>
 
       <section id="profileView" class="profile-view" hidden></section>
+      <section id="momentsView" class="moments-view" hidden><div class="moments-heading"><span class="eyebrow">SHORT-FORM STORIES</span><h2>Moments</h2><p>Quick videos from across your circle.</p></div><div id="momentsFeed" class="moments-feed"></div></section>
       <section id="exploreView" class="explore-view" hidden><div class="section-head"><div><span class="eyebrow">FIND YOUR CIRCLE</span><h2>Discover creators</h2></div></div><div id="creatorGrid" class="creator-grid"></div></section>
       <section id="savedView" hidden><div class="section-head"><div><span class="eyebrow">YOUR PRIVATE COLLECTION</span><h2>Your library</h2></div></div><div id="savedFeed" class="feed-list"></div></section>
       <section id="notificationsView" hidden><div class="section-head"><div><span class="eyebrow">WHAT'S HAPPENING</span><h2>Notifications</h2></div><button class="text-button" id="markNotificationsRead">Mark all as read</button></div><div id="notificationList" class="notification-list"></div></section>
@@ -112,6 +113,17 @@
       <label>About you<textarea id="profileBio" rows="4" maxlength="280" placeholder="A short introduction (up to 280 characters)"></textarea></label>
       <p class="form-message" id="profileMessage" role="status"></p>
       <div class="dialog-actions"><button type="button" class="secondary-button" data-close-dialog>Cancel</button><button type="submit" class="primary-button" id="saveProfile">Save profile</button></div>
+    </form>
+  </dialog>
+  <dialog id="onboardingDialog" class="composer-dialog onboarding-dialog">
+    <form id="onboardingForm" class="post-form">
+      <div class="onboarding-mark">A</div>
+      <div class="dialog-head"><div><span class="eyebrow">WELCOME TO AIVANTA</span><h2>Make this space yours.</h2><p class="onboarding-intro">Set up your creator identity so people can recognise and find you.</p></div></div>
+      <label>Your display name<input id="onboardingName" maxlength="60" required placeholder="Your name"></label>
+      <label>Choose a username<input id="onboardingUsername" minlength="3" maxlength="24" pattern="[a-z0-9_]{3,24}" required placeholder="your_handle"><span class="field-hint">3–24 lowercase letters, numbers or underscores.</span></label>
+      <label>A little about you<textarea id="onboardingBio" rows="3" maxlength="280" placeholder="What do you create or care about?"></textarea></label>
+      <p class="form-message" id="onboardingMessage" role="status"></p>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="skipOnboarding">Do this later</button><button type="submit" class="primary-button" id="finishOnboarding">Create my profile</button></div>
     </form>
   </dialog>
   <dialog id="commentsDialog" class="comments-dialog">
