@@ -7,6 +7,7 @@ const newestFirst=(a,b)=>new Date(b.published_at||b.created_at||0)-new Date(a.pu
 const newestVideoFirst=(a,b)=>new Date(b.rendered_at||b.created_at||0)-new Date(a.rendered_at||a.created_at||0);
 const slugify=s=>String(s||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function msg(id,t){$(id).textContent=t}
+function updateAdminMetrics(){const published=articles.filter(a=>a.status==='published').length,drafts=articles.filter(a=>a.status==='draft').length;$('metricArticles').textContent=articles.length.toLocaleString();$('metricPublished').textContent=published.toLocaleString();$('metricDrafts').textContent=drafts.toLocaleString();$('metricVideos').textContent=videos.length.toLocaleString()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function safeVideoUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:''}catch{return ''}}
 function videoDate(value){if(!value)return 'Date unavailable';const d=new Date(value);return Number.isNaN(d.getTime())?'Date unavailable':d.toLocaleString()}
@@ -14,8 +15,8 @@ async function api(path,options={}){const{data:{session}}=await sb.auth.getSessi
 async function check(){const{data:{session}}=await sb.auth.getSession();if(session){currentUser=session.user;await showDash()}else{$('authbox').hidden=false;$('dash').hidden=true}}
 async function showDash(){$('authbox').hidden=true;$('dash').hidden=false;await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);handleYoutubeReturn()}
 async function loadYoutubeStatus(){
- try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel')+' · video publishing permission may need reauthorization.':'Not connected yet.';$('connectYoutube').hidden=false;$('connectYoutube').textContent=data.connected?'Reauthorize YouTube ↗':'Connect YouTube ↗';$('disconnectYoutube').hidden=!data.connected}
- catch(error){$('youtubeConnectionStatus').textContent='Connection status unavailable: '+error.message}
+ try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel')+' · video publishing permission may need reauthorization.':'Not connected yet.';$('youtubeOverviewStatus').textContent=data.connected?'Connected · '+(data.channel?.title||'YouTube channel'):'Not connected';$('connectYoutube').hidden=false;$('connectYoutube').textContent=data.connected?'Reauthorize YouTube ↗':'Connect YouTube ↗';$('disconnectYoutube').hidden=!data.connected}
+ catch(error){$('youtubeConnectionStatus').textContent='Connection status unavailable: '+error.message;$('youtubeOverviewStatus').textContent='Connection status unavailable'}
 }
 function handleYoutubeReturn(){
  const params=new URLSearchParams(location.search),state=params.get('youtube');
@@ -46,7 +47,7 @@ async function loadList(){
   if(error){msg('status','Load error: '+error.message);return}
   all=all.concat(data||[]);if(!data||data.length<100)break;from+=100;
  }
- articles=all.sort(newestFirst);articleVisible=20;$('articleCount').textContent=articles.length;msg('status',articles.length+' articles · complete database loaded');renderArticles();
+ articles=all.sort(newestFirst);articleVisible=20;$('articleCount').textContent=articles.length;$('sidebarArticleCount').textContent=articles.length;updateAdminMetrics();msg('status',articles.length+' articles · complete database loaded');renderArticles();
 }
 function renderArticles(){
  const q=$('articleSearch').value.trim().toLowerCase(),status=$('articleStatus').value,category=$('articleCategory').value;
@@ -60,13 +61,13 @@ function renderArticles(){
 }
 ['articleSearch','articleStatus','articleCategory'].forEach(id=>$(id).addEventListener(id==='articleSearch'?'input':'change',()=>{articleVisible=20;renderArticles()}));
 function clearForm(){$('articleId').value='';$('title').value='';$('slug').value='';$('excerpt').value='';$('category').value='AI';$('body').value='';$('sources').value='';$('state').value='draft';$('editorTitle').textContent='Create article';msg('editmsg','')}
-$('new').onclick=clearForm;$('cancel').onclick=clearForm;
+$('new').onclick=()=>{clearForm();navigateAdmin('editor')};$('cancel').onclick=clearForm;
 async function edit(id){const{data,error}=await sb.from('articles').select('*').eq('id',id).single();if(error){msg('editmsg',error.message);return}$('articleId').value=data.id;$('title').value=data.title;$('slug').value=data.slug;$('excerpt').value=data.excerpt||'';$('category').value=data.category||'AI';$('body').value=data.body||'';$('sources').value=(data.source_urls||[]).join(', ');$('state').value=data.status;$('editorTitle').textContent='Edit article';window.scrollTo({top:0,behavior:'smooth'})}
 async function delArticle(id){const article=articles.find(a=>a.id===id);if(!confirm('Delete "'+(article?.title||'this article')+'" permanently? Its generated video and stored MP4 will also be deleted.'))return;msg('status','Deleting article and related media…');try{await api('/.netlify/functions/media-admin',{method:'POST',body:JSON.stringify({action:'delete_article',article_id:id})});if($('articleId').value===id)clearForm();await Promise.all([loadList(),loadVideos()]);msg('status','Article and related video deleted.')}catch(e){msg('status','Delete failed: '+e.message)}}
 $('editor').addEventListener('submit',async e=>{e.preventDefault();msg('editmsg','Saving…');const title=$('title').value.trim();const payload={title,slug:slugify($('slug').value||title),excerpt:$('excerpt').value.trim(),category:$('category').value,body:$('body').value.trim(),source_urls:$('sources').value.split(',').map(x=>x.trim()).filter(Boolean),status:$('state').value,published_at:$('state').value==='published'?new Date().toISOString():null};const q=$('articleId').value?sb.from('articles').update(payload).eq('id',$('articleId').value):sb.from('articles').insert(payload);const{error}=await q;if(error){msg('editmsg','Save failed: '+error.message);return}msg('editmsg','Saved to database!');clearForm();await loadList()});
 async function loadVideos(){
  const target=$('videoList');if(!target)return;msg('videoStatus','Loading video library…');
- try{const statusFilter=$('videoStatusFilter');if(statusFilter){statusFilter.value='rendered';statusFilter.disabled=true}const [payload,uploads]=await Promise.all([api('/.netlify/functions/videos'),api('/.netlify/functions/youtube-private-test-list')]);videos=(payload.videos||[]).filter(v=>v.status==='rendered').sort(newestVideoFirst);videoVisible=20;youtubeUploads=uploads.uploads||[];$('videoCount').textContent=videos.length;renderVideos();msg('videoStatus',videos.length+' video records loaded')}
+ try{const statusFilter=$('videoStatusFilter');if(statusFilter){statusFilter.value='rendered';statusFilter.disabled=true}const [payload,uploads]=await Promise.all([api('/.netlify/functions/videos'),api('/.netlify/functions/youtube-private-test-list')]);videos=(payload.videos||[]).filter(v=>v.status==='rendered').sort(newestVideoFirst);videoVisible=20;youtubeUploads=uploads.uploads||[];$('videoCount').textContent=videos.length;updateAdminMetrics();renderVideos();msg('videoStatus',videos.length+' video records loaded')}
  catch(error){msg('videoStatus','Video Library error: '+error.message);target.innerHTML='<div class="empty">Could not load videos.</div>'}
 }
 function renderVideos(){
@@ -140,4 +141,17 @@ async function delVideo(id){if(!confirm('Delete this video and its MP4 file perm
 ['videoSearch','videoCategoryFilter'].forEach(id=>$(id).addEventListener(id==='videoSearch'?'input':'change',()=>{videoVisible=20;renderVideos()}));
 $('refreshVideos')?.addEventListener('click',loadVideos);
 document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{const tab=button.dataset.tab;document.querySelectorAll('[data-tab]').forEach(b=>{const active=b===button;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active))});$('articlesPane').hidden=tab!=='articles';$('videosPane').hidden=tab!=='videos'}));
+function navigateAdmin(section){
+ const target=section==='videos'?'library':section==='social'?'social':section==='editor'?'editor':section;
+ document.querySelectorAll('[data-admin-nav]').forEach(button=>button.classList.toggle('active',button.dataset.adminNav===section));
+ if(section==='videos'){
+  document.querySelector('[data-tab="videos"]')?.click();
+ }else if(section==='library'){
+  document.querySelector('[data-tab="articles"]')?.click();
+ }
+ const el=document.getElementById(target==='overview'?'overview':target==='editor'?'editor-section':target==='library'?'library-section':target==='social'?'social-section':target);
+ el?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+document.querySelectorAll('[data-admin-nav]').forEach(button=>button.addEventListener('click',()=>navigateAdmin(button.dataset.adminNav)));
+$('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
 check();
