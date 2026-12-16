@@ -392,9 +392,9 @@ async function uploadStorage(filePath, articleId) {
 
 async function main() {
   await ensureJobs();
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const queueSince = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const jobs = await db(
-    `video_jobs?select=id,article_id,status,attempts&status=eq.queued&created_at=gte.${encodeURIComponent(since)}&order=created_at.asc&limit=5`,
+    `video_jobs?select=id,article_id,status,attempts&status=eq.queued&created_at=gte.${encodeURIComponent(queueSince)}&order=created_at.asc&limit=5`,
   );
   if (!jobs.length) {
     console.log("No fresh queued video jobs.");
