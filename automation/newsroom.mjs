@@ -1,4 +1,5 @@
 import { startAgentRun, finishAgentRun, recordArticleAsset } from "./agent-observability.mjs";
+import { buildKnownStoryIndex, isKnownStory, rememberStory, canonicalizeSourceUrl } from "./news-dedupe.mjs";
 // AIVANTA Newsroom AI: RSS scout -> Gemini multi-article editor -> Supabase publishing
 const feeds=[
  ["Reuters Tech","https://news.google.com/rss/search?q=when:7d+site:reuters.com/technology&ceid=US:en&hl=en-US&gl=US","AI"],
@@ -25,16 +26,23 @@ function parseFeed(xml,source,category){
 const collected=[];
 for(const [name,url,category] of feeds){try{const r=await fetch(url,{headers:{"user-agent":"AIVANTA-NewsBot/0.1"},signal:AbortSignal.timeout(12000)});if(!r.ok){console.log("feed skipped",name,"HTTP",r.status);continue}const xml=await r.text(),parsed=parseFeed(xml,name,category);console.log("feed diagnostics",name,"HTTP",r.status,"items",(xml.match(new RegExp("<(item|entry)\\b","gi"))||[]).length,"recent",parsed.length);collected.push(...parsed)}catch(e){console.log("feed skipped",name,e.message)}}
 console.log("recent feed items:",collected.length);if(!collected.length){await finishAgentRun(agentRun,{output:{feed_items:0,articles_published:0,note:"No recent RSS items found."}});process.exit(0)}
-const seen=new Set();
+const knownArticles=[];
 for(let offset=0;offset<100000;offset+=100){
- const known=await fetch(supabase+`/rest/v1/articles?select=slug,title&order=created_at.desc&limit=100&offset=${offset}`,{headers:{apikey:key,Authorization:"Bearer "+key},signal:AbortSignal.timeout(20000)});
+ const known=await fetch(supabase+`/rest/v1/articles?select=slug,title,source_urls&order=created_at.desc&limit=100&offset=${offset}`,{headers:{apikey:key,Authorization:"Bearer "+key},signal:AbortSignal.timeout(20000)});
  if(!known.ok){console.error("DB read failed",known.status,await known.text());process.exit(1)}
- const page=await known.json();for(const article of page)seen.add(article.slug);
+ const page=await known.json();knownArticles.push(...page);
  if(page.length<100)break;
 }
+const knownIndex=buildKnownStoryIndex(knownArticles);
 const picked=[];
-for(const n of collected){const slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80);if(!seen.has(slug)){seen.add(slug);picked.push(n)}}
-if(!picked.length){console.log("No unseen news candidates");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
+for(const n of collected){
+ const slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80);
+ const candidateStory={...n,slug,source_urls:[canonicalizeSourceUrl(n.link)].filter(Boolean)};
+ if(!candidateStory.source_urls.length||isKnownStory(candidateStory,knownIndex))continue;
+ rememberStory(candidateStory,knownIndex);
+ picked.push({...n,slug,link:candidateStory.source_urls[0]});
+}
+if(!picked.length){console.log("No unseen news candidates after canonical URL/title deduplication");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
 const candidate=picked.slice(0,40);
 const prompt="You are AIVANTA's global AI, Business and Finance news editor. Select and write UP TO 15 distinct, timely, genuinely newsworthy stories from the candidates. Cover all three desks when good candidates exist; do not force weak stories merely to fill a category. Prefer authoritative sources, material developments, clear business impact and financial relevance. Avoid duplicate angles, promotional fluff and speculative claims. The candidate feed category is a hint, not a fact; classify each story as exactly one of AI, Business, Finance, or Technology. Return ONLY valid JSON as an array (empty array if nothing is worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 concise sentences), body (Markdown, 180-260 words), category (AI, Business, Finance, Technology), source_urls (array containing exact candidate URLs used), image_url (empty string unless an image URL is explicitly present in candidate data). Strict factuality: use only information stated in the supplied headline and RSS description. Do not invent quotes, numbers, dates, product capabilities, launch status, financial results or context. If the RSS description lacks detail, write a shorter, cautious report and explicitly say the source has not provided further details. Attribute claims to the source. Do not claim independent verification. Candidates:\\n"+candidate.map(n=>JSON.stringify({source:n.source,feed_category:n.category,title:n.title,url:n.link,summary:n.desc.slice(0,1800)})).join("\\n");
 let ai=null;
@@ -63,9 +71,10 @@ if(!ai?.ok){console.error("All Gemini models failed after transient-error retrie
 const raw=(await ai.json()).candidates?.[0]?.content?.parts?.[0]?.text;if(!raw){console.log("AI declined/no content");await finishAgentRun(agentRun,{output:{feed_items:collected.length,articles_published:0,note:"AI returned no content"}});process.exit(0)}
 let articles;try{articles=JSON.parse(raw)}catch{console.error("Invalid JSON from Gemini",raw);process.exit(1)}
 if(!Array.isArray(articles)){console.error("Gemini response must be an array");await finishAgentRun(agentRun,{status:"failed",output:{reason:"Gemini response was not an array"}});process.exit(1)}
-const allowed=new Set(candidate.map(x=>x.link));let published=0;
+const allowed=new Set(candidate.map(x=>canonicalizeSourceUrl(x.link)).filter(Boolean));let published=0;
 for(const a of articles.slice(0,15)){
- if(!a.title||!a.body||!Array.isArray(a.source_urls)||!a.source_urls.length||!a.source_urls.every(u=>allowed.has(u))){console.error("Skip invalid/incomplete article");continue}
+ if(!a.title||!a.body||!Array.isArray(a.source_urls)||!a.source_urls.length||!a.source_urls.every(u=>allowed.has(canonicalizeSourceUrl(u)))){console.error("Skip invalid/incomplete article");continue}
+ a.source_urls=[...new Set(a.source_urls.map(canonicalizeSourceUrl).filter(Boolean))];
  a.slug=(a.slug||a.title).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100);
  const check=await fetch(supabase+"/rest/v1/articles?slug=eq."+encodeURIComponent(a.slug)+"&select=id",{headers:{apikey:key,Authorization:"Bearer "+key}});
  if(!check.ok){console.error("Slug check failed",check.status);continue}if((await check.json()).length){console.log("Duplicate slug skip:",a.slug);continue}
