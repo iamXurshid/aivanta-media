@@ -153,6 +153,15 @@
       const status = document.getElementById('authMessage');
       if (status) status.textContent = '';
     });
+    // Prevent a native form navigation if the app bundle has not attached yet.
+    // The app's own submit listener still receives the event and performs Supabase auth.
+    document.getElementById('authForm').addEventListener('submit', function(event) {
+      event.preventDefault();
+      if (!window.__aivantaSocialReady) {
+        const status = document.getElementById('authMessage');
+        if (status) status.textContent = 'AIVANTA is still connecting. Please wait a moment and try again.';
+      }
+    }, true);
     (function loadSocialApp() {
       const sources = [
         'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
