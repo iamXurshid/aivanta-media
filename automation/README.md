@@ -47,3 +47,22 @@ Gemini free-tier quota errors (HTTP 429) and temporary provider outages
 (HTTP 5xx/timeouts) now return the current video job to `queued` rather than
 permanently marking it failed. To resume generation promptly, restore Gemini
 quota (wait for reset or enable billing/use a key with sufficient quota).
+
+
+## Hourly five-video production and staggered publishing
+
+The short-video workflow runs once per hour and creates no more than five new
+jobs from recent published articles. The pending queue is capped at five jobs,
+so it does not backfill the full article archive or create a large Gemini burst.
+
+Each hourly batch runs in stages:
+1. One Gemini request generates scripts for up to five articles.
+2. Narration is synthesized one video at a time.
+3. Editorial/source and reusable Wikimedia Commons images are collected.
+4. The five videos are rendered and stored in Supabase.
+
+The separate `.github/workflows/video-publisher.yml` workflow checks every
+12 minutes and publishes at most one rendered video per run to YouTube. This
+spreads five uploads across an hour instead of publishing them together.
+The publisher safety cap is 120 uploads per day. GitHub scheduled runs can be
+delayed, and YouTube's own API/account limits still apply.
