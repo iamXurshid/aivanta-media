@@ -27,12 +27,12 @@ async function db(path, options = {}) {
 }
 
 async function ensureJobs() {
-  // Consider only fresh newsroom items and enqueue at most five new ones per hour.
+  // Consider only fresh newsroom items and keep a small queue for twice-daily production.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const queued = await db("video_jobs?select=id&status=eq.queued&limit=5");
-  const capacity = Math.max(0, 5 - (queued?.length || 0));
+  const queued = await db("video_jobs?select=id&status=eq.queued&limit=2");
+  const capacity = Math.max(0, 2 - (queued?.length || 0));
   if (!capacity) {
-    console.log("Five video jobs are already waiting; not adding more to the queue.");
+    console.log("Two video jobs are already waiting; not adding more to the queue.");
     return;
   }
   const articles = await db(
@@ -50,7 +50,7 @@ async function ensureJobs() {
       body: JSON.stringify({ article_id: article.id, status: "queued" }),
     });
   }
-  console.log(`Enqueued ${fresh.length} new video jobs; maximum 5 per hourly batch.`);
+  console.log(`Enqueued ${fresh.length} new video jobs; maximum 2 pending jobs for twice-daily production.`);
 }
 async function geminiScript(article) {
   const prompt = [
@@ -400,7 +400,7 @@ async function main() {
   await ensureJobs();
   const queueSince = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const jobs = await db(
-    `video_jobs?select=id,article_id,status,attempts&status=eq.queued&created_at=gte.${encodeURIComponent(queueSince)}&order=created_at.asc&limit=5`,
+    `video_jobs?select=id,article_id,status,attempts&status=eq.queued&created_at=gte.${encodeURIComponent(queueSince)}&order=created_at.asc&limit=1`,
   );
   if (!jobs.length) {
     console.log("No fresh queued video jobs.");
@@ -429,7 +429,7 @@ async function main() {
       name: "15-Second Video Producer",
       module: "studio",
       model: "gemini-3.8-flash",
-      input: { workflow: "hourly-five-video-batch", article_id: article.id, video_job_id: job.id },
+      input: { workflow: "twice-daily-single-video", article_id: article.id, video_job_id: job.id },
     });
     if (agentRun?.disabled) {
       await db(`video_jobs?id=eq.${job.id}`, {
