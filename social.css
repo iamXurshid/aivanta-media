@@ -28,3 +28,15 @@
 .profile-dialog .field-hint{color:#938ba2;font-size:11px;font-weight:400;line-height:1.5}
 .feed-tab{letter-spacing:.01em}
 @media(max-width:700px){.feed-tabs{justify-content:space-around}.feed-tab{font-size:12px}.profile-dialog .post-form{padding:19px}}
+
+/* AIVANTA creator onboarding */
+.onboarding-dialog{width:min(520px,calc(100% - 24px))}
+.onboarding-dialog .post-form{padding:clamp(20px,4vw,34px);gap:15px}
+.onboarding-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,#d5c2ff,#9673e6);color:#1b122b;font:700 27px 'Space Grotesk',sans-serif;box-shadow:0 8px 28px rgba(160,125,230,.25)}
+.onboarding-dialog .dialog-head h2{font:600 27px 'Space Grotesk',sans-serif;margin:7px 0}
+.onboarding-intro{margin:0;color:#a9a0b8;font-size:13px;line-height:1.6}
+.onboarding-dialog .post-form label{font-size:12px}
+.onboarding-dialog .post-form input,.onboarding-dialog .post-form textarea{font-size:14px;min-height:48px}
+.onboarding-dialog .field-hint{color:#938ba2;font-size:11px;font-weight:400}
+.onboarding-dialog .dialog-actions{display:flex;justify-content:space-between;gap:10px}
+@media(max-width:700px){.onboarding-dialog .post-form{padding:22px 18px}.onboarding-dialog .dialog-head h2{font-size:24px}}
