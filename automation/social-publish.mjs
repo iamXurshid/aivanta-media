@@ -4,7 +4,7 @@ const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!base || !serviceKey) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
 const dbHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-const graphVersion = process.env.META_GRAPH_API_VERSION || "v24.0";
+const graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 
 async function db(path, options = {}) {
   const response = await fetch(`${base}/rest/v1/${path}`, {
