@@ -2,7 +2,7 @@ name: AIVANTA Short Video Automation
 
 on:
   schedule:
-    - cron: "*/14 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
       publish_youtube:
@@ -28,7 +28,7 @@ permissions:
 jobs:
   generate-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,16 +50,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node automation/video-pipeline.mjs
-      - name: Publish one video per run to YouTube only
-        if: github.event_name == 'schedule'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_ONLY: "true"
-        run: node automation/social-publish.mjs
       - name: Publish one video PUBLIC to YouTube manually
         if: github.event_name == 'workflow_dispatch' && inputs.publish_youtube
         env:
