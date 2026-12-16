@@ -1,0 +1,32 @@
+name: AIVANTA Telegram News Publisher
+
+on:
+  schedule:
+    # One article every 10 minutes = at most 6 posts/hour.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: aivanta-telegram-news
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish-one-news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Publish one article summary with image
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: "@aivanta_news"
+        run: node automation/telegram-news-publisher.mjs
