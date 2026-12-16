@@ -1,0 +1,42 @@
+name: AIVANTA Image Intelligence
+on:
+  schedule:
+    - cron: "31 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      batch_size:
+        description: "Maximum published articles to inspect in this run"
+        required: false
+        type: number
+        default: 20
+      apply:
+        description: "Write discovered image URLs and provenance to Supabase"
+        required: false
+        type: boolean
+        default: true
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: aivanta-image-intelligence
+  cancel-in-progress: false
+jobs:
+  enrich-article-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate image pipeline
+        run: node --check automation/image-intelligence.mjs && node --check automation/backfill-images.mjs
+      - name: Discover and backfill missing article images
+        if: github.event_name != 'pull_request'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IMAGE_BATCH_SIZE: ${{ inputs.batch_size || 20 }}
+          APPLY_IMAGES: ${{ github.event_name == 'schedule' || inputs.apply }}
+        run: node automation/backfill-images.mjs
