@@ -1,7 +1,8 @@
-name: AIVANTA Article Analytics Report
+name: AIVANTA Uzbek Operations Report
 
 on:
   schedule:
+    # 08:00 and 19:00 Tashkent time (GitHub cron is UTC).
     - cron: "0 3,14 * * *"
   workflow_dispatch:
 
@@ -11,59 +12,21 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Send article statistics to Telegram
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Uzbek operations report
+        run: python -m py_compile automation/telegram-support-report.py
+      - name: Send Uzbek operations report to support group
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_NEWS_CHAT_ID: "@aivanta_news"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           AIVANTA_SITE_URL: ${{ secrets.AIVANTA_SITE_URL }}
-        run: |
-          python - <<'PY'
-          import os,json,urllib.request,urllib.error,html,urllib.parse
-          from datetime import datetime,timezone,timedelta
-          token=os.environ.get("TELEGRAM_BOT_TOKEN","")
-          chat=os.environ.get("TELEGRAM_CHAT_ID","")
-          db=os.environ.get("SUPABASE_URL","").rstrip("/")
-          key=os.environ.get("SUPABASE_SERVICE_ROLE_KEY","")
-          site=os.environ.get("AIVANTA_SITE_URL","").rstrip("/")
-          if not all([token,chat,db,key]):
-              raise SystemExit("Missing required secrets: Telegram token/chat or Supabase URL/service key")
-          def get(url):
-              req=urllib.request.Request(url,headers={"apikey":key,"Authorization":"Bearer "+key})
-              with urllib.request.urlopen(req,timeout=20) as r:return json.loads(r.read())
-          tz=timezone(timedelta(hours=5)); now=datetime.now(timezone.utc); cutoff=(now-timedelta(hours=24)).isoformat()
-          base=db+"/rest/v1/articles"
-          all_rows=get(base+"?select=slug,title,source_urls,published_at,views,status&status=eq.published&order=published_at.desc&limit=1000")
-          recent=[a for a in all_rows if a.get("published_at") and a["published_at"]>=cutoff]
-          total_views=sum(int(a.get("views") or 0) for a in all_rows)
-          recent_views=sum(int(a.get("views") or 0) for a in recent)
-          def local_time(v):
-              try:return datetime.fromisoformat(v.replace("Z","+00:00")).astimezone(tz).strftime("%H:%M")
-              except:return "?"
-          lines=["📰 AIVANTA | "+now.astimezone(tz).strftime("%d %b • %H:%M"),"","📝 Articles (24h)"]
-          if not recent:lines.append("No new articles in the last 24 hours.")
-          for i,a in enumerate(recent[:10],1):
-              src=(a.get("source_urls") or [])
-              source_url=src[0] if src else ""
-              source_name=urllib.parse.urlparse(source_url).netloc.replace("www.","") if source_url else "Unknown source"
-              article_url=(site+"/article.html?slug="+a.get("slug","")) if site else source_url
-              safe_title=html.escape(a.get("title","Untitled"))
-              source_link=f'<a href="{html.escape(source_url,quote=True)}">{html.escape(source_name)}</a>' if source_url else "Unknown source"
-              article_link=f'<a href="{html.escape(article_url,quote=True)}">Open article</a>' if article_url else "Link unavailable"
-              lines += [f"{i}) {safe_title}",f"👁 {int(a.get('views') or 0)} views • 🕒 {local_time(a.get('published_at',''))}",f"🔎 Source: {source_link}",f"🔗 {article_link}",""]
-          lines += ["📊 TOTAL","Articles published: "+str(len(all_rows)),"Articles in last 24h: "+str(len(recent)),"Total views: "+str(total_views),"Views on 24h articles: "+str(recent_views)]
-          msg="\n".join(lines)
-          if len(msg)>3900:msg=msg[:3800]+"\n…"
-          payload=json.dumps({"chat_id":chat,"text":msg,"parse_mode":"HTML","disable_web_page_preview":True}).encode()
-          req=urllib.request.Request("https://api.telegram.org/bot"+token+"/sendMessage",data=payload,headers={"Content-Type":"application/json"})
-          try:
-              with urllib.request.urlopen(req,timeout=20) as r:
-                  result=json.loads(r.read())
-                  if not result.get("ok"):raise SystemExit("Telegram sendMessage failed")
-                  print("Article analytics report sent.")
-          except urllib.error.HTTPError as e:
-              print("Telegram API error:",e.code,e.read().decode("utf-8","replace"));raise
-          PY
+        run: python automation/telegram-support-report.py
