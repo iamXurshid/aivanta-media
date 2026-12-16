@@ -160,3 +160,49 @@ h1{font-size:clamp(48px,6.2vw,82px);line-height:.99;letter-spacing:-.072em;margi
   .filter-panel .filter-field { grid-column: 1 / -1; }
 }
 
+/* Hero artwork: slow orbital motion and a restrained live-signal indicator */
+@keyframes aivanta-orbit-one {
+  from { transform: rotate(-28deg) scaleX(1.18); }
+  to { transform: rotate(332deg) scaleX(1.18); }
+}
+@keyframes aivanta-orbit-two {
+  from { transform: rotate(38deg) scaleX(1.2); }
+  to { transform: rotate(-322deg) scaleX(1.2); }
+}
+@keyframes aivanta-star-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-7px) scale(1.035); }
+}
+@keyframes aivanta-signal-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(101,232,255,.42); }
+  50% { opacity: .72; box-shadow: 0 0 0 5px rgba(101,232,255,0); }
+}
+.hero-art::before { animation: aivanta-orbit-one 34s linear infinite; }
+.hero-art::after { animation: aivanta-orbit-two 42s linear infinite; }
+.hero-art > span { animation: aivanta-star-float 5s ease-in-out infinite; }
+.hero-art .signal-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  left: 18px;
+  bottom: 16px;
+  padding: 8px 12px;
+  letter-spacing: .13em;
+}
+.signal-caption i { color: var(--cyan); font-style: normal; opacity: .85; }
+.signal-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px rgba(101,232,255,.7);
+  animation: aivanta-signal-pulse 2.2s ease-in-out infinite;
+}
+@media(max-width:680px) {
+  .hero-art .signal-caption { left: 12px; bottom: 12px; gap: 7px; padding: 7px 9px; font-size: 8px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .hero-art::before, .hero-art::after, .hero-art > span, .signal-dot { animation: none !important; }
+}
+
