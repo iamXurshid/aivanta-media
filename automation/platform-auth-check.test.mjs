@@ -5,15 +5,15 @@ import { runPlatformAuthChecks, renderAuthReport } from "./platform-auth-check.m
 test("checks YouTube, Meta and TikTok identity without publishing", async () => {
   const calls = [];
   const request = {
-    async postForm(url, values) {
+    async postForm(url) {
       calls.push(["POST", url]);
       return { access_token: "temporary-access" };
     },
     async getJson(url) {
       calls.push(["GET", url]);
       if (url.includes("youtube")) return { items: [{ id: "channel-1" }] };
-      if (url.includes("facebook")) return { id: "page-1", name: "AIVANTA" };
-      if (url.includes("instagram")) return { id: "ig-1", username: "aivanta" };
+      if (url.includes("page-1")) return { id: "page-1", name: "AIVANTA" };
+      if (url.includes("ig-1")) return { id: "ig-1", username: "aivanta" };
       return { data: { user: { open_id: "tt-1" } } };
     },
   };
