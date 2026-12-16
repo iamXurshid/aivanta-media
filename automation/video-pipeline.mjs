@@ -101,7 +101,7 @@ async function geminiScript(article) {
       if (![408, 429, 500, 502, 503, 504].includes(response.status)) break;
       if (attempt < 2) await new Promise(resolve => setTimeout(resolve, response.status === 429 ? 5000 : 3000));
     }
-    if (/HTTP (400|401|403|404)\\b/.test(lastError)) break;
+    if (/HTTP (400|401|403|404)\b/.test(lastError)) break;
   }
   throw new Error(lastError || "Gemini script generation failed.");
 }
@@ -368,7 +368,7 @@ async function main() {
       await finishAgentRun(agentRun, { output: { article_id: article.id, video_url: uploaded.videoUrl, status: "rendered" } });
       console.log("Rendered 15-second video:", article.title, uploaded.videoUrl);
     } catch (error) {
-      const retryableProviderFailure = /HTTP (429|500|502|503|504)\\b|quota exceeded|rate.?limit|request timed out/i.test(error.message);
+      const retryableProviderFailure = /HTTP (429|500|502|503|504)\b|quota exceeded|rate.?limit|request timed out/i.test(error.message);
       if (retryableProviderFailure) {
         console.warn("AI provider is temporarily unavailable; returning video job to queue:", job.id, error.message);
         await finishAgentRun(agentRun, { status: "failed", error: error.message, output: { article_id: job.article_id, video_job_id: job.id, retry_scheduled: true } });
