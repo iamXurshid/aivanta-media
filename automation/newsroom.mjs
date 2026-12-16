@@ -1,27 +1,29 @@
 import { startAgentRun, finishAgentRun, recordArticleAsset } from "./agent-observability.mjs";
 // AIVANTA Newsroom AI: RSS scout -> Gemini multi-article editor -> Supabase publishing
 const feeds=[
- ["Reuters Tech","https://news.google.com/rss/search?q=when:7d+site:reuters.com/technology&ceid=US:en&hl=en-US&gl=US"],
- ["BBC Tech","https://feeds.bbci.co.uk/news/technology/rss.xml"],
- ["The Verge","https://www.theverge.com/rss/index.xml"],
- ["TechCrunch","https://techcrunch.com/feed/"],
- ["MIT News","https://news.mit.edu/rss/topic/artificial-intelligence2"],
- ["OpenAI","https://openai.com/blog/rss.xml"]
+ ["Reuters Tech","https://news.google.com/rss/search?q=when:7d+site:reuters.com/technology&ceid=US:en&hl=en-US&gl=US","AI"],
+ ["Reuters Business","https://news.google.com/rss/search?q=when:7d+site:reuters.com/business&ceid=US:en&hl=en-US&gl=US","Business"],
+ ["BBC Business","https://feeds.bbci.co.uk/news/business/rss.xml","Business"],
+ ["CNBC Finance","https://www.cnbc.com/id/10000664/device/rss/rss.html","Finance"],
+ ["The Verge","https://www.theverge.com/rss/index.xml","AI"],
+ ["TechCrunch","https://techcrunch.com/feed/","Business"],
+ ["MIT News AI","https://news.mit.edu/rss/topic/artificial-intelligence2","AI"],
+ ["OpenAI","https://openai.com/blog/rss.xml","AI"]
 ];
 for(const k of ["GEMINI_API_KEY","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"])if(!process.env[k]){console.error("Missing secret:",k);process.exit(1)}
 const supabase=process.env.SUPABASE_URL.replace(/\/+$/, ""),key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-const agentRun=await startAgentRun({agentKey:"newsroom-scout-writer",name:"Newsroom Scout & Writer",module:"newsroom",model:"gemini-3.8-flash",input:{workflow:"rss-scout-and-publish",feed_count:6,window_hours:24}});
+const agentRun=await startAgentRun({agentKey:"newsroom-scout-writer",name:"Newsroom Scout & Writer",module:"newsroom",model:"gemini-3.8-flash",input:{workflow:"rss-scout-and-publish",feed_count:feeds.length,window_hours:24,categories:["AI","Business","Finance"]}});
 if(agentRun?.disabled){console.log("Newsroom agent paused in Agent Manager; skipping this scheduled run.");process.exit(0)}
 let publishedCount=0;
 const cutoff=Date.now()-24*60*60*1000;
 function decode(s){return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'")}
 function getTag(xml,tag){const m=xml.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">","i"));return m?decode(m[1].replace(/<[^>]*>/g,"").trim()):""}
-function parseFeed(xml,source){
+function parseFeed(xml,source,category){
  const items=xml.match(new RegExp("<(item|entry)[\\s\\S]*?</(item|entry)>","gi"))||[];
- return items.map(x=>({source,title:getTag(x,"title"),link:(x.match(new RegExp("<link[^>]*>([^<]+)</link>","i"))||x.match(new RegExp("<link[^>]+href=[\"']([^\"']+)","i"))||[])[1],date:["pubDate","published","updated","dc:date","date"].map(t=>getTag(x,t)).find(v=>v&&Number.isFinite(Date.parse(v)))||"",desc:getTag(x,"description")||getTag(x,"summary")||getTag(x,"content")})).filter(x=>x.title&&x.link&&Date.parse(x.date)>cutoff).map(x=>({...x,source}))
+ return items.map(x=>({source,title:getTag(x,"title"),link:(x.match(new RegExp("<link[^>]*>([^<]+)</link>","i"))||x.match(new RegExp("<link[^>]+href=[\"']([^\"']+)","i"))||[])[1],date:["pubDate","published","updated","dc:date","date"].map(t=>getTag(x,t)).find(v=>v&&Number.isFinite(Date.parse(v)))||"",desc:getTag(x,"description")||getTag(x,"summary")||getTag(x,"content")})).filter(x=>x.title&&x.link&&Date.parse(x.date)>cutoff).map(x=>({...x,source,category}))
 }
 const collected=[];
-for(const [name,url] of feeds){try{const r=await fetch(url,{headers:{"user-agent":"AIVANTA-NewsBot/0.1"},signal:AbortSignal.timeout(12000)});if(!r.ok){console.log("feed skipped",name,"HTTP",r.status);continue}const xml=await r.text(),parsed=parseFeed(xml,name);console.log("feed diagnostics",name,"HTTP",r.status,"items",(xml.match(new RegExp("<(item|entry)\\b","gi"))||[]).length,"recent",parsed.length);collected.push(...parsed)}catch(e){console.log("feed skipped",name,e.message)}}
+for(const [name,url,category] of feeds){try{const r=await fetch(url,{headers:{"user-agent":"AIVANTA-NewsBot/0.1"},signal:AbortSignal.timeout(12000)});if(!r.ok){console.log("feed skipped",name,"HTTP",r.status);continue}const xml=await r.text(),parsed=parseFeed(xml,name,category);console.log("feed diagnostics",name,"HTTP",r.status,"items",(xml.match(new RegExp("<(item|entry)\\b","gi"))||[]).length,"recent",parsed.length);collected.push(...parsed)}catch(e){console.log("feed skipped",name,e.message)}}
 console.log("recent feed items:",collected.length);if(!collected.length){await finishAgentRun(agentRun,{output:{feed_items:0,articles_published:0,note:"No recent RSS items found."}});process.exit(0)}
 const seen=new Set();
 for(let offset=0;offset<100000;offset+=100){
@@ -34,7 +36,7 @@ const picked=[];
 for(const n of collected){const slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80);if(!seen.has(slug)){seen.add(slug);picked.push(n)}}
 if(!picked.length){console.log("No unseen news candidates");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
 const candidate=picked.slice(0,40);
-const prompt="You are AIVANTA's technology news editor. Select and write UP TO 15 different high-quality, current, non-duplicate stories from candidates. Prefer important AI/technology news, variety of topics and sources, skip weak stories. Return ONLY valid JSON as an array of article objects (empty array if nothing worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 sentences), body (Markdown, 250-400 words, factual, no invented quotes/details; disclose if source details are limited), category (AI, Models, Agents, Tools, Robotics, Tech), source_urls (array containing exact candidate URLs used), image_url (empty string unless candidate includes image URL). Do not use a story twice. Do not claim independent verification. Candidates:\n"+candidate.map(n=>JSON.stringify({source:n.source,title:n.title,url:n.link,summary:n.desc.slice(0,1300)})).join("\n");
+const prompt="You are AIVANTA's global AI, Business and Finance news editor. Select and write UP TO 15 distinct, timely, genuinely newsworthy stories from the candidates. Cover all three desks when good candidates exist; do not force weak stories merely to fill a category. Prefer authoritative sources, material developments, clear business impact and financial relevance. Avoid duplicate angles, promotional fluff and speculative claims. The candidate feed category is a hint, not a fact; classify each story as exactly one of AI, Business, Finance, or Technology. Return ONLY valid JSON as an array (empty array if nothing is worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 concise sentences), body (Markdown, 180-260 words), category (AI, Business, Finance, Technology), source_urls (array containing exact candidate URLs used), image_url (empty string unless an image URL is explicitly present in candidate data). Strict factuality: use only information stated in the supplied headline and RSS description. Do not invent quotes, numbers, dates, product capabilities, launch status, financial results or context. If the RSS description lacks detail, write a shorter, cautious report and explicitly say the source has not provided further details. Attribute claims to the source. Do not claim independent verification. Candidates:\\n"+candidate.map(n=>JSON.stringify({source:n.source,feed_category:n.category,title:n.title,url:n.link,summary:n.desc.slice(0,1800)})).join("\\n");
 let ai=null;
 const transientStatuses=new Set([408,429,500,502,503,504]);
 const retryDelays=[1500,4000,8000];

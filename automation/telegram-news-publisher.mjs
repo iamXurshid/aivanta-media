@@ -136,17 +136,32 @@ async function telegramSendPhoto(imageUrl, caption) {
 async function main() {
   // Read a bounded window, then choose the oldest article not yet published to Telegram.
   const articles = await supabaseRequest(
-    "articles?status=eq.published&select=id,title,slug,excerpt,body,source_urls,image_url,published_at&order=published_at.desc&limit=200"
+    "articles?status=eq.published&select=id,title,slug,excerpt,body,source_urls,image_url,published_at,category&order=published_at.desc&limit=200"
   );
   if (!articles.length) {
     console.log("No published articles are waiting for Telegram distribution.");
     return;
   }
   const published = await supabaseRequest(
-    "telegram_article_publications?select=article_id,status&order=created_at.desc&limit=1000"
+    "telegram_article_publications?select=article_id,status,category&order=created_at.desc&limit=1000"
   );
   const handled = new Set(published.map(row => row.article_id));
-  const article = articles.slice().reverse().find(item => !handled.has(item.id));
+  const recentPublished = published.filter(row => row.status === "published").slice(0, 12);
+  const categoryCount = new Map();
+  for (const row of recentPublished) {
+    const category = ["AI", "Business", "Finance"].includes(row.category) ? row.category : "Technology";
+    categoryCount.set(category, (categoryCount.get(category) || 0) + 1);
+  }
+  const pending = articles.slice().reverse().filter(item => !handled.has(item.id));
+  const availableCategories = [...new Set(pending.map(item =>
+    ["AI", "Business", "Finance"].includes(item.category) ? item.category : "Technology"
+  ))];
+  const leastPublishedCategory = availableCategories.sort((a, b) =>
+    (categoryCount.get(a) || 0) - (categoryCount.get(b) || 0)
+  )[0];
+  const article = pending.find(item =>
+    (["AI", "Business", "Finance"].includes(item.category) ? item.category : "Technology") === leastPublishedCategory
+  );
   if (!article) {
     console.log("No unpublished Telegram articles in the current article window.");
     return;
@@ -157,7 +172,7 @@ async function main() {
   const claim = await fetch(supabase + "/rest/v1/telegram_article_publications", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json", Prefer: "return=representation" },
-    body: JSON.stringify({ article_id: article.id, status: "sending", telegram_chat_id: chatId }),
+    body: JSON.stringify({ article_id: article.id, category: article.category || "Technology", status: "sending", telegram_chat_id: chatId }),
     signal: AbortSignal.timeout(25000),
   });
   if (claim.status === 409) {
