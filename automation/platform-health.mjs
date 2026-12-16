@@ -12,15 +12,15 @@ async function probe(name, fn) {
 
 function safeMessage(error) {
   return String(error?.message || error || "Unknown error")
-    .replace(/Bearer\\s+[^\\s]+/gi, "Bearer [REDACTED]")
-    .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "bot[REDACTED]")
+    .replace(/Bearer\s+[^\s]+/gi, "Bearer [REDACTED]")
+    .replace(/bot\d+:[A-Za-z0-9_-]+/g, "bot[REDACTED]")
     .slice(0, 240);
 }
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error("HTTP " + response.status);
   return body;
 }
 
@@ -37,7 +37,7 @@ export async function runDiagnostics(env = process.env) {
   const results = [];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     results.push(await probe("Supabase REST", async () => {
-      const url = env.SUPABASE_URL.replace(/\\/+$/, "") + "/rest/v1/workspaces?select=id&limit=1";
+      const url = env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/workspaces?select=id&limit=1";
       await requestJson(url, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY } });
       return "REST endpoint responded successfully.";
     }));
@@ -75,15 +75,15 @@ export function renderReport(results, now = new Date()) {
   const lines = [
     "# AIVANTA Integration Diagnostics",
     "",
-    `Checked: ${now.toISOString()}`,
+    "Checked: " + now.toISOString(),
     "",
     "| Integration | Status | Details |",
     "|---|---|---|",
-    ...results.map(item => `| ${item.name} | ${item.status} | ${String(item.detail).replace(/\\|/g, "/")} |`),
+    ...results.map(item => "| " + item.name + " | " + item.status + " | " + String(item.detail).replace(/\|/g, "/") + " |"),
     "",
     "Note: credential presence does not prove that a platform token is valid or that publishing is enabled. This diagnostic performs no content publishing.",
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").href) {
@@ -92,7 +92,7 @@ if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").hre
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const fs = await import("node:fs/promises");
-    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\\n");
+    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\n");
   }
   if (results.some(item => item.status === "unhealthy")) process.exitCode = 1;
 }
