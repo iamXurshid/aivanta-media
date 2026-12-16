@@ -3,7 +3,7 @@
 const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"];
 for (const key of required) if (!process.env[key]) throw new Error("Missing required environment variable: " + key);
 
-const supabase = process.env.SUPABASE_URL.replace(/\\/+$/, "");
+const supabase = process.env.SUPABASE_URL.replace(/\/+$/, "");
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
 const chatId = process.env.TELEGRAM_CHAT_ID;
@@ -23,20 +23,20 @@ async function supabaseRequest(path, options = {}) {
 
 function cleanHtml(value = "") {
   return String(value)
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
-    .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-    .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
     .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
-    .replace(/\\s+/g, " ").trim();
+    .replace(/\s+/g, " ").trim();
 }
 
 async function discoverImage(article) {
-  if (article.image_url && /^https?:\\/\\//i.test(article.image_url)) return article.image_url;
+  if (article.image_url && /^https?:\/\//i.test(article.image_url)) return article.image_url;
   const source = Array.isArray(article.source_urls) ? article.source_urls[0] : null;
-  if (!source || !/^https?:\\/\\//i.test(source)) return null;
+  if (!source || !/^https?:\/\//i.test(source)) return null;
   try {
     const response = await fetch(source, {
       headers: { "user-agent": "Mozilla/5.0 (compatible; AIVANTA-NewsBot/1.0)" },
@@ -44,14 +44,14 @@ async function discoverImage(article) {
     });
     if (!response.ok) return null;
     const html = (await response.text()).slice(0, 2_000_000);
-    const tags = html.match(/<meta\\b[^>]*>/gi) || [];
+    const tags = html.match(/<meta\b[^>]*>/gi) || [];
     for (const tag of tags) {
       const property = (tag.match(/(?:property|name)=["'](?:og:image|twitter:image)["']/i) || [])[0];
       if (!property) continue;
       const content = (tag.match(/content=["']([^"']+)["']/i) || [])[1];
       if (content) {
         const url = new URL(content, source).href;
-        if (/^https?:\\/\\//i.test(url)) return url;
+        if (/^https?:\/\//i.test(url)) return url;
       }
     }
     const link = (html.match(/<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["']/i) || [])[1];
@@ -71,7 +71,7 @@ async function makeSummary(article) {
     "Excerpt: " + (article.excerpt || ""),
     "Article body: " + cleanHtml(article.body || "").slice(0, 9000),
     "Source URLs: " + (article.source_urls || []).join(", "),
-  ].join("\\n\\n");
+  ].join("\n\n");
   const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
   let lastError = "Gemini did not return a summary.";
   for (const model of models) {
@@ -94,7 +94,7 @@ async function makeSummary(article) {
           const data = JSON.parse(raw);
           const summary = data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join(" ").trim();
           if (summary) {
-            const sentences = summary.match(/[^.!?]+[.!?]+(?=\\s|$)/g) || [];
+            const sentences = summary.match(/[^.!?]+[.!?]+(?=\s|$)/g) || [];
             if (sentences.length >= 4 && sentences.length <= 5) return summary;
             lastError = "Gemini summary did not contain exactly 4-5 sentences: " + summary;
             break;
@@ -176,8 +176,8 @@ async function main() {
     if (!articleUrl) throw new Error("Article has no full article URL.");
 
     const escapeHtml = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const caption = "<b>" + escapeHtml(article.title) + "</b>\\n\\n"
-      + escapeHtml(summary) + "\\n\\n"
+    const caption = "<b>" + escapeHtml(article.title) + "</b>\n\n"
+      + escapeHtml(summary) + "\n\n"
       + '🔗 <a href="' + escapeHtml(articleUrl) + '">Read the full article</a>';
     if (caption.length > 1024) throw new Error("Telegram caption exceeds 1024 characters; refusing to truncate the summary.");
 
