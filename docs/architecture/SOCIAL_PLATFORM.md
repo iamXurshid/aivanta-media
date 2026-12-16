@@ -40,3 +40,10 @@ AIVANTA Social is a unified creator and community product inside the existing AI
 - Reels and long videos upload and play as original files. No transcoding, adaptive bitrate, captions, automated safety scanning or CDN optimization is included in this MVP.
 - Email confirmation must complete before a user has an authenticated session if Supabase requires it.
 - The first feed uses chronological ordering and basic following filters; it does not claim to be a trained recommendation algorithm.
+
+
+## Creator Studio (Phase 2)
+- The Social app includes a private Creator Studio view for the signed-in creator.
+- The overview summarizes published post count, likes, comments, follower/following counts, content-type mix, and recent publishing history using existing RLS-protected tables.
+- Views and reach are deliberately excluded until trustworthy view tracking is implemented; the UI states this limitation rather than presenting misleading numbers.
+- No new database migration is required.

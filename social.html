@@ -21,6 +21,7 @@
         <button class="nav-link" data-view="explore"><span>⌕</span> Discover</button>
         <button class="nav-link" data-view="saved"><span>▤</span> Library</button>
         <button class="nav-link" data-view="profile"><span>◉</span> My profile</button>
+        <button class="nav-link" data-view="studio"><span>▥</span> Creator Studio</button>
       </nav>
       <button class="create-button" id="openComposer"><span>＋</span> Share an update</button>
       <div class="side-bottom">
@@ -70,6 +71,7 @@
       </section>
 
       <section id="profileView" class="profile-view" hidden></section>
+      <section id="studioView" class="studio-view" hidden><div class="section-head"><div><span class="eyebrow">YOUR CREATOR WORKSPACE</span><h2>Creator Studio</h2><p class="studio-intro">A clear view of your publishing activity and community response.</p></div><button class="secondary-button" id="refreshStudio">Refresh</button></div><div id="studioContent"><div class="loading-card">Loading your creator stats…</div></div></section>
       <section id="momentsView" class="moments-view" hidden><div class="moments-heading"><span class="eyebrow">SHORT-FORM STORIES</span><h2>Moments</h2><p>Quick videos from across your circle.</p></div><div id="momentsFeed" class="moments-feed"></div></section>
       <section id="exploreView" class="explore-view" hidden><div class="section-head"><div><span class="eyebrow">FIND YOUR CIRCLE</span><h2>Discover creators</h2></div></div><div id="creatorGrid" class="creator-grid"></div></section>
       <section id="savedView" hidden><div class="section-head"><div><span class="eyebrow">YOUR PRIVATE COLLECTION</span><h2>Your library</h2></div></div><div id="savedFeed" class="feed-list"></div></section>
@@ -84,7 +86,7 @@
   </div>
 
   <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button class="active" data-view="home"><span>⌂</span>Home</button><button data-view="reels"><span>✦</span>Moments</button><button id="mobileCreate"><span>＋</span>Create</button><button data-view="explore"><span>⌕</span>Discover</button><button data-view="profile"><span>◉</span>Profile</button>
+    <button class="active" data-view="home"><span>⌂</span>Home</button><button data-view="reels"><span>✦</span>Moments</button><button id="mobileCreate"><span>＋</span>Create</button><button data-view="explore"><span>⌕</span>Discover</button><button data-view="profile"><span>◉</span>Profile</button><button data-view="studio"><span>▥</span>Studio</button>
   </nav>
 
   <dialog id="composerDialog" class="composer-dialog">
