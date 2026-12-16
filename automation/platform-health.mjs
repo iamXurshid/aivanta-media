@@ -66,7 +66,7 @@ export async function runDiagnostics(env = process.env) {
     credentialStatus(env, ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]),
     credentialStatus(env, ["FACEBOOK_PAGE_ID", "FACEBOOK_PAGE_ACCESS_TOKEN"]),
     credentialStatus(env, ["INSTAGRAM_USER_ID", "INSTAGRAM_ACCESS_TOKEN"]),
-    credentialStatus(env, ["TIKTOK_ACCESS_TOKEN"])
+    (env.TIKTOK_ACCESS_TOKEN || env.TIKTOK_REFRESH_TOKEN)\n      ? { name: "TikTok credentials", status: "credentials_present_unverified", detail: "A TikTok access or refresh token is present; remote authorization is not verified." }\n      : { name: "TikTok credentials", status: "missing_credentials", detail: "TikTok access and refresh tokens are missing." }
   );
   return results;
 }
