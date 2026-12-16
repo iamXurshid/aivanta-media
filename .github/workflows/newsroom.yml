@@ -22,6 +22,9 @@ jobs:
           node --check automation/agent-observability.mjs
           node --check automation/newsroom.mjs
           node --check automation/video-pipeline.mjs
+          node --check automation/platform-health.mjs
+          node --check automation/platform-auth-check.mjs
+          node --test automation/platform-health.test.mjs automation/platform-auth-check.test.mjs
       - run: node automation/newsroom.mjs
         if: github.event_name != 'pull_request'
         env:
