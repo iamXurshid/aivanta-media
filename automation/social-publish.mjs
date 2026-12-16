@@ -193,11 +193,11 @@ async function publishFacebookReel(job, article, script, videoBytes) {
     description,
     is_ai_generated: "true",
   });
-  if (!start.video_id || !start.upload_url) {
+  if (!start.video_id) {
     throw new Error(`Facebook Reels upload start failed: ${JSON.stringify(start).slice(0, 700)}`);
   }
 
-  const upload = await fetch(start.upload_url, {
+  const upload = await fetch(`https://rupload.facebook.com/video-upload/${graphVersion}/${start.video_id}`, {
     method: "POST",
     headers: {
       Authorization: `OAuth ${token}`,
