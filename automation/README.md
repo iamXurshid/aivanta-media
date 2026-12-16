@@ -17,3 +17,33 @@ alter table public.articles add column if not exists image_url text;
 
 First workflow run is available via Actions > AIVANTA Newsroom AI > Run workflow.
 Scheduled workflows can be delayed by GitHub and may run less frequently during inactivity. The pipeline only considers RSS items in the last 6 hours, picks up to 3 candidates per cycle, asks the model to publish at most one, and skips duplicate slugs.
+
+
+## Video automation recovery
+
+Before enabling scheduled social publication, apply
+`supabase/migrations/202612150003_social_publish_idempotency.sql`
+in the Supabase SQL Editor. This creates the durable social-publication
+claim table and the atomic `aivanta_claim_social_publication` RPC used to
+prevent duplicate posts. After applying it, refresh the PostgREST schema
+cache with:
+
+```sql
+NOTIFY pgrst, 'reload schema';
+```
+
+The publisher now has a direct atomic-table fallback if PostgREST temporarily
+cannot resolve the RPC, but the migration (including the claim table) is still
+required.
+
+For YouTube publishing, connect the channel in AIVANTA Admin so its refresh
+token is stored in `video_platform_tokens`, or configure the GitHub Actions
+secrets `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and
+`YOUTUBE_REFRESH_TOKEN`. The workflow cannot create or recover an OAuth
+refresh token by itself; reconnect the channel if the cached token is absent
+or revoked. Never commit credentials to the repository.
+
+Gemini free-tier quota errors (HTTP 429) and temporary provider outages
+(HTTP 5xx/timeouts) now return the current video job to `queued` rather than
+permanently marking it failed. To resume generation promptly, restore Gemini
+quota (wait for reset or enable billing/use a key with sufficient quota).
