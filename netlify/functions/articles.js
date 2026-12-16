@@ -20,7 +20,15 @@ exports.handler=async function handler(event){
   if(from&&to)url.searchParams.set("and","(published_at.gte."+from+"T00:00:00.000Z,published_at.lte."+to+"T23:59:59.999Z)");else if(from)url.searchParams.set("published_at","gte."+from+"T00:00:00.000Z");else if(to)url.searchParams.set("published_at","lte."+to+"T23:59:59.999Z");
   url.searchParams.set("order",sort==="oldest"?"published_at.asc":sort==="popular"?"views.desc,published_at.desc":"published_at.desc");
   url.searchParams.set("limit",String(slug?1:limit));url.searchParams.set("offset",String(slug?0:offset));
-  const response=await fetch(url,{headers:{apikey:anonKey,Authorization:"Bearer "+anonKey,Prefer:"count=exact"},signal:AbortSignal.timeout(10000)});
+  const requestHeaders={apikey:anonKey,Authorization:"Bearer "+anonKey,Prefer:"count=exact"};
+  let response=await fetch(url,{headers:requestHeaders,signal:AbortSignal.timeout(10000)});
+  // Older Supabase projects may not yet have the optional image-provenance migration.
+  // Retry with the original public columns so a schema rollout never takes the whole feed offline.
+  if(!response.ok&&response.status===400){
+   const legacyUrl=new URL(url);
+   legacyUrl.searchParams.set("select",slug?"slug,title,excerpt,body,category,source_urls,source_label,image_url,published_at,views":"slug,title,excerpt,category,image_url,published_at,views");
+   response=await fetch(legacyUrl,{headers:requestHeaders,signal:AbortSignal.timeout(10000)});
+  }
   if(!response.ok){console.error("Supabase articles query failed with HTTP",response.status);return{statusCode:502,headers,body:JSON.stringify({error:"Article service temporarily unavailable"})}}
   const data=await response.json(),range=response.headers.get("content-range")||"",totalText=range.slice(range.lastIndexOf("/")+1),parsedTotal=Number.parseInt(totalText,10),total=Number.isFinite(parsedTotal)?parsedTotal:offset+data.length;
   return{statusCode:200,headers,body:JSON.stringify({items:Array.isArray(data)?data:[],total,limit:slug?1:limit,offset:slug?0:offset,hasMore:!slug&&offset+data.length<total})};
