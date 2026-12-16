@@ -37,7 +37,7 @@ function cleanHtml(value = "") {
 async function discoverImage(article) {
   const primaryImage = article.image_url && /^https?:\/\//i.test(article.image_url) ? article.image_url : null;
   const source = Array.isArray(article.source_urls) ? article.source_urls[0] : null;
-  if (!source || !/^https?:\/\//i.test(source)) return null;
+  if (!source || !/^https?:\/\//i.test(source)) return chooseArticleImage(primaryImage, null);
   try {
     const response = await fetch(source, {
       headers: { "user-agent": "Mozilla/5.0 (compatible; AIVANTA-NewsBot/1.0)" },
