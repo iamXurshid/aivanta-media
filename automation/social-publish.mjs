@@ -9,7 +9,7 @@ const graphVersion = process.env.META_GRAPH_API_VERSION || "v24.0";
 async function db(path, options = {}) {
   const response = await fetch(`${base}/rest/v1/${path}`, {
     ...options,
-    headers: { ...dbHeaders, Prefer: options.prefer || "return=representation", ...(options.headers || {}) },
+    headers: { ...dbHeaders, "Content-Type": "application/json", Accept: "application/json", Prefer: options.prefer || "return=representation", ...(options.headers || {}) },
     signal: AbortSignal.timeout(30000),
   });
   const text = await response.text();
@@ -332,6 +332,7 @@ async function main() {
         ? [["tiktok", () => publishTikTok(job, article, job.script, videoBytes)]] : []),
     ];
     if (!platforms.length) {
+      if (youtubeOnly) throw new Error("YouTube publishing is enabled, but no YouTube refresh token is available. Connect YouTube in AIVANTA Admin or configure YOUTUBE_REFRESH_TOKEN in GitHub Actions secrets.");
       console.log("Video rendered; no social platform credentials configured yet.");
       continue;
     }
