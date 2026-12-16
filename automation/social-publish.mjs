@@ -4,7 +4,7 @@ const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!base || !serviceKey) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
 const dbHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-const graphVersion = process.env.META_GRAPH_API_VERSION || "v24.0";
+const graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 
 async function db(path, options = {}) {
   const response = await fetch(`${base}/rest/v1/${path}`, {
@@ -77,7 +77,7 @@ async function startDistributionRun() {
         body: JSON.stringify({
           workspace_id: workspaceId, agent_key: "social-distributor",
           name: "Social Media Distributor", module: "distribution",
-          description: "System-managed publisher for YouTube Shorts, Instagram Reels and TikTok.",
+          description: "System-managed publisher for YouTube Shorts, Facebook Reels, Instagram Reels, TikTok and Telegram.",
           provider: "platform-api", model: "native-platform-apis",
           config: { managed_workflow: true }, status: "active"
         })
@@ -165,6 +165,103 @@ async function publishYoutube(job, article, script, videoBytes) {
   const data = await upload.json().catch(() => ({}));
   if (!upload.ok) throw new Error(`YouTube upload ${upload.status}: ${JSON.stringify(data).slice(0, 700)}`);
   return { external_id: data.id, permalink: data.id ? `https://www.youtube.com/shorts/${data.id}` : null };
+}
+
+async function publishTelegram(job, article, script, videoBytes) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) throw new Error("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.");
+  if (videoBytes.length > 50 * 1024 * 1024) {
+    throw new Error("Telegram Bot API sendVideo currently supports uploads up to 50 MB; this rendered video is larger.");
+  }
+  const caption = [
+    script.caption || article.excerpt || article.title,
+    (script.hashtags || []).map(x => "#" + String(x).replace(/^#/, "")).join(" "),
+    "Full story: " + (article.slug ? "https://aivanta-news.netlify.app/article.html?slug=" + encodeURIComponent(article.slug) : "https://aivanta-news.netlify.app"),
+  ].filter(Boolean).join("\n\n").slice(0, 1024);
+  const formData = new FormData();
+  formData.append("chat_id", chatId);
+  formData.append("caption", caption);
+  formData.append("supports_streaming", "true");
+  formData.append("video", new Blob([videoBytes], { type: "video/mp4" }), "aivanta-short.mp4");
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendVideo`, {
+    method: "POST",
+    body: formData,
+    signal: AbortSignal.timeout(180000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok || !data.result?.message_id) {
+    throw new Error(`Telegram sendVideo ${response.status}: ${JSON.stringify(data).slice(0, 900)}`);
+  }
+  const channel = chatId.startsWith("@") ? chatId.slice(1) : null;
+  return {
+    external_id: String(data.result.message_id),
+    permalink: channel ? `https://t.me/${channel}/${data.result.message_id}` : null,
+  };
+}
+
+async function facebookPageToken() {
+  const cached = await cachedToken("facebook");
+  const token = cached?.access_token || process.env.FACEBOOK_PAGE_ACCESS_TOKEN;
+  if (!token) throw new Error("Missing FACEBOOK_PAGE_ACCESS_TOKEN. Connect a Facebook Page with publishing permissions.");
+  return token;
+}
+async function publishFacebookReel(job, article, script, videoBytes) {
+  const pageId = process.env.FACEBOOK_PAGE_ID;
+  if (!pageId) throw new Error("Missing FACEBOOK_PAGE_ID.");
+  const token = await facebookPageToken();
+  const title = String(script.title || article.title || "AIVANTA").slice(0, 90);
+  const description = [
+    script.caption || article.excerpt || article.title,
+    (script.hashtags || []).map(x => "#" + String(x).replace(/^#/, "")).join(" "),
+    "Sources:",
+    ...(article.source_urls || []),
+  ].filter(Boolean).join("\n\n").slice(0, 5000);
+
+  // Meta Page Reels flow: START -> upload bytes to returned upload_url -> FINISH.
+  const start = await form(`https://graph.facebook.com/${graphVersion}/${pageId}/video_reels`, {
+    upload_phase: "START",
+    access_token: token,
+    title,
+    description,
+    is_ai_generated: "true",
+  });
+  if (!start.video_id) {
+    throw new Error(`Facebook Reels upload start failed: ${JSON.stringify(start).slice(0, 700)}`);
+  }
+
+  const upload = await fetch(`https://rupload.facebook.com/video-upload/${graphVersion}/${start.video_id}`, {
+    method: "POST",
+    headers: {
+      Authorization: `OAuth ${token}`,
+      offset: "0",
+      file_size: String(videoBytes.length),
+      "Content-Type": "application/octet-stream",
+    },
+    body: videoBytes,
+    signal: AbortSignal.timeout(180000),
+  });
+  const uploadData = await upload.json().catch(async () => ({ raw: (await upload.text().catch(() => "")).slice(0, 500) }));
+  if (!upload.ok || uploadData.success === false) {
+    throw new Error(`Facebook Reels binary upload ${upload.status}: ${JSON.stringify(uploadData).slice(0, 700)}`);
+  }
+
+  const finish = await form(`https://graph.facebook.com/${graphVersion}/${pageId}/video_reels`, {
+    upload_phase: "FINISH",
+    access_token: token,
+    video_id: String(start.video_id),
+    video_state: "PUBLISHED",
+    description,
+    is_ai_generated: "true",
+  });
+  if (finish.success === false || !finish.success && !finish.post_id) {
+    throw new Error(`Facebook Reels publish failed: ${JSON.stringify(finish).slice(0, 700)}`);
+  }
+  const postId = finish.post_id || finish.video_id || start.video_id;
+  return {
+    external_id: String(postId),
+    permalink: `https://www.facebook.com/reel/${start.video_id}`,
+  };
 }
 
 async function instagramAccessToken() {
@@ -293,18 +390,23 @@ async function setPublication(jobId, platform, patch) {
 }
 async function main() {
   const youtubeOnly = process.env.YOUTUBE_ONLY === "true";
-  if (youtubeOnly) {
-    const now = new Date();
-    const local = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
-    const elapsed = ((Number(local.hour) * 60 + Number(local.minute)) * 60 + Number(local.second)) * 1000;
-    const dayStart = new Date(now.getTime() - elapsed).toISOString();
-    const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=2`);
-    if (uploadsToday.length >= 2) {
-      console.log("YouTube daily upload cap reached (2); remaining videos stay queued.");
-      return;
+  // Enforce the conservative YouTube daily cap whenever YouTube is connected,
+  // even when this run also distributes to other connected platforms.
+  if (process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET) {
+    const youtubeCache = await cachedToken("youtube");
+    if (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN) {
+      const now = new Date();
+      const local = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
+      const elapsed = ((Number(local.hour) * 60 + Number(local.minute)) * 60 + Number(local.second)) * 1000;
+      const dayStart = new Date(now.getTime() - elapsed).toISOString();
+      const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=2`);
+      if (uploadsToday.length >= 2) {
+        console.log("YouTube daily upload cap reached (2); remaining videos stay queued for all platforms.");
+        return;
+      }
     }
   }
-  const jobs = await db(`video_jobs?select=id,article_id,video_url,script,status&status=in.(rendered,partial_failed)&order=rendered_at.asc&limit=${youtubeOnly ? 1 : 3}`);
+  const jobs = await db("video_jobs?select=id,article_id,video_url,script,status&status=in.(rendered,partial_failed)&order=rendered_at.asc&limit=1");
   if (!jobs.length) {
     console.log("No rendered videos waiting for social publication.");
     return;
@@ -322,10 +424,14 @@ async function main() {
     if (!bytesResponse.ok) throw new Error(`Could not download rendered video: HTTP ${bytesResponse.status}`);
     const videoBytes = Buffer.from(await bytesResponse.arrayBuffer());
     const youtubeCache = await cachedToken("youtube");
-    const [instagramCache, tiktokCache] = youtubeOnly ? [null, null] : await Promise.all([cachedToken("instagram"), cachedToken("tiktok")]);
+    const [instagramCache, tiktokCache, facebookCache] = youtubeOnly ? [null, null, null] : await Promise.all([cachedToken("instagram"), cachedToken("tiktok"), cachedToken("facebook")]);
     const platforms = [
       ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN)
         ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
+      ...(!youtubeOnly && process.env.FACEBOOK_PAGE_ID && (process.env.FACEBOOK_PAGE_ACCESS_TOKEN || facebookCache?.access_token) 
+        ? [["facebook", () => publishFacebookReel(job, article, job.script, videoBytes)]] : []),
+      ...(!youtubeOnly && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID
+        ? [["telegram", () => publishTelegram(job, article, job.script, videoBytes)]] : []),
       ...(!youtubeOnly && process.env.INSTAGRAM_USER_ID && (process.env.INSTAGRAM_ACCESS_TOKEN || instagramCache?.access_token)
         ? [["instagram", () => publishInstagram(job, article, job.script)]] : []),
       ...(!youtubeOnly && (process.env.TIKTOK_ACCESS_TOKEN || process.env.TIKTOK_REFRESH_TOKEN || tiktokCache?.access_token || tiktokCache?.refresh_token)

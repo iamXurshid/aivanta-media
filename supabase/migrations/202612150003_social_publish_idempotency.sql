@@ -6,7 +6,7 @@
 create table if not exists public.social_publish_claims (
   idempotency_key text primary key,
   job_id text not null,
-  platform text not null check (platform in ('youtube', 'instagram', 'tiktok')),
+  platform text not null check (platform in ('youtube', 'instagram', 'tiktok', 'facebook', 'linkedin', 'threads', 'x')),
   status text not null default 'claimed'
     check (status in ('claimed', 'published', 'review_required')),
   external_id text,
@@ -38,7 +38,7 @@ begin
     raise exception 'p_job_id is required';
   end if;
 
-  if p_platform not in ('youtube', 'instagram', 'tiktok') then
+  if p_platform not in ('youtube', 'instagram', 'tiktok', 'facebook', 'linkedin', 'threads', 'x') then
     raise exception 'Unsupported social platform';
   end if;
 

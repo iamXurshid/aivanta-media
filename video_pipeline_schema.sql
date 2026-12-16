@@ -22,7 +22,7 @@ create index if not exists video_jobs_status_created_idx
 create table if not exists public.video_publications (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null references public.video_jobs(id) on delete cascade,
-  platform text not null check (platform in ('youtube','instagram','tiktok')),
+  platform text not null check (platform in ('youtube','instagram','tiktok','facebook','linkedin','threads','x','telegram')),
   status text not null default 'pending'
     check (status in ('pending','publishing','published','failed')),
   external_id text,
