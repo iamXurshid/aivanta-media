@@ -18,8 +18,8 @@
       <nav class="main-menu" aria-label="Main navigation">
         <button class="nav-link active" data-view="home"><span>⌂</span> Home</button>
         <button class="nav-link" data-view="reels"><span>✦</span> Moments</button>
-        <button class="nav-link" data-view="explore"><span>⌕</span> Explore</button>
-        <button class="nav-link" data-view="saved"><span>▤</span> Saved</button>
+        <button class="nav-link" data-view="explore"><span>⌕</span> Discover</button>
+        <button class="nav-link" data-view="saved"><span>▤</span> Library</button>
         <button class="nav-link" data-view="profile"><span>◉</span> My profile</button>
       </nav>
       <button class="create-button" id="openComposer"><span>＋</span> Share an update</button>
@@ -32,7 +32,7 @@
     <main class="main-column">
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark">A</span> AIVANTA</div>
-        <div class="topbar-title"><span class="eyebrow">YOUR WORLD, YOUR FEED</span><h1 id="viewTitle">For you</h1></div>
+        <div class="topbar-title"><span class="eyebrow">YOUR SPACE, YOUR SIGNAL</span><h1 id="viewTitle">For you</h1></div>
         <div class="top-actions">
           <label class="search-box"><span>⌕</span><input id="globalSearch" type="search" placeholder="Search creators or posts" aria-label="Search creators or posts"></label>
           <button class="icon-button" id="notificationsButton" aria-label="Notifications">♧<i id="notificationDot" hidden></i></button>
@@ -54,9 +54,9 @@
 
       <section id="socialContent" hidden>
         <div class="feed-tabs" id="feedTabs">
-          <button class="feed-tab active" data-feed="for-you">For you</button>
-          <button class="feed-tab" data-feed="following">Following</button>
-          <button class="feed-tab" data-feed="latest">Latest</button>
+          <button class="feed-tab active" data-feed="for-you">Signal</button>
+          <button class="feed-tab" data-feed="following">Circle</button>
+          <button class="feed-tab" data-feed="latest">Fresh</button>
         </div>
         <div id="storiesStrip" class="stories-strip" aria-label="Creators to discover"></div>
         <div class="composer-teaser" id="composerTeaser">
@@ -70,8 +70,8 @@
       </section>
 
       <section id="profileView" class="profile-view" hidden></section>
-      <section id="exploreView" class="explore-view" hidden><div class="section-head"><div><span class="eyebrow">FIND YOUR PEOPLE</span><h2>Explore creators</h2></div></div><div id="creatorGrid" class="creator-grid"></div></section>
-      <section id="savedView" hidden><div class="section-head"><div><span class="eyebrow">YOUR COLLECTION</span><h2>Saved posts</h2></div></div><div id="savedFeed" class="feed-list"></div></section>
+      <section id="exploreView" class="explore-view" hidden><div class="section-head"><div><span class="eyebrow">FIND YOUR CIRCLE</span><h2>Discover creators</h2></div></div><div id="creatorGrid" class="creator-grid"></div></section>
+      <section id="savedView" hidden><div class="section-head"><div><span class="eyebrow">YOUR PRIVATE COLLECTION</span><h2>Your library</h2></div></div><div id="savedFeed" class="feed-list"></div></section>
       <section id="notificationsView" hidden><div class="section-head"><div><span class="eyebrow">WHAT'S HAPPENING</span><h2>Notifications</h2></div><button class="text-button" id="markNotificationsRead">Mark all as read</button></div><div id="notificationList" class="notification-list"></div></section>
     </main>
 
@@ -88,7 +88,7 @@
 
   <dialog id="composerDialog" class="composer-dialog">
     <form id="postForm" class="post-form">
-      <div class="dialog-head"><div><span class="eyebrow">CREATE SOMETHING</span><h2>New post</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
+      <div class="dialog-head"><div><span class="eyebrow">MAKE IT YOURS</span><h2>Share an update</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
       <label>What are you sharing?
         <select id="postType"><option value="text">Text post</option><option value="photo">Photo</option><option value="reel">Moment · Short video</option><option value="video">Long video</option><option value="article">Article</option></select>
       </label>
@@ -103,10 +103,21 @@
     </form>
   </dialog>
 
+
+  <dialog id="profileDialog" class="composer-dialog profile-dialog">
+    <form id="profileForm" class="post-form">
+      <div class="dialog-head"><div><span class="eyebrow">YOUR AIVANTA IDENTITY</span><h2>Edit creator profile</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
+      <label>Display name<input id="profileDisplayName" maxlength="60" required placeholder="How people see you"></label>
+      <label>Username<input id="profileUsername" minlength="3" maxlength="24" pattern="[a-z0-9_]{3,24}" required placeholder="your_handle"><span class="field-hint">3–24 lowercase letters, numbers or underscores.</span></label>
+      <label>About you<textarea id="profileBio" rows="4" maxlength="280" placeholder="A short introduction (up to 280 characters)"></textarea></label>
+      <p class="form-message" id="profileMessage" role="status"></p>
+      <div class="dialog-actions"><button type="button" class="secondary-button" data-close-dialog>Cancel</button><button type="submit" class="primary-button" id="saveProfile">Save profile</button></div>
+    </form>
+  </dialog>
   <dialog id="commentsDialog" class="comments-dialog">
     <div class="dialog-head"><div><span class="eyebrow">COMMUNITY</span><h2>Comments</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
     <div id="commentsList" class="comments-list"></div>
-    <form id="commentForm" class="comment-form"><input id="commentInput" maxlength="3000" placeholder="Write a comment..." required><button class="primary-button" type="submit">Send</button></form>
+    <form id="commentForm" class="comment-form"><input id="commentInput" maxlength="3000" placeholder="Add your perspective..." required><button class="primary-button" type="submit">Send</button></form>
   </dialog>
 
   <input type="file" id="quickMediaInput" accept="image/*,video/*" hidden>
