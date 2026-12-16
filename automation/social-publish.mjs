@@ -390,8 +390,9 @@ async function setPublication(jobId, platform, patch) {
 }
 async function main() {
   const youtubeOnly = process.env.YOUTUBE_ONLY === "true";
-  // Enforce the conservative YouTube daily cap whenever YouTube is connected,
-  // even when this run also distributes to other connected platforms.
+  // Keep the YouTube cap platform-specific: reaching it must NOT block
+  // Facebook, Instagram, TikTok or Telegram distribution in the same run.
+  let youtubeDailyCapReached = false;
   if (process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET) {
     const youtubeCache = await cachedToken("youtube");
     if (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN) {
@@ -401,8 +402,8 @@ async function main() {
       const dayStart = new Date(now.getTime() - elapsed).toISOString();
       const uploadsToday = await db(`video_publications?platform=eq.youtube&status=eq.published&published_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=2`);
       if (uploadsToday.length >= 2) {
-        console.log("YouTube daily upload cap reached (2); remaining videos stay queued for all platforms.");
-        return;
+        youtubeDailyCapReached = true;
+        console.log("YouTube daily upload cap reached (2); continuing distribution to other connected platforms.");
       }
     }
   }
@@ -426,7 +427,7 @@ async function main() {
     const youtubeCache = await cachedToken("youtube");
     const [instagramCache, tiktokCache, facebookCache] = youtubeOnly ? [null, null, null] : await Promise.all([cachedToken("instagram"), cachedToken("tiktok"), cachedToken("facebook")]);
     const platforms = [
-      ...(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN)
+      ...(!youtubeDailyCapReached && process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET && (youtubeCache?.refresh_token || process.env.YOUTUBE_REFRESH_TOKEN)
         ? [["youtube", () => publishYoutube(job, article, job.script, videoBytes)]] : []),
       ...(!youtubeOnly && process.env.FACEBOOK_PAGE_ID && (process.env.FACEBOOK_PAGE_ACCESS_TOKEN || facebookCache?.access_token) 
         ? [["facebook", () => publishFacebookReel(job, article, job.script, videoBytes)]] : []),

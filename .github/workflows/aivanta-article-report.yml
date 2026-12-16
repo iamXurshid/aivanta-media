@@ -28,5 +28,9 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HAS_YOUTUBE: ${{ secrets.YOUTUBE_REFRESH_TOKEN != '' && secrets.YOUTUBE_CLIENT_ID != '' && secrets.YOUTUBE_CLIENT_SECRET != '' }}
+          HAS_FACEBOOK: ${{ secrets.FACEBOOK_PAGE_ID != '' && secrets.FACEBOOK_PAGE_ACCESS_TOKEN != '' }}
+          HAS_INSTAGRAM: ${{ secrets.INSTAGRAM_USER_ID != '' && secrets.INSTAGRAM_ACCESS_TOKEN != '' }}
+          HAS_TIKTOK: ${{ secrets.TIKTOK_ACCESS_TOKEN != '' || secrets.TIKTOK_REFRESH_TOKEN != '' }}
           AIVANTA_SITE_URL: ${{ secrets.AIVANTA_SITE_URL }}
         run: python automation/telegram-support-report.py

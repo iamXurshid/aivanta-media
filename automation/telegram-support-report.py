@@ -48,44 +48,45 @@ def article_link(article):
     )
 
 def ai_recommendations(metrics):
-    if not GEMINI_KEY:
-        return [
-            "Har bir maqolada original va mavzuga mos rasm borligini tekshiring.",
-            "AI, Business va Finance kategoriyalarining 24 soatlik ulushini kuzating.",
-            "YouTube, Instagram, TikTok va Facebook ulanishlaridagi xatolarni tekshiring."
-        ]
-    prompt = (
-        "Sen AIVANTA media operatsion tahlilchisisan. Quyidagi real statistikaga qarab o'zbek tilida "
-        "aniq, bajariladigan 3 ta yaxshilash tavsiyasi yoz. Faqat berilgan raqamlardan foydalan, "
-        "natijalarni to'qima, noma'lum ko'rsatkichlarni taxmin qilma. Har tavsiya bir gap bo'lsin. "
-        "Faqat 1), 2), 3) ko'rinishida qaytar.\n" + json.dumps(metrics, ensure_ascii=False)
-    )
-    for model in ["gemini-3.8-flash", "gemini-3.5-flash-lite"]:
-        try:
-            result = api_json(
-                "https://generativelanguage.googleapis.com/v1beta/models/" + model +
-                ":generateContent?key=" + urllib.parse.quote(GEMINI_KEY),
-                {"contents": [{"parts": [{"text": prompt}]}],
-                 "generationConfig": {"temperature": 0.25, "maxOutputTokens": 240}},
-                {"Content-Type": "application/json"}, 30)
-            text = " ".join(p.get("text", "") for p in result.get("candidates", [{}])[0].get("content", {}).get("parts", []))
-            lines = [x.strip(" -\t") for x in text.splitlines() if x.strip()]
-            if len(lines) >= 2: return lines[:3]
-        except Exception as error:
-            print("AI recommendation fallback:", str(error)[:300])
-    return ["Kontent sifatini va maqolalarning manba havolalarini muntazam tekshiring.",
-            "Platformalar kesimida muvaffaqiyatli va xato nashrlarni solishtiring.",
-            "Obunachilar va maqola ko'rishlari dinamikasini keyingi hisobot bilan taqqoslang."]
+    suggestions = []
+    rendered = metrics.get("rendered_video_backlog_now", 0)
+    published = metrics.get("video_publications_24h", 0)
+    configured = metrics.get("configured_platforms", [])
+    failures = metrics.get("failed_video_publications_24h", 0)
+    failed_platforms = metrics.get("failed_platforms_24h", {})
+    if rendered > 0 and published == 0:
+        if not configured:
+            suggestions.append("Video nashri uchun YouTube, Facebook, Instagram yoki TikTok ulanishlari aniqlanmadi; OAuth ruxsatlari va GitHub Secrets sozlamalarini tekshiring.")
+        else:
+            suggestions.append(f"Navbatda {rendered} ta tayyor video bor, ammo 24 soatda nashr tasdiqlanmagan; {', '.join(configured)} platformalarining oxirgi workflow loglari va token muddatlarini tekshiring.")
+    elif rendered > published:
+        suggestions.append(f"{rendered} ta tayyor video navbatda turibdi; publisher navbatini bosqichma-bosqich kamaytirish kerak.")
+    if failures:
+        details = ", ".join(f"{k}: {v}" for k, v in failed_platforms.items()) or str(failures)
+        suggestions.append(f"{failures} ta video nashri xato bilan tugagan ({details}); xatolik matnlarini tekshirib, token va ruxsatlarni yangilang.")
+    if metrics.get("articles_24h", 0) and metrics.get("article_views_24h", 0) < metrics.get("articles_24h", 0):
+        suggestions.append("Maqolalar ko'rishlari past; Telegram va ijtimoiy tarmoqlarda maqolalarning to'g'ridan-to'g'ri havolalarini targ'ib qiling.")
+    if metrics.get("telegram_channel_subscribers_now", 0) < 100:
+        suggestions.append("Telegram auditoriyasini oshirish uchun kanal havolasini video tavsiflari va maqolalarga qo'shing, hamkor kanallarda tanishtiruv postlari chiqaring.")
+    if len(suggestions) < 3:
+        suggestions.append("Platformalar kesimida nashrlar, xatolar va ko'rishlar dinamikasini muntazam solishtiring.")
+    return suggestions[:3]
 
 def main():
     articles_all = db_rows("articles", "select=id,title,slug,category,source_urls,published_at,views,status&status=eq.published&order=published_at.desc&limit=1000")
     articles = [a for a in articles_all if parse_dt(a.get("published_at")) and parse_dt(a["published_at"]) >= NOW - timedelta(hours=24)]
     article_ids = [a["id"] for a in articles if a.get("id")]
 
-    jobs_all = db_rows("video_jobs", "select=id,article_id,status,rendered_at,published_at,video_url&order=created_at.desc&limit=1000")
-    jobs_24h = [j for j in jobs_all if parse_dt(j.get("rendered_at") or j.get("created_at")) and parse_dt(j.get("rendered_at") or j.get("created_at")) >= NOW - timedelta(hours=24)]
-    pubs_all = db_rows("video_publications", "select=job_id,platform,status,permalink,published_at,error&order=published_at.desc&limit=2000")
+    jobs_all = db_rows("video_jobs", "select=id,article_id,status,created_at,updated_at,rendered_at,published_at,video_url,error&order=created_at.desc&limit=1000")
+    jobs_24h = [j for j in jobs_all if parse_dt(j.get("created_at")) and parse_dt(j.get("created_at")) >= NOW - timedelta(hours=24)]
+    rendered_pending = [j for j in jobs_all if j.get("status") in ("rendered", "partial_failed", "publishing")]
+    job_status_counts = {}
+    for j in jobs_24h: job_status_counts[j.get("status", "unknown")] = job_status_counts.get(j.get("status", "unknown"), 0) + 1
+    pubs_all = db_rows("video_publications", "select=job_id,platform,status,permalink,published_at,error,updated_at,attempts&order=updated_at.desc&limit=4000")
     video_pubs = [p for p in pubs_all if p.get("status") == "published" and parse_dt(p.get("published_at")) and parse_dt(p["published_at"]) >= NOW - timedelta(hours=24)]
+    video_pub_failures = [p for p in pubs_all if p.get("status") == "failed" and parse_dt(p.get("updated_at")) and parse_dt(p["updated_at"]) >= NOW - timedelta(hours=24)]
+    failed_platforms = {}
+    for p in video_pub_failures: failed_platforms[p.get("platform", "unknown")] = failed_platforms.get(p.get("platform", "unknown"), 0) + 1
     platform_counts = {}
     for p in video_pubs: platform_counts[p.get("platform", "unknown")] = platform_counts.get(p.get("platform", "unknown"), 0) + 1
 
@@ -107,7 +108,7 @@ def main():
         "articles_24h": len(articles), "categories_24h": categories,
         "telegram_news_posts_24h": len(telegram_24h),
         "telegram_channel_subscribers_now": subscribers,
-        "videos_rendered_24h": len(jobs_24h), "video_publications_24h": len(video_pubs),
+        "video_jobs_created_24h": len(jobs_24h), "video_job_statuses_24h": job_status_counts, "rendered_video_backlog_now": len(rendered_pending), "video_publications_24h": len(video_pubs), "failed_video_publications_24h": len(video_pub_failures), "failed_platforms_24h": failed_platforms, "configured_platforms": [name for name in ["YouTube", "Facebook", "Instagram", "TikTok"] if os.environ.get("HAS_" + name.upper(), "false").lower() == "true"],
         "video_platforms_24h": platform_counts, "article_views_24h": total_views_24h,
         "failed_video_jobs_24h": sum(1 for j in jobs_24h if j.get("status") in ("failed", "partial_failed"))
     }
@@ -130,13 +131,17 @@ def main():
         lines.append("   🏷 " + esc(a.get("category") or "Kategoriyasiz") + " • " + local(a.get("published_at")))
 
     lines += ["", "🎬 <b>VIDEO HISOBOTI</b>",
-              "• Render qilingan videolar: <b>" + str(len(jobs_24h)) + "</b>",
+              "• Oxirgi 24 soatda yaratilgan video vazifalari: <b>" + str(len(jobs_24h)) + "</b>",
+              "• Hozir nashrni kutayotgan tayyor videolar: <b>" + str(len(rendered_pending)) + "</b>",
+              "• Video nashri xatolari (24 soat): <b>" + str(len(video_pub_failures)) + "</b>",
               "• Ijtimoiy tarmoqlarda muvaffaqiyatli joylashlar: <b>" + str(len(video_pubs)) + "</b>"]
     if platform_counts:
         lines += ["• Platformalar: " + ", ".join(esc(k) + " — " + str(v) for k,v in sorted(platform_counts.items()))]
     else:
         lines.append("• Oxirgi 24 soatda tasdiqlangan video nashri topilmadi.")
     lines.append("• Xato holatidagi video vazifalari: <b>" + str(metrics["failed_video_jobs_24h"]) + "</b>")
+    if job_status_counts: lines.append("• Vazifalar holati: " + ", ".join(esc(k) + " — " + str(v) for k,v in sorted(job_status_counts.items())))
+    if failed_platforms: lines.append("• Platforma xatolari: " + ", ".join(esc(k) + " — " + str(v) for k,v in sorted(failed_platforms.items())))
     if video_pubs:
         lines.append("<b>Video havolalari:</b>")
         for p in video_pubs[:8]:
