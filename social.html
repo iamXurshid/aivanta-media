@@ -162,27 +162,53 @@
         if (status) status.textContent = 'AIVANTA is still connecting. Please wait a moment and try again.';
       }
     }, true);
+    // Surface startup failures instead of leaving the auth form stuck in a loading state.
+    window.addEventListener('error', function(event) {
+      if (!window.__aivantaSocialReady && event && event.message) {
+        const status = document.getElementById('authMessage');
+        if (status) status.textContent = 'AIVANTA startup error: ' + event.message;
+      }
+    });
     (function loadSocialApp() {
       const sources = [
-        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-        'https://unpkg.com/@supabase/supabase-js@2'
+        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+        'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
       ];
+      function loadApp() {
+        const app = document.createElement('script');
+        app.src = 'social.js?v=20261216-authfix2';
+        app.onload = function() {
+          if (!window.__aivantaSocialReady) {
+            const status = document.getElementById('authMessage');
+            if (status) status.textContent = 'AIVANTA app loaded but could not initialize. Please retry in a moment.';
+          }
+        };
+        app.onerror = function() {
+          const status = document.getElementById('authMessage');
+          if (status) status.textContent = 'AIVANTA app script could not load. Please reload the page.';
+        };
+        document.body.appendChild(app);
+      }
       function loadSdk(index) {
         if (index >= sources.length) {
-          document.getElementById('authMessage').textContent = 'Connection library could not load. Check your internet connection and reload.';
+          const status = document.getElementById('authMessage');
+          if (status) status.textContent = 'Supabase connection library could not load. Check your connection and retry.';
           return;
         }
         const sdk = document.createElement('script');
         sdk.src = sources[index];
         sdk.onload = function() {
-          const app = document.createElement('script');
-          app.src = 'social.js';
-          app.onerror = function() {
-            document.getElementById('authMessage').textContent = 'AIVANTA could not load. Please refresh the page.';
-          };
-          document.body.appendChild(app);
+          if (window.supabase && typeof window.supabase.createClient === 'function') {
+            loadApp();
+          } else {
+            sdk.remove();
+            loadSdk(index + 1);
+          }
         };
-        sdk.onerror = function() { loadSdk(index + 1); };
+        sdk.onerror = function() {
+          sdk.remove();
+          loadSdk(index + 1);
+        };
         document.head.appendChild(sdk);
       }
       loadSdk(0);
