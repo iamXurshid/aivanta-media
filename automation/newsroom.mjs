@@ -1,3 +1,4 @@
+import { findArticleImage, imageFromRssItem } from "./image-intelligence.mjs";
 import { startAgentRun, finishAgentRun, recordArticleAsset } from "./agent-observability.mjs";
 // AIVANTA Newsroom AI: RSS scout -> Gemini multi-article editor -> Supabase publishing
 const feeds=[
@@ -20,7 +21,12 @@ function decode(s){return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(
 function getTag(xml,tag){const m=xml.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">","i"));return m?decode(m[1].replace(/<[^>]*>/g,"").trim()):""}
 function parseFeed(xml,source,category){
  const items=xml.match(new RegExp("<(item|entry)[\\s\\S]*?</(item|entry)>","gi"))||[];
- return items.map(x=>({source,title:getTag(x,"title"),link:(x.match(new RegExp("<link[^>]*>([^<]+)</link>","i"))||x.match(new RegExp("<link[^>]+href=[\"']([^\"']+)","i"))||[])[1],date:["pubDate","published","updated","dc:date","date"].map(t=>getTag(x,t)).find(v=>v&&Number.isFinite(Date.parse(v)))||"",desc:getTag(x,"description")||getTag(x,"summary")||getTag(x,"content")})).filter(x=>x.title&&x.link&&Date.parse(x.date)>cutoff).map(x=>({...x,source,category}))
+ return items.map(item=>{
+  const link=(item.match(new RegExp("<link[^>]*>([^<]+)</link>","i"))||item.match(new RegExp("<link[^>]+href=[\\"']([^\\"']+)","i"))||[])[1];
+  const entry={source,title:getTag(item,"title"),link,date:["pubDate","published","updated","dc:date","date"].map(t=>getTag(item,t)).find(v=>v&&Number.isFinite(Date.parse(v)))||"",desc:getTag(item,"description")||getTag(item,"summary")||getTag(item,"content")};
+  const image=imageFromRssItem(item,link);
+  return {...entry,...(image?{image}:{}),category};
+ }).filter(x=>x.title&&x.link&&Date.parse(x.date)>cutoff)
 }
 const collected=[];
 for(const [name,url,category] of feeds){try{const r=await fetch(url,{headers:{"user-agent":"AIVANTA-NewsBot/0.1"},signal:AbortSignal.timeout(12000)});if(!r.ok){console.log("feed skipped",name,"HTTP",r.status);continue}const xml=await r.text(),parsed=parseFeed(xml,name,category);console.log("feed diagnostics",name,"HTTP",r.status,"items",(xml.match(new RegExp("<(item|entry)\\b","gi"))||[]).length,"recent",parsed.length);collected.push(...parsed)}catch(e){console.log("feed skipped",name,e.message)}}
@@ -36,7 +42,7 @@ const picked=[];
 for(const n of collected){const slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,80);if(!seen.has(slug)){seen.add(slug);picked.push(n)}}
 if(!picked.length){console.log("No unseen news candidates");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
 const candidate=picked.slice(0,40);
-const prompt="You are AIVANTA's global AI, Business and Finance news editor. Select and write UP TO 15 distinct, timely, genuinely newsworthy stories from the candidates. Cover all three desks when good candidates exist; do not force weak stories merely to fill a category. Prefer authoritative sources, material developments, clear business impact and financial relevance. Avoid duplicate angles, promotional fluff and speculative claims. The candidate feed category is a hint, not a fact; classify each story as exactly one of AI, Business, Finance, or Technology. Return ONLY valid JSON as an array (empty array if nothing is worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 concise sentences), body (Markdown, 180-260 words), category (AI, Business, Finance, Technology), source_urls (array containing exact candidate URLs used), image_url (empty string unless an image URL is explicitly present in candidate data). Strict factuality: use only information stated in the supplied headline and RSS description. Do not invent quotes, numbers, dates, product capabilities, launch status, financial results or context. If the RSS description lacks detail, write a shorter, cautious report and explicitly say the source has not provided further details. Attribute claims to the source. Do not claim independent verification. Candidates:\\n"+candidate.map(n=>JSON.stringify({source:n.source,feed_category:n.category,title:n.title,url:n.link,summary:n.desc.slice(0,1800)})).join("\\n");
+const prompt="You are AIVANTA's global AI, Business and Finance news editor. Select and write UP TO 15 distinct, timely, genuinely newsworthy stories from the candidates. Cover all three desks when good candidates exist; do not force weak stories merely to fill a category. Prefer authoritative sources, material developments, clear business impact and financial relevance. Avoid duplicate angles, promotional fluff and speculative claims. The candidate feed category is a hint, not a fact; classify each story as exactly one of AI, Business, Finance, or Technology. Return ONLY valid JSON as an array (empty array if nothing is worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 concise sentences), body (Markdown, 180-260 words), category (AI, Business, Finance, Technology), source_urls (array containing exact candidate URLs used), image_url (use only an image URL explicitly present in candidate data; otherwise empty string). Strict factuality: use only information stated in the supplied headline and RSS description. Do not invent quotes, numbers, dates, product capabilities, launch status, financial results or context. If the RSS description lacks detail, write a shorter, cautious report and explicitly say the source has not provided further details. Attribute claims to the source. Do not claim independent verification. Candidates:\\n"+candidate.map(n=>JSON.stringify({source:n.source,feed_category:n.category,title:n.title,url:n.link,summary:n.desc.slice(0,1800),image:n.image||null})).join("\\n");
 let ai=null;
 const transientStatuses=new Set([408,429,500,502,503,504]);
 const retryDelays=[1500,4000,8000];
@@ -69,6 +75,8 @@ for(const a of articles.slice(0,15)){
  a.slug=(a.slug||a.title).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100);
  const check=await fetch(supabase+"/rest/v1/articles?slug=eq."+encodeURIComponent(a.slug)+"&select=id",{headers:{apikey:key,Authorization:"Bearer "+key}});
  if(!check.ok){console.error("Slug check failed",check.status);continue}if((await check.json()).length){console.log("Duplicate slug skip:",a.slug);continue}
+ if(!a.image_url){const candidateImage=candidate.find(item=>a.source_urls.includes(item.link)&&item.image)?.image;if(candidateImage){a.image_url=candidateImage.url;a.image_credit=candidateImage.credit;a.image_source_url=candidateImage.sourceUrl;a.image_rights_status=candidateImage.rightsStatus}}
+ if(!a.image_url){const image=await findArticleImage(a);if(image){a.image_url=image.url;a.image_credit=image.credit;a.image_source_url=image.sourceUrl;a.image_rights_status=image.rightsStatus;a.image_checked_at=new Date().toISOString()}}
  a.status="published";a.published_at=new Date().toISOString();
  const write=await fetch(supabase+"/rest/v1/articles",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(a)});
  if(!write.ok){console.error("Publish failed",write.status,await write.text());continue}
