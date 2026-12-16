@@ -78,3 +78,8 @@ enabled project; the video job is retained for retry.
 ## Facebook Reels publishing
 
 The scheduled publisher can distribute each rendered video to a connected Facebook Page using Meta Graph API Page Video Reels (`/{page_id}/video_reels`). It uses the Page access token and Page ID stored as GitHub Actions secrets, and requires Page `CREATE_CONTENT` task plus `pages_manage_posts`, `pages_read_engagement`, and `pages_show_list` permissions. The upload follows Meta's START -> binary upload -> FINISH flow and marks the generated video as AI-generated. Configure `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_ACCESS_TOKEN`, and optionally `META_GRAPH_API_VERSION` before enabling Facebook publication. App Review / Advanced Access may be required when publishing for users outside app roles/testers.
+
+
+## Telegram channel publishing
+
+The scheduled publisher can send each rendered MP4 to a Telegram channel with the official Bot API `sendVideo` method. Create a bot with @BotFather, add it to the target channel as an administrator with the `can_post_messages` right, then configure GitHub Actions secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (the public channel username can be supplied as `@channelname`). The publisher sends a video with a short caption and AIVANTA article link. The Bot API currently documents a 50 MB limit for bot video uploads. Keep the bot token private; never paste it into chat or commit it to Git.
