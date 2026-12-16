@@ -62,7 +62,7 @@ function renderArticles(){
 ['articleSearch','articleStatus','articleCategory'].forEach(id=>$(id).addEventListener(id==='articleSearch'?'input':'change',()=>{articleVisible=20;renderArticles()}));
 function clearForm(){$('articleId').value='';$('title').value='';$('slug').value='';$('excerpt').value='';$('category').value='AI';$('body').value='';$('sources').value='';$('state').value='draft';$('editorTitle').textContent='Create article';msg('editmsg','')}
 $('new').onclick=()=>{clearForm();navigateAdmin('editor')};$('cancel').onclick=clearForm;
-async function edit(id){const{data,error}=await sb.from('articles').select('*').eq('id',id).single();if(error){msg('editmsg',error.message);return}$('articleId').value=data.id;$('title').value=data.title;$('slug').value=data.slug;$('excerpt').value=data.excerpt||'';$('category').value=data.category||'AI';$('body').value=data.body||'';$('sources').value=(data.source_urls||[]).join(', ');$('state').value=data.status;$('editorTitle').textContent='Edit article';window.scrollTo({top:0,behavior:'smooth'})}
+async function edit(id){const{data,error}=await sb.from('articles').select('*').eq('id',id).single();if(error){msg('editmsg',error.message);return}$('articleId').value=data.id;$('title').value=data.title;$('slug').value=data.slug;$('excerpt').value=data.excerpt||'';$('category').value=data.category||'AI';$('body').value=data.body||'';$('sources').value=(data.source_urls||[]).join(', ');$('state').value=data.status;$('editorTitle').textContent='Edit article';navigateAdmin('editor');$('title').focus({preventScroll:true})}
 async function delArticle(id){const article=articles.find(a=>a.id===id);if(!confirm('Delete "'+(article?.title||'this article')+'" permanently? Its generated video and stored MP4 will also be deleted.'))return;msg('status','Deleting article and related media…');try{await api('/.netlify/functions/media-admin',{method:'POST',body:JSON.stringify({action:'delete_article',article_id:id})});if($('articleId').value===id)clearForm();await Promise.all([loadList(),loadVideos()]);msg('status','Article and related video deleted.')}catch(e){msg('status','Delete failed: '+e.message)}}
 $('editor').addEventListener('submit',async e=>{e.preventDefault();msg('editmsg','Saving…');const title=$('title').value.trim();const payload={title,slug:slugify($('slug').value||title),excerpt:$('excerpt').value.trim(),category:$('category').value,body:$('body').value.trim(),source_urls:$('sources').value.split(',').map(x=>x.trim()).filter(Boolean),status:$('state').value,published_at:$('state').value==='published'?new Date().toISOString():null};const q=$('articleId').value?sb.from('articles').update(payload).eq('id',$('articleId').value):sb.from('articles').insert(payload);const{error}=await q;if(error){msg('editmsg','Save failed: '+error.message);return}msg('editmsg','Saved to database!');clearForm();await loadList()});
 async function loadVideos(){
@@ -142,15 +142,13 @@ async function delVideo(id){if(!confirm('Delete this video and its MP4 file perm
 $('refreshVideos')?.addEventListener('click',loadVideos);
 document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{const tab=button.dataset.tab;document.querySelectorAll('[data-tab]').forEach(b=>{const active=b===button;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active))});$('articlesPane').hidden=tab!=='articles';$('videosPane').hidden=tab!=='videos'}));
 function navigateAdmin(section){
- const target=section==='videos'?'library':section==='social'?'social':section==='editor'?'editor':section;
+ const target=section==='videos'?'library':section;
  document.querySelectorAll('[data-admin-nav]').forEach(button=>button.classList.toggle('active',button.dataset.adminNav===section));
- if(section==='videos'){
-  document.querySelector('[data-tab="videos"]')?.click();
- }else if(section==='library'){
-  document.querySelector('[data-tab="articles"]')?.click();
- }
- const el=document.getElementById(target==='overview'?'overview':target==='editor'?'editor-section':target==='library'?'library-section':target==='social'?'social-section':target);
- el?.scrollIntoView({behavior:'smooth',block:'start'});
+ document.querySelectorAll('[data-section]').forEach(panel=>{panel.hidden=panel.dataset.section!==target});
+ if(section==='videos')document.querySelector('[data-tab="videos"]')?.click();
+ else if(section==='library')document.querySelector('[data-tab="articles"]')?.click();
+ const panel=document.querySelector('[data-section="'+target+'"]');
+ if(panel)window.scrollTo({top:0,behavior:'smooth'});
 }
 document.querySelectorAll('[data-admin-nav]').forEach(button=>button.addEventListener('click',()=>navigateAdmin(button.dataset.adminNav)));
 $('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
