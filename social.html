@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090812">
+  <title>AIVANTA — Social</title>
+  <meta name="description" content="AIVANTA is where people share stories, ideas, photos and videos.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="social.css">
+</head>
+<body>
+  <div class="social-app">
+    <aside class="side-rail">
+      <a class="brand" href="/"><span class="brand-mark">A</span><span>AIVANTA</span></a>
+      <nav class="main-menu" aria-label="Main navigation">
+        <button class="nav-link active" data-view="home"><span>⌂</span> Home</button>
+        <button class="nav-link" data-view="reels"><span>▣</span> Reels</button>
+        <button class="nav-link" data-view="explore"><span>⌕</span> Explore</button>
+        <button class="nav-link" data-view="saved"><span>▤</span> Saved</button>
+        <button class="nav-link" data-view="profile"><span>◉</span> My profile</button>
+      </nav>
+      <button class="create-button" id="openComposer"><span>＋</span> Create post</button>
+      <div class="side-bottom">
+        <div class="side-note">ONE NETWORK.<br><strong>EVERY STORY.</strong></div>
+        <a href="/admin.html">Newsroom admin ↗</a>
+      </div>
+    </aside>
+
+    <main class="main-column">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">A</span> AIVANTA</div>
+        <div class="topbar-title"><span class="eyebrow">YOUR WORLD, YOUR FEED</span><h1 id="viewTitle">For you</h1></div>
+        <div class="top-actions">
+          <label class="search-box"><span>⌕</span><input id="globalSearch" type="search" placeholder="Search creators or posts" aria-label="Search creators or posts"></label>
+          <button class="icon-button" id="notificationsButton" aria-label="Notifications">♧<i id="notificationDot" hidden></i></button>
+          <button class="avatar-button" id="accountButton" aria-label="Account">?</button>
+        </div>
+      </header>
+
+      <section class="auth-card" id="authCard">
+        <div class="auth-art"><span class="eyebrow">A NEW SOCIAL SPACE</span><h2>Everything you want to share.<br><em>All in one place.</em></h2><p>Stories, photos, Reels, long videos and conversations — together.</p></div>
+        <form id="authForm" class="auth-form">
+          <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-mode="signin">Sign in</button><button type="button" class="auth-tab" data-auth-mode="signup">Create account</button></div>
+          <label>Email<input type="email" id="authEmail" autocomplete="email" required placeholder="you@example.com"></label>
+          <label>Password<input type="password" id="authPassword" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+          <label id="displayNameWrap" hidden>Name<input type="text" id="authName" maxlength="60" placeholder="Your display name"></label>
+          <button class="primary-button" type="submit" id="authSubmit">Continue</button>
+          <p class="form-message" id="authMessage" role="status"></p>
+        </form>
+      </section>
+
+      <section id="socialContent" hidden>
+        <div class="feed-tabs" id="feedTabs">
+          <button class="feed-tab active" data-feed="for-you">For you</button>
+          <button class="feed-tab" data-feed="following">Following</button>
+          <button class="feed-tab" data-feed="latest">Latest</button>
+        </div>
+        <div id="storiesStrip" class="stories-strip" aria-label="Creators to discover"></div>
+        <div class="composer-teaser" id="composerTeaser">
+          <button class="mini-avatar" id="composerAvatar">A</button>
+          <button class="composer-prompt" id="composerPrompt">Share something with the world...</button>
+          <button class="composer-quick" id="quickPhoto" aria-label="Add photo">▧</button>
+          <button class="composer-quick" id="quickVideo" aria-label="Add video">▷</button>
+        </div>
+        <div id="feed" class="feed-list" aria-live="polite"><div class="loading-card">Loading your feed…</div></div>
+        <div id="feedSentinel" class="feed-sentinel"></div>
+      </section>
+
+      <section id="profileView" class="profile-view" hidden></section>
+      <section id="exploreView" class="explore-view" hidden><div class="section-head"><div><span class="eyebrow">FIND YOUR PEOPLE</span><h2>Explore creators</h2></div></div><div id="creatorGrid" class="creator-grid"></div></section>
+      <section id="savedView" hidden><div class="section-head"><div><span class="eyebrow">YOUR COLLECTION</span><h2>Saved posts</h2></div></div><div id="savedFeed" class="feed-list"></div></section>
+      <section id="notificationsView" hidden><div class="section-head"><div><span class="eyebrow">WHAT'S HAPPENING</span><h2>Notifications</h2></div><button class="text-button" id="markNotificationsRead">Mark all as read</button></div><div id="notificationList" class="notification-list"></div></section>
+    </main>
+
+    <aside class="right-rail">
+      <section class="right-card" id="profileMini"></section>
+      <section class="right-card trends-card"><span class="eyebrow">TRENDING ON AIVANTA</span><h3>Discover what's moving</h3><p>Explore ideas, creators and conversations from across the community.</p><button class="text-button" data-view="explore">Explore creators ↗</button></section>
+      <footer class="right-footer">About · Guidelines · Privacy<br>© 2026 AIVANTA</footer>
+    </aside>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="active" data-view="home"><span>⌂</span>Home</button><button data-view="reels"><span>▣</span>Reels</button><button id="mobileCreate"><span>＋</span>Create</button><button data-view="explore"><span>⌕</span>Explore</button><button data-view="profile"><span>◉</span>Profile</button>
+  </nav>
+
+  <dialog id="composerDialog" class="composer-dialog">
+    <form id="postForm" class="post-form">
+      <div class="dialog-head"><div><span class="eyebrow">CREATE SOMETHING</span><h2>New post</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
+      <label>What are you sharing?
+        <select id="postType"><option value="text">Text post</option><option value="photo">Photo</option><option value="reel">Reel / Short video</option><option value="video">Long video</option><option value="article">Article</option></select>
+      </label>
+      <label id="postTitleWrap" hidden>Title<input id="postTitle" maxlength="180" placeholder="Give it a title"></label>
+      <label>Your story<textarea id="postBody" rows="5" maxlength="20000" placeholder="What's on your mind?"></textarea></label>
+      <label id="mediaField" hidden>Media file<input id="postMedia" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><span class="field-hint" id="mediaHint">Images and videos up to 100 MB.</span></label>
+      <label id="sourceField" hidden>Source URL<input id="postSource" type="url" placeholder="https://"></label>
+      <label>Who can see this?<select id="postVisibility"><option value="public">Everyone</option><option value="followers">Followers</option><option value="private">Only me</option></select></label>
+      <div class="upload-progress" id="uploadProgress" hidden><span></span></div>
+      <p class="form-message" id="postMessage" role="status"></p>
+      <div class="dialog-actions"><button type="button" class="secondary-button" data-close-dialog>Cancel</button><button type="submit" class="primary-button" id="publishPost">Publish post</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="commentsDialog" class="comments-dialog">
+    <div class="dialog-head"><div><span class="eyebrow">COMMUNITY</span><h2>Comments</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
+    <div id="commentsList" class="comments-list"></div>
+    <form id="commentForm" class="comment-form"><input id="commentInput" maxlength="3000" placeholder="Write a comment..." required><button class="primary-button" type="submit">Send</button></form>
+  </dialog>
+
+  <input type="file" id="quickMediaInput" accept="image/*,video/*" hidden>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
+  <script src="social.js"></script>
+</body>
+</html>
