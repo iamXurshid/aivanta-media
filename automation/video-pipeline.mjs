@@ -29,6 +29,12 @@ async function db(path, options = {}) {
 async function ensureJobs() {
   // Consider only fresh newsroom items and enqueue at most five new ones per hour.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const queued = await db("video_jobs?select=id&status=eq.queued&limit=5");
+  const capacity = Math.max(0, 5 - (queued?.length || 0));
+  if (!capacity) {
+    console.log("Five video jobs are already waiting; not adding more to the queue.");
+    return;
+  }
   const articles = await db(
     `articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&published_at=gte.${encodeURIComponent(since)}&order=published_at.desc&limit=100`,
   );
@@ -36,7 +42,7 @@ async function ensureJobs() {
   const ids = articles.map(article => article.id);
   const existing = await db(`video_jobs?select=article_id&article_id=in.(${ids.map(encodeURIComponent).join(",")})&limit=200`);
   const known = new Set((existing || []).map(job => String(job.article_id)));
-  const fresh = articles.filter(article => !known.has(String(article.id))).slice(0, 5);
+  const fresh = articles.filter(article => !known.has(String(article.id))).slice(0, capacity);
   for (const article of fresh) {
     await db("video_jobs?on_conflict=article_id", {
       method: "POST",
