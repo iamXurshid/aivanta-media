@@ -17,12 +17,12 @@
       <a class="brand" href="/"><span class="brand-mark">A</span><span>AIVANTA</span></a>
       <nav class="main-menu" aria-label="Main navigation">
         <button class="nav-link active" data-view="home"><span>⌂</span> Home</button>
-        <button class="nav-link" data-view="reels"><span>▣</span> Reels</button>
+        <button class="nav-link" data-view="reels"><span>✦</span> Moments</button>
         <button class="nav-link" data-view="explore"><span>⌕</span> Explore</button>
         <button class="nav-link" data-view="saved"><span>▤</span> Saved</button>
         <button class="nav-link" data-view="profile"><span>◉</span> My profile</button>
       </nav>
-      <button class="create-button" id="openComposer"><span>＋</span> Create post</button>
+      <button class="create-button" id="openComposer"><span>＋</span> Share an update</button>
       <div class="side-bottom">
         <div class="side-note">ONE NETWORK.<br><strong>EVERY STORY.</strong></div>
         <a href="/admin.html">Newsroom admin ↗</a>
@@ -41,13 +41,13 @@
       </header>
 
       <section class="auth-card" id="authCard">
-        <div class="auth-art"><span class="eyebrow">A NEW SOCIAL SPACE</span><h2>Everything you want to share.<br><em>All in one place.</em></h2><p>Stories, photos, Reels, long videos and conversations — together.</p></div>
+        <div class="auth-art"><span class="eyebrow">A NEW SOCIAL SPACE</span><h2>Everything you want to share.<br><em>All in one place.</em></h2><p>A home for your ideas, updates, photos and videos — made by you.</p></div>
         <form id="authForm" class="auth-form">
-          <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-mode="signin">Sign in</button><button type="button" class="auth-tab" data-auth-mode="signup">Create account</button></div>
+          <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-mode="signin">Log in</button><button type="button" class="auth-tab" data-auth-mode="signup">Join AIVANTA</button></div>
           <label>Email<input type="email" id="authEmail" autocomplete="email" required placeholder="you@example.com"></label>
           <label>Password<input type="password" id="authPassword" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
           <label id="displayNameWrap" hidden>Name<input type="text" id="authName" maxlength="60" placeholder="Your display name"></label>
-          <button class="primary-button" type="submit" id="authSubmit">Continue</button>
+          <button class="primary-button" type="submit" id="authSubmit">Log in</button>
           <p class="form-message" id="authMessage" role="status"></p>
         </form>
       </section>
@@ -61,7 +61,7 @@
         <div id="storiesStrip" class="stories-strip" aria-label="Creators to discover"></div>
         <div class="composer-teaser" id="composerTeaser">
           <button class="mini-avatar" id="composerAvatar">A</button>
-          <button class="composer-prompt" id="composerPrompt">Share something with the world...</button>
+          <button class="composer-prompt" id="composerPrompt">What would you like to share?</button>
           <button class="composer-quick" id="quickPhoto" aria-label="Add photo">▧</button>
           <button class="composer-quick" id="quickVideo" aria-label="Add video">▷</button>
         </div>
@@ -83,14 +83,14 @@
   </div>
 
   <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button class="active" data-view="home"><span>⌂</span>Home</button><button data-view="reels"><span>▣</span>Reels</button><button id="mobileCreate"><span>＋</span>Create</button><button data-view="explore"><span>⌕</span>Explore</button><button data-view="profile"><span>◉</span>Profile</button>
+    <button class="active" data-view="home"><span>⌂</span>Home</button><button data-view="reels"><span>✦</span>Moments</button><button id="mobileCreate"><span>＋</span>Create</button><button data-view="explore"><span>⌕</span>Discover</button><button data-view="profile"><span>◉</span>Profile</button>
   </nav>
 
   <dialog id="composerDialog" class="composer-dialog">
     <form id="postForm" class="post-form">
       <div class="dialog-head"><div><span class="eyebrow">CREATE SOMETHING</span><h2>New post</h2></div><button type="button" class="close-button" data-close-dialog aria-label="Close">×</button></div>
       <label>What are you sharing?
-        <select id="postType"><option value="text">Text post</option><option value="photo">Photo</option><option value="reel">Reel / Short video</option><option value="video">Long video</option><option value="article">Article</option></select>
+        <select id="postType"><option value="text">Text post</option><option value="photo">Photo</option><option value="reel">Moment · Short video</option><option value="video">Long video</option><option value="article">Article</option></select>
       </label>
       <label id="postTitleWrap" hidden>Title<input id="postTitle" maxlength="180" placeholder="Give it a title"></label>
       <label>Your story<textarea id="postBody" rows="5" maxlength="20000" placeholder="What's on your mind?"></textarea></label>
@@ -110,8 +110,49 @@
   </dialog>
 
   <input type="file" id="quickMediaInput" accept="image/*,video/*" hidden>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
-  <script src="social.js"></script>
+  <script>
+    window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";
+    window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";
+    // Keep the login/create-account switch usable even while the Supabase SDK is loading.
+    document.addEventListener('click', function(event) {
+      const tab = event.target.closest('[data-auth-mode]');
+      if (!tab) return;
+      const mode = tab.dataset.authMode;
+      document.querySelectorAll('[data-auth-mode]').forEach(function(item) {
+        item.classList.toggle('active', item.dataset.authMode === mode);
+      });
+      const name = document.getElementById('displayNameWrap');
+      const submit = document.getElementById('authSubmit');
+      if (name) name.hidden = mode !== 'signup';
+      if (submit) submit.textContent = mode === 'signup' ? 'Create account' : 'Log in';
+      const status = document.getElementById('authMessage');
+      if (status) status.textContent = '';
+    });
+    (function loadSocialApp() {
+      const sources = [
+        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+        'https://unpkg.com/@supabase/supabase-js@2'
+      ];
+      function loadSdk(index) {
+        if (index >= sources.length) {
+          document.getElementById('authMessage').textContent = 'Connection library could not load. Check your internet connection and reload.';
+          return;
+        }
+        const sdk = document.createElement('script');
+        sdk.src = sources[index];
+        sdk.onload = function() {
+          const app = document.createElement('script');
+          app.src = 'social.js';
+          app.onerror = function() {
+            document.getElementById('authMessage').textContent = 'AIVANTA could not load. Please refresh the page.';
+          };
+          document.body.appendChild(app);
+        };
+        sdk.onerror = function() { loadSdk(index + 1); };
+        document.head.appendChild(sdk);
+      }
+      loadSdk(0);
+    })();
+  </script>
 </body>
 </html>
