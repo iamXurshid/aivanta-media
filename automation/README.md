@@ -73,3 +73,8 @@ duplicate posts.
 Gemini's free-tier TTS quota can still be consumed by other applications using
 the same API project. If TTS returns HTTP 429, restore quota or use a billing-
 enabled project; the video job is retained for retry.
+
+
+## Facebook Reels publishing
+
+The scheduled publisher can distribute each rendered video to a connected Facebook Page using Meta Graph API Page Video Reels (`/{page_id}/video_reels`). It uses the Page access token and Page ID stored as GitHub Actions secrets, and requires Page `CREATE_CONTENT` task plus `pages_manage_posts`, `pages_read_engagement`, and `pages_show_list` permissions. The upload follows Meta's START -> binary upload -> FINISH flow and marks the generated video as AI-generated. Configure `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_ACCESS_TOKEN`, and optionally `META_GRAPH_API_VERSION` before enabling Facebook publication. App Review / Advanced Access may be required when publishing for users outside app roles/testers.
