@@ -1,26 +1,137 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIVANTA Admin</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="admin.css"></head><body class="admin-body"><header class="top"><a class="logo" href="/">AI<span>VANTA</span></a><span class="admin-tag">ADMIN CONSOLE</span><a class="subscribe" href="/platform.html">Platform control ↗</a><a class="subscribe" href="/">← Website</a></header><main class="admin-wrap"><div class="eyebrow">CONTENT MANAGEMENT · LIVE DATABASE</div><h1 class="admin-title">Editorial <em>studio.</em></h1><div class="admin-panel" style="border-color:#35c8ff"><strong>LIVE MODE</strong><p>Articles are stored in Supabase. Published articles appear on the public website.</p></div><div id="authbox" class="admin-panel"><h2>Admin sign in</h2><p>Use your authorized AIVANTA account.</p><form id="login"><input id="email" type="email" placeholder="Email" required><input id="password" type="password" placeholder="Password" required><button type="submit">Sign in ↗</button></form><div id="authmsg" class="admin-msg"></div></div><div id="dash" hidden><div class="admin-toolbar"><div id="status" class="admin-msg"></div><button id="new" class="subscribe">+ New article</button><button id="logout" class="subscribe">Sign out</button></div>
-<div class="admin-panel" id="youtubeConnectPanel"><div class="eyebrow">SOCIAL ACCOUNTS</div><h2>YouTube channel</h2><p id="youtubeConnectionStatus">Checking connection…</p><div class="admin-actions"><button id="connectYoutube" type="button">Connect YouTube ↗</button><button id="disconnectYoutube" type="button" class="subscribe" hidden>Disconnect</button></div></div><div class="admin-panel"><h2 id="editorTitle">Create article</h2><form id="editor"><input type="hidden" id="articleId"><input id="title" placeholder="Article title" required><input id="slug" placeholder="slug (auto-generated if blank)"><textarea id="excerpt" placeholder="Short excerpt" rows="3"></textarea><select id="category"><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option></select><textarea id="body" placeholder="Full article text" rows="12"></textarea><input id="sources" placeholder="Source URLs, separated by commas"><select id="state"><option value="draft">Save as Draft</option><option value="published">Publish live</option></select><div class="admin-actions"><button type="submit">Save article</button><button type="button" id="cancel" class="subscribe">Clear</button></div></form><div id="editmsg" class="admin-msg"></div></div><section class="content-library" aria-label="Content library">
-<div class="library-tabs" role="tablist" aria-label="Content type">
-<button class="library-tab active" type="button" data-tab="articles" role="tab" aria-selected="true">Articles <span id="articleCount">0</span></button>
-<button class="library-tab" type="button" data-tab="videos" role="tab" aria-selected="false">Videos <span id="videoCount">0</span></button>
-</div>
-<section id="articlesPane" class="library-pane" aria-labelledby="articlesHeading">
-<div class="library-heading"><div><div class="eyebrow">EDITORIAL DATABASE</div><h2 id="articlesHeading" class="list-title">Articles</h2></div></div>
-<div class="library-filters">
-<input id="articleSearch" type="search" placeholder="Search title, slug or text…" aria-label="Search articles">
-<select id="articleStatus" aria-label="Filter articles by status"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option><option value="archived">Archived</option></select>
-<select id="articleCategory" aria-label="Filter articles by category"><option value="all">All categories</option><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select>
-</div>
-<div id="list" class="admin-list"><div class="empty">Loading articles…</div></div>
-</section>
-<section id="videosPane" class="library-pane" aria-labelledby="videoLibraryTitle" hidden>
-<div class="library-heading"><div><div class="eyebrow">GENERATED MEDIA · SUPABASE STORAGE</div><h2 id="videoLibraryTitle" class="list-title">Video Library</h2></div><button id="refreshVideos" class="subscribe" type="button">↻ Refresh videos</button></div>
-<div class="library-filters">
-<input id="videoSearch" type="search" placeholder="Search video or article…" aria-label="Search videos">
-<select id="videoStatusFilter" aria-label="Filter videos by status"><option value="all">All statuses</option><option value="rendered">Rendered</option><option value="published">Published</option><option value="failed">Failed</option><option value="queued">Queued</option><option value="processing">Processing</option></select>
-<select id="videoCategoryFilter" aria-label="Filter videos by category"><option value="all">All categories</option><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select>
-</div>
-<div id="videoStatus" class="admin-msg" aria-live="polite"></div>
-<div id="videoList" class="video-grid"><div class="empty">Loading videos…</div></div>
-</section>
-</section></div></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script><script src="admin.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080812">
+  <meta name="description" content="AIVANTA Newsroom administration workspace">
+  <title>AIVANTA Admin · Newsroom</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-body">
+  <header class="admin-topbar">
+    <a class="logo" href="/" aria-label="AIVANTA home">AI<span>VANTA</span></a>
+    <div class="admin-topbar-center"><span class="admin-live-dot"></span><span>NEWSROOM CONTROL</span></div>
+    <div class="admin-topbar-actions">
+      <a class="admin-top-link" href="/" target="_blank" rel="noopener">View website ↗</a>
+      <button id="logout" class="admin-logout" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main class="admin-shell">
+    <section id="authbox" class="admin-login-screen">
+      <div class="login-brand"><span class="admin-live-dot"></span> AIVANTA · SECURE WORKSPACE</div>
+      <div class="login-card">
+        <div class="eyebrow">WELCOME BACK</div>
+        <h1>Newsroom <em>access.</em></h1>
+        <p>Sign in with your authorized AIVANTA administrator account.</p>
+        <form id="login" class="login-form">
+          <label for="email">Email address</label>
+          <input id="email" type="email" autocomplete="username" placeholder="you@company.com" required>
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+          <button type="submit">Sign in <span>↗</span></button>
+        </form>
+        <div id="authmsg" class="admin-msg" role="status" aria-live="polite"></div>
+      </div>
+      <p class="login-foot">AIVANTA Newsroom · Authorized access only</p>
+    </section>
+
+    <div id="dash" class="admin-app" hidden>
+      <aside class="admin-sidebar" aria-label="Admin navigation">
+        <div class="sidebar-caption">WORKSPACE</div>
+        <button class="admin-nav-item active" type="button" data-admin-nav="overview"><span>◫</span> Overview</button>
+        <button class="admin-nav-item" type="button" data-admin-nav="editor"><span>＋</span> Article editor</button>
+        <button class="admin-nav-item" type="button" data-admin-nav="library"><span>▤</span> Content library <span class="nav-count" id="sidebarArticleCount">0</span></button>
+        <button class="admin-nav-item" type="button" data-admin-nav="videos"><span>▶</span> Video library</button>
+        <button class="admin-nav-item" type="button" data-admin-nav="social"><span>◎</span> Social accounts</button>
+        <div class="sidebar-bottom">
+          <div class="sidebar-status"><span class="admin-live-dot"></span><span>LIVE DATABASE</span></div>
+          <a href="/platform.html">Platform control ↗</a>
+          <a href="/">Back to website ↗</a>
+        </div>
+      </aside>
+
+      <div class="admin-main">
+        <section id="overview" class="admin-section overview-section">
+          <div class="admin-page-heading">
+            <div><div class="eyebrow">AIVANTA / NEWSROOM</div><h1>Good to see you <em>back.</em></h1><p>Manage stories, media and publishing from one workspace.</p></div>
+            <button id="new" class="admin-primary-button" type="button">＋ New article</button>
+          </div>
+          <div class="admin-toolbar"><div id="status" class="admin-msg" role="status" aria-live="polite">Connecting to newsroom…</div><button id="refreshAdmin" class="admin-secondary-button" type="button">↻ Refresh data</button></div>
+          <div class="admin-metrics">
+            <article class="admin-metric"><div class="metric-label">Total articles <span>▤</span></div><strong id="metricArticles">—</strong><small>All editorial records</small></article>
+            <article class="admin-metric"><div class="metric-label">Published <span>↗</span></div><strong id="metricPublished">—</strong><small>Live on AIVANTA</small></article>
+            <article class="admin-metric"><div class="metric-label">Drafts <span>✎</span></div><strong id="metricDrafts">—</strong><small>Awaiting publication</small></article>
+            <article class="admin-metric"><div class="metric-label">Rendered videos <span>▶</span></div><strong id="metricVideos">—</strong><small>Ready in video library</small></article>
+          </div>
+          <div class="admin-overview-grid">
+            <section class="admin-surface overview-shortcut"><div class="eyebrow">EDITORIAL WORKFLOW</div><h2>What would you like to do?</h2><p>Create a new story or find an existing article to update.</p><div class="shortcut-actions"><button type="button" class="admin-primary-button" data-admin-nav="editor">Write an article ↗</button><button type="button" class="admin-secondary-button" data-admin-nav="library">Browse library</button></div></section>
+            <section class="admin-surface"><div class="surface-heading"><div><div class="eyebrow">CHANNEL STATUS</div><h2>YouTube</h2></div><span class="status-pill">ACCOUNT</span></div><p id="youtubeOverviewStatus" class="youtube-overview-status">Checking connection…</p><button type="button" class="admin-secondary-button" data-admin-nav="social">Manage connection ↗</button></section>
+          </div>
+        </section>
+
+        <section id="social-section" class="admin-section" data-section="social">
+          <div class="admin-section-heading"><div><div class="eyebrow">DISTRIBUTION</div><h2>Social accounts</h2><p>Manage connected publishing destinations.</p></div></div>
+          <div class="admin-surface social-card" id="youtubeConnectPanel">
+            <div class="social-icon">▶</div><div class="social-info"><div class="eyebrow">VIDEO CHANNEL</div><h3>YouTube</h3><p id="youtubeConnectionStatus">Checking connection…</p></div>
+            <div class="social-actions"><button id="connectYoutube" type="button" class="admin-primary-button">Connect YouTube ↗</button><button id="disconnectYoutube" type="button" class="admin-danger-quiet" hidden>Disconnect</button></div>
+          </div>
+        </section>
+
+        <section id="editor-section" class="admin-section" data-section="editor">
+          <div class="admin-section-heading"><div><div class="eyebrow">EDITORIAL WORKFLOW</div><h2 id="editorTitle">Create article</h2><p>Prepare, review and publish a story.</p></div><span class="status-pill">CONTENT STUDIO</span></div>
+          <div class="admin-surface editor-surface">
+            <form id="editor" class="article-editor">
+              <input type="hidden" id="articleId">
+              <div class="editor-field editor-field-wide"><label for="title">Headline <span>Required</span></label><input id="title" placeholder="Write a clear, informative headline" required maxlength="240"></div>
+              <div class="editor-field"><label for="slug">URL slug</label><input id="slug" placeholder="Auto-generated from headline"></div>
+              <div class="editor-field"><label for="category">Category</label><select id="category"><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select></div>
+              <div class="editor-field editor-field-wide"><label for="excerpt">Short summary</label><textarea id="excerpt" placeholder="A concise summary for story cards…" rows="3" maxlength="500"></textarea></div>
+              <div class="editor-field editor-field-wide"><label for="body">Article body</label><textarea id="body" class="article-body-input" placeholder="Write the full article…" rows="12"></textarea><small class="field-hint">You can paste the complete article text here.</small></div>
+              <div class="editor-field editor-field-wide"><label for="sources">Source URLs</label><input id="sources" placeholder="https://source.com/story, https://another-source.com"></div>
+              <div class="editor-field"><label for="state">Publication status</label><select id="state"><option value="draft">Save as draft</option><option value="published">Publish live</option></select></div>
+              <div class="editor-submit-row"><div id="editmsg" class="admin-msg" role="status" aria-live="polite"></div><div class="admin-actions"><button type="button" id="cancel" class="admin-secondary-button">Clear form</button><button type="submit" class="admin-primary-button">Save article ↗</button></div></div>
+            </form>
+          </div>
+        </section>
+
+        <section id="library-section" class="admin-section" data-section="library">
+          <div class="admin-section-heading"><div><div class="eyebrow">CONTENT MANAGEMENT</div><h2>Content library</h2><p>Search, filter and manage your editorial archive.</p></div></div>
+          <section class="admin-surface content-library" aria-label="Content library">
+            <div class="library-tabs" role="tablist" aria-label="Content type">
+              <button class="library-tab active" type="button" data-tab="articles" role="tab" aria-selected="true">Articles <span id="articleCount">0</span></button>
+              <button class="library-tab" type="button" data-tab="videos" role="tab" aria-selected="false">Videos <span id="videoCount">0</span></button>
+            </div>
+            <section id="articlesPane" class="library-pane" aria-labelledby="articlesHeading">
+              <div class="library-heading"><div><div class="eyebrow">EDITORIAL DATABASE</div><h3 id="articlesHeading" class="list-title">All articles</h3></div></div>
+              <div class="library-filters">
+                <input id="articleSearch" type="search" placeholder="Search title, slug or text…" aria-label="Search articles">
+                <select id="articleStatus" aria-label="Filter articles by status"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option><option value="archived">Archived</option></select>
+                <select id="articleCategory" aria-label="Filter articles by category"><option value="all">All categories</option><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select>
+              </div>
+              <div id="list" class="admin-list"><div class="empty">Loading articles…</div></div>
+            </section>
+            <section id="videosPane" class="library-pane" aria-labelledby="videoLibraryTitle" hidden>
+              <div class="library-heading"><div><div class="eyebrow">GENERATED MEDIA · SUPABASE STORAGE</div><h3 id="videoLibraryTitle" class="list-title">Video library</h3></div><button id="refreshVideos" class="admin-secondary-button" type="button">↻ Refresh videos</button></div>
+              <div class="library-filters">
+                <input id="videoSearch" type="search" placeholder="Search video or article…" aria-label="Search videos">
+                <select id="videoStatusFilter" aria-label="Filter videos by status"><option value="all">All statuses</option><option value="rendered">Rendered</option><option value="published">Published</option><option value="failed">Failed</option><option value="queued">Queued</option><option value="processing">Processing</option></select>
+                <select id="videoCategoryFilter" aria-label="Filter videos by category"><option value="all">All categories</option><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select>
+              </div>
+              <div id="videoStatus" class="admin-msg" aria-live="polite"></div>
+              <div id="videoList" class="video-grid"><div class="empty">Loading videos…</div></div>
+            </section>
+          </section>
+        </section>
+        <footer class="admin-footer"><span>AIVANTA NEWSROOM · ADMIN 2.0</span><a href="/">Open public website ↗</a></footer>
+      </div>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
+  <script src="admin.js"></script>
+</body>
+</html>
