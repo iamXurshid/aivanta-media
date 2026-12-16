@@ -49,20 +49,27 @@ permanently marking it failed. To resume generation promptly, restore Gemini
 quota (wait for reset or enable billing/use a key with sufficient quota).
 
 
-## Hourly five-video production and staggered publishing
+## Conservative twice-daily YouTube video automation
 
-The short-video workflow runs once per hour and creates no more than five new
-jobs from recent published articles. The pending queue is capped at five jobs,
-so it does not backfill the full article archive or create a large Gemini burst.
+The video-generation workflow runs twice daily (09:00 and 17:00 Tashkent time)
+and processes one queued article per run. Each video uses one script-generation
+request and one sequential TTS request, then collects editorial/source and
+reusable Wikimedia Commons images, renders the 15-second video, and stores it
+in Supabase. The pending queue is capped at two jobs to avoid a large Gemini
+burst and reduce pressure on the Gemini free-tier TTS quota.
 
-Each hourly batch runs in stages:
-1. One Gemini request generates scripts for up to five articles.
-2. Narration is synthesized one video at a time.
-3. Editorial/source and reusable Wikimedia Commons images are collected.
-4. The five videos are rendered and stored in Supabase.
+The separate `.github/workflows/video-publisher.yml` workflow runs twice daily
+(10:05 and 18:05 Tashkent time) and publishes at most one rendered video per
+run. The publisher also enforces a maximum of two confirmed YouTube uploads
+per Tashkent calendar day. GitHub scheduled runs can be delayed, and YouTube
+may enforce a lower channel-specific upload limit.
 
-The separate `.github/workflows/video-publisher.yml` workflow checks every
-12 minutes and publishes at most one rendered video per run to YouTube. This
-spreads five uploads across an hour instead of publishing them together.
-The publisher safety cap is 120 uploads per day. GitHub scheduled runs can be
-delayed, and YouTube's own API/account limits still apply.
+When YouTube explicitly rejects an upload-init request with
+`uploadLimitExceeded`, the publisher releases that claim because YouTube did
+not accept the upload; the job remains retryable on a later scheduled run.
+Ambiguous network outcomes remain blocked for manual reconciliation to avoid
+duplicate posts.
+
+Gemini's free-tier TTS quota can still be consumed by other applications using
+the same API project. If TTS returns HTTP 429, restore quota or use a billing-
+enabled project; the video job is retained for retry.
