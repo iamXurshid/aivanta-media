@@ -133,3 +133,24 @@ Manual agent tasks are queued and processed by a scheduled Netlify worker (up to
 
 ## Video narration without cloud TTS billing
 The scheduled short-video workflow uses eSpeak NG installed on its GitHub Actions runner for local narration. It does not require a Google Cloud billing account or `GOOGLE_TTS_API_KEY`. The voice is functional but more synthetic/robotic than premium neural TTS services. Gemini script generation still uses `GEMINI_API_KEY`.
+
+
+## AIVANTA Social — creator platform MVP
+
+The social experience is available at `/social.html` and shares the existing AIVANTA Supabase project without replacing the editorial newsroom.
+
+- One creator account and profile per authenticated user.
+- Unified posts: text, photos, Reels/short video, long video and articles.
+- For You, Following and Latest feed modes; a dedicated Reels view.
+- Creator discovery and public profiles, follow/unfollow, likes, comments, bookmarks and notifications.
+- User media uploads to the `aivanta-social` Storage bucket.
+- RLS policies scope user writes, private bookmarks, notifications and media uploads.
+
+### Social database setup
+
+1. Apply `supabase/migrations/202612160004_social_creator_platform.sql` in the Supabase SQL Editor.
+2. Ensure Supabase Auth email sign-up is enabled and the project allows the intended redirect URLs.
+3. Deploy the web branch through Netlify and open `/social.html`.
+4. Test with two separate user accounts before public launch.
+
+The first social MVP uploads and streams original media files (100 MB per file). It does not yet include video transcoding/adaptive streaming, automated content moderation, direct messages, live streaming or a trained recommendation model. The first feed is chronological with a Following filter. The existing Newsroom and scheduled publishing workflows are unchanged.
