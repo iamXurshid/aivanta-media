@@ -22,7 +22,7 @@ function getTag(xml,tag){const m=xml.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?
 function parseFeed(xml,source,category){
  const items=xml.match(new RegExp("<(item|entry)[\\s\\S]*?</(item|entry)>","gi"))||[];
  return items.map(item=>{
-  const link=(item.match(new RegExp("<link[^>]*>([^<]+)</link>","i"))||item.match(new RegExp("<link[^>]+href=[\\"']([^\\"']+)","i"))||[])[1];
+  const link=(item.match(/<link[^>]*>([^<]+)<\/link>/i)||item.match(/<link[^>]+href=["']([^"']+)/i)||[])[1];
   const entry={source,title:getTag(item,"title"),link,date:["pubDate","published","updated","dc:date","date"].map(t=>getTag(item,t)).find(v=>v&&Number.isFinite(Date.parse(v)))||"",desc:getTag(item,"description")||getTag(item,"summary")||getTag(item,"content")};
   const image=imageFromRssItem(item,link);
   return {...entry,...(image?{image}:{}),category};
@@ -75,7 +75,7 @@ for(const a of articles.slice(0,15)){
  a.slug=(a.slug||a.title).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,100);
  const check=await fetch(supabase+"/rest/v1/articles?slug=eq."+encodeURIComponent(a.slug)+"&select=id",{headers:{apikey:key,Authorization:"Bearer "+key}});
  if(!check.ok){console.error("Slug check failed",check.status);continue}if((await check.json()).length){console.log("Duplicate slug skip:",a.slug);continue}
- if(!a.image_url){const candidateImage=candidate.find(item=>a.source_urls.includes(item.link)&&item.image)?.image;if(candidateImage){a.image_url=candidateImage.url;a.image_credit=candidateImage.credit;a.image_source_url=candidateImage.sourceUrl;a.image_rights_status=candidateImage.rightsStatus}}
+ if(!a.image_url){const candidateImage=candidate.find(item=>a.source_urls.includes(item.link)&&item.image)?.image;if(candidateImage){const checked=await findArticleImage({...a,image_url:candidateImage.url,image_credit:candidateImage.credit,image_source_url:candidateImage.sourceUrl,image_rights_status:candidateImage.rightsStatus});if(checked){a.image_url=checked.url;a.image_credit=checked.credit;a.image_source_url=checked.sourceUrl;a.image_rights_status=checked.rightsStatus}}}
  if(!a.image_url){const image=await findArticleImage(a);if(image){a.image_url=image.url;a.image_credit=image.credit;a.image_source_url=image.sourceUrl;a.image_rights_status=image.rightsStatus;a.image_checked_at=new Date().toISOString()}}
  a.status="published";a.published_at=new Date().toISOString();
  const write=await fetch(supabase+"/rest/v1/articles",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(a)});
