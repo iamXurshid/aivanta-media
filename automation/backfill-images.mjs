@@ -16,7 +16,7 @@ async function db(path, options = {}) {
   if (!response.ok) throw new Error(`Supabase HTTP ${response.status}: ${body.slice(0, 500)}`);
   return body ? JSON.parse(body) : null;
 }
-const articles = await db(`articles?select=id,slug,title,source_urls,image_url,image_credit,image_source_url,image_rights_status&status=eq.published&image_url=is.null&order=published_at.desc&limit=${batchSize}`);
+const articles = await db(`articles?select=id,slug,title,source_urls,image_url,image_credit,image_source_url,image_rights_status&status=eq.published&or=(image_url.is.null,image_url.eq.)&order=published_at.desc&limit=${batchSize}`);
 console.log(`Image Intelligence: ${articles.length} published articles missing images. Mode: ${apply ? "APPLY" : "DRY RUN"}.`);
 let found = 0, updated = 0;
 for (const article of articles) {
@@ -28,7 +28,7 @@ for (const article of articles) {
   found++;
   console.log("Image found:", article.slug, new URL(image.url).hostname);
   if (!apply) continue;
-  const rows = await db(`articles?id=eq.${encodeURIComponent(article.id)}&image_url=is.null`, {
+  const rows = await db(`articles?id=eq.${encodeURIComponent(article.id)}&or=(image_url.is.null,image_url.eq.)`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({
