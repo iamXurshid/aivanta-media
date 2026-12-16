@@ -21,6 +21,8 @@ jobs:
         run: |
           node --check automation/agent-observability.mjs
           node --check automation/newsroom.mjs
+          node --check automation/news-dedupe.mjs
+          node --test automation/news-dedupe.test.mjs
           node --check automation/video-pipeline.mjs
           node --check automation/platform-health.mjs
           node --check automation/platform-auth-check.mjs

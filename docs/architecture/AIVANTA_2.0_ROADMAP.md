@@ -85,3 +85,9 @@ Turn AIVANTA from a set of scheduled content scripts into a measurable media ope
 - No buying followers, fake engagement or engagement manipulation.
 - No public auto-posting of unverified financial advice.
 - No user rewards or crypto payouts until legal, anti-fraud, funding and accounting requirements are designed and reviewed.
+
+## Delivery progress — 2026-12-16
+- [x] Phase 1 reliability/image-quality foundation merged (PR #43).
+- [x] Phase 1.1 read-only integration and OAuth identity diagnostics merged (PR #44).
+- [ ] Phase 2 first increment: canonical source URL and normalized-title duplicate detection (PR in progress).
+- Live platform publishing permissions remain unverified until the scheduled/manual diagnostics run against repository secrets.
