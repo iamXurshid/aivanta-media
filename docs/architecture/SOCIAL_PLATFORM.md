@@ -1,0 +1,42 @@
+# AIVANTA Social Platform — MVP Architecture
+
+## Product
+AIVANTA Social is a unified creator and community product inside the existing AIVANTA website. It supports one identity and a shared content model for text posts, photos, short vertical videos (Reels), long videos, and articles. The existing AI Newsroom remains an editorial publisher and can be integrated as a verified system creator in a later phase.
+
+## Runtime
+- Static responsive web app: `/social.html` with `social.css` and `social.js`.
+- Supabase Auth for registration and sessions.
+- Supabase Postgres with Row Level Security for profiles, posts, follows, likes, comments, bookmarks and notifications.
+- Supabase Storage bucket `aivanta-social` for creator media.
+- Existing Netlify hosting and existing Newsroom routes/functions remain in place.
+
+## Data model
+- `social_profiles`: public creator identity, unique username, display name, bio and avatar URL.
+- `social_posts`: unified text/photo/reel/video/article content, audience visibility and publication state.
+- `social_follows`: follower relationships.
+- `social_likes`: unique user/post reactions.
+- `social_comments`: comments and threaded replies.
+- `social_bookmarks`: private saved posts.
+- `social_notifications`: private notification inbox.
+
+## Security model
+- Browser uses only the existing Supabase publishable key; no service-role key is added to frontend code.
+- RLS is enabled for every social table.
+- Users can only write as their own auth user ID.
+- Private bookmarks and notifications are owner-readable.
+- Media upload paths are scoped to the authenticated user's UUID folder.
+- Public media bucket has a 100 MB object limit and a MIME allowlist. Public reads are required for feed playback in this first web MVP.
+- Public feed reads only published public posts; follower-only posts are visible to the author and their followers; private posts are visible only to the author.
+- This first release is not a full video CDN/transcoding pipeline. Large-scale video delivery, adaptive streaming, content moderation queues, live streaming, DMs, creator analytics and recommendation ranking are later phases.
+
+## Deployment
+1. Review and apply `supabase/migrations/202612160004_social_creator_platform.sql` in the Supabase SQL Editor.
+2. Ensure Supabase Auth email sign-up is enabled and configure the desired email confirmation policy.
+3. Deploy the branch through the existing Netlify Git integration.
+4. Open `/social.html`, create an account and test profile, post, media, likes, comments, follow and notifications.
+5. Do not merge or apply production schema changes until the preview is reviewed.
+
+## Important limitations
+- Reels and long videos upload and play as original files. No transcoding, adaptive bitrate, captions, automated safety scanning or CDN optimization is included in this MVP.
+- Email confirmation must complete before a user has an authenticated session if Supabase requires it.
+- The first feed uses chronological ordering and basic following filters; it does not claim to be a trained recommendation algorithm.
