@@ -13,7 +13,7 @@ exports.handler=async function handler(event){
   const from=validDate(p.from)?p.from:"",to=validDate(p.to)?p.to:"",sort=["oldest","popular"].includes(p.sort)?p.sort:"newest";
   let base=supabaseUrl;while(base.endsWith("/"))base=base.slice(0,-1);
   const url=new URL(base+"/rest/v1/articles");
-  url.searchParams.set("select",slug?"slug,title,excerpt,body,category,source_urls,source_label,image_url,published_at,views":"slug,title,excerpt,category,image_url,published_at,views");
+  url.searchParams.set("select",slug?"slug,title,excerpt,body,category,source_urls,source_label,image_url,image_credit,image_source_url,image_rights_status,published_at,views":"slug,title,excerpt,category,image_url,image_credit,image_source_url,image_rights_status,published_at,views");
   url.searchParams.set("status","eq.published");if(slug)url.searchParams.set("slug","eq."+slug);
   if(category&&category.toLowerCase()!=="all")url.searchParams.set("category","eq."+category);
   if(query)url.searchParams.set("or","(title.ilike.*"+query+"*,excerpt.ilike.*"+query+"*,body.ilike.*"+query+"*)");
