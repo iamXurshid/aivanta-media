@@ -368,6 +368,18 @@ async function main() {
       await finishAgentRun(agentRun, { output: { article_id: article.id, video_url: uploaded.videoUrl, status: "rendered" } });
       console.log("Rendered 15-second video:", article.title, uploaded.videoUrl);
     } catch (error) {
+      const retryableProviderFailure = /HTTP (429|500|502|503|504)\\b|quota exceeded|rate.?limit|request timed out/i.test(error.message);
+      if (retryableProviderFailure) {
+        console.warn("AI provider is temporarily unavailable; returning video job to queue:", job.id, error.message);
+        await finishAgentRun(agentRun, { status: "failed", error: error.message, output: { article_id: job.article_id, video_job_id: job.id, retry_scheduled: true } });
+        await db(`video_jobs?id=eq.${job.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "queued", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() }),
+        });
+        // Avoid consuming the same exhausted provider quota on more jobs in this run.
+        break;
+      }
       console.error("Video job failed:", job.id, error.message);
       await finishAgentRun(agentRun, { status: "failed", error: error.message, output: { article_id: job.article_id, video_job_id: job.id } });
       await db(`video_jobs?id=eq.${job.id}`, {
