@@ -136,17 +136,17 @@ async function telegramSendPhoto(imageUrl, caption) {
 async function main() {
   // Read a bounded window, then choose the oldest article not yet published to Telegram.
   const articles = await supabaseRequest(
-    "articles?status=eq.published&select=id,title,slug,excerpt,body,source_urls,image_url,published_at&order=published_at.asc&limit=200"
+    "articles?status=eq.published&select=id,title,slug,excerpt,body,source_urls,image_url,published_at&order=published_at.desc&limit=200"
   );
   if (!articles.length) {
     console.log("No published articles are waiting for Telegram distribution.");
     return;
   }
   const published = await supabaseRequest(
-    "telegram_article_publications?select=article_id,status&limit=10000"
+    "telegram_article_publications?select=article_id,status&order=created_at.desc&limit=1000"
   );
   const handled = new Set(published.map(row => row.article_id));
-  const article = articles.find(item => !handled.has(item.id));
+  const article = articles.slice().reverse().find(item => !handled.has(item.id));
   if (!article) {
     console.log("No unpublished Telegram articles in the current article window.");
     return;
