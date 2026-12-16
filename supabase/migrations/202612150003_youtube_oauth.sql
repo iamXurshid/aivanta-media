@@ -15,7 +15,7 @@ alter table public.video_platform_tokens
 
 alter table public.video_platform_tokens
   add constraint video_platform_tokens_platform_check
-  check (platform in ('youtube','instagram','tiktok'));
+  check (platform in ('youtube','instagram','tiktok','facebook','linkedin','threads','x'));
 
 alter table public.video_platform_tokens
   add column if not exists channel_id text,
