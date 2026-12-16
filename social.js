@@ -11,8 +11,39 @@ function setAuthMode(mode){state.authMode=mode;document.querySelectorAll('[data-
 document.querySelectorAll('[data-auth-mode]').forEach(b=>b.addEventListener('click',()=>setAuthMode(b.dataset.authMode)));
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('authEmail').value.trim(),password=$('authPassword').value;const btn=$('authSubmit');btn.disabled=true;message('authMessage',state.authMode==='signup'?'Creating your account…':'Signing you in…');try{let result;if(state.authMode==='signup')result=await supabase.auth.signUp({email,password,options:{data:{display_name:$('authName').value.trim()||email.split('@')[0]}}});else result=await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(state.authMode==='signup'&&!result.data.session){message('authMessage','Account created. Check your email to confirm it, then log in here.');return}state.user=result.data.user;await boot()}catch(error){message('authMessage',error.message||'Could not authenticate.')}finally{btn.disabled=false}});
 $('accountButton').addEventListener('click',async()=>{if(state.user){if(confirm('Sign out of AIVANTA?'))await supabase.auth.signOut()}else $('authEmail').focus()});
-async function boot(){const{data:{session}}=await supabase.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;document.querySelector('.mobile-nav').hidden=!state.user;if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();await Promise.all([loadStories(),loadFeed(),loadNotifications()]);const params=new URLSearchParams(location.search),target=params.get('u'),postId=params.get('p');if(target)await openProfile(target);else if(postId){const{data:post}=await supabase.from('social_posts').select('*').eq('id',postId).maybeSingle();if(post){const[hydrated]=await hydratePosts([post]);$('feed').innerHTML=postCard(hydrated,false);bindPostActions()}}}
+async function boot(){const{data:{session}}=await supabase.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;document.querySelector('.mobile-nav').hidden=!state.user;if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();maybeShowOnboarding();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();await Promise.all([loadStories(),loadFeed(),loadNotifications()]);const params=new URLSearchParams(location.search),target=params.get('u'),postId=params.get('p');if(target)await openProfile(target);else if(postId){const{data:post}=await supabase.from('social_posts').select('*').eq('id',postId).maybeSingle();if(post){const[hydrated]=await hydratePosts([post]);$('feed').innerHTML=postCard(hydrated,false);bindPostActions()}}}
 async function ensureProfile(){let{data,error}=await supabase.from('social_profiles').select('*').eq('user_id',state.user.id).maybeSingle();if(error)throw error;if(!data){const base=(state.user.email||'creator').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,16)||'creator';const username=base+'_'+state.user.id.replace(/-/g,'').slice(0,5);const created=await supabase.from('social_profiles').insert({user_id:state.user.id,username,display_name:state.user.user_metadata?.display_name||base}).select().single();if(created.error)throw created.error;data=created.data}state.profile=data}
+
+function maybeShowOnboarding(){
+  if(!state.profile)return;
+  const key='aivanta-onboarding-complete:'+state.user.id;
+  if(!localStorage.getItem(key)&&(!state.profile.bio||state.profile.display_name==='AIVANTA Creator')){
+    $('onboardingName').value=state.profile.display_name||'';
+    $('onboardingUsername').value=state.profile.username||'';
+    $('onboardingBio').value=state.profile.bio||'';
+    $('onboardingDialog').showModal();
+  }
+}
+$('skipOnboarding').addEventListener('click',()=>{
+  localStorage.setItem('aivanta-onboarding-complete:'+state.user.id,'1');
+  $('onboardingDialog').close();
+});
+$('onboardingForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const display_name=$('onboardingName').value.trim();
+  const username=$('onboardingUsername').value.trim().toLowerCase();
+  const bio=$('onboardingBio').value.trim();
+  const btn=$('finishOnboarding');btn.disabled=true;message('onboardingMessage','Setting up your creator profile…');
+  try{
+    const{data,error}=await supabase.from('social_profiles').update({display_name,username,bio}).eq('user_id',state.user.id).select().single();
+    if(error)throw error;
+    state.profile=data;localStorage.setItem('aivanta-onboarding-complete:'+state.user.id,'1');
+    $('onboardingDialog').close();$('accountButton').textContent=initials(data.display_name);$('composerAvatar').textContent=initials(data.display_name);renderMiniProfile();
+    if(state.view==='profile')await openProfile(data.username);
+  }catch(error){message('onboardingMessage',error.message||'Could not save your profile.');}
+  finally{btn.disabled=false;}
+});
+
 function renderMiniProfile(){if(!state.profile)return;$('profileMini').innerHTML='<div class="mini-profile"><div class="post-avatar">'+esc(initials(state.profile.display_name))+'</div><div><strong>'+esc(state.profile.display_name)+'</strong><small>@'+esc(state.profile.username)+'</small></div></div><button class="text-button" data-view="profile">View your profile ↗</button>';bindViewButtons()}
 function bindViewButtons(){document.querySelectorAll('[data-view]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',()=>navigate(b.dataset.view))})}
 function navigate(view){state.view=view;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('socialContent').hidden=!['home','reels'].includes(view);$('profileView').hidden=view!=='profile';$('exploreView').hidden=view!=='explore';$('savedView').hidden=view!=='saved';$('notificationsView').hidden=view!=='notifications';$('viewTitle').textContent=({home:'Signal',reels:'Moments',profile:'Your profile',explore:'Discover',saved:'Your library',notifications:'Notifications'})[view]||'AIVANTA';if(view==='home'||view==='reels'){state.feed=view==='reels'?'reels':(state.feed==='reels'?'for-you':state.feed);document.querySelectorAll('[data-feed]').forEach(b=>b.classList.toggle('active',b.dataset.feed===state.feed));loadFeed(true)}if(view==='profile')openProfile(state.profile.username);if(view==='explore')loadCreators();if(view==='saved')loadSaved()}
