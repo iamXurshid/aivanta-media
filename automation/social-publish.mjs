@@ -347,10 +347,32 @@ async function main() {
 
       // Atomic, durable claim. If another runner already claimed this job/platform,
       // or a prior attempt has an ambiguous outcome, never send it again automatically.
-      const claimed = await db("rpc/aivanta_claim_social_publication", {
-        method: "POST",
-        body: JSON.stringify({ p_job_id: String(job.id), p_platform: platform }),
-      });
+      let claimed;
+      try {
+        claimed = await db("rpc/aivanta_claim_social_publication", {
+          method: "POST",
+          body: JSON.stringify({ p_job_id: String(job.id), p_platform: platform }),
+        });
+      } catch (error) {
+        // Older PostgREST schema caches may not expose the RPC yet even when
+        // the idempotency table migration has been applied. Use the table's
+        // unique(job_id, platform) constraint as an atomic claim fallback.
+        if (!/PGRST202/.test(error.message)) throw error;
+        const fallback = await db("social_publish_claims?on_conflict=job_id,platform", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Prefer: "resolution=ignore-duplicates,return=representation",
+          },
+          body: JSON.stringify({
+            idempotency_key: String(job.id) + ":" + platform,
+            job_id: String(job.id),
+            platform,
+            status: "claimed",
+          }),
+        });
+        claimed = Array.isArray(fallback) && fallback.length > 0;
+      }
       if (claimed !== true) {
         console.log(`Skipping ${platform}: an idempotency claim already exists for job ${job.id}.`);
         continue;
