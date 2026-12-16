@@ -1,3 +1,4 @@
+import { chooseArticleImage } from "./image-quality.mjs";
 // AIVANTA News: publish one fresh article per run as a 4-5 sentence summary + image + full link.
 // Node 20; one scheduled run every 10 minutes (maximum six posts/hour).
 const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"];
@@ -34,15 +35,15 @@ function cleanHtml(value = "") {
 }
 
 async function discoverImage(article) {
-  if (article.image_url && /^https?:\/\//i.test(article.image_url)) return article.image_url;
+  const primaryImage = article.image_url && /^https?:\/\//i.test(article.image_url) ? article.image_url : null;
   const source = Array.isArray(article.source_urls) ? article.source_urls[0] : null;
-  if (!source || !/^https?:\/\//i.test(source)) return null;
+  if (!source || !/^https?:\/\//i.test(source)) return chooseArticleImage(primaryImage, null);
   try {
     const response = await fetch(source, {
       headers: { "user-agent": "Mozilla/5.0 (compatible; AIVANTA-NewsBot/1.0)" },
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return chooseArticleImage(primaryImage, null);
     const html = (await response.text()).slice(0, 2_000_000);
     const tags = html.match(/<meta\b[^>]*>/gi) || [];
     for (const tag of tags) {
@@ -51,14 +52,14 @@ async function discoverImage(article) {
       const content = (tag.match(/content=["']([^"']+)["']/i) || [])[1];
       if (content) {
         const url = new URL(content, source).href;
-        if (/^https?:\/\//i.test(url)) return url;
+        if (/^https?:\/\//i.test(url)) return chooseArticleImage(primaryImage, url);
       }
     }
     const link = (html.match(/<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["']/i) || [])[1];
-    return link ? new URL(link, source).href : null;
+    return chooseArticleImage(primaryImage, link ? new URL(link, source).href : null);
   } catch (error) {
     console.warn("Could not discover article image:", error.message);
-    return null;
+    return chooseArticleImage(primaryImage, null);
   }
 }
 
