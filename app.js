@@ -28,3 +28,21 @@ loadMoreButton.addEventListener('click',()=>loadStories({append:true}));
 document.querySelector('#signup').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#formmsg').textContent='Newsletter signup is not connected yet.'});
 document.querySelector('#news-submit-form').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#tip-form-message').textContent='News tip submission is not connected yet.'});
 loadStories();
+
+// Graceful recovery when an article image URL is missing or no longer reachable.
+articlesEl.addEventListener('error', event => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement)) return;
+  const art = image.closest('.story-art');
+  if (!art) return;
+  art.innerHTML = '<span class="story-art-fallback" aria-hidden="true">✦</span>';
+  art.setAttribute('aria-label', 'AIVANTA editorial artwork');
+}, true);
+
+const heroImage = document.querySelector('#hero-image');
+heroImage?.addEventListener('error', () => {
+  heroImage.hidden = true;
+  heroImage.removeAttribute('src');
+  document.querySelector('#hero-art')?.classList.remove('has-image');
+});
+
