@@ -27,23 +27,31 @@ async function db(path, options = {}) {
 }
 
 async function ensureJobs() {
-  let scanned = 0;
-  const pageSize = 100; // Supabase may cap REST responses at 100 rows.
-  for (let offset = 0; offset < 100000; offset += pageSize) {
-    const articles = await db(`articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&order=published_at.asc&limit=${pageSize}&offset=${offset}`);
-    for (const article of articles || []) {
-      await db("video_jobs?on_conflict=article_id", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=minimal" },
-        body: JSON.stringify({ article_id: article.id, status: "queued" }),
-      });
-    }
-    scanned += articles?.length || 0;
-    if (!articles || articles.length < pageSize) break;
+  // Consider only fresh newsroom items and enqueue at most five new ones per hour.
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const queued = await db("video_jobs?select=id&status=eq.queued&limit=5");
+  const capacity = Math.max(0, 5 - (queued?.length || 0));
+  if (!capacity) {
+    console.log("Five video jobs are already waiting; not adding more to the queue.");
+    return;
   }
-  console.log(`Scanned ${scanned} published articles across all pages and ensured video jobs exist.`);
+  const articles = await db(
+    `articles?select=id,title,excerpt,body,category,source_urls,image_url,published_at&status=eq.published&published_at=gte.${encodeURIComponent(since)}&order=published_at.desc&limit=100`,
+  );
+  if (!articles?.length) return;
+  const ids = articles.map(article => article.id);
+  const existing = await db(`video_jobs?select=article_id&article_id=in.(${ids.map(encodeURIComponent).join(",")})&limit=200`);
+  const known = new Set((existing || []).map(job => String(job.article_id)));
+  const fresh = articles.filter(article => !known.has(String(article.id))).slice(0, capacity);
+  for (const article of fresh) {
+    await db("video_jobs?on_conflict=article_id", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates,return=minimal" },
+      body: JSON.stringify({ article_id: article.id, status: "queued" }),
+    });
+  }
+  console.log(`Enqueued ${fresh.length} new video jobs; maximum 5 per hourly batch.`);
 }
-
 async function geminiScript(article) {
   const prompt = [
     "You are AIVANTA's short-form technology news producer.",
@@ -104,6 +112,75 @@ async function geminiScript(article) {
     if (/HTTP (400|401|403|404)\b/.test(lastError)) break;
   }
   throw new Error(lastError || "Gemini script generation failed.");
+}
+
+
+async function geminiScripts(articles) {
+  const prompt = [
+    "You are AIVANTA's short-form technology news producer.",
+    "Create exactly one factual 15-second English vertical-video script for each supplied article.",
+    "Return ONLY a JSON array in the same order, with one object per article and keys: hook, narration, title, caption, hashtags.",
+    "Rules for every object: narration 24-34 spoken words maximum; hook 3-7 words; no invented details, quotes, numbers or predictions; preserve uncertainty; title max 70 characters; caption max 240 characters; hashtags array of 3-5 relevant strings without #.",
+    "The narration must fit a professional neutral-American news voice.",
+    "ARTICLES:",
+    JSON.stringify(articles.map(article => ({
+      id: article.id,
+      title: article.title,
+      excerpt: article.excerpt,
+      body: String(article.body || "").slice(0, 4500),
+      category: article.category,
+      sources: article.source_urls || [],
+    }))),
+  ].join("\n");
+  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+  let lastError = "";
+  for (const model of models) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      let response;
+      try {
+        response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.25 },
+            }),
+            signal: AbortSignal.timeout(75000),
+          },
+        );
+      } catch (error) {
+        lastError = `Gemini batch ${model} attempt ${attempt}/2 failed: ${error.name === "TimeoutError" || error.name === "AbortError" ? "request timed out after 75 seconds" : error.message}`;
+        console.warn(lastError);
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 2500));
+        continue;
+      }
+      if (response.ok) {
+        const data = await response.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!raw) throw new Error("Gemini returned no batch of video scripts.");
+        const parsed = JSON.parse(raw);
+        const scripts = Array.isArray(parsed) ? parsed : parsed.scripts;
+        if (!Array.isArray(scripts) || scripts.length !== articles.length) {
+          throw new Error(`Gemini batch returned ${scripts?.length || 0} scripts; expected ${articles.length}.`);
+        }
+        for (const script of scripts) {
+          if (!script.narration || script.narration.trim().split(/\s+/).length > 36) {
+            throw new Error("A batch narration is empty or exceeds the 15-second word limit.");
+          }
+        }
+        return scripts;
+      }
+      const body = (await response.text()).slice(0, 500);
+      lastError = `Gemini batch ${model} attempt ${attempt}/2 HTTP ${response.status}: ${body}`;
+      console.warn(lastError);
+      if (![408, 429, 500, 502, 503, 504].includes(response.status)) break;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, response.status === 429 ? 5000 : 3000));
+    }
+    if (/HTTP (400|401|403|404)\b/.test(lastError)) break;
+  }
+  throw new Error(lastError || "Gemini batch script generation failed.");
 }
 
 async function synthesize(text, outputPath) {
@@ -268,13 +345,10 @@ function run(command, args) {
   });
 }
 
-async function render(article, script, directory) {
-  const audioPath = join(directory, "voice.wav");
+async function render(article, script, directory, audioPath, assets) {
   const videoPath = join(directory, "short.mp4");
   const hookPath = join(directory, "hook.txt");
   const headlinePath = join(directory, "headline.txt");
-  await synthesize(script.narration, audioPath);
-  const assets = await discoverNewsImages(article, directory);
   script.visual_assets = assets.map(({ credit, license, source }) => ({ credit, license, source }));
   const cleanHook = String(script.hook || article.title || "").replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").trim();
   const cleanHeadline = String(article.title || "").replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").trim();
@@ -324,11 +398,16 @@ async function uploadStorage(filePath, articleId) {
 
 async function main() {
   await ensureJobs();
-  const jobs = await db("video_jobs?select=id,article_id,status,attempts&status=eq.queued&order=created_at.asc&limit=1");
+  const queueSince = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const jobs = await db(
+    `video_jobs?select=id,article_id,status,attempts&status=eq.queued&created_at=gte.${encodeURIComponent(queueSince)}&order=created_at.asc&limit=5`,
+  );
   if (!jobs.length) {
-    console.log("No queued video jobs.");
+    console.log("No fresh queued video jobs.");
     return;
   }
+
+  const batch = [];
   for (const job of jobs) {
     const claimed = await db(`video_jobs?id=eq.${job.id}&status=eq.queued`, {
       method: "PATCH",
@@ -336,63 +415,128 @@ async function main() {
       body: JSON.stringify({ status: "processing", attempts: (job.attempts || 0) + 1, error: null, updated_at: new Date().toISOString() }),
     });
     if (!claimed?.length) continue;
-    let directory;
-    let agentRun = null;
-    try {
-      agentRun = await startAgentRun({ agentKey: "short-video-producer", name: "15-Second Video Producer", module: "studio", model: "gemini-3.8-flash", input: { workflow: "article-to-short-video", article_id: job.article_id, video_job_id: job.id } });
-      if (agentRun?.disabled) {
-        await db(`video_jobs?id=eq.${job.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() }) });
-        console.log("Video Producer agent paused in Agent Manager; returned job to queue.");
-        continue;
-      }
-      const rows = await db(`articles?id=eq.${job.article_id}&select=id,title,excerpt,body,category,source_urls,image_url,published_at`);
-      const article = rows?.[0];
-      if (!article) throw new Error("Source article not found.");
-      const script = await geminiScript(article);
-      directory = await mkdtemp(join(tmpdir(), "aivanta-video-"));
-      const videoPath = await render(article, script, directory);
-      const uploaded = await uploadStorage(videoPath, article.id);
+    const rows = await db(`articles?id=eq.${job.article_id}&select=id,title,excerpt,body,category,source_urls,image_url,published_at`);
+    const article = rows?.[0];
+    if (!article) {
       await db(`video_jobs?id=eq.${job.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "failed", error: "Source article not found.", updated_at: new Date().toISOString() }),
+      });
+      continue;
+    }
+    const agentRun = await startAgentRun({
+      agentKey: "short-video-producer",
+      name: "15-Second Video Producer",
+      module: "studio",
+      model: "gemini-3.8-flash",
+      input: { workflow: "hourly-five-video-batch", article_id: article.id, video_job_id: job.id },
+    });
+    if (agentRun?.disabled) {
+      await db(`video_jobs?id=eq.${job.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() }),
+      });
+      continue;
+    }
+    batch.push({ job, article, agentRun, script: null, directory: null, audioPath: null, assets: null });
+  }
+  if (!batch.length) {
+    console.log("No video jobs could be claimed for this batch.");
+    return;
+  }
+
+  const retryable = error => /HTTP (408|429|500|502|503|504)\b|quota exceeded|rate.?limit|request timed out|timed out/i.test(error.message || String(error));
+  const updateStatus = async (item, status, error) => {
+    const message = error ? String(error.message || error).slice(0, 1500) : null;
+    await finishAgentRun(item.agentRun, {
+      status: status === "rendered" ? "succeeded" : "failed",
+      error: message,
+      output: { article_id: item.article.id, video_job_id: item.job.id, status, batch_size: batch.length },
+    });
+    await db(`video_jobs?id=eq.${item.job.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, error: message, updated_at: new Date().toISOString() }),
+    });
+  };
+
+  // Stage 1: one Gemini request creates all five ideas/scripts together.
+  try {
+    const scripts = await geminiScripts(batch.map(item => item.article));
+    batch.forEach((item, index) => { item.script = scripts[index]; });
+    console.log(`Generated ${scripts.length} scripts in one Gemini batch request.`);
+  } catch (error) {
+    console.error("Script batch failed; returning all claimed jobs to queue:", error.message);
+    for (const item of batch) await updateStatus(item, retryable(error) ? "queued" : "failed", error);
+    return;
+  }
+
+  // Stage 2: synthesize the five narrations, sequentially, to avoid API bursts.
+  for (let index = 0; index < batch.length; index++) {
+    const item = batch[index];
+    try {
+      item.directory = await mkdtemp(join(tmpdir(), "aivanta-video-"));
+      item.audioPath = join(item.directory, "voice.wav");
+      await synthesize(item.script.narration, item.audioPath);
+      console.log(`Narration ready ${index + 1}/${batch.length}: ${item.article.title}`);
+    } catch (error) {
+      console.error("Narration stage failed:", item.article.title, error.message);
+      await updateStatus(item, retryable(error) ? "queued" : "failed", error);
+      item.skip = true;
+      if (retryable(error)) {
+        for (const pending of batch.slice(index + 1)) {
+          await updateStatus(pending, "queued", new Error("Batch paused after a temporary Gemini/TTS limit; retry next hour."));
+          pending.skip = true;
+        }
+        break;
+      }
+    }
+  }
+
+  // Stage 3: find and download licensed/editorial images for each remaining video.
+  for (const item of batch.filter(entry => !entry.skip)) {
+    try {
+      item.assets = await discoverNewsImages(item.article, item.directory);
+      console.log(`Images ready: ${item.article.title}`);
+    } catch (error) {
+      console.error("Image discovery failed:", item.article.title, error.message);
+      await updateStatus(item, retryable(error) ? "queued" : "failed", error);
+      item.skip = true;
+    }
+  }
+
+  // Stage 4: render and store each finished video.
+  for (const item of batch.filter(entry => !entry.skip)) {
+    try {
+      const videoPath = await render(item.article, item.script, item.directory, item.audioPath, item.assets);
+      const uploaded = await uploadStorage(videoPath, item.article.id);
+      await db(`video_jobs?id=eq.${item.job.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: "rendered",
-          script,
+          script: item.script,
           video_url: uploaded.videoUrl,
           storage_path: uploaded.storagePath,
           rendered_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
+          error: null,
         }),
       });
-      await recordVideoAsset(agentRun, article, uploaded, script);
-      await finishAgentRun(agentRun, { output: { article_id: article.id, video_url: uploaded.videoUrl, status: "rendered" } });
-      console.log("Rendered 15-second video:", article.title, uploaded.videoUrl);
+      await recordVideoAsset(item.agentRun, item.article, uploaded, item.script);
+      await updateStatus(item, "rendered", null);
+      console.log("Rendered 15-second video:", item.article.title, uploaded.videoUrl);
     } catch (error) {
-      const retryableProviderFailure = /HTTP (429|500|502|503|504)\b|quota exceeded|rate.?limit|request timed out/i.test(error.message);
-      if (retryableProviderFailure) {
-        console.warn("AI provider is temporarily unavailable; returning video job to queue:", job.id, error.message);
-        await finishAgentRun(agentRun, { status: "failed", error: error.message, output: { article_id: job.article_id, video_job_id: job.id, retry_scheduled: true } });
-        await db(`video_jobs?id=eq.${job.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "queued", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() }),
-        });
-        // Avoid consuming the same exhausted provider quota on more jobs in this run.
-        break;
-      }
-      console.error("Video job failed:", job.id, error.message);
-      await finishAgentRun(agentRun, { status: "failed", error: error.message, output: { article_id: job.article_id, video_job_id: job.id } });
-      await db(`video_jobs?id=eq.${job.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "failed", error: String(error.message).slice(0, 1500), updated_at: new Date().toISOString() }),
-      });
-    } finally {
-      if (directory) await rm(directory, { recursive: true, force: true });
+      console.error("Video render/upload failed:", item.article.title, error.message);
+      await updateStatus(item, retryable(error) ? "queued" : "failed", error);
     }
   }
-}
 
+  for (const item of batch) {
+    if (item.directory) await rm(item.directory, { recursive: true, force: true });
+  }
+  console.log(`Hourly batch complete: ${batch.length} jobs claimed; maximum 5 videos.`);
+}
 main().catch(error => {
   console.error(error);
   process.exitCode = 1;
