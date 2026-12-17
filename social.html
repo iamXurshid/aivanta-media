@@ -163,10 +163,21 @@
       }
     }, true);
     // Surface startup failures instead of leaving the auth form stuck.
+    window.__aivantaSocialStartupError = null;
     window.addEventListener('error', function(event) {
-      if (!window.__aivantaSocialReady && event && event.message) {
+      if (!window.__aivantaSocialReady && event) {
+        const detail = [event.message || 'Script execution error', event.filename || '', event.lineno ? 'line ' + event.lineno : ''].filter(Boolean).join(' — ');
+        window.__aivantaSocialStartupError = detail;
         const status = document.getElementById('authMessage');
-        if (status) status.textContent = 'AIVANTA startup error: ' + event.message;
+        if (status) status.textContent = 'AIVANTA JavaScript error: ' + detail;
+      }
+    });
+    window.addEventListener('unhandledrejection', function(event) {
+      if (!window.__aivantaSocialReady) {
+        const reason = event.reason && (event.reason.message || String(event.reason)) || 'Unknown promise error';
+        window.__aivantaSocialStartupError = 'Promise rejection: ' + reason;
+        const status = document.getElementById('authMessage');
+        if (status) status.textContent = 'AIVANTA startup error: ' + window.__aivantaSocialStartupError;
       }
     });
     (function loadSocialApp() {
@@ -183,7 +194,9 @@
         app.onload = function() {
           if (!window.__aivantaSocialReady) {
             const status = document.getElementById('authMessage');
-            if (status) status.textContent = 'Social app script loaded but initialization failed. Check the JavaScript error and retry.';
+            if (status && !window.__aivantaSocialStartupError) {
+              status.textContent = 'Social app loaded but stopped before auth setup. Check the JavaScript startup error.';
+            }
           }
         };
         app.onerror = function() {
