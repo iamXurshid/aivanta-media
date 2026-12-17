@@ -13,6 +13,15 @@ $('authForm').addEventListener('submit',async e=>{e.preventDefault();const email
 window.__aivantaSocialReady=true;
 $('accountButton').addEventListener('click',async()=>{if(state.user){if(confirm('Sign out of AIVANTA?'))await socialClient.auth.signOut()}else $('authEmail').focus()});
 async function boot(){const{data:{session}}=await socialClient.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;document.querySelector('.mobile-nav').hidden=!state.user;if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();maybeShowOnboarding();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();await Promise.all([loadStories(),loadFeed(),loadNotifications()]);const params=new URLSearchParams(location.search),target=params.get('u'),postId=params.get('p');if(target)await openProfile(target);else if(postId){const{data:post}=await socialClient.from('social_posts').select('*').eq('id',postId).maybeSingle();if(post){const[hydrated]=await hydratePosts([post]);$('feed').innerHTML=postCard(hydrated,false);bindPostActions()}}}
+async function hydratePosts(posts){
+  if(!posts.length)return [];
+  const authorIds=[...new Set(posts.map(post=>post.author_id).filter(Boolean))];
+  if(!authorIds.length)return posts;
+  const {data:profiles,error}=await socialClient.from('social_profiles').select('user_id,username,display_name,is_verified').in('user_id',authorIds);
+  if(error)throw error;
+  const byId=new Map((profiles||[]).map(profile=>[profile.user_id,profile]));
+  return posts.map(post=>({...post,social_profiles:byId.get(post.author_id)||null}));
+}
 async function ensureProfile(){let{data,error}=await socialClient.from('social_profiles').select('*').eq('user_id',state.user.id).maybeSingle();if(error)throw error;if(!data){const base=(state.user.email||'creator').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,16)||'creator';const username=base+'_'+state.user.id.replace(/-/g,'').slice(0,5);const created=await socialClient.from('social_profiles').insert({user_id:state.user.id,username,display_name:state.user.user_metadata?.display_name||base}).select().single();if(created.error)throw created.error;data=created.data}state.profile=data}
 
 function maybeShowOnboarding(){
@@ -48,7 +57,7 @@ $('onboardingForm').addEventListener('submit',async e=>{
 function renderMiniProfile(){if(!state.profile)return;$('profileMini').innerHTML='<div class="mini-profile"><div class="post-avatar">'+esc(initials(state.profile.display_name))+'</div><div><strong>'+esc(state.profile.display_name)+'</strong><small>@'+esc(state.profile.username)+'</small></div></div><button class="text-button" data-view="profile">View your profile ↗</button>';bindViewButtons()}
 function bindViewButtons(){document.querySelectorAll('[data-view]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',()=>navigate(b.dataset.view))})}
 function navigate(view){state.view=view;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('socialContent').hidden=view!=='home';$('profileView').hidden=view!=='profile';$('momentsView').hidden=view!=='reels';$('exploreView').hidden=view!=='explore';$('savedView').hidden=view!=='saved';$('notificationsView').hidden=view!=='notifications';$('studioView').hidden=view!=='studio';$('viewTitle').textContent=({home:'Signal',reels:'Moments',profile:'Your profile',explore:'Discover',saved:'Your library',notifications:'Notifications',studio:'Creator Studio'})[view]||'AIVANTA';if(view==='home'){state.feed=state.feed==='reels'?'for-you':state.feed;document.querySelectorAll('[data-feed]').forEach(b=>b.classList.toggle('active',b.dataset.feed===state.feed));loadFeed(true)}if(view==='reels')loadMoments();if(view==='profile')openProfile(state.profile.username);if(view==='explore')loadCreators();if(view==='saved')loadSaved();if(view==='studio')loadStudio()}
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.view)));
+bindViewButtons();
 document.querySelectorAll('[data-feed]').forEach(b=>b.addEventListener('click',()=>{state.feed=b.dataset.feed;document.querySelectorAll('[data-feed]').forEach(x=>x.classList.toggle('active',x===b));state.view='home';loadFeed(true)}));
 $('feedTabs').addEventListener('click',e=>{if(e.target.closest('[data-feed]'))state.view='home'});
 function openComposer(type){$('postForm').reset();$('postType').value=type||'text';syncComposerFields();message('postMessage','');$('composerDialog').showModal()}
@@ -59,8 +68,47 @@ $('postForm').addEventListener('submit',async e=>{e.preventDefault();if(!state.u
 const btn=$('publishPost');btn.disabled=true;message('postMessage','Preparing your post…');let mediaPath=null,mediaUrl=null;try{if(file){const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'');mediaPath=state.user.id+'/'+crypto.randomUUID()+'.'+ext;$('uploadProgress').hidden=false;const{error:uploadError}=await socialClient.storage.from('aivanta-social').upload(mediaPath,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});if(uploadError)throw uploadError;mediaUrl=socialClient.storage.from('aivanta-social').getPublicUrl(mediaPath).data.publicUrl}
 message('postMessage','Publishing…');const{error}=await socialClient.from('social_posts').insert({author_id:state.user.id,post_type:type,body,title:title||null,media_path:mediaPath,media_url:mediaUrl,media_mime:file?.type||null,media_size:file?.size||null,source_url:$('postSource').value.trim()||null,visibility:$('postVisibility').value,status:'published'});if(error){if(mediaPath)await socialClient.storage.from('aivanta-social').remove([mediaPath]);throw error}$('composerDialog').close();await loadFeed(true);message('postMessage','Your post is live.')}catch(error){message('postMessage',error.message||'Upload failed.')}finally{btn.disabled=false;$('uploadProgress').hidden=true}});
 async function loadStories(){const{data,error}=await socialClient.from('social_profiles').select('user_id,username,display_name').order('created_at',{ascending:false}).limit(14);if(error)return;$('storiesStrip').innerHTML=(data||[]).map(p=>'<button class="story-bubble" data-profile="'+esc(p.username)+'"><span class="story-ring"><span>'+esc(initials(p.display_name))+'</span></span>'+esc(p.display_name.split(' ')[0])+'</button>').join('');$('storiesStrip').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}
-async function loadFeed(reset=true){if(state.loading)return;if(reset){state.offset=0;state.hasMore=true;$('feed').innerHTML=''}if(!state.hasMore)return;state.loading=true;$('feed').insertAdjacentHTML('beforeend','<div class="loading-card">Loading posts…</div>');let query=socialClient.from('social_posts').select('*').eq('status','published').order('published_at',{ascending:false}).range(state.offset,state.offset+9);if(state.feed==='reels')query=query.eq('post_type','reel');if(state.feed==='following'){const{data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);if(fErr){state.loading=false;return}const ids=(follows||[]).map(x=>x.following_id);query=ids.length?query.in('author_id',ids):query.eq('author_id','00000000-0000-0000-0000-000000000000')}
-const{data,error}=await query;$('feed').querySelector('.loading-card')?.remove();state.loading=false;if(error){$('feed').insertAdjacentHTML('beforeend','<div class="empty-card">Could not load posts. Apply the AIVANTA Social migration in Supabase first.</div>');return}const posts=await hydratePosts(data||[]);state.offset+=posts.length;state.hasMore=posts.length===10;if(!posts.length&&reset){$('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';return}const{data:likes}=await socialClient.from('social_likes').select('post_id').eq('user_id',state.user.id).in('post_id',posts.map(p=>p.id));const liked=new Set((likes||[]).map(x=>x.post_id));$('feed').insertAdjacentHTML('beforeend',posts.map(p=>postCard(p,liked.has(p.id))).join(''));bindPostActions()}
+let feedRequestId=0;
+async function loadFeed(reset=true){
+  if(state.loading)return;
+  if(reset){feedRequestId++;state.offset=0;state.hasMore=true;$('feed').innerHTML=''}
+  if(!state.hasMore)return;
+  const requestId=feedRequestId;
+  state.loading=true;
+  $('feed').insertAdjacentHTML('beforeend','<div class="loading-card" data-feed-loading>Loading posts…</div>');
+  try{
+    let query=socialClient.from('social_posts').select('*').eq('status','published').order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+    if(state.feed==='reels')query=query.eq('post_type','reel');
+    if(state.feed==='following'){
+      const {data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);
+      if(fErr)throw fErr;
+      const ids=(follows||[]).map(x=>x.following_id);
+      query=ids.length?query.in('author_id',ids):query.eq('author_id','00000000-0000-0000-0000-000000000000');
+    }
+    const {data,error}=await query;
+    if(error)throw error;
+    const posts=await hydratePosts(data||[]);
+    const {data:likes,error:likesError}=posts.length
+      ?await socialClient.from('social_likes').select('post_id').eq('user_id',state.user.id).in('post_id',posts.map(p=>p.id))
+      :{data:[],error:null};
+    if(likesError)throw likesError;
+    if(requestId!==feedRequestId)return;
+    const liked=new Set((likes||[]).map(x=>x.post_id));
+    state.offset+=posts.length;
+    state.hasMore=posts.length===10;
+    if(!posts.length&&reset){
+      $('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';
+      return;
+    }
+    $('feed').insertAdjacentHTML('beforeend',posts.map(p=>postCard(p,liked.has(p.id))).join(''));
+    bindPostActions();
+  }catch(error){
+    console.error('AIVANTA feed load failed:',error);
+    if(requestId===feedRequestId)$('feed').insertAdjacentHTML('beforeend','<div class="empty-card">Posts could not load. Check your connection and try again.</div>');
+  }finally{
+    if(requestId===feedRequestId){$('feed').querySelector('[data-feed-loading]')?.remove();state.loading=false}
+  }
+}
 
 async function loadMoments(){
   $('momentsFeed').innerHTML='<div class="loading-card">Finding fresh Moments…</div>';
@@ -72,7 +120,7 @@ async function loadMoments(){
   const liked=new Set((likes||[]).map(x=>x.post_id));
   $('momentsFeed').innerHTML=posts.map(p=>{
     const author=p.social_profiles||{};
-    return '<article class="moment-card" data-post="'+p.id+'"><video src="'+esc(p.media_url)+'" controls playsinline preload="metadata" loop></video><div class="moment-gradient"></div><div class="moment-copy"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p><div class="moment-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'">Comments '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'">Share ↗</button></div></div></article>';
+    return '<article class="moment-card" data-post="'+p.id+'"><video src="'+esc(p.media_url)+'" controls playsinline preload="none" loop></video><div class="moment-gradient"></div><div class="moment-copy"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p><div class="moment-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'">Comments '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'">Share ↗</button></div></div></article>';
   }).join('');
   bindPostActions();
 }
@@ -126,6 +174,6 @@ $('notificationsButton').addEventListener('click',()=>navigate('notifications'))
 $('globalSearch').addEventListener('input',()=>{clearTimeout(state.searchTimer);state.searchTimer=setTimeout(()=>searchEverywhere($('globalSearch').value.trim()),300)});
 async function searchEverywhere(q){if(!q)return;const safeQ=q.replace(/[%,()]/g,' ').trim();if(!safeQ)return;const[{data:names},{data:handles}]=await Promise.all([socialClient.from('social_profiles').select('username,display_name').ilike('display_name','%'+safeQ+'%').limit(10),socialClient.from('social_profiles').select('username,display_name').ilike('username','%'+safeQ+'%').limit(10)]);const people=[...(names||[]),...(handles||[])].filter((p,i,a)=>a.findIndex(x=>x.username===p.username)===i).slice(0,15);if(people.length){$('creatorGrid').innerHTML=people.map(p=>'<article class="creator-card"><div class="creator-avatar">'+esc(initials(p.display_name))+'</div><strong>'+esc(p.display_name)+'</strong><small>@'+esc(p.username)+'</small><button class="text-button" data-profile="'+esc(p.username)+'">View profile ↗</button></article>').join('');state.view='explore';$('socialContent').hidden=true;$('profileView').hidden=true;$('exploreView').hidden=false;$('savedView').hidden=true;$('notificationsView').hidden=true;$('viewTitle').textContent='Explore';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view==='explore'));$('creatorGrid').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}else{const{data:raw}=await socialClient.from('social_posts').select('*').eq('status','published').ilike('body','%'+safeQ+'%').limit(20);const posts=await hydratePosts(raw||[]);$('feed').innerHTML=posts.map(p=>postCard(p,false)).join('')||'<div class="empty-card">No results found.</div>';state.view='home';$('socialContent').hidden=false;$('profileView').hidden=true;$('exploreView').hidden=true;$('savedView').hidden=true;$('notificationsView').hidden=true;bindPostActions()}}
 let observer;if('IntersectionObserver'in window){observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&(state.view==='home'||state.view==='reels')&&state.hasMore&&!state.loading)loadFeed(false)},{rootMargin:'400px'});observer.observe($('feedSentinel'))}
-socialClient.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){state.user=null;state.profile=null;boot()}else if(event==='SIGNED_IN'&&session?.user){state.user=session.user;boot()}});
+socialClient.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){state.user=null;state.profile=null;boot().catch(error=>console.error('AIVANTA sign-out refresh failed:',error))}});
 $('quickMediaInput').addEventListener('change',()=>{const file=$('quickMediaInput').files[0];if(!file)return;openComposer(file.type.startsWith('image/')?'photo':'reel');const transfer=new DataTransfer();transfer.items.add(file);$('postMedia').files=transfer.files});
 boot().catch(error=>{console.error(error);$('authCard').hidden=false;message('authMessage','AIVANTA Social is not ready yet. Apply the social database migration and reload.')});
