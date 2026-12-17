@@ -318,3 +318,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .mobile-nav button svg{width:19px;height:19px}
 }
 @media(min-width:721px){.mobile-nav{display:none!important}}
+
+
+/* Create action belongs in the header, not in the bottom dock. */
+.top-create-button{display:none}
+@media(max-width:720px){
+ .topbar{display:flex;align-items:center;gap:8px}
+ .topbar-title{display:none}
+ .top-actions{display:flex;align-items:center;gap:7px;margin-left:auto;min-width:0}
+ .top-create-button{
+   display:inline-flex;align-items:center;justify-content:center;gap:5px;
+   min-width:36px;height:37px;padding:0 10px;border:1px solid rgba(205,190,255,.2);
+   border-radius:12px;background:linear-gradient(145deg,rgba(185,160,255,.2),rgba(140,232,237,.08));
+   color:#e9ddff;font-size:11px;font-weight:700;white-space:nowrap;
+   box-shadow:0 5px 16px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.08);
+   transition:transform .18s ease,background .18s ease,border-color .18s ease;
+ }
+ .top-create-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+ .top-create-button:active{transform:scale(.95);background:rgba(185,160,255,.24)}
+ .mobile-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .mobile-nav button{min-height:53px}
+}
+@media(max-width:390px){
+ .topbar{padding-right:10px;padding-left:10px}
+ .top-actions{gap:5px}
+ .top-create-button{height:35px;padding:0 8px;font-size:10px}
+ .search-box{width:min(34vw,130px)}
+}
+@media(min-width:721px){.top-create-button{display:none}}
