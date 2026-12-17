@@ -103,8 +103,10 @@ async function loadFeed(reset=true,force=false){
       if(localError)throw localError;
       const ids=(locals||[]).map(x=>x.user_id);
       query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
-    }else{
+    }else if(feedKey==='for-you'){
       query=query.order('published_at',{ascending:false}).limit(60);
+    }else{
+      query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
     }
     if(feedKey==='reels')query=query.eq('post_type','reel');
     if(feedKey==='following'){
@@ -167,7 +169,7 @@ async function loadMoments(){
     const liked=new Set((likes||[]).map(x=>x.post_id));
     root.innerHTML=posts.map(p=>{
       const author=p.social_profiles||{};
-      return '<article class="moment-card" data-post="'+p.id+'"><video class="reel-video" src="'+esc(p.media_url)+'" playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-play-toggle" data-player-action="toggle" aria-label="Play or pause">▶</button><div class="reel-gradient"></div><div class="reel-meta"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p></div><div class="reel-side-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ <small>'+Number(p.like_count||0)+'</small></button><button class="post-action" data-action="comments" data-id="'+p.id+'">● <small>Comment</small></button><button class="post-action" data-action="share" data-id="'+p.id+'">↗ <small>Share</small></button></div><div class="reel-controls"><button data-player-action="mute">Sound on</button><input data-player-progress type="range" min="0" max="100" value="0" aria-label="Video progress"><button data-player-action="fullscreen">⛶</button></div></article>';
+      return '<article class="moment-card" data-post="'+p.id+'"><video class="reel-video" src="'+esc(p.media_url)+'" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-play-toggle" data-player-action="toggle" aria-label="Play or pause">▶</button><div class="reel-gradient"></div><div class="reel-meta"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p></div><div class="reel-side-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ <small>'+Number(p.like_count||0)+'</small></button><button class="post-action" data-action="comments" data-id="'+p.id+'">● <small>Comment</small></button><button class="post-action" data-action="share" data-id="'+p.id+'">↗ <small>Share</small></button></div><div class="reel-controls"><button data-player-action="mute">Sound on</button><input data-player-progress type="range" min="0" max="100" value="0" aria-label="Video progress"><button data-player-action="fullscreen">⛶</button></div></article>';
     }).join('');
     bindPostActions();bindReelPlayers();
   }catch(error){
@@ -206,7 +208,11 @@ function bindReelPlayers(){
     video.addEventListener('timeupdate',()=>{if(!input.matches(':active')&&video.duration)input.value=String(video.currentTime/video.duration*100)});
     input.addEventListener('input',()=>{if(video.duration)video.currentTime=video.duration*Number(input.value)/100});
   });
-  cards.forEach(card=>{const video=card.querySelector('video'),toggle=card.querySelector('[data-player-action="toggle"]');video.addEventListener('play',()=>toggle.textContent='Ⅱ');video.addEventListener('pause',()=>toggle.textContent='▶')});
+  cards.forEach(card=>{
+    const video=card.querySelector('video'),toggle=card.querySelector('[data-player-action="toggle"]');
+    video.addEventListener('play',()=>toggle.textContent='Ⅱ');video.addEventListener('pause',()=>toggle.textContent='▶');
+    video.addEventListener('loadedmetadata',()=>{let size=card.querySelector('.reel-dimensions');if(!size){size=document.createElement('span');size.className='reel-dimensions';card.querySelector('.reel-controls').prepend(size)}size.textContent=Math.round(video.videoWidth)+' × '+Math.round(video.videoHeight)});
+  });
 }
 
 function postCard(p,liked=false){const author=p.social_profiles||{},type=p.post_type;let media='';if(p.media_url){if(p.media_mime?.startsWith('video/'))media='<video class="post-media '+(type==='video'?'long-video':'video')+'" src="'+esc(p.media_url)+'" controls playsinline preload="none"></video>';else media='<img class="post-media" src="'+esc(p.media_url)+'" alt="" loading="lazy">'}const title=p.title?'<h3 class="post-title">'+esc(p.title)+'</h3>':'';const safeSource=safeHttpUrl(p.source_url);const source=safeSource?'<a class="post-source" href="'+esc(safeSource)+'" target="_blank" rel="noopener noreferrer">Open source ↗</a>':'';return '<article class="post-card" data-post="'+p.id+'"><div class="post-head"><button class="post-avatar" data-profile="'+esc(author.username||'')+'">'+esc(initials(author.display_name))+'</button><div class="post-author"><strong><a href="'+profileUrl(author.username||'')+'">'+esc(author.display_name||'AIVANTA Creator')+'</a> '+(author.is_verified?'✦':'')+'</strong><span>@'+esc(author.username||'creator')+' · '+timeAgo(p.published_at)+'</span></div><span class="post-more">'+esc(type.toUpperCase())+'</span></div>'+title+(p.body?'<div class="post-copy">'+esc(p.body)+'</div>':'')+media+source+'<div class="post-actions"><button class="post-action '+(liked?'active':'')+'" data-action="like" data-id="'+p.id+'"><span>♥</span> '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'"><span>♡</span> '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'"><span>↗</span> Share</button><button class="post-action" data-action="bookmark" data-id="'+p.id+'"><span>▤</span></button></div></article>'}
