@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const socialClient=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY);
-const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,momentsLoaded:false,studioLoaded:false,exploreLoaded:false};
+const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'A').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const timeAgo=v=>{const n=Math.max(0,Date.now()-new Date(v).getTime())/1000;if(n<60)return 'just now';if(n<3600)return Math.floor(n/60)+'m';if(n<86400)return Math.floor(n/3600)+'h';if(n<604800)return Math.floor(n/86400)+'d';return new Date(v).toLocaleDateString()};
@@ -87,7 +87,27 @@ async function loadFeed(reset=true,force=false){
     $('feed').insertAdjacentHTML('beforeend','<div class="loading-card" data-feed-loading>Loading posts…</div>');
   }
   try{
-    let query=socialClient.from('social_posts').select('*').eq('status','published').order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+    let query=socialClient.from('social_posts').select('*').eq('status','published');
+    let followedIds=state.followedIds;
+    if(feedKey!=='latest'&&!followedIds.length){
+      const {data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);
+      if(fErr)throw fErr;followedIds=(follows||[]).map(x=>x.following_id);state.followedIds=followedIds;
+    }
+    if(feedKey==='following'){
+      query=query.in('author_id',followedIds.length?followedIds:['00000000-0000-0000-0000-000000000000']);
+      query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+    }else if(feedKey==='nearby'){
+      const city=String(state.profile.location_city||'').trim();
+      if(!city){$('feed').innerHTML='<div class="empty-card">Add your city in Edit profile and enable Nearby discovery to see creators around you.</div>';state.hasMore=false;return}
+      const {data:locals,error:localError}=await socialClient.from('social_profiles').select('user_id').neq('user_id',state.user.id).eq('location_city',city).eq('discover_nearby',true).limit(100);
+      if(localError)throw localError;
+      const ids=(locals||[]).map(x=>x.user_id);
+      query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+    }else if(feedKey==='for-you'){
+      query=query.order('published_at',{ascending:false}).limit(60);
+    }else{
+      query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+    }
     if(feedKey==='reels')query=query.eq('post_type','reel');
     if(feedKey==='following'){
       const {data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);
@@ -97,7 +117,15 @@ async function loadFeed(reset=true,force=false){
     }
     const {data,error}=await query;
     if(error)throw error;
-    const posts=await hydratePosts(data||[]);
+    let posts=await hydratePosts(data||[]);
+    if(feedKey==='for-you'&&posts.length){
+      const followSet=new Set(followedIds);
+      const now=Date.now();
+      posts=posts.map(p=>({...p,_rank:(followSet.has(p.author_id)?1000:0)+Math.log1p(Number(p.like_count||0))*5+Math.log1p(Number(p.comment_count||0))*7+Math.log1p(Number(p.view_count||0))*1.5+Math.max(0,72-(now-new Date(p.published_at||p.created_at).getTime())/3600000)*.35}))
+        .sort((a,b)=>b._rank-a._rank).slice(state.offset,state.offset+10);
+    }else if(feedKey==='for-you'){
+      posts=posts.slice(state.offset,state.offset+10);
+    }
     const {data:likes,error:likesError}=posts.length
       ?await socialClient.from('social_likes').select('post_id').eq('user_id',state.user.id).in('post_id',posts.map(p=>p.id))
       :{data:[],error:null};
@@ -105,7 +133,7 @@ async function loadFeed(reset=true,force=false){
     if(requestId!==feedRequestId)return;
     const liked=new Set((likes||[]).map(x=>x.post_id));
     state.offset+=posts.length;
-    state.hasMore=posts.length===10;
+    state.hasMore=feedKey==='for-you'?state.offset<60&&posts.length===10:posts.length===10;
     if(reset&&state.feedLoadedFor!==feedKey)$('feed').innerHTML='';
     if(!posts.length&&reset&&!hasVisiblePosts){
       $('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';
@@ -141,14 +169,50 @@ async function loadMoments(){
     const liked=new Set((likes||[]).map(x=>x.post_id));
     root.innerHTML=posts.map(p=>{
       const author=p.social_profiles||{};
-      return '<article class="moment-card" data-post="'+p.id+'"><video src="'+esc(p.media_url)+'" controls playsinline preload="none" loop></video><div class="moment-gradient"></div><div class="moment-copy"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p><div class="moment-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'">Comments '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'">Share ↗</button></div></div></article>';
+      return '<article class="moment-card" data-post="'+p.id+'"><video class="reel-video" src="'+esc(p.media_url)+'" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-play-toggle" data-player-action="toggle" aria-label="Play or pause">▶</button><div class="reel-gradient"></div><div class="reel-meta"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p></div><div class="reel-side-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ <small>'+Number(p.like_count||0)+'</small></button><button class="post-action" data-action="comments" data-id="'+p.id+'">● <small>Comment</small></button><button class="post-action" data-action="share" data-id="'+p.id+'">↗ <small>Share</small></button></div><div class="reel-controls"><button data-player-action="mute">Sound on</button><input data-player-progress type="range" min="0" max="100" value="0" aria-label="Video progress"><button data-player-action="fullscreen">⛶</button></div></article>';
     }).join('');
-    bindPostActions();
+    bindPostActions();bindReelPlayers();
   }catch(error){
     console.error('AIVANTA Moments load failed:',error);
     if(requestId===momentsRequestId)root.innerHTML='<div class="empty-card">Moments could not load. '+esc(error.message||'Check your connection and try again.')+' <button class="secondary-button" id="retryMoments">Try again</button></div>';
     $('retryMoments')?.addEventListener('click',loadMoments);
   }
+}
+
+
+function bindReelPlayers(){
+  const cards=[...$('momentsFeed').querySelectorAll('.moment-card')];
+  if(state.reelObserver)state.reelObserver.disconnect();
+  if(!('IntersectionObserver'in window))return;
+  state.reelObserver=new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{
+      const video=entry.target.querySelector('video');
+      if(!video)return;
+      if(entry.isIntersecting&&entry.intersectionRatio>.72){
+        cards.forEach(card=>{const other=card.querySelector('video');if(other&&other!==video)other.pause()});
+        video.play().catch(()=>{});
+      }else video.pause();
+    });
+  },{threshold:[.25,.72,.9]});
+  cards.forEach(card=>state.reelObserver.observe(card));
+  $('momentsFeed').querySelectorAll('[data-player-action]').forEach(button=>{
+    button.addEventListener('click',async()=>{
+      const card=button.closest('.moment-card'),video=card.querySelector('video'),action=button.dataset.playerAction;
+      if(action==='toggle'){if(video.paused)await video.play().catch(()=>{});else video.pause();button.textContent=video.paused?'▶':'Ⅱ'}
+      if(action==='mute'){video.muted=!video.muted;button.textContent=video.muted?'Sound on':'Sound off'}
+      if(action==='fullscreen'){if(card.requestFullscreen)await card.requestFullscreen();else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen()}
+    });
+  });
+  $('momentsFeed').querySelectorAll('[data-player-progress]').forEach(input=>{
+    const video=input.closest('.moment-card').querySelector('video');
+    video.addEventListener('timeupdate',()=>{if(!input.matches(':active')&&video.duration)input.value=String(video.currentTime/video.duration*100)});
+    input.addEventListener('input',()=>{if(video.duration)video.currentTime=video.duration*Number(input.value)/100});
+  });
+  cards.forEach(card=>{
+    const video=card.querySelector('video'),toggle=card.querySelector('[data-player-action="toggle"]');
+    video.addEventListener('play',()=>toggle.textContent='Ⅱ');video.addEventListener('pause',()=>toggle.textContent='▶');
+    video.addEventListener('loadedmetadata',()=>{let size=card.querySelector('.reel-dimensions');if(!size){size=document.createElement('span');size.className='reel-dimensions';card.querySelector('.reel-controls').prepend(size)}size.textContent=Math.round(video.videoWidth)+' × '+Math.round(video.videoHeight)});
+  });
 }
 
 function postCard(p,liked=false){const author=p.social_profiles||{},type=p.post_type;let media='';if(p.media_url){if(p.media_mime?.startsWith('video/'))media='<video class="post-media '+(type==='video'?'long-video':'video')+'" src="'+esc(p.media_url)+'" controls playsinline preload="none"></video>';else media='<img class="post-media" src="'+esc(p.media_url)+'" alt="" loading="lazy">'}const title=p.title?'<h3 class="post-title">'+esc(p.title)+'</h3>':'';const safeSource=safeHttpUrl(p.source_url);const source=safeSource?'<a class="post-source" href="'+esc(safeSource)+'" target="_blank" rel="noopener noreferrer">Open source ↗</a>':'';return '<article class="post-card" data-post="'+p.id+'"><div class="post-head"><button class="post-avatar" data-profile="'+esc(author.username||'')+'">'+esc(initials(author.display_name))+'</button><div class="post-author"><strong><a href="'+profileUrl(author.username||'')+'">'+esc(author.display_name||'AIVANTA Creator')+'</a> '+(author.is_verified?'✦':'')+'</strong><span>@'+esc(author.username||'creator')+' · '+timeAgo(p.published_at)+'</span></div><span class="post-more">'+esc(type.toUpperCase())+'</span></div>'+title+(p.body?'<div class="post-copy">'+esc(p.body)+'</div>':'')+media+source+'<div class="post-actions"><button class="post-action '+(liked?'active':'')+'" data-action="like" data-id="'+p.id+'"><span>♥</span> '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'"><span>♡</span> '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'"><span>↗</span> Share</button><button class="post-action" data-action="bookmark" data-id="'+p.id+'"><span>▤</span></button></div></article>'}
@@ -240,6 +304,8 @@ function editProfile(){
   $('profileDisplayName').value=state.profile.display_name||'';
   $('profileUsername').value=state.profile.username||'';
   $('profileBio').value=state.profile.bio||'';
+  $('profileCity').value=state.profile.location_city||'';
+  $('profileNearby').checked=!!state.profile.discover_nearby;
   message('profileMessage','');
   $('profileDialog').showModal();
 }
@@ -248,9 +314,11 @@ $('profileForm').addEventListener('submit',async e=>{
   const display_name=$('profileDisplayName').value.trim();
   const username=$('profileUsername').value.trim().toLowerCase();
   const bio=$('profileBio').value.trim();
+  const location_city=$('profileCity').value.trim().replace(/\\s+/g,' ');
+  const discover_nearby=$('profileNearby').checked;
   const btn=$('saveProfile');btn.disabled=true;message('profileMessage','Saving your profile…');
   try{
-    const{data,error}=await socialClient.from('social_profiles').update({display_name,bio,username}).eq('user_id',state.user.id).select().single();
+    const{data,error}=await socialClient.from('social_profiles').update({display_name,bio,username,location_city:location_city||null,discover_nearby}).eq('user_id',state.user.id).select().single();
     if(error)throw error;
     state.profile=data;$('profileDialog').close();renderMiniProfile();await openProfile(data.username);
   }catch(error){message('profileMessage',error.message||'Could not save your profile.');}
