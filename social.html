@@ -159,10 +159,10 @@
       event.preventDefault();
       if (!window.__aivantaSocialReady) {
         const status = document.getElementById('authMessage');
-        if (status) status.textContent = 'AIVANTA is still connecting. Please wait a moment and try again.';
+        if (status) status.textContent = 'Supabase is still loading. Please wait a moment; if this message remains, the SDK could not be loaded.';
       }
     }, true);
-    // Surface startup failures instead of leaving the auth form stuck in a loading state.
+    // Surface startup failures instead of leaving the auth form stuck.
     window.addEventListener('error', function(event) {
       if (!window.__aivantaSocialReady && event && event.message) {
         const status = document.getElementById('authMessage');
@@ -170,33 +170,37 @@
       }
     });
     (function loadSocialApp() {
+      // Use the documented UMD entry first, then pinned UMD file URLs as fallbacks.
       const sources = [
-        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
-        'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
+        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+        'https://unpkg.com/@supabase/supabase-js@2',
+        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0/dist/umd/supabase.js',
+        'https://unpkg.com/@supabase/supabase-js@2.110.0/dist/umd/supabase.js'
       ];
       function loadApp() {
         const app = document.createElement('script');
-        app.src = 'social.js?v=20261216-authfix2';
+        app.src = 'social.js?v=20261217-authfix3';
         app.onload = function() {
           if (!window.__aivantaSocialReady) {
             const status = document.getElementById('authMessage');
-            if (status) status.textContent = 'AIVANTA app loaded but could not initialize. Please retry in a moment.';
+            if (status) status.textContent = 'Social app script loaded but initialization failed. Check the JavaScript error and retry.';
           }
         };
         app.onerror = function() {
           const status = document.getElementById('authMessage');
-          if (status) status.textContent = 'AIVANTA app script could not load. Please reload the page.';
+          if (status) status.textContent = 'Could not load social.js from this site. Please contact support.';
         };
         document.body.appendChild(app);
       }
       function loadSdk(index) {
         if (index >= sources.length) {
           const status = document.getElementById('authMessage');
-          if (status) status.textContent = 'Supabase connection library could not load. Check your connection and retry.';
+          if (status) status.textContent = 'Could not load Supabase SDK from either CDN. Try another network or disable content blockers.';
           return;
         }
         const sdk = document.createElement('script');
         sdk.src = sources[index];
+        sdk.crossOrigin = 'anonymous';
         sdk.onload = function() {
           if (window.supabase && typeof window.supabase.createClient === 'function') {
             loadApp();
