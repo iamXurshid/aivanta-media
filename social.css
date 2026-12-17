@@ -378,3 +378,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .reel-meta{left:15px;bottom:58px}
  .reel-side-actions{right:10px;bottom:78px}
 }
+
+.reel-dimensions{color:#fff;font-size:9px;white-space:nowrap;text-shadow:0 1px 5px #000}
