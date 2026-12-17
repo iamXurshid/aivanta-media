@@ -55,3 +55,10 @@ AIVANTA Social is a unified creator and community product inside the existing AI
 - For You ranks a bounded recent candidate pool using followed creators, recent creator and format affinities, engagement, freshness, seen-post penalties and a light creator-diversity adjustment.
 - If the event migration is not applied or signals cannot be read, the client falls back to engagement and recency ranking.
 - This is an explainable rules-based recommender, not a trained machine-learning model. Signal weights can be tuned after observing real usage.
+
+
+## Reels Studio (Phase 1)
+- Media selection shows a local preview, filename, file size, MIME type, video dimensions, orientation and duration before publishing.
+- Creators can scrub a video to a frame and save a JPEG cover image to the existing creator-scoped storage bucket.
+- The optional `media_thumbnail_url` column stores the public cover URL; feed and Reels players use it as the video poster.
+- Original video files remain unchanged. This phase does not transcode, compress, or generate adaptive streams.

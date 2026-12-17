@@ -104,6 +104,11 @@
       <label id="postTitleWrap" hidden>Title<input id="postTitle" maxlength="180" placeholder="Give it a title"></label>
       <label>Your story<textarea id="postBody" rows="5" maxlength="20000" placeholder="What's on your mind?"></textarea></label>
       <label id="mediaField" hidden>Media file<input id="postMedia" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><span class="field-hint" id="mediaHint">Images and videos up to 100 MB.</span></label>
+      <section id="mediaStudio" class="media-studio" hidden aria-live="polite">
+        <div class="media-studio-preview"><img id="mediaImagePreview" alt="Selected image preview" hidden><video id="mediaVideoPreview" playsinline muted preload="metadata" hidden></video><div id="mediaPreviewEmpty">Your media preview appears here</div></div>
+        <div class="media-studio-details"><strong id="mediaFileName">No media selected</strong><span id="mediaFileMeta">Choose a file to inspect its format and dimensions.</span><span id="mediaFormatHint"></span></div>
+        <div id="coverTools" class="cover-tools" hidden><label>Choose cover frame<input id="coverFrame" type="range" min="0" max="100" value="0" step="1"></label><button type="button" id="captureCover" class="secondary-button">Use this frame as cover</button><div id="coverStatus" class="field-hint">Move the slider to choose a frame.</div></div>
+      </section>
       <label id="sourceField" hidden>Source URL<input id="postSource" type="url" placeholder="https://"></label>
       <label>Who can see this?<select id="postVisibility"><option value="public">Everyone</option><option value="followers">Followers</option><option value="private">Only me</option></select></label>
       <div class="upload-progress" id="uploadProgress" hidden><span></span></div>
