@@ -56,9 +56,10 @@
 
       <section id="socialContent" hidden>
         <div class="feed-tabs" id="feedTabs">
-          <button class="feed-tab active" data-feed="for-you">Signal</button>
-          <button class="feed-tab" data-feed="following">Circle</button>
-          <button class="feed-tab" data-feed="latest">Fresh</button>
+          <button class="feed-tab active" data-feed="for-you">For You</button>
+          <button class="feed-tab" data-feed="following">Following</button>
+          <button class="feed-tab" data-feed="latest">Latest</button>
+          <button class="feed-tab" data-feed="nearby">Nearby</button>
         </div>
         <div id="storiesStrip" class="stories-strip" aria-label="Creators to discover"></div>
         <div class="composer-teaser" id="composerTeaser">
@@ -118,6 +119,8 @@
       <label>Display name<input id="profileDisplayName" maxlength="60" required placeholder="How people see you"></label>
       <label>Username<input id="profileUsername" minlength="3" maxlength="24" pattern="[a-z0-9_]{3,24}" required placeholder="your_handle"><span class="field-hint">3–24 lowercase letters, numbers or underscores.</span></label>
       <label>About you<textarea id="profileBio" rows="4" maxlength="280" placeholder="A short introduction (up to 280 characters)"></textarea></label>
+      <label>City or area (optional)<input id="profileCity" maxlength="80" placeholder="e.g. Tashkent"></label>
+      <label class="location-consent"><input id="profileNearby" type="checkbox"><span>Show my profile in Nearby discovery. Only my chosen city is used, never precise GPS.</span></label>
       <p class="form-message" id="profileMessage" role="status"></p>
       <div class="dialog-actions"><button type="button" class="secondary-button" data-close-dialog>Cancel</button><button type="submit" class="primary-button" id="saveProfile">Save profile</button></div>
     </form>
