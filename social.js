@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const socialClient=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY);
-const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null};
+const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null,recommendationEvents:new Set(),feedObserver:null};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'A').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const timeAgo=v=>{const n=Math.max(0,Date.now()-new Date(v).getTime())/1000;if(n<60)return 'just now';if(n<3600)return Math.floor(n/60)+'m';if(n<86400)return Math.floor(n/3600)+'h';if(n<604800)return Math.floor(n/86400)+'d';return new Date(v).toLocaleDateString()};
@@ -9,7 +9,7 @@ const safeHttpUrl=value=>{try{const url=new URL(value);return ['http:','https:']
 function message(id,text){$(id).textContent=text}
 function setAuthMode(mode){state.authMode=mode;document.querySelectorAll('[data-auth-mode]').forEach(b=>b.classList.toggle('active',b.dataset.authMode===mode));$('displayNameWrap').hidden=mode!=='signup';$('authSubmit').textContent=mode==='signup'?'Create account':'Log in';message('authMessage','')}
 document.querySelectorAll('[data-auth-mode]').forEach(b=>b.addEventListener('click',()=>setAuthMode(b.dataset.authMode)));
-$('authForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('authEmail').value.trim(),password=$('authPassword').value;const btn=$('authSubmit');btn.disabled=true;message('authMessage',state.authMode==='signup'?'Creating your account…':'Signing you in…');try{let result;if(state.authMode==='signup')result=await socialClient.auth.signUp({email,password,options:{data:{display_name:$('authName').value.trim()||email.split('@')[0]}}});else result=await socialClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(state.authMode==='signup'&&!result.data.session){message('authMessage','Account created. Check your email to confirm it, then log in here.');return}state.user=result.data.user;await boot()}catch(error){message('authMessage',error.message||'Could not authenticate.')}finally{btn.disabled=false}});
+$('authForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('authEmail').value.trim(),password=$('authPassword').value;const btn=$('authSubmit');btn.disabled=true;message('authMessage',state.authMode==='signup'?'Creating your account…':'Signing you in…');try{let result;if(state.authMode==='signup')result=await socialClient.auth.signUp({email,password,options:{data:{display_name:$('authName').value.trim()||email.split('@')[0]}}});else result=await socialClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(state.authMode==='signup'&&!result.data.session){message('authMessage','Account created. Check your email to confirm it, then log in here.');return}state.user=result.data.user;state.recommendationEvents=new Set();state.recommendationSignalsCache=null;state.followedIds=[];await boot()}catch(error){message('authMessage',error.message||'Could not authenticate.')}finally{btn.disabled=false}});
 window.__aivantaSocialReady=true;
 $('accountButton').addEventListener('click',async()=>{if(state.user){if(confirm('Sign out of AIVANTA?'))await socialClient.auth.signOut()}else $('authEmail').focus()});
 async function boot(){const{data:{session}}=await socialClient.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;document.querySelector('.mobile-nav').hidden=!state.user;if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();maybeShowOnboarding();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();const startupTasks=await Promise.allSettled([loadStories(),loadFeed(),loadNotifications()]);
@@ -69,6 +69,96 @@ $('postForm').addEventListener('submit',async e=>{e.preventDefault();if(!state.u
 const btn=$('publishPost');btn.disabled=true;message('postMessage','Preparing your post…');let mediaPath=null,mediaUrl=null;try{if(file){const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'');mediaPath=state.user.id+'/'+crypto.randomUUID()+'.'+ext;$('uploadProgress').hidden=false;const{error:uploadError}=await socialClient.storage.from('aivanta-social').upload(mediaPath,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});if(uploadError)throw uploadError;mediaUrl=socialClient.storage.from('aivanta-social').getPublicUrl(mediaPath).data.publicUrl}
 message('postMessage','Publishing…');const{error}=await socialClient.from('social_posts').insert({author_id:state.user.id,post_type:type,body,title:title||null,media_path:mediaPath,media_url:mediaUrl,media_mime:file?.type||null,media_size:file?.size||null,source_url:$('postSource').value.trim()||null,visibility:$('postVisibility').value,status:'published'});if(error){if(mediaPath)await socialClient.storage.from('aivanta-social').remove([mediaPath]);throw error}$('composerDialog').close();await loadFeed(true);message('postMessage','Your post is live.')}catch(error){message('postMessage',error.message||'Upload failed.')}finally{btn.disabled=false;$('uploadProgress').hidden=true}});
 async function loadStories(){const{data,error}=await socialClient.from('social_profiles').select('user_id,username,display_name').order('created_at',{ascending:false}).limit(14);if(error)return;$('storiesStrip').innerHTML=(data||[]).map(p=>'<button class="story-bubble" data-profile="'+esc(p.username)+'"><span class="story-ring"><span>'+esc(initials(p.display_name))+'</span></span>'+esc(p.display_name.split(' ')[0])+'</button>').join('');$('storiesStrip').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}
+
+const recommendationEventWeight={impression:.1,view_3s:1,watch_25:1.5,watch_50:2,watch_95:3,like:4,comment:5,share:5,save:6,skip:-2,hide:-8};
+async function recordRecommendationEvent(postId,eventType,watchMs=0){
+  if(!state.user||!postId||!recommendationEventWeight.hasOwnProperty(eventType))return;
+  const key=postId+':'+eventType;
+  if(state.recommendationEvents.has(key))return;
+  state.recommendationEvents.add(key);
+  const{error}=await socialClient.from('social_recommendation_events').insert({user_id:state.user.id,post_id:postId,event_type:eventType,watch_ms:Math.max(0,Math.min(3600000,Math.round(watchMs||0)))});
+  if(error){state.recommendationEvents.delete(key);console.warn('Recommendation event was not stored:',error.message)}else state.recommendationSignalsCache=null;
+}
+function observeFeedEngagement(){
+  if(state.feedObserver)state.feedObserver.disconnect();
+  if(!('IntersectionObserver'in window))return;
+  state.feedObserver=new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{
+      const card=entry.target,postId=card.dataset.post;
+      if(!postId)return;
+      if(entry.isIntersecting&&entry.intersectionRatio>=.55){
+        recordRecommendationEvent(postId,'impression');
+        if(!card.dataset.viewTimer&&!state.recommendationEvents.has(postId+':view_3s')){
+          card.dataset.viewTimer='1';
+          setTimeout(()=>{
+            delete card.dataset.viewTimer;
+            if(card.isConnected&&card.getBoundingClientRect().top<innerHeight&&card.getBoundingClientRect().bottom>0)recordRecommendationEvent(postId,'view_3s');
+          },3000);
+        }
+        const video=card.querySelector('video');
+        if(video&&!video.dataset.recommendationBound){
+          video.dataset.recommendationBound='1';
+          const milestones=[25,50,95];
+          video.addEventListener('timeupdate',()=>{
+            if(!video.duration||!Number.isFinite(video.duration))return;
+            const pct=video.currentTime/video.duration*100;
+            milestones.forEach(mark=>{if(pct>=mark)recordRecommendationEvent(postId,'watch_'+mark,video.currentTime*1000)});
+          });
+        }
+      }else if(card.dataset.viewTimer){delete card.dataset.viewTimer;if(state.recommendationEvents.has(postId+':impression')&&!state.recommendationEvents.has(postId+':view_3s'))recordRecommendationEvent(postId,'skip')}
+    });
+  },{threshold:[.55,.8]});
+  document.querySelectorAll('#feed .post-card').forEach(card=>state.feedObserver.observe(card));
+}
+async function buildRecommendationSignals(followedIds){
+  if(state.recommendationSignalsCache)return state.recommendationSignalsCache;
+  const signals={authors:new Map(),types:new Map(),seen:new Map()};
+  const{data:events,error}=await socialClient.from('social_recommendation_events').select('post_id,event_type,watch_ms,created_at').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(500);
+  if(error)throw error;
+  const history=events||[];
+  const postIds=[...new Set(history.map(e=>e.post_id).filter(Boolean))];
+  let historyPosts=[];
+  if(postIds.length){
+    const{data,error:postsError}=await socialClient.from('social_posts').select('id,author_id,post_type').in('id',postIds);
+    if(postsError)throw postsError;
+    historyPosts=data||[];
+  }
+  const meta=new Map(historyPosts.map(p=>[p.id,p]));
+  const now=Date.now();
+  history.forEach(event=>{
+    const post=meta.get(event.post_id);if(!post)return;
+    const ageDays=Math.max(0,(now-new Date(event.created_at).getTime())/86400000);
+    const decay=Math.exp(-ageDays/10);
+    const weight=(recommendationEventWeight[event.event_type]??0)*decay;
+    signals.authors.set(post.author_id,(signals.authors.get(post.author_id)||0)+weight);
+    signals.types.set(post.post_type,(signals.types.get(post.post_type)||0)+weight);
+    if(event.event_type==='impression'||event.event_type==='view_3s')signals.seen.set(post.id,(signals.seen.get(post.id)||0)+(event.event_type==='view_3s'?2:1)*decay);else if(event.event_type==='skip')signals.seen.set(post.id,(signals.seen.get(post.id)||0)+5*decay);
+  });
+  signals.followed=new Set(followedIds||[]);
+  state.recommendationSignalsCache=signals;
+  return signals;
+}
+function rankRecommendedPosts(posts,signals){
+  const now=Date.now(),remaining=posts.map(post=>{
+    const ageHours=Math.max(0,(now-new Date(post.published_at||post.created_at).getTime())/3600000);
+    const popularity=Math.log1p(Number(post.like_count||0))*1.7+Math.log1p(Number(post.comment_count||0))*2.2+Math.log1p(Number(post.view_count||0))*.45;
+    const creatorAffinity=Math.min(12,signals.authors.get(post.author_id)||0);
+    const formatAffinity=Math.min(7,signals.types.get(post.post_type)||0);
+    const seenPenalty=Math.min(5,signals.seen.get(post.id)||0);
+    const followBoost=signals.followed.has(post.author_id)?5:0;
+    const freshness=5*Math.exp(-ageHours/48);
+    return {...post,_recommendationScore:followBoost+creatorAffinity+formatAffinity+popularity+freshness-seenPenalty};
+  });
+  const ranked=[];
+  while(remaining.length&&ranked.length<remaining.length){
+    remaining.sort((a,b)=>b._recommendationScore-a._recommendationScore);
+    const next=remaining.shift();ranked.push(next);
+    // Small creator-diversity penalty: avoid a feed dominated by one account.
+    remaining.forEach(item=>{if(item.author_id===next.author_id)item._recommendationScore-=2.5});
+  }
+  return ranked;
+}
+
 let feedRequestId=0;
 async function loadFeed(reset=true,force=false){
   const feedKey=state.feed;
@@ -104,7 +194,7 @@ async function loadFeed(reset=true,force=false){
       const ids=(locals||[]).map(x=>x.user_id);
       query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
     }else if(feedKey==='for-you'){
-      query=query.order('published_at',{ascending:false}).limit(60);
+      query=query.order('published_at',{ascending:false}).limit(100);
     }else{
       query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
     }
@@ -113,13 +203,15 @@ async function loadFeed(reset=true,force=false){
     if(error)throw error;
     let posts=await hydratePosts(data||[]);
     if(feedKey==='for-you'&&posts.length){
-      const followSet=new Set(followedIds);
-      const now=Date.now();
-      posts=posts.map(p=>({...p,_rank:(followSet.has(p.author_id)?1000:0)+Math.log1p(Number(p.like_count||0))*5+Math.log1p(Number(p.comment_count||0))*7+Math.log1p(Number(p.view_count||0))*1.5+Math.max(0,72-(now-new Date(p.published_at||p.created_at).getTime())/3600000)*.35}))
-        .sort((a,b)=>b._rank-a._rank).slice(state.offset,state.offset+10);
-    }else if(feedKey==='for-you'){
-      posts=posts.slice(state.offset,state.offset+10);
-    }
+      try{
+        const signals=await buildRecommendationSignals(followedIds);
+        posts=rankRecommendedPosts(posts,signals).slice(state.offset,state.offset+10);
+      }catch(recommendationError){
+        console.warn('AIVANTA recommendation fallback:',recommendationError.message);
+        posts=posts.map(p=>({...p,_recommendationScore:Math.log1p(Number(p.like_count||0))*2+Math.log1p(Number(p.comment_count||0))*2+Math.max(0,72-(Date.now()-new Date(p.published_at||p.created_at).getTime())/3600000)*.3}))
+          .sort((a,b)=>b._recommendationScore-a._recommendationScore).slice(state.offset,state.offset+10);
+      }
+    }else if(feedKey==='for-you'){posts=posts.slice(state.offset,state.offset+10)}
     const {data:likes,error:likesError}=posts.length
       ?await socialClient.from('social_likes').select('post_id').eq('user_id',state.user.id).in('post_id',posts.map(p=>p.id))
       :{data:[],error:null};
@@ -127,14 +219,14 @@ async function loadFeed(reset=true,force=false){
     if(requestId!==feedRequestId)return;
     const liked=new Set((likes||[]).map(x=>x.post_id));
     state.offset+=posts.length;
-    state.hasMore=feedKey==='for-you'?state.offset<60&&posts.length===10:posts.length===10;
+    state.hasMore=feedKey==='for-you'?state.offset<100&&posts.length===10:posts.length===10;
     if(reset&&state.feedLoadedFor!==feedKey)$('feed').innerHTML='';
     if(!posts.length&&reset&&!hasVisiblePosts){
       $('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';
     }else if(posts.length){
       if(reset)$('feed').innerHTML='';
       $('feed').insertAdjacentHTML('beforeend',posts.map(p=>postCard(p,liked.has(p.id))).join(''));
-      bindPostActions();
+      bindPostActions();observeFeedEngagement();
     }
     state.feedLoaded=true;
     state.feedLoadedFor=feedKey;
@@ -184,9 +276,15 @@ function bindReelPlayers(){
       const video=entry.target.querySelector('video');
       if(!video)return;
       if(entry.isIntersecting&&entry.intersectionRatio>.72){
+        const postId=entry.target.dataset.post;
+        recordRecommendationEvent(postId,'impression');
+        if(!entry.target.dataset.reelViewTimer&&!state.recommendationEvents.has(postId+':view_3s')){
+          entry.target.dataset.reelViewTimer='1';
+          setTimeout(()=>{delete entry.target.dataset.reelViewTimer;if(entry.target.isConnected&&entry.target.getBoundingClientRect().top<innerHeight&&entry.target.getBoundingClientRect().bottom>0)recordRecommendationEvent(postId,'view_3s')},3000);
+        }
         cards.forEach(card=>{const other=card.querySelector('video');if(other&&other!==video)other.pause()});
         video.play().catch(()=>{});
-      }else video.pause();
+      }else{delete entry.target.dataset.reelViewTimer;if(state.recommendationEvents.has(entry.target.dataset.post+':impression')&&!state.recommendationEvents.has(entry.target.dataset.post+':view_3s'))recordRecommendationEvent(entry.target.dataset.post,'skip');video.pause();}
     });
   },{threshold:[.25,.72,.9]});
   cards.forEach(card=>state.reelObserver.observe(card));
@@ -200,7 +298,7 @@ function bindReelPlayers(){
   });
   $('momentsFeed').querySelectorAll('[data-player-progress]').forEach(input=>{
     const video=input.closest('.moment-card').querySelector('video');
-    video.addEventListener('timeupdate',()=>{if(!input.matches(':active')&&video.duration)input.value=String(video.currentTime/video.duration*100)});
+    video.addEventListener('timeupdate',()=>{if(!input.matches(':active')&&video.duration)input.value=String(video.currentTime/video.duration*100);if(video.duration){const pct=video.currentTime/video.duration*100,postId=input.closest('.moment-card').dataset.post;[25,50,95].forEach(mark=>{if(pct>=mark)recordRecommendationEvent(postId,'watch_'+mark,video.currentTime*1000)})}});
     input.addEventListener('input',()=>{if(video.duration)video.currentTime=video.duration*Number(input.value)/100});
   });
   cards.forEach(card=>{
@@ -211,9 +309,9 @@ function bindReelPlayers(){
 }
 
 function postCard(p,liked=false){const author=p.social_profiles||{},type=p.post_type;let media='';if(p.media_url){if(p.media_mime?.startsWith('video/'))media='<video class="post-media '+(type==='video'?'long-video':'video')+'" src="'+esc(p.media_url)+'" controls playsinline preload="none"></video>';else media='<img class="post-media" src="'+esc(p.media_url)+'" alt="" loading="lazy">'}const title=p.title?'<h3 class="post-title">'+esc(p.title)+'</h3>':'';const safeSource=safeHttpUrl(p.source_url);const source=safeSource?'<a class="post-source" href="'+esc(safeSource)+'" target="_blank" rel="noopener noreferrer">Open source ↗</a>':'';return '<article class="post-card" data-post="'+p.id+'"><div class="post-head"><button class="post-avatar" data-profile="'+esc(author.username||'')+'">'+esc(initials(author.display_name))+'</button><div class="post-author"><strong><a href="'+profileUrl(author.username||'')+'">'+esc(author.display_name||'AIVANTA Creator')+'</a> '+(author.is_verified?'✦':'')+'</strong><span>@'+esc(author.username||'creator')+' · '+timeAgo(p.published_at)+'</span></div><span class="post-more">'+esc(type.toUpperCase())+'</span></div>'+title+(p.body?'<div class="post-copy">'+esc(p.body)+'</div>':'')+media+source+'<div class="post-actions"><button class="post-action '+(liked?'active':'')+'" data-action="like" data-id="'+p.id+'"><span>♥</span> '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'"><span>♡</span> '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'"><span>↗</span> Share</button><button class="post-action" data-action="bookmark" data-id="'+p.id+'"><span>▤</span></button></div></article>'}
-function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(result.error.message);return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n}else if(action==='comments')openComments(id);else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(r.error.message);else b.classList.toggle('active',!data)}})})}
+function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(result.error.message);return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n;if(!exists)recordRecommendationEvent(id,'like')}else if(action==='comments'){openComments(id)}else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);recordRecommendationEvent(id,'share');b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(r.error.message);else{b.classList.toggle('active',!data);if(!data)recordRecommendationEvent(id,'save')}}})})}
 let activeCommentPost=null;async function openComments(id){activeCommentPost=id;$('commentsDialog').showModal();$('commentsList').innerHTML='<div class="loading-card">Loading comments…</div>';const{data,error}=await socialClient.from('social_comments').select('*').eq('post_id',id).eq('status','published').order('created_at',{ascending:true}).limit(100);const comments=data||[];const ids=[...new Set(comments.map(c=>c.author_id))];const{data:authors}=ids.length?await socialClient.from('social_profiles').select('user_id,display_name').in('user_id',ids):{data:[]};const byId=new Map((authors||[]).map(a=>[a.user_id,a]));$('commentsList').innerHTML=error?'<div class="empty-card">Could not load comments.</div>':comments.map(c=>'<div class="comment-item"><div class="post-avatar">'+esc(initials(byId.get(c.author_id)?.display_name))+'</div><div class="comment-body"><small>'+esc(byId.get(c.author_id)?.display_name||'Creator')+' · '+timeAgo(c.created_at)+'</small>'+esc(c.body)+'</div></div>').join('')||'<div class="empty-card">No comments yet. Start the conversation.</div>'}
-$('commentForm').addEventListener('submit',async e=>{e.preventDefault();const body=$('commentInput').value.trim();if(!body||!activeCommentPost)return;const{error}=await socialClient.from('social_comments').insert({post_id:activeCommentPost,author_id:state.user.id,body});if(error){alert(error.message);return}$('commentInput').value='';await openComments(activeCommentPost);await loadFeed(true)});
+$('commentForm').addEventListener('submit',async e=>{e.preventDefault();const body=$('commentInput').value.trim();if(!body||!activeCommentPost)return;const{error}=await socialClient.from('social_comments').insert({post_id:activeCommentPost,author_id:state.user.id,body});if(error){alert(error.message);return}recordRecommendationEvent(activeCommentPost,'comment');$('commentInput').value='';await openComments(activeCommentPost);await loadFeed(true)});
 async function openProfile(username){
   const root=$('profileView');
   if(!username){root.innerHTML='<div class="empty-card">Profile not found. Please try again.</div>';return}
@@ -268,6 +366,7 @@ async function openProfile(username){
           errorBox.textContent=result.error.message||'Could not update follow status.';
           return;
         }
+        state.followedIds=[];state.recommendationSignalsCache=null;state.feedLoaded=false;
         await openProfile(username);
       });
     }
@@ -326,6 +425,6 @@ $('notificationsButton').addEventListener('click',()=>navigate('notifications'))
 $('globalSearch').addEventListener('input',()=>{clearTimeout(state.searchTimer);state.searchTimer=setTimeout(()=>searchEverywhere($('globalSearch').value.trim()),300)});
 async function searchEverywhere(q){if(!q)return;const safeQ=q.replace(/[%,()]/g,' ').trim();if(!safeQ)return;const[{data:names},{data:handles}]=await Promise.all([socialClient.from('social_profiles').select('username,display_name').ilike('display_name','%'+safeQ+'%').limit(10),socialClient.from('social_profiles').select('username,display_name').ilike('username','%'+safeQ+'%').limit(10)]);const people=[...(names||[]),...(handles||[])].filter((p,i,a)=>a.findIndex(x=>x.username===p.username)===i).slice(0,15);if(people.length){$('creatorGrid').innerHTML=people.map(p=>'<article class="creator-card"><div class="creator-avatar">'+esc(initials(p.display_name))+'</div><strong>'+esc(p.display_name)+'</strong><small>@'+esc(p.username)+'</small><button class="text-button" data-profile="'+esc(p.username)+'">View profile ↗</button></article>').join('');state.view='explore';$('socialContent').hidden=true;$('profileView').hidden=true;$('exploreView').hidden=false;$('savedView').hidden=true;$('notificationsView').hidden=true;$('viewTitle').textContent='Explore';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view==='explore'));$('creatorGrid').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}else{const{data:raw}=await socialClient.from('social_posts').select('*').eq('status','published').ilike('body','%'+safeQ+'%').limit(20);const posts=await hydratePosts(raw||[]);$('feed').innerHTML=posts.map(p=>postCard(p,false)).join('')||'<div class="empty-card">No results found.</div>';state.view='home';$('socialContent').hidden=false;$('profileView').hidden=true;$('exploreView').hidden=true;$('savedView').hidden=true;$('notificationsView').hidden=true;bindPostActions()}}
 let observer;if('IntersectionObserver'in window){observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&state.view==='home'&&state.hasMore&&!state.loading)loadFeed(false)},{rootMargin:'400px'});observer.observe($('feedSentinel'))}
-socialClient.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){state.user=null;state.profile=null;boot().catch(error=>console.error('AIVANTA sign-out refresh failed:',error))}});
+socialClient.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){state.user=null;state.profile=null;state.recommendationEvents=new Set();state.recommendationSignalsCache=null;state.followedIds=[];boot().catch(error=>console.error('AIVANTA sign-out refresh failed:',error))}});
 $('quickMediaInput').addEventListener('change',()=>{const file=$('quickMediaInput').files[0];if(!file)return;openComposer(file.type.startsWith('image/')?'photo':'reel');const transfer=new DataTransfer();transfer.items.add(file);$('postMedia').files=transfer.files});
 boot().catch(error=>{console.error(error);$('authCard').hidden=false;message('authMessage','AIVANTA Social is not ready yet. Apply the social database migration and reload.')});

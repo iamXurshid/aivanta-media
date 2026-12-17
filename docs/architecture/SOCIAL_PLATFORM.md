@@ -47,3 +47,11 @@ AIVANTA Social is a unified creator and community product inside the existing AI
 - The overview summarizes published post count, likes, comments, follower/following counts, content-type mix, and recent publishing history using existing RLS-protected tables.
 - Views and reach are deliberately excluded until trustworthy view tracking is implemented; the UI states this limitation rather than presenting misleading numbers.
 - No new database migration is required.
+
+
+## Recommendation Engine v2
+- First-party preference signals are stored in `social_recommendation_events`, scoped by RLS to the signed-in user.
+- Events include meaningful views, video watch milestones, likes, comments, shares and saves; no precise location or cross-site tracking is collected.
+- For You ranks a bounded recent candidate pool using followed creators, recent creator and format affinities, engagement, freshness, seen-post penalties and a light creator-diversity adjustment.
+- If the event migration is not applied or signals cannot be read, the client falls back to engagement and recency ranking.
+- This is an explainable rules-based recommender, not a trained machine-learning model. Signal weights can be tuned after observing real usage.
