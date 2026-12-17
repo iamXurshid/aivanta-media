@@ -109,12 +109,6 @@ async function loadFeed(reset=true,force=false){
       query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
     }
     if(feedKey==='reels')query=query.eq('post_type','reel');
-    if(feedKey==='following'){
-      const {data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);
-      if(fErr)throw fErr;
-      const ids=(follows||[]).map(x=>x.following_id);
-      query=ids.length?query.in('author_id',ids):query.eq('author_id','00000000-0000-0000-0000-000000000000');
-    }
     const {data,error}=await query;
     if(error)throw error;
     let posts=await hydratePosts(data||[]);
@@ -171,8 +165,9 @@ async function loadMoments(){
       const author=p.social_profiles||{};
       return '<article class="moment-card" data-post="'+p.id+'"><video class="reel-video" src="'+esc(p.media_url)+'" muted playsinline webkit-playsinline preload="metadata" loop></video><button class="reel-play-toggle" data-player-action="toggle" aria-label="Play or pause">▶</button><div class="reel-gradient"></div><div class="reel-meta"><a href="'+profileUrl(author.username||'')+'">@'+esc(author.username||'creator')+'</a><p>'+esc(p.body||'')+'</p></div><div class="reel-side-actions"><button class="post-action '+(liked.has(p.id)?'active':'')+'" data-action="like" data-id="'+p.id+'">♥ <small>'+Number(p.like_count||0)+'</small></button><button class="post-action" data-action="comments" data-id="'+p.id+'">● <small>Comment</small></button><button class="post-action" data-action="share" data-id="'+p.id+'">↗ <small>Share</small></button></div><div class="reel-controls"><button data-player-action="mute">Sound on</button><input data-player-progress type="range" min="0" max="100" value="0" aria-label="Video progress"><button data-player-action="fullscreen">⛶</button></div></article>';
     }).join('');
-    bindPostActions();bindReelPlayers();
+    bindPostActions();bindReelPlayers();state.momentsLoaded=true;
   }catch(error){
+    state.momentsLoaded=false;
     console.error('AIVANTA Moments load failed:',error);
     if(requestId===momentsRequestId)root.innerHTML='<div class="empty-card">Moments could not load. '+esc(error.message||'Check your connection and try again.')+' <button class="secondary-button" id="retryMoments">Try again</button></div>';
     $('retryMoments')?.addEventListener('click',loadMoments);
