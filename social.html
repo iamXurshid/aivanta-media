@@ -86,7 +86,12 @@
   </div>
 
   <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button class="active" data-view="home"><span>⌂</span>Home</button><button data-view="reels"><span>✦</span>Moments</button><button id="mobileCreate"><span>＋</span>Create</button><button data-view="explore"><span>⌕</span>Discover</button><button data-view="profile"><span>◉</span>Profile</button><button data-view="studio"><span>▥</span>Studio</button>
+    <button class="mobile-nav-item active" data-view="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 10.5 8.5-7 8.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3.5 19.5z"/><path d="M9 21v-7h6v7"/></svg><span class="mobile-nav-label">Home</span></button>
+    <button class="mobile-nav-item" data-view="reels" aria-label="Moments"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="m10 8 5 4-5 4z"/></svg><span class="mobile-nav-label">Moments</span></button>
+    <button class="mobile-nav-create" id="mobileCreate" aria-label="Create post"><span class="mobile-create-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="mobile-nav-label">Create</span></button>
+    <button class="mobile-nav-item" data-view="explore" aria-label="Discover"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><span class="mobile-nav-label">Discover</span></button>
+    <button class="mobile-nav-item" data-view="profile" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span class="mobile-nav-label">Profile</span></button>
+    <button class="mobile-nav-item" data-view="studio" aria-label="Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M8 16v-4m4 4V8m4 8v-6"/></svg><span class="mobile-nav-label">Studio</span></button>
   </nav>
 
   <dialog id="composerDialog" class="composer-dialog">
