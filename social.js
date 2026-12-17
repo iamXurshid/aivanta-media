@@ -105,7 +105,7 @@ function observeFeedEngagement(){
             milestones.forEach(mark=>{if(pct>=mark)recordRecommendationEvent(postId,'watch_'+mark,video.currentTime*1000)});
           });
         }
-      }else if(card.dataset.viewTimer){delete card.dataset.viewTimer}
+      }else if(card.dataset.viewTimer){delete card.dataset.viewTimer;if(state.recommendationEvents.has(postId+':impression')&&!state.recommendationEvents.has(postId+':view_3s'))recordRecommendationEvent(postId,'skip')}
     });
   },{threshold:[.55,.8]});
   document.querySelectorAll('#feed .post-card').forEach(card=>state.feedObserver.observe(card));
@@ -194,7 +194,7 @@ async function loadFeed(reset=true,force=false){
       const ids=(locals||[]).map(x=>x.user_id);
       query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
     }else if(feedKey==='for-you'){
-      query=query.order('published_at',{ascending:false}).limit(60);
+      query=query.order('published_at',{ascending:false}).limit(100);
     }else{
       query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
     }
@@ -219,7 +219,7 @@ async function loadFeed(reset=true,force=false){
     if(requestId!==feedRequestId)return;
     const liked=new Set((likes||[]).map(x=>x.post_id));
     state.offset+=posts.length;
-    state.hasMore=feedKey==='for-you'?state.offset<60&&posts.length===10:posts.length===10;
+    state.hasMore=feedKey==='for-you'?state.offset<100&&posts.length===10:posts.length===10;
     if(reset&&state.feedLoadedFor!==feedKey)$('feed').innerHTML='';
     if(!posts.length&&reset&&!hasVisiblePosts){
       $('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';
@@ -284,7 +284,7 @@ function bindReelPlayers(){
         }
         cards.forEach(card=>{const other=card.querySelector('video');if(other&&other!==video)other.pause()});
         video.play().catch(()=>{});
-      }else{delete entry.target.dataset.reelViewTimer;video.pause();}
+      }else{delete entry.target.dataset.reelViewTimer;if(state.recommendationEvents.has(entry.target.dataset.post+':impression')&&!state.recommendationEvents.has(entry.target.dataset.post+':view_3s'))recordRecommendationEvent(entry.target.dataset.post,'skip');video.pause();}
     });
   },{threshold:[.25,.72,.9]});
   cards.forEach(card=>state.reelObserver.observe(card));
@@ -298,7 +298,7 @@ function bindReelPlayers(){
   });
   $('momentsFeed').querySelectorAll('[data-player-progress]').forEach(input=>{
     const video=input.closest('.moment-card').querySelector('video');
-    video.addEventListener('timeupdate',()=>{if(!input.matches(':active')&&video.duration)input.value=String(video.currentTime/video.duration*100);if(video.duration){const pct=video.currentTime/video.duration*100;[25,50,95].forEach(mark=>{if(pct>=mark)recordRecommendationEvent(card.dataset.post,'watch_'+mark,video.currentTime*1000)})}});
+    video.addEventListener('timeupdate',()=>{if(!input.matches(':active')&&video.duration)input.value=String(video.currentTime/video.duration*100);if(video.duration){const pct=video.currentTime/video.duration*100,postId=input.closest('.moment-card').dataset.post;[25,50,95].forEach(mark=>{if(pct>=mark)recordRecommendationEvent(postId,'watch_'+mark,video.currentTime*1000)})}});
     input.addEventListener('input',()=>{if(video.duration)video.currentTime=video.duration*Number(input.value)/100});
   });
   cards.forEach(card=>{
