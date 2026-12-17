@@ -77,7 +77,7 @@ async function recordRecommendationEvent(postId,eventType,watchMs=0){
   if(state.recommendationEvents.has(key))return;
   state.recommendationEvents.add(key);
   const{error}=await socialClient.from('social_recommendation_events').insert({user_id:state.user.id,post_id:postId,event_type:eventType,watch_ms:Math.max(0,Math.min(3600000,Math.round(watchMs||0)))});
-  if(error){state.recommendationEvents.delete(key);console.warn('Recommendation event was not stored:',error.message)}
+  if(error){state.recommendationEvents.delete(key);console.warn('Recommendation event was not stored:',error.message)}else state.recommendationSignalsCache=null;
 }
 function observeFeedEngagement(){
   if(state.feedObserver)state.feedObserver.disconnect();
@@ -87,6 +87,7 @@ function observeFeedEngagement(){
       const card=entry.target,postId=card.dataset.post;
       if(!postId)return;
       if(entry.isIntersecting&&entry.intersectionRatio>=.55){
+        recordRecommendationEvent(postId,'impression');
         if(!card.dataset.viewTimer&&!state.recommendationEvents.has(postId+':view_3s')){
           card.dataset.viewTimer='1';
           setTimeout(()=>{
@@ -110,6 +111,7 @@ function observeFeedEngagement(){
   document.querySelectorAll('#feed .post-card').forEach(card=>state.feedObserver.observe(card));
 }
 async function buildRecommendationSignals(followedIds){
+  if(state.recommendationSignalsCache)return state.recommendationSignalsCache;
   const signals={authors:new Map(),types:new Map(),seen:new Map()};
   const{data:events,error}=await socialClient.from('social_recommendation_events').select('post_id,event_type,watch_ms,created_at').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(500);
   if(error)throw error;
@@ -119,7 +121,7 @@ async function buildRecommendationSignals(followedIds){
   if(postIds.length){
     const{data,error:postsError}=await socialClient.from('social_posts').select('id,author_id,post_type').in('id',postIds);
     if(postsError)throw postsError;
-    historyPosts=postsError?[]:(posts||[]);
+    historyPosts=data||[];
   }
   const meta=new Map(historyPosts.map(p=>[p.id,p]));
   const now=Date.now();
@@ -130,9 +132,10 @@ async function buildRecommendationSignals(followedIds){
     const weight=(recommendationEventWeight[event.event_type]??0)*decay;
     signals.authors.set(post.author_id,(signals.authors.get(post.author_id)||0)+weight);
     signals.types.set(post.post_type,(signals.types.get(post.post_type)||0)+weight);
-    signals.seen.set(post.id,(signals.seen.get(post.id)||0)+weight);
+    if(event.event_type==='impression'||event.event_type==='view_3s')signals.seen.set(post.id,(signals.seen.get(post.id)||0)+(event.event_type==='view_3s'?2:1)*decay);else if(event.event_type==='skip')signals.seen.set(post.id,(signals.seen.get(post.id)||0)+5*decay);
   });
   signals.followed=new Set(followedIds||[]);
+  state.recommendationSignalsCache=signals;
   return signals;
 }
 function rankRecommendedPosts(posts,signals){
@@ -141,7 +144,7 @@ function rankRecommendedPosts(posts,signals){
     const popularity=Math.log1p(Number(post.like_count||0))*1.7+Math.log1p(Number(post.comment_count||0))*2.2+Math.log1p(Number(post.view_count||0))*.45;
     const creatorAffinity=Math.min(12,signals.authors.get(post.author_id)||0);
     const formatAffinity=Math.min(7,signals.types.get(post.post_type)||0);
-    const seenPenalty=Math.min(8,signals.seen.get(post.id)||0);
+    const seenPenalty=Math.min(5,signals.seen.get(post.id)||0);
     const followBoost=signals.followed.has(post.author_id)?5:0;
     const freshness=5*Math.exp(-ageHours/48);
     return {...post,_recommendationScore:followBoost+creatorAffinity+formatAffinity+popularity+freshness-seenPenalty};
@@ -273,10 +276,15 @@ function bindReelPlayers(){
       const video=entry.target.querySelector('video');
       if(!video)return;
       if(entry.isIntersecting&&entry.intersectionRatio>.72){
-        recordRecommendationEvent(entry.target.dataset.post,'view_3s');
+        const postId=entry.target.dataset.post;
+        recordRecommendationEvent(postId,'impression');
+        if(!entry.target.dataset.reelViewTimer&&!state.recommendationEvents.has(postId+':view_3s')){
+          entry.target.dataset.reelViewTimer='1';
+          setTimeout(()=>{delete entry.target.dataset.reelViewTimer;if(entry.target.isConnected&&entry.target.getBoundingClientRect().top<innerHeight&&entry.target.getBoundingClientRect().bottom>0)recordRecommendationEvent(postId,'view_3s')},3000);
+        }
         cards.forEach(card=>{const other=card.querySelector('video');if(other&&other!==video)other.pause()});
         video.play().catch(()=>{});
-      }else video.pause();
+      }else{delete entry.target.dataset.reelViewTimer;video.pause();}
     });
   },{threshold:[.25,.72,.9]});
   cards.forEach(card=>state.reelObserver.observe(card));
@@ -301,7 +309,7 @@ function bindReelPlayers(){
 }
 
 function postCard(p,liked=false){const author=p.social_profiles||{},type=p.post_type;let media='';if(p.media_url){if(p.media_mime?.startsWith('video/'))media='<video class="post-media '+(type==='video'?'long-video':'video')+'" src="'+esc(p.media_url)+'" controls playsinline preload="none"></video>';else media='<img class="post-media" src="'+esc(p.media_url)+'" alt="" loading="lazy">'}const title=p.title?'<h3 class="post-title">'+esc(p.title)+'</h3>':'';const safeSource=safeHttpUrl(p.source_url);const source=safeSource?'<a class="post-source" href="'+esc(safeSource)+'" target="_blank" rel="noopener noreferrer">Open source ↗</a>':'';return '<article class="post-card" data-post="'+p.id+'"><div class="post-head"><button class="post-avatar" data-profile="'+esc(author.username||'')+'">'+esc(initials(author.display_name))+'</button><div class="post-author"><strong><a href="'+profileUrl(author.username||'')+'">'+esc(author.display_name||'AIVANTA Creator')+'</a> '+(author.is_verified?'✦':'')+'</strong><span>@'+esc(author.username||'creator')+' · '+timeAgo(p.published_at)+'</span></div><span class="post-more">'+esc(type.toUpperCase())+'</span></div>'+title+(p.body?'<div class="post-copy">'+esc(p.body)+'</div>':'')+media+source+'<div class="post-actions"><button class="post-action '+(liked?'active':'')+'" data-action="like" data-id="'+p.id+'"><span>♥</span> '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'"><span>♡</span> '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'"><span>↗</span> Share</button><button class="post-action" data-action="bookmark" data-id="'+p.id+'"><span>▤</span></button></div></article>'}
-function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(result.error.message);return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n;if(!exists)recordRecommendationEvent(id,'like')}else if(action==='comments'){recordRecommendationEvent(id,'comment');openComments(id)}else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);recordRecommendationEvent(id,'share');b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(r.error.message);else{b.classList.toggle('active',!data);if(!data)recordRecommendationEvent(id,'save')}}})})}
+function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(result.error.message);return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n;if(!exists)recordRecommendationEvent(id,'like')}else if(action==='comments'){openComments(id)}else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);recordRecommendationEvent(id,'share');b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(r.error.message);else{b.classList.toggle('active',!data);if(!data)recordRecommendationEvent(id,'save')}}})})}
 let activeCommentPost=null;async function openComments(id){activeCommentPost=id;$('commentsDialog').showModal();$('commentsList').innerHTML='<div class="loading-card">Loading comments…</div>';const{data,error}=await socialClient.from('social_comments').select('*').eq('post_id',id).eq('status','published').order('created_at',{ascending:true}).limit(100);const comments=data||[];const ids=[...new Set(comments.map(c=>c.author_id))];const{data:authors}=ids.length?await socialClient.from('social_profiles').select('user_id,display_name').in('user_id',ids):{data:[]};const byId=new Map((authors||[]).map(a=>[a.user_id,a]));$('commentsList').innerHTML=error?'<div class="empty-card">Could not load comments.</div>':comments.map(c=>'<div class="comment-item"><div class="post-avatar">'+esc(initials(byId.get(c.author_id)?.display_name))+'</div><div class="comment-body"><small>'+esc(byId.get(c.author_id)?.display_name||'Creator')+' · '+timeAgo(c.created_at)+'</small>'+esc(c.body)+'</div></div>').join('')||'<div class="empty-card">No comments yet. Start the conversation.</div>'}
 $('commentForm').addEventListener('submit',async e=>{e.preventDefault();const body=$('commentInput').value.trim();if(!body||!activeCommentPost)return;const{error}=await socialClient.from('social_comments').insert({post_id:activeCommentPost,author_id:state.user.id,body});if(error){alert(error.message);return}recordRecommendationEvent(activeCommentPost,'comment');$('commentInput').value='';await openComments(activeCommentPost);await loadFeed(true)});
 async function openProfile(username){
