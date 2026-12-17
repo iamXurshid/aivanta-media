@@ -129,7 +129,70 @@ function postCard(p,liked=false){const author=p.social_profiles||{},type=p.post_
 function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(result.error.message);return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n}else if(action==='comments')openComments(id);else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(r.error.message);else b.classList.toggle('active',!data)}})})}
 let activeCommentPost=null;async function openComments(id){activeCommentPost=id;$('commentsDialog').showModal();$('commentsList').innerHTML='<div class="loading-card">Loading comments…</div>';const{data,error}=await socialClient.from('social_comments').select('*').eq('post_id',id).eq('status','published').order('created_at',{ascending:true}).limit(100);const comments=data||[];const ids=[...new Set(comments.map(c=>c.author_id))];const{data:authors}=ids.length?await socialClient.from('social_profiles').select('user_id,display_name').in('user_id',ids):{data:[]};const byId=new Map((authors||[]).map(a=>[a.user_id,a]));$('commentsList').innerHTML=error?'<div class="empty-card">Could not load comments.</div>':comments.map(c=>'<div class="comment-item"><div class="post-avatar">'+esc(initials(byId.get(c.author_id)?.display_name))+'</div><div class="comment-body"><small>'+esc(byId.get(c.author_id)?.display_name||'Creator')+' · '+timeAgo(c.created_at)+'</small>'+esc(c.body)+'</div></div>').join('')||'<div class="empty-card">No comments yet. Start the conversation.</div>'}
 $('commentForm').addEventListener('submit',async e=>{e.preventDefault();const body=$('commentInput').value.trim();if(!body||!activeCommentPost)return;const{error}=await socialClient.from('social_comments').insert({post_id:activeCommentPost,author_id:state.user.id,body});if(error){alert(error.message);return}$('commentInput').value='';await openComments(activeCommentPost);await loadFeed(true)});
-async function openProfile(username){if(!username)return;const{data:p,error}=await socialClient.from('social_profiles').select('*').eq('username',username).maybeSingle();if(error||!p)return;state.currentProfile=p;const[{count:followers},{count:followingCount},{data:rawPosts}]=await Promise.all([socialClient.from('social_follows').select('*',{count:'exact',head:true}).eq('following_id',p.user_id),socialClient.from('social_follows').select('*',{count:'exact',head:true}).eq('follower_id',p.user_id),socialClient.from('social_posts').select('*').eq('author_id',p.user_id).eq('status','published').order('published_at',{ascending:false}).limit(30)]);const posts=await hydratePosts(rawPosts||[]);const{data:followRow}=state.user.id===p.user_id?{data:null}:await socialClient.from('social_follows').select('follower_id').eq('follower_id',state.user.id).eq('following_id',p.user_id).maybeSingle();const isFollowing=!!followRow;$('profileView').innerHTML='<div class="profile-cover"></div><div class="profile-header"><div class="profile-large-avatar">'+esc(initials(p.display_name))+'</div><div class="profile-name-row"><div><h2>'+esc(p.display_name)+(p.is_verified?' ✦':'')+'</h2><span class="post-time">@'+esc(p.username)+'</span></div>'+(p.user_id===state.user.id?'<button class="secondary-button" id="editProfile">Edit profile</button>':'<button class="primary-button" id="followButton">'+(isFollowing?'Following':'Follow')+'</button>')+'</div><p class="profile-bio">'+esc(p.bio||'Sharing stories on AIVANTA.')+'</p><div class="profile-stats"><span><strong>'+posts.length+'</strong> posts</span><span><strong>'+(followers||0)+'</strong> followers</span><span><strong>'+(followingCount||0)+'</strong> following</span></div></div><div class="profile-posts feed-list">'+posts.map(p=>postCard(p,false)).join('')+'</div>';state.view='profile';$('socialContent').hidden=true;$('profileView').hidden=false;$('exploreView').hidden=true;$('savedView').hidden=true;$('notificationsView').hidden=true;$('viewTitle').textContent=p.user_id===state.user.id?'Your profile':p.display_name;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view==='profile'));if(p.user_id!==state.user.id)$('followButton').addEventListener('click',async()=>{const result=isFollowing?await socialClient.from('social_follows').delete().eq('follower_id',state.user.id).eq('following_id',p.user_id):await socialClient.from('social_follows').insert({follower_id:state.user.id,following_id:p.user_id});if(result.error){alert(result.error.message);return}openProfile(username)});else $('editProfile').addEventListener('click',editProfile);bindPostActions()}
+async function openProfile(username){
+  const root=$('profileView');
+  if(!username){root.innerHTML='<div class="empty-card">Profile not found. Please try again.</div>';return}
+  root.hidden=false;
+  $('socialContent').hidden=true;
+  $('studioView').hidden=true;
+  $('momentsView').hidden=true;
+  $('exploreView').hidden=true;
+  $('savedView').hidden=true;
+  $('notificationsView').hidden=true;
+  $('viewTitle').textContent='Profile';
+  root.innerHTML='<div class="loading-card">Loading profile…</div>';
+  state.view='profile';
+  try{
+    const {data:profile,error:profileError}=await socialClient.from('social_profiles').select('*').eq('username',username).maybeSingle();
+    if(profileError)throw profileError;
+    if(!profile)throw new Error('This profile could not be found or is not available.');
+    state.currentProfile=profile;
+    const [followersResult,followingResult,postsResult]=await Promise.all([
+      socialClient.from('social_follows').select('*',{count:'exact',head:true}).eq('following_id',profile.user_id),
+      socialClient.from('social_follows').select('*',{count:'exact',head:true}).eq('follower_id',profile.user_id),
+      socialClient.from('social_posts').select('*',{count:'exact'}).eq('author_id',profile.user_id).eq('status','published').order('published_at',{ascending:false}).limit(30)
+    ]);
+    if(followersResult.error)throw followersResult.error;
+    if(followingResult.error)throw followingResult.error;
+    if(postsResult.error)throw postsResult.error;
+    const posts=await hydratePosts(postsResult.data||[]);
+    let isFollowing=false;
+    if(profile.user_id!==state.user.id){
+      const {data:followRow,error:followError}=await socialClient.from('social_follows').select('follower_id').eq('follower_id',state.user.id).eq('following_id',profile.user_id).maybeSingle();
+      if(followError)throw followError;
+      isFollowing=!!followRow;
+    }
+    const ownProfile=profile.user_id===state.user.id;
+    root.innerHTML='<div class="profile-cover"></div><div class="profile-header"><div class="profile-large-avatar">'+esc(initials(profile.display_name))+'</div><div class="profile-name-row"><div><h2>'+esc(profile.display_name)+(profile.is_verified?' ✦':'')+'</h2><span class="post-time">@'+esc(profile.username)+'</span></div>'+(ownProfile?'<button class="secondary-button" id="editProfile">Edit profile</button>':'<button class="primary-button" id="followButton" '+(state.followBusy?'disabled':'')+'>'+(isFollowing?'Following':'Follow')+'</button>')+'</div><p class="profile-bio">'+esc(profile.bio||'Sharing stories on AIVANTA.')+'</p><div class="profile-stats"><span><strong>'+(postsResult.count||0)+'</strong> posts</span><span><strong>'+(followersResult.count||0)+'</strong> followers</span><span><strong>'+(followingResult.count||0)+'</strong> following</span></div></div><div class="profile-posts feed-list">'+(posts.length?posts.map(post=>postCard(post,false)).join(''):'<div class="empty-card">No published posts yet.</div>')+'</div>';
+    $('viewTitle').textContent=ownProfile?'Your profile':profile.display_name;
+    document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='profile'));
+    if(ownProfile){
+      $('editProfile').addEventListener('click',editProfile);
+    }else{
+      $('followButton').addEventListener('click',async()=>{
+        const button=$('followButton');
+        if(!button||button.disabled)return;
+        button.disabled=true;
+        const result=isFollowing
+          ?await socialClient.from('social_follows').delete().eq('follower_id',state.user.id).eq('following_id',profile.user_id)
+          :await socialClient.from('social_follows').insert({follower_id:state.user.id,following_id:profile.user_id});
+        if(result.error){
+          button.disabled=false;
+          let errorBox=root.querySelector('.profile-action-error');
+          if(!errorBox){errorBox=document.createElement('p');errorBox.className='form-message profile-action-error';button.closest('.profile-name-row').after(errorBox)}
+          errorBox.textContent=result.error.message||'Could not update follow status.';
+          return;
+        }
+        await openProfile(username);
+      });
+    }
+    bindPostActions();
+  }catch(error){
+    console.error('AIVANTA profile load failed:',error);
+    root.innerHTML='<div class="empty-card"><strong>Profile could not load.</strong><p>'+esc(error.message||'Check your connection and try again.')+'</p><button class="secondary-button" id="retryProfile">Try again</button></div>';
+    $('retryProfile')?.addEventListener('click',()=>openProfile(username));
+  }
+}
 
 async function loadStudio(){
  const root=$('studioContent');root.innerHTML='<div class="loading-card">Updating your creator overview…</div>';
