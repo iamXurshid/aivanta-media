@@ -346,3 +346,35 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  .search-box{width:min(34vw,130px)}
 }
 @media(min-width:721px){.top-create-button{display:none}}
+
+
+/* AIVANTA discovery ranking and immersive Reels player */
+.feed-tabs{overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.feed-tabs::-webkit-scrollbar{display:none}
+.feed-tab{flex:1 0 auto;padding-inline:14px}
+.location-consent{display:flex!important;grid-template-columns:20px 1fr;align-items:start;gap:10px!important;color:#aaa2b8;font-size:12px;line-height:1.5}
+.location-consent input{width:18px;min-height:18px;margin:1px 0 0;accent-color:#b89aff}
+.moments-view{padding:0!important}
+.moments-heading{display:none}
+.moments-feed{display:block;width:100%;max-width:none;margin:0;padding:0}
+.moment-card{position:relative;width:100%;height:calc(100svh - 145px);min-height:500px;max-height:none;aspect-ratio:auto;margin:0;border:0;border-radius:0;overflow:hidden;scroll-snap-align:start;background:#05050a}
+.moments-view{height:calc(100svh - 145px);overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none}
+.moments-view::-webkit-scrollbar{display:none}
+.moment-card .reel-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#05050a}
+.reel-gradient{position:absolute;inset:30% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.76));pointer-events:none}
+.reel-meta{position:absolute;left:18px;right:82px;bottom:58px;z-index:2;color:#fff;text-shadow:0 1px 8px #0008}
+.reel-meta a{color:white;font-weight:800;text-decoration:none}
+.reel-meta p{font-size:13px;line-height:1.45;white-space:pre-wrap;margin:7px 0 0}
+.reel-side-actions{position:absolute;right:13px;bottom:78px;z-index:3;display:grid;gap:17px;justify-items:center}
+.reel-side-actions .post-action{display:grid;justify-items:center;gap:3px;color:white;font-size:23px;text-shadow:0 1px 6px #000}
+.reel-side-actions small{font-size:9px;font-weight:600}
+.reel-play-toggle{position:absolute;inset:42% auto auto 50%;z-index:4;transform:translate(-50%,-50%);width:58px;height:58px;border:1px solid #ffffff55;border-radius:50%;background:#09081266;color:#fff;font-size:22px;backdrop-filter:blur(10px)}
+.reel-controls{position:absolute;z-index:5;right:14px;bottom:16px;left:14px;display:flex;align-items:center;gap:12px}
+.reel-controls button{border:1px solid #ffffff44;border-radius:999px;padding:7px 10px;background:#09081288;color:#fff;font-size:10px;backdrop-filter:blur(10px)}
+.reel-controls input{flex:1;min-width:0;accent-color:#c1a8ff}
+@media(max-width:720px){
+ .moments-view{height:calc(100svh - 148px);padding:0 0 calc(0px + env(safe-area-inset-bottom))!important}
+ .moment-card{height:calc(100svh - 148px);min-height:0}
+ .reel-meta{left:15px;bottom:58px}
+ .reel-side-actions{right:10px;bottom:78px}
+}
