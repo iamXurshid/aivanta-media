@@ -62,3 +62,12 @@ AIVANTA Social is a unified creator and community product inside the existing AI
 - Creators can scrub a video to a frame and save a JPEG cover image to the existing creator-scoped storage bucket.
 - The optional `media_thumbnail_url` column stores the public cover URL; feed and Reels players use it as the video poster.
 - Original video files remain unchanged. This phase does not transcode, compress, or generate adaptive streams.
+
+
+## Creator Analytics v2
+- Creator Studio uses the authenticated `get_creator_analytics(p_days)` database function to return aggregate analytics for the signed-in creator's published posts.
+- The function exposes totals, daily meaningful views, and top posts without exposing individual viewer identities or raw event rows to creators.
+- Impressions count recorded feed impressions; meaningful views count `view_3s` events; reach counts distinct signed-in accounts with a meaningful view; near-completions count `watch_95` events.
+- The dashboard shows a 30-day activity chart, top posts, audience totals, content mix and publishing history.
+- Apply `supabase/migrations/202612170005_creator_analytics_v2.sql` in Supabase SQL Editor before expecting audience metrics. Until then, publishing and community metrics remain available and the UI explains the missing migration.
+- Metrics are first-party event-based signals, not estimates of external-platform reach. Anonymous viewers are not counted as unique accounts.
