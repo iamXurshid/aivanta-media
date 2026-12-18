@@ -31,8 +31,8 @@ async function advanceBatch(batch,job){
 
 async function processBatch(batch){
  const now=new Date().toISOString();
- const claim=await patch("video_generation_batches",batch.id,{
-  status:"running",lease_expires_at:new Date(Date.now()+5*60*1000).toISOString(),updated_at:now
+ const claim=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&status=eq.queued",{
+  method:"PATCH",body:JSON.stringify({status:"running",lease_expires_at:new Date(Date.now()+5*60*1000).toISOString(),updated_at:now})
  });
  if(!claim?.length)return false;
  const current=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&select=*&limit=1");
