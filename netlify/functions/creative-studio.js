@@ -131,7 +131,7 @@ async function generateVideoScene(clientId,userId,body){
   client_id:clientId,asset_id:asset.id,parent_asset_id:planId,scene_number:sceneNo,
   operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
   idempotency_key:planId+":scene:"+sceneNo,
-  request:{prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
+  request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
   created_by:userId
  })});
  const job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
