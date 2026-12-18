@@ -213,6 +213,14 @@ async function createVideoRender(clientId,userId,body){
  if(missing.length)throw Object.assign(new Error("Approve a generated clip for every scene before final rendering. Missing or unapproved scenes: "+missing.map(x=>x.scene_number).join(", ")),{status:409});
  if(body.confirm_render!==true)throw Object.assign(new Error("Confirm final video rendering first."),{status:400});
  const ordered=plan.scenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
+ if(ordered.length>500)throw Object.assign(new Error("Final montage is limited to 500 scene clips per render."),{status:400});
+ const idempotency=planId+":final-render";
+ const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
+ if(prior?.length){
+  const existing=prior[0];
+  if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A final render already exists for this video plan. Refresh its status instead of creating a duplicate."};
+  throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
+ }
  const outputSeconds=ordered.length*8;
  const title="Final video · "+clean(planAsset.title,120);
  const outputRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
