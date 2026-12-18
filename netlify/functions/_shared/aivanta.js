@@ -42,7 +42,7 @@ async function rest(path, options = {}) {
 
 async function authenticate(event) {
   if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
-  const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\\s+/i, "");
+  const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
   if (!token) return { error: json(401, { error: "Sign in is required." }) };
   const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${token}` }
