@@ -57,6 +57,11 @@ Apply migrations in order, after the existing AIVANTA core migration:
 1. `202612180002_marketing_os_core.sql`
 2. `202612180003_social_credentials_vault.sql`
 3. `202612180004_marketing_publishing_engine.sql`
+4. `202612180005_marketing_strategy.sql`
+5. `202612180006_brand_os.sql`
+6. `202612180007_creative_production.sql`
+7. `202612180008_video_scene_engine.sql`
+8. `202612180009_video_render_queue.sql`
 
 Server-only Netlify variables:
 
@@ -64,8 +69,11 @@ Server-only Netlify variables:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `AIVANTA_TOKEN_ENCRYPTION_KEY` — base64-encoded 32-byte key; generate with `openssl rand -base64 32`.
 - `AIVANTA_MEDIA_HOSTS` — comma-separated exact HTTPS hostnames allowed for YouTube source video downloads.
+- `GEMINI_API_KEY` — server-side Gemini access for strategy, brand and image generation.
+- `ELEVENLABS_API_KEY` — optional, required for paid scene video generation (eligible Pro+ workspace with Image & Video/Flows permissions).
+- `AIVANTA_VIDEO_MODEL` — optional; defaults to `veo-3.1-fast-generate-001`.
 
-Never expose service-role or encryption keys in browser code or commit them to Git.
+Never expose service-role, provider or encryption keys in browser code or commit them to Git.
 
 ## Safety model
 
