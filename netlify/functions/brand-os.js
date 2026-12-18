@@ -1,6 +1,6 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
-const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.AIVANTA_STRATEGY_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.AIVANTA_STRATEGY_MODEL || "gemini-3.8-flash";
 async function membership(workspaceId,userId,write=false){
  const rows=await rest("workspace_members?workspace_id=eq."+encodeURIComponent(workspaceId)+"&user_id=eq."+encodeURIComponent(userId)+"&select=role&limit=1");
  const role=rows?.[0]?.role; return Boolean(role&&(!write||WRITE_ROLES.has(role)));
