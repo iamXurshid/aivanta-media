@@ -157,10 +157,10 @@ The active product is not a news publisher or editorial website. It is an afford
 
 ## Creative Production OS implementation (2026-12-18)
 
-- `/creative-studio.html` provides a client-scoped image generator, video-plan builder and asset review library.
-- `netlify/functions/creative-studio.js` uses Gemini image generation, saves image bytes to the private `aivanta-creative-assets` Supabase Storage bucket and returns short-lived signed previews. AI-generated assets are marked `review`; approval/rejection is explicit.
-- Video planning generates a timed script outline and scene-by-scene visual prompts, voiceover, sound design and transitions. The requested duration is bounded to 1–60 minutes and scene duration totals are checked before saving.
-- `creative_generation_jobs` records provider/model, request metadata, status, completion and errors. No credentials or full prompt payloads are exposed to the browser.
-- `202612180007_creative_production.sql` creates the private bucket and job ledger. Apply after migration 006.
-- Actual video rendering, voiceover synthesis, music generation, clip stitching, brandbook PDF export and image editing are not implemented in this slice. A video plan is not a rendered video.
-- Default text model: `gemini-3.8-flash`; default image model: `gemini-3.1-flash-image`. Override via server-only Netlify environment variables `AIVANTA_STRATEGY_MODEL` and `AIVANTA_IMAGE_MODEL` respectively. Verify model access/quota in the project's Gemini account before enabling production generation.
+- `/creative-studio.html` provides a client-scoped image generator, video-plan builder, per-scene video generation controls and asset review library.
+- `netlify/functions/creative-studio.js` generates still images with Gemini, stores them in the private `aivanta-creative-assets` bucket, and provides short-lived signed previews.
+- Video plans contain timed narration and visual scenes. Individual scenes can be submitted to the ElevenLabs Image & Video API using the Veo 3.1 Fast model (8-second MP4 clips); the provider task ID is stored and polled asynchronously. Completed clips are copied into private Supabase Storage and remain in review until approved.
+- Every scene generation requires a separate explicit user confirmation because provider credits may be consumed. The provider API requires an eligible Pro-or-higher workspace and an API key with Image & Video/Flows permissions. Configure `ELEVENLABS_API_KEY` and optionally `AIVANTA_VIDEO_MODEL` as server-only Netlify variables.
+- `202612180007_creative_production.sql` creates the private image bucket and generation ledger. `202612180008_video_scene_engine.sql` extends the ledger for provider tasks and permits MP4 storage. Apply 008 after 007.
+- A 50-minute video is planned as many short scenes/clips, not a single generation. Current scope generates individual 8-second clips; automatic full-length clip batching, FFmpeg stitching/final MP4 assembly, narration tracks, subtitle burn-in, music mixing and brandbook PDF export remain future work. A storyboard or a collection of clips is not yet a finished long-form video.
+- Default text model: `gemini-3.8-flash`; default image model: `gemini-3.1-flash-image`. Override via server-only Netlify variables `AIVANTA_STRATEGY_MODEL` and `AIVANTA_IMAGE_MODEL`. Verify model access/quota in the Gemini account before production generation.
