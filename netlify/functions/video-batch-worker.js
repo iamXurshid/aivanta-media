@@ -125,6 +125,7 @@ async function processBatch(batch){
 }
 
 exports.handler=async()=>{
+ if(!process.env.ELEVENLABS_API_KEY){console.error("Video batch worker paused: ELEVENLABS_API_KEY is not configured.");return {statusCode:503,body:"Video provider is not configured."};}
  try{
   const stale=await rest("video_generation_batches?status=eq.running&lease_expires_at=lt."+encodeURIComponent(new Date().toISOString())+"&select=id,current_job_id&limit=10");
   for(const batch of stale||[]){
