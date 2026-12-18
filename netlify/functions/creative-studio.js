@@ -99,13 +99,14 @@ async function elevenlabs(path,options={}){
  if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured. Add it to Netlify server environment variables."),{status:503});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),options.timeout||45000);
  try{
-  const r=await fetch("https://api.elevenlabs.io/v1/flows/video"+path,{
+  let r;
+  try{r=await fetch("https://api.elevenlabs.io/v1/flows/video"+path,{
    method:options.method||"GET",signal:controller.signal,
    headers:{"xi-api-key":process.env.ELEVENLABS_API_KEY,"Content-Type":"application/json"},
    body:options.body?JSON.stringify(options.body):undefined
-  });
+  });}catch(error){error.providerRequestStarted=true;throw error;}
   const payload=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(payload.detail?.message||payload.message||payload.error||"Video provider request failed."),{status:r.status,providerPayload:payload});
+  if(!r.ok)throw Object.assign(new Error(payload.detail?.message||payload.message||payload.error||"Video provider request failed."),{status:r.status,providerPayload:payload,providerRequestStarted:r.status>=500});
   return payload;
  }finally{clearTimeout(timer)}
 }
@@ -150,7 +151,7 @@ async function generateVideoScene(clientId,userId,body){
   await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:result.id,model:VIDEO_MODEL});
   return {asset:{...asset,status:"generating",provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending"}},job_id:job.id,provider_status:result.status||"pending",message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
  }catch(error){
-  const uncertain=!error.status||error.status>=500;
+  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
   await dbPatch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await dbPatch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",error:clean(error.message,500)}});
   throw Object.assign(new Error(uncertain?"The provider submission outcome is unknown. Do not submit this scene again; contact support to reconcile it.":error.message),{status:uncertain?502:(error.status||502)});
