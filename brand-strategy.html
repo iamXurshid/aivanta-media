@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080812">
+<title>AIVANTA · Brand Strategy</title><link rel="stylesheet" href="marketing-connections.css">
+<style>
+.brand-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,.9fr);gap:18px}.brand-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.brand-form label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:13px}.brand-form .wide{grid-column:1/-1}.brand-form input,.brand-form textarea,.brand-form select{width:100%;box-sizing:border-box}.strategy-section{border-top:1px solid var(--line);padding:14px 0}.strategy-section h3{margin:0 0 8px}.strategy-section p,.strategy-section li{color:#d5d5e4;line-height:1.55}.calendar-row{padding:10px 0;border-bottom:1px solid var(--line)}.calendar-row b{color:#b7a7ff}.toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.toolbar label{flex:1;min-width:200px}.muted{color:var(--muted)}@media(max-width:850px){.brand-layout{grid-template-columns:1fr}}@media(max-width:560px){.brand-form{grid-template-columns:1fr}.brand-form .wide{grid-column:auto}}
+</style></head>
+<body><header><a class="brand" href="/">AI<span>VANTA</span></a><nav><a href="/marketing-studio.html">Marketing Studio</a><a href="/marketing-connections.html">Connections</a></nav></header>
+<main><section class="intro"><div class="eyebrow">MARKETING OS · BRAND INTELLIGENCE</div><h1>Know your brand.<br><em>Own your growth.</em></h1><p>Teach AIVANTA about your business. Your strategist turns the profile into positioning, campaigns and a practical 30-day content calendar.</p></section>
+<section id="login" class="panel"><h2>Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form><p id="login-msg" class="msg"></p></section>
+<section id="app" hidden><div class="panel toolbar"><label>Workspace<select id="workspace"></select></label><label>Client / brand<select id="client"></select></label><button id="new-client" class="secondary" type="button">+ New brand</button><button id="logout" class="secondary" type="button">Sign out</button></div>
+<div class="brand-layout"><section class="panel"><div class="eyebrow">BRAND ONBOARDING</div><h2>Business profile</h2><form id="brand-form" class="brand-form">
+<label>Business name<input id="business_name" required maxlength="160"></label><label>Industry<input id="industry" required maxlength="160" placeholder="Education, retail, SaaS…"></label>
+<label>Website<input id="website" type="url" maxlength="500" placeholder="https://"></label><label>Location<input id="location" maxlength="200" placeholder="City, country or service area"></label>
+<label class="wide">What does your business do?<textarea id="description" rows="3" required maxlength="2000"></textarea></label>
+<label class="wide">Products / services<textarea id="products_services" rows="2" maxlength="2000"></textarea></label>
+<label class="wide">Target audience<textarea id="target_audience" rows="2" required maxlength="2000" placeholder="Who buys from you?"></textarea></label>
+<label class="wide">Customer pain points<textarea id="customer_pain_points" rows="2" maxlength="2000"></textarea></label>
+<label class="wide">Main competitors<textarea id="competitors" rows="2" maxlength="2000"></textarea></label>
+<label>Brand voice<input id="brand_voice" maxlength="500" placeholder="Friendly, expert, premium…"></label><label>Unique value<textarea id="unique_value" rows="2" maxlength="1000"></textarea></label>
+<label class="wide">Marketing goals<textarea id="marketing_goals" rows="2" maxlength="1500" placeholder="More leads, sales, awareness…"></textarea></label>
+<label>Primary channels<input id="primary_channels" maxlength="500" placeholder="Instagram, Telegram, YouTube…"></label><label>Monthly marketing budget<input id="monthly_budget" maxlength="100" placeholder="e.g. $100"></label>
+<label>Content language<input id="language" maxlength="100" placeholder="Uzbek, Russian, English"></label><label>Restrictions / things to avoid<input id="restrictions" maxlength="1000"></label>
+<div class="wide"><button type="submit" id="save-profile">Save brand profile</button><p id="profile-msg" class="msg" aria-live="polite"></p></div>
+</form></section>
+<section class="panel"><div class="eyebrow">AI MARKETING STRATEGIST</div><h2>Your growth blueprint</h2><p class="muted">Generate a strategy after saving the brand profile. AIVANTA will create a 30-day plan based on your business, market and budget.</p><button id="generate" type="button">Generate 30-day strategy ↗</button><p id="strategy-msg" class="msg" aria-live="polite"></p><div id="strategy"><p class="empty">Your strategy will appear here and be saved to your workspace.</p></div></section></div></section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script><script src="/brand-strategy.js"></script></body></html>
