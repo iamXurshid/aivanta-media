@@ -58,8 +58,8 @@ begin
     and mp.approval_status in ('approved','not_required')
     and mp.status not in ('rejected','archived')
     order by coalesce(p.scheduled_at, p.created_at), p.created_at
-    for update of p skip locked
     limit greatest(1, least(coalesce(batch_size, 5), 20))
+    for update of p skip locked
   loop
     lease_id := gen_random_uuid();
     update public.marketing_publications
