@@ -5,13 +5,25 @@
  async function request(method,body,query=""){const r=await fetch("/.netlify/functions/creative-studio"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.error||"Request failed.");return p;}
  function current(){return clients.find(c=>c.id===$("client").value);}
  async function load(){const c=current();if(!c){$("assets").innerHTML='<p class="empty">Choose a client.</p>';return;}const p=await request("GET",null,"?client_id="+encodeURIComponent(c.id));render(p.assets||[]);}
- function render(assets){$("assets").innerHTML=assets.length?assets.map(a=>{
-  const plan=a.metadata?.video_plan,preview=a.preview_url;
-  const image=preview?'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">':'<div style="aspect-ratio:4/3;display:grid;place-items:center;background:#17182a;color:#a99aff"> '+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+' </div>';
-  const details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).map(s=>'<div class="scene"><b>Scene '+esc(s.scene_number)+' · '+esc(s.duration_seconds)+' sec</b><p>'+esc(s.visual_description)+'</p><p><b>Voiceover:</b> '+esc(s.voiceover)+'</p><p><b>Prompt:</b> '+esc(s.image_or_video_prompt)+'</p></div>').join("")+'</div>':'<p>'+esc(a.prompt)+'</p>';
-  const actions=["review","brief"].includes(a.status)?'<div class="asset-actions"><button data-action="approved" data-id="'+esc(a.id)+'">Approve</button><button class="danger" data-action="rejected" data-id="'+esc(a.id)+'">Reject</button></div>':'';
-  return '<article class="asset">'+image+'<div class="asset-body"><div class="top"><b>'+esc(a.title)+'</b><span class="badge">'+esc(a.status)+'</span></div><p>'+esc(a.asset_type)+' · '+esc(a.provider||"—")+'</p>'+details+actions+'</div></article>';
- }).join(""):'<p class="empty">No creative assets yet.</p>';}
+ function render(assets){
+  const clips=assets.filter(x=>x.metadata?.parent_asset_id);
+  $("assets").innerHTML=assets.length?assets.map(a=>{
+   const plan=a.metadata?.video_plan,preview=a.preview_url;
+   const isVideo=a.metadata?.media_type==="video/mp4";
+   const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
+   let details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).map(scene=>{
+    const clip=clips.find(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number));
+    let clipUi="";
+    if(clip?.preview_url)clipUi='<video class="scene-video" controls preload="metadata" src="'+esc(clip.preview_url)+'"></video><span class="badge">Clip ready · review</span>';
+    else if(clip?.status==="generating")clipUi='<span class="badge">Generating · '+esc(clip.metadata?.render_status||"pending")+'</span><button class="secondary" data-refresh-job="'+esc(clip.metadata?.job_id||"")+'">Check status</button>';
+    else if(clip?.status==="failed")clipUi='<span class="badge">Generation failed · '+esc(clip.metadata?.error||"check provider")+'</span>';
+    else clipUi='<button data-render-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Generate 8-sec clip ↗</button>';
+    return '<div class="scene"><b>Scene '+esc(scene.scene_number)+' · '+esc(scene.duration_seconds)+' sec planned</b><p>'+esc(scene.visual_description)+'</p><p><b>Voiceover:</b> '+esc(scene.voiceover)+'</p><p><b>Prompt:</b> '+esc(scene.image_or_video_prompt)+'</p><div class="scene-actions">'+clipUi+'</div></div>';
+   }).join("")+'</div>':'<p>'+esc(a.prompt)+'</p>';
+   const actions=["review","brief"].includes(a.status)?'<div class="asset-actions"><button data-action="approved" data-id="'+esc(a.id)+'">Approve</button><button class="danger" data-action="rejected" data-id="'+esc(a.id)+'">Reject</button></div>':'';
+   return '<article class="asset">'+media+'<div class="asset-body"><div class="top"><b>'+esc(a.title)+'</b><span class="badge">'+esc(a.status)+'</span></div><p>'+esc(a.asset_type)+' · '+esc(a.provider||"—")+'</p>'+details+actions+'</div></article>';
+  }).join(""):'<p class="empty">No creative assets yet.</p>';
+ }
  async function boot(){const {data,error}=await db.auth.getSession();if(error||!data.session){$("login").hidden=false;$("app").hidden=true;return;}session=data.session;
   const {data:m,error:e}=await db.from("workspace_members").select("workspace_id,workspaces(id,name)").eq("user_id",session.user.id);if(e)throw e;
   const workspaces=(m||[]).map(x=>x.workspaces).filter(Boolean);if(!workspaces.length)throw new Error("No workspace membership found.");
@@ -24,6 +36,22 @@
  $("client").addEventListener("change",()=>load().catch(e=>$("image-status").textContent=e.message));$("refresh").addEventListener("click",()=>load().catch(e=>$("image-status").textContent=e.message));
  $("image-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("image-button");b.disabled=true;$("image-status").textContent="Generating image and saving to private storage…";try{const p=await request("POST",{client_id:c.id,action:"generate_image",title:$("image-title").value,asset_type:$("asset-type").value,prompt:$("image-prompt").value});$("image-status").textContent=p.message;await load()}catch(x){$("image-status").textContent=x.message}finally{b.disabled=false}});
  $("video-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("video-button");b.disabled=true;$("video-status").textContent="Creating timed script and scene breakdown…";try{const p=await request("POST",{client_id:c.id,action:"create_video_plan",title:$("video-title").value,duration_minutes:Number($("duration").value),format:$("video-format").value,brief:$("video-brief").value});$("video-status").textContent=p.message;await load()}catch(x){$("video-status").textContent=x.message}finally{b.disabled=false}});
- $("assets").addEventListener("click",async e=>{const b=e.target.closest("button[data-action]");if(!b)return;b.disabled=true;try{await request("PATCH",{client_id:current().id,asset_id:b.dataset.id,status:b.dataset.action});await load()}catch(x){$("image-status").textContent=x.message}finally{b.disabled=false}});
+ $("assets").addEventListener("click",async e=>{
+  const review=e.target.closest("button[data-action]");
+  if(review){review.disabled=true;try{await request("PATCH",{client_id:current().id,asset_id:review.dataset.id,status:review.dataset.action});await load()}catch(x){$("image-status").textContent=x.message}finally{review.disabled=false}return;}
+  const render=e.target.closest("button[data-render-scene]");
+  const refresh=e.target.closest("button[data-refresh-job]");
+  if(!render&&!refresh)return;
+  if(render&&!window.confirm("Generate this 8-second video clip? Your connected video provider may charge credits. Only this one scene will be generated."))return;
+  const button=render||refresh;button.disabled=true;$("video-status").textContent=render?"Submitting one video scene…":"Checking video provider status…";
+  try{
+   const c=current();
+   const result=render
+    ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
+    :await request("POST",{client_id:c.id,action:"refresh_video_scene",job_id:refresh.dataset.refreshJob});
+   $("video-status").textContent=result.message||"Updated.";
+   await load();
+  }catch(x){$("video-status").textContent=x.message;button.disabled=false}
+ });
  boot().catch(e=>$("login-msg").textContent=e.message);
 })();
