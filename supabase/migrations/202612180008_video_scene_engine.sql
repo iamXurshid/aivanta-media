@@ -15,6 +15,8 @@ alter table public.creative_generation_jobs
   add column if not exists last_polled_at timestamptz;
 
 alter table public.creative_generation_jobs
+  drop constraint if exists creative_generation_jobs_scene_number_check;
+alter table public.creative_generation_jobs
   add constraint creative_generation_jobs_scene_number_check
   check (scene_number is null or scene_number > 0);
 
