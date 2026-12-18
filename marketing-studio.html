@@ -24,6 +24,9 @@
 <label>Content type<select id="content-type"><option value="post">Post</option><option value="story">Story</option><option value="reel">Reel</option><option value="short">Short</option><option value="video">Video</option><option value="carousel">Carousel</option><option value="article">Article</option></select></label>
 <label>Schedule (optional)<input id="scheduled-at" type="datetime-local"></label>
 <label class="wide">Caption / content<textarea id="content" rows="7" maxlength="10000" required placeholder="Write the post copy…"></textarea></label>
+<label class="wide">Public media URL (optional)<input id="media-url" type="url" maxlength="2000" placeholder="https://cdn.example.com/video.mp4"></label>
+<label>Media type<select id="media-type"><option value="image">Image</option><option value="photo">Photo</option><option value="video">Video</option></select></label>
+<label>MIME type<input id="media-mime" maxlength="100" placeholder="video/mp4"></label>
 <div class="wide"><div class="section-head"><b>Publish to</b><a href="/marketing-connections.html">Manage connections ↗</a></div><div id="account-picks" class="accounts"><p class="empty">Select a client.</p></div></div>
 <div class="wide"><button id="publish-button" type="submit">Create and queue</button></div>
 </form><p id="compose-msg" class="msg"></p>
