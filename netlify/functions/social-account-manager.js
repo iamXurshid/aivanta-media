@@ -107,7 +107,7 @@ exports.handler = async (event) => {
         const memberResponse = await fetch(base + "getChatMember?chat_id=" + encodeURIComponent(chat.result.id) + "&user_id=" + encodeURIComponent(me.result.id));
         const member = await memberResponse.json().catch(() => ({}));
         const status = member.result?.status;
-        if (!memberResponse.ok || !member.ok || (chat.result.type === "channel" && !["administrator", "creator"].includes(status))) {
+        if (!memberResponse.ok || !member.ok || (chat.result.type === "channel" && (!["administrator", "creator"].includes(status) || member.result?.can_post_messages === false))) {
           return json(422, { error: "Add the Telegram bot as a channel administrator with permission to post, then verify again." });
         }
         verified = {
