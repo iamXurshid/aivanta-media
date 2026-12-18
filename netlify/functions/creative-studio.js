@@ -270,6 +270,8 @@ async function startVideoBatch(clientId,userId,body){
  const rows=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,metadata&limit=1");
  const asset=rows?.[0],plan=asset?.metadata?.video_plan;
  if(!plan||!Array.isArray(plan.scenes)||!plan.scenes.length)throw Object.assign(new Error("Video plan not found."),{status:404});
+ const active=await rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&plan_asset_id=eq."+encodeURIComponent(planId)+"&status=in.(queued,running,paused)&select=id,status&limit=1");
+ if(active?.length)throw Object.assign(new Error("This video already has an active batch ("+active[0].status+"). Finish, pause or reconcile it before creating another batch."),{status:409});
  const jobs=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&parent_asset_id=eq."+encodeURIComponent(planId)+"&operation=eq.video_scene_generation&select=scene_number,status,provider_job_id,idempotency_key&limit=500");
  const already=new Set((jobs||[]).map(x=>Number(x.scene_number)));
  const remaining=plan.scenes.map(x=>Number(x.scene_number)).filter(x=>Number.isInteger(x)&&x>0&&!already.has(x)).sort((a,b)=>a-b);
