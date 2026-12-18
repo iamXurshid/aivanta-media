@@ -1,0 +1,151 @@
+"use strict";
+
+const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+
+function bearer(event) {
+  return event.headers?.authorization || event.headers?.Authorization || "";
+}
+
+async function membership(clientId, userId, write = false) {
+  const clients = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) + "&select=id,workspace_id,approval_required,status&limit=1");
+  const client = clients?.[0];
+  if (!client || client.status !== "active") return null;
+  const members = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
+  const role = members?.[0]?.role;
+  if (!role || (write && !["owner", "admin", "editor"].includes(role))) return null;
+  return { ...client, role };
+}
+
+function parseBody(event) {
+  try { return event.body ? JSON.parse(event.body) : {}; }
+  catch { return null; }
+}
+
+function safePost(row) {
+  return {
+    id: row.id, client_id: row.client_id, title: row.title, content: row.content,
+    media: row.media, platform_variants: row.platform_variants, content_type: row.content_type,
+    status: row.status, approval_status: row.approval_status, created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (!["GET", "POST", "PATCH"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
+
+  const auth = await authenticate(event);
+  if (auth.error) return auth.error;
+  const user = auth.user;
+  const body = parseBody(event);
+  if (!body) return json(400, { error: "Request body must be valid JSON." });
+
+  try {
+    if (event.httpMethod === "GET") {
+      const clientId = String(event.queryStringParameters?.client_id || "");
+      if (!clientId || !(await membership(clientId, user.id, false))) return json(404, { error: "Client not found or access denied." });
+      const rows = await rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
+        "&select=id,client_id,title,content,media,platform_variants,content_type,status,approval_status,created_at,updated_at&order=created_at.desc&limit=100");
+      const ids = (rows || []).map(row => row.id);
+      let publications = [];
+      if (ids.length) publications = await rest("marketing_publications?post_id=in.(" + ids.map(encodeURIComponent).join(",") +
+        ")&select=id,post_id,social_account_id,platform,scheduled_at,status,external_post_id,permalink,published_at,last_error_code,last_error_message&order=created_at.desc");
+      return json(200, { posts: (rows || []).map(row => safePost(row)), publications });
+    }
+
+    if (event.httpMethod === "POST") {
+      const clientId = String(body.client_id || "");
+      const access = await membership(clientId, user.id, true);
+      if (!access) return json(404, { error: "Client not found or you do not have editor access." });
+      const title = String(body.title || "").trim().slice(0, 180);
+      const content = String(body.content || "").trim();
+      const contentType = String(body.content_type || "post");
+      const accountIds = Array.isArray(body.account_ids) ? [...new Set(body.account_ids.map(String))].slice(0, 10) : [];
+      if (!content || content.length > 10000) return json(400, { error: "Content is required and must be under 10,000 characters." });
+      if (!["post", "story", "reel", "short", "video", "carousel", "article"].includes(contentType)) return json(400, { error: "Unsupported content type." });
+      if (!accountIds.length) return json(400, { error: "Select at least one connected social account." });
+      const accounts = await rest("social_accounts?id=in.(" + accountIds.map(encodeURIComponent).join(",") +
+        ")&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.connected&select=id,platform,external_account_id");
+      if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
+      const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
+      if (body.scheduled_at && (!scheduledAt || Number.isNaN(scheduledAt.getTime()))) return json(400, { error: "Invalid schedule date." });
+      const needsApproval = Boolean(access.approval_required);
+      const postRows = await rest("marketing_posts", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          client_id: clientId, title, content,
+          media: Array.isArray(body.media) ? body.media.slice(0, 10) : [],
+          platform_variants: body.platform_variants && typeof body.platform_variants === "object" ? body.platform_variants : {},
+          content_type: contentType,
+          status: needsApproval ? "in_review" : (scheduledAt ? "scheduled" : "approved"),
+          approval_status: needsApproval ? "pending" : "not_required",
+          created_by: user.id
+        })
+      });
+      const post = postRows?.[0];
+      if (!post) throw new Error("Post could not be created.");
+      const publicationRows = accounts.map(account => ({
+        client_id: clientId, post_id: post.id, social_account_id: account.id,
+        platform: account.platform, scheduled_at: scheduledAt?.toISOString() || null,
+        status: needsApproval ? "awaiting_approval" : "queued",
+        idempotency_key: post.id + ":" + account.id, created_by: user.id
+      }));
+      const publications = await rest("marketing_publications", {
+        method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publicationRows)
+      });
+      await audit(user.id, "marketing.post.created", "marketing_post", post.id, {
+        client_id: clientId, destination_count: accounts.length, approval_required: needsApproval
+      });
+      return json(201, { post: safePost(post), publications, message: needsApproval
+        ? "Post created and sent for client approval. It will not publish until approved."
+        : "Post queued for the selected channels." });
+    }
+
+    const action = String(body.action || "");
+    const postId = String(body.post_id || "");
+    if (!postId) return json(400, { error: "post_id is required." });
+    const found = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
+      "&select=id,client_id,status,approval_status&limit=1");
+    const post = found?.[0];
+    if (!post || !(await membership(post.client_id, user.id, true))) return json(404, { error: "Post not found or access denied." });
+
+    if (action === "approve") {
+      if (post.approval_status !== "pending") return json(409, { error: "This post is not awaiting approval." });
+      await rest("marketing_posts?id=eq." + encodeURIComponent(postId), {
+        method: "PATCH", body: JSON.stringify({ approval_status: "approved", status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+        prefer: "return=minimal"
+      });
+      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=eq.awaiting_approval", {
+        method: "PATCH", body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      });
+    } else if (action === "reject") {
+      await rest("marketing_posts?id=eq." + encodeURIComponent(postId), {
+        method: "PATCH", body: JSON.stringify({ approval_status: "rejected", status: "rejected", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      });
+      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=eq.awaiting_approval", {
+        method: "PATCH", body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      });
+    } else if (action === "cancel") {
+      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=in.(queued,awaiting_approval)", {
+        method: "PATCH", body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      });
+    } else if (action === "schedule") {
+      const when = new Date(body.scheduled_at);
+      if (!body.scheduled_at || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) return json(400, { error: "Choose a future schedule time." });
+      if (post.approval_status === "rejected") return json(409, { error: "Rejected content cannot be scheduled." });
+      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=in.(queued,awaiting_approval)", {
+        method: "PATCH", body: JSON.stringify({ scheduled_at: when.toISOString(), updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      });
+    } else return json(400, { error: "Unsupported action." });
+
+    await audit(user.id, "marketing.post." + action, "marketing_post", postId, { client_id: post.client_id });
+    return json(200, { ok: true, action });
+  } catch (error) {
+    console.error("Marketing publisher API failed:", error.message);
+    return json(error.status && error.status < 500 ? error.status : 500, {
+      error: error.status && error.status < 500 ? error.message : "Marketing publishing request failed."
+    });
+  }
+};
