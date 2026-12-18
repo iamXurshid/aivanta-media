@@ -148,9 +148,13 @@ The social experience is available at `/social.html` and shares the existing AIV
 
 ### Social database setup
 
-1. Apply `supabase/migrations/202612160004_social_creator_platform.sql` in the Supabase SQL Editor.
-2. Ensure Supabase Auth email sign-up is enabled and the project allows the intended redirect URLs.
-3. Deploy the web branch through Netlify and open `/social.html`.
-4. Test with two separate user accounts before public launch.
+Apply the Social migrations in filename order in the Supabase SQL Editor:
 
-The first social MVP uploads and streams original media files (100 MB per file). It does not yet include video transcoding/adaptive streaming, automated content moderation, direct messages, live streaming or a trained recommendation model. The first feed is chronological with a Following filter. The existing Newsroom and scheduled publishing workflows are unchanged.
+1. `supabase/migrations/202612160004_social_creator_platform.sql` — profiles, posts, follows, likes, comments, bookmarks, notifications and RLS.
+2. `supabase/migrations/202612170003_recommendation_engine_v2.sql` — first-party recommendation events and privacy-scoped event policies.
+3. `supabase/migrations/202612170005_creator_analytics_v2.sql` — Creator Studio analytics RPC.
+4. `supabase/migrations/202612180001_creator_analytics_period_fix.sql` — ensures Top Posts obeys the selected 7–90 day reporting window.
+
+Enable Supabase Auth email sign-up and configure the intended redirect URLs, deploy the web branch through Netlify, then open `/social.html`. Test with two separate user accounts before public launch. The For You feed ranks a bounded recent candidate set using first-party engagement signals, freshness, popularity, creator affinity, followed accounts and creator diversity. Its ranked candidate snapshot is held while the user pages through that feed, preventing newly published posts from shifting later pages.
+
+The Social MVP supports original media uploads up to 100 MB. It does not yet include adaptive video transcoding, automated content moderation, direct messages, live streaming or a trained machine-learning recommendation model. The recommendation engine is a client-side, rules-based ranking system; it should not be described as an Instagram-scale ML model. The existing Newsroom and scheduled publishing workflows are unchanged.
