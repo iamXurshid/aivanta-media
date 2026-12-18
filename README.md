@@ -158,3 +158,14 @@ Apply the Social migrations in filename order in the Supabase SQL Editor:
 Enable Supabase Auth email sign-up and configure the intended redirect URLs, deploy the web branch through Netlify, then open `/social.html`. Test with two separate user accounts before public launch. The For You feed ranks a bounded recent candidate set using first-party engagement signals, freshness, popularity, creator affinity, followed accounts and creator diversity. Its ranked candidate snapshot is held while the user pages through that feed, preventing newly published posts from shifting later pages.
 
 The Social MVP supports original media uploads up to 100 MB. It does not yet include adaptive video transcoding, automated content moderation, direct messages, live streaming or a trained machine-learning recommendation model. The recommendation engine is a client-side, rules-based ranking system; it should not be described as an Instagram-scale ML model. The existing Newsroom and scheduled publishing workflows are unchanged.
+
+
+## AIVANTA Marketing OS — multi-client foundation
+
+The additive Marketing OS schema is introduced in `supabase/migrations/202612180002_marketing_os_core.sql`. Apply it after the Core and Agent Manager migrations. It adds agency-managed client brands, per-client social account records, campaigns, canonical posts, per-destination publication jobs and an append-only attempt history.
+
+- Architecture and delivery plan: `docs/architecture/MARKETING_OS.md`
+- Each client belongs to a workspace; membership-scoped RLS prevents cross-workspace reads.
+- Social account access/refresh tokens are represented only as encrypted ciphertext fields. The application must encrypt tokens server-side with an environment-held key before writing them; browser roles cannot select those columns.
+- Browser access is read-only in this foundation. Mutations, OAuth token handling and publishing must go through authenticated server APIs.
+- This migration does not change the legacy `video_platform_tokens` or existing Newsroom/Social publishing workflows. Tenant-aware OAuth and the client-scoped publishing worker are subsequent implementation phases.
