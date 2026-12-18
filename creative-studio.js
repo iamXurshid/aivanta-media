@@ -21,7 +21,7 @@
     let clipUi="";
     if(clip?.preview_url)clipUi='<video class="scene-video" controls preload="metadata" src="'+esc(clip.preview_url)+'"></video><span class="badge">Clip ready · review</span>';
     else if(clip?.status==="generating")clipUi='<span class="badge">Generating · '+esc(clip.metadata?.render_status||"pending")+'</span><button class="secondary" data-refresh-job="'+esc(clip.metadata?.job_id||"")+'">Check status</button>';
-    else if(clip?.status==="failed")clipUi='<span class="badge">Generation failed · '+esc(clip.metadata?.error||"check provider")+'</span>';
+    else if(clip?.status==="failed")clipUi='<span class="badge">Generation failed · '+esc(clip.metadata?.error||"check provider")+'</span><button class="secondary" data-retry-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Retry failed scene</button>';
     else clipUi='<button data-render-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Generate 8-sec clip ↗</button>';
     return '<div class="scene"><b>Scene '+esc(scene.scene_number)+' · '+esc(scene.duration_seconds)+' sec planned</b><p>'+esc(scene.visual_description)+'</p><p><b>Voiceover:</b> '+esc(scene.voiceover)+'</p><p><b>Prompt:</b> '+esc(scene.image_or_video_prompt)+'</p><div class="scene-actions">'+clipUi+'</div></div>';
    }).join("")+'</div>'+batchControls+finalControl:'<p>'+esc(a.prompt)+'</p>';
@@ -49,15 +49,16 @@
   const resumeBatch=e.target.closest("button[data-resume-video-batch]");
   const retryRender=e.target.closest("button[data-retry-render-job]");
   const renderVideo=e.target.closest("button[data-render-video]");
+  const retryScene=e.target.closest("button[data-retry-scene]");
   const render=e.target.closest("button[data-render-scene]");
   const refresh=e.target.closest("button[data-refresh-job]");
-  if(!startBatch&&!pauseBatch&&!resumeBatch&&!retryRender&&!renderVideo&&!render&&!refresh)return;
-  if(render&&!window.confirm("Generate this 8-second video clip? Your connected video provider may charge credits. Only this one scene will be generated."))return;
+  if(!startBatch&&!pauseBatch&&!resumeBatch&&!retryRender&&!renderVideo&&!retryScene&&!render&&!refresh)return;
+  if((render||retryScene)&&!window.confirm((retryScene?"Retry this previously failed 8-second clip?":"Generate this 8-second video clip?")+" Your connected video provider may charge credits. Only this one scene will be generated."))return;
   if(renderVideo&&!window.confirm("Assemble the approved scene clips into one MP4? This uses the AIVANTA render worker; the final duration equals the available clips, not necessarily the original planned runtime."))return;
   const batchSize=startBatch?Number($( "assets").querySelector('[data-batch-size="'+startBatch.dataset.startVideoBatch+'"]')?.value||3):0;
   if(startBatch&&(!Number.isInteger(batchSize)||batchSize<1||batchSize>10)){ $("video-status").textContent="Batch size must be between 1 and 10.";return;}
   if(startBatch&&!window.confirm("Queue up to "+batchSize+" new 8-second video clips? This can consume ElevenLabs credits. AIVANTA will submit one clip every two minutes and stop at this cap."))return;
-  const button=startBatch||pauseBatch||resumeBatch||retryRender||renderVideo||render||refresh;button.disabled=true;$("video-status").textContent=startBatch?"Queueing capped video batch…":pauseBatch?"Pausing video batch…":resumeBatch?"Resuming video batch…":render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":retryRender?"Retrying final MP4 assembly…":"Checking video provider status…";
+  const button=startBatch||pauseBatch||resumeBatch||retryRender||renderVideo||retryScene||render||refresh;button.disabled=true;$("video-status").textContent=startBatch?"Queueing capped video batch…":pauseBatch?"Pausing video batch…":resumeBatch?"Resuming video batch…":retryScene?"Retrying failed scene…":render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":retryRender?"Retrying final MP4 assembly…":"Checking video provider status…";
   try{
    const c=current();
    const result=startBatch
@@ -68,8 +69,10 @@
       ?await request("POST",{client_id:c.id,action:"resume_video_batch",batch_id:resumeBatch.dataset.resumeVideoBatch})
       :retryRender
        ?await request("POST",{client_id:c.id,action:"retry_video_render",job_id:retryRender.dataset.retryRenderJob})
-       :render
-     ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
+       :retryScene
+        ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:retryScene.dataset.retryScene,scene_number:Number(retryScene.dataset.sceneNumber),confirm_cost:true,retry_failed:true})
+        :render
+         ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
      :renderVideo
       ?await request("POST",{client_id:c.id,action:"create_video_render",asset_id:renderVideo.dataset.renderVideo,confirm_render:true})
       :await request("POST",{client_id:c.id,action:"refresh_video_scene",job_id:refresh.dataset.refreshJob});
