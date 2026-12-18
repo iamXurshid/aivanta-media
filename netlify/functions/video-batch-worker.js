@@ -8,13 +8,14 @@ async function provider(path,options={}){
  if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured."),{status:503});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
-  const r=await fetch("https://api.elevenlabs.io/v1/flows/video"+path,{
+  let r;
+  try{r=await fetch("https://api.elevenlabs.io/v1/flows/video"+path,{
    method:options.method||"GET",signal:controller.signal,
    headers:{"xi-api-key":process.env.ELEVENLABS_API_KEY,"Content-Type":"application/json"},
    body:options.body?JSON.stringify(options.body):undefined
-  });
+  });}catch(error){error.providerRequestStarted=true;throw error;}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status});
+  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRequestStarted:r.status>=500});
   return data;
  }finally{clearTimeout(timer)}
 }
@@ -111,7 +112,7 @@ async function processBatch(batch){
   await advanceBatch(live,job);
   return true;
  }catch(error){
-  const uncertain=!error.status||error.status>=500;
+  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
   await patch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await patch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
   await patch("video_generation_batches",live.id,{
