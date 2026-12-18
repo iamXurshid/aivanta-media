@@ -1,5 +1,5 @@
 const crypto = require("node:crypto");
-const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { json, rest, authenticate, audit, decryptCredentialBundle } = require("./_shared/aivanta");
 
 const PLATFORMS = new Set(["instagram","facebook","threads","tiktok","youtube","telegram","linkedin","x"]);
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
@@ -82,6 +82,71 @@ exports.handler = async (event) => {
       })});
       await audit(user.id,"marketing.client.created","workspace_client",rows[0]?.id,{workspace_id:workspaceId});
       return json(201,{client:rows[0]});
+    }
+
+    if (event.httpMethod === "POST" && body.action === "verify_account") {
+      const accountId = String(body.account_id || "");
+      const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
+        "&select=id,client_id,platform,external_account_id,access_token_ciphertext&limit=1");
+      const account = rows?.[0];
+      if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
+      const credentials = decryptCredentialBundle(account.access_token_ciphertext);
+      let verified = null;
+
+      if (account.platform === "telegram") {
+        const token = credentials.bot_token || credentials.token || credentials.access_token;
+        const chatId = credentials.chat_id || credentials.channel_id || account.external_account_id;
+        if (!token || !chatId) return json(422, { error: "Telegram credentials need bot_token and chat_id (or channel_id)." });
+        const base = "https://api.telegram.org/bot" + token + "/";
+        const meResponse = await fetch(base + "getMe");
+        const me = await meResponse.json().catch(() => ({}));
+        if (!meResponse.ok || !me.ok) return json(422, { error: me.description || "Telegram bot token could not be verified." });
+        const chatResponse = await fetch(base + "getChat?chat_id=" + encodeURIComponent(chatId));
+        const chat = await chatResponse.json().catch(() => ({}));
+        if (!chatResponse.ok || !chat.ok) return json(422, { error: chat.description || "Telegram bot cannot access the configured channel or chat." });
+        const memberResponse = await fetch(base + "getChatMember?chat_id=" + encodeURIComponent(chat.result.id) + "&user_id=" + encodeURIComponent(me.result.id));
+        const member = await memberResponse.json().catch(() => ({}));
+        const status = member.result?.status;
+        if (!memberResponse.ok || !member.ok || (chat.result.type === "channel" && !["administrator", "creator"].includes(status))) {
+          return json(422, { error: "Add the Telegram bot as a channel administrator with permission to post, then verify again." });
+        }
+        verified = {
+          external_account_id: String(chat.result.id),
+          account_name: chat.result.title || chat.result.username || account.external_account_id,
+          account_handle: chat.result.username ? "@" + chat.result.username : null,
+          account_url: chat.result.username ? "https://t.me/" + chat.result.username : null
+        };
+      } else if (account.platform === "youtube") {
+        const token = credentials.access_token || credentials.oauth_access_token;
+        if (!token) return json(422, { error: "YouTube credentials need a valid OAuth access_token." });
+        const response = await fetch("https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true", {
+          headers: { Authorization: "Bearer " + token }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.items?.length) {
+          if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+            method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "YOUTUBE_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+          });
+          return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "YouTube channel could not be verified. Check OAuth scopes and account access." });
+        }
+        const channel = data.items[0];
+        verified = {
+          external_account_id: channel.id,
+          account_name: channel.snippet?.title || account.external_account_id,
+          account_url: "https://www.youtube.com/channel/" + channel.id
+        };
+      } else {
+        return json(501, { error: "Verification adapter is not available for " + account.platform + " yet." });
+      }
+
+      const now = new Date().toISOString();
+      await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+        method: "PATCH",
+        body: JSON.stringify({ ...verified, status: "connected", last_verified_at: now, last_error_code: null, updated_at: now }),
+        prefer: "return=minimal"
+      });
+      await audit(user.id, "marketing.social_account.verified", "social_account", accountId, { client_id: account.client_id, platform: account.platform });
+      return json(200, { ok: true, account_id: accountId, platform: account.platform, verified, message: "Platform account and publishing access verified." });
     }
 
     if (event.httpMethod === "POST" && body.action === "connect_account") {
