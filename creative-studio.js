@@ -4,14 +4,16 @@
  let session=null,clients=[];
  async function request(method,body,query=""){const r=await fetch("/.netlify/functions/creative-studio"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.error||"Request failed.");return p;}
  function current(){return clients.find(c=>c.id===$("client").value);}
- async function load(){const c=current();if(!c){$("assets").innerHTML='<p class="empty">Choose a client.</p>';return;}const p=await request("GET",null,"?client_id="+encodeURIComponent(c.id));render(p.assets||[]);}
- function render(assets){
+ async function load(){const c=current();if(!c){$("assets").innerHTML='<p class="empty">Choose a client.</p>';return;}const p=await request("GET",null,"?client_id="+encodeURIComponent(c.id));render(p.assets||[],p.batches||[]);}
+ function render(assets,batches=[]){
   const clips=assets.filter(x=>x.metadata?.parent_asset_id);
   $("assets").innerHTML=assets.length?assets.map(a=>{
    const plan=a.metadata?.video_plan,preview=a.preview_url;
    const finalVideo=clips.find(x=>x.metadata?.parent_asset_id===a.id&&!x.metadata?.scene_number);
+   const batch=(batches||[]).find(x=>x.plan_asset_id===a.id);
    const readyForRender=plan&&plan.scenes.length>0&&plan.scenes.every(scene=>clips.some(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number)&&x.status==="approved"&&x.storage_path));
    const finalControl=finalVideo? (finalVideo.status==="generating"?'<p class="badge">Final MP4 render queued</p>':finalVideo.status==="review"?'<p class="badge">Final MP4 ready for review</p>':'<p class="badge">Final render: '+esc(finalVideo.status)+'</p>'+(finalVideo.status==="failed"?'<button class="secondary" data-retry-render-job="'+esc(finalVideo.metadata?.job_id||"")+'">Retry final render</button>':'')) : (readyForRender?'<button data-render-video="'+esc(a.id)+'">Render final MP4 ↗</button>':'<p class="muted">Approve one clip for every scene to enable final MP4 rendering.</p>');
+   const batchControls=plan?'<div class="batch-controls"><label>Max new clips (1–10)<input type="number" min="1" max="10" step="1" value="3" data-batch-size="'+esc(a.id)+'"></label><button data-start-video-batch="'+esc(a.id)+'">Start capped batch ↗</button>'+(batch?'<span class="badge">Batch '+esc(batch.status)+' · '+esc(batch.submitted_count)+'/'+esc(batch.scene_numbers?.length||0)+' submitted</span>'+(batch.last_error?'<p class="muted">'+esc(batch.last_error)+'</p>':'')+(batch.status==="queued"?'<button class="secondary" data-pause-video-batch="'+esc(batch.id)+'">Pause batch</button>':batch.status==="paused"?'<button class="secondary" data-resume-video-batch="'+esc(batch.id)+'">Resume batch</button>':''):'')+'</div>':'';
    const isVideo=a.metadata?.media_type==="video/mp4";
    const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
    let details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).map(scene=>{
@@ -22,7 +24,7 @@
     else if(clip?.status==="failed")clipUi='<span class="badge">Generation failed · '+esc(clip.metadata?.error||"check provider")+'</span>';
     else clipUi='<button data-render-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Generate 8-sec clip ↗</button>';
     return '<div class="scene"><b>Scene '+esc(scene.scene_number)+' · '+esc(scene.duration_seconds)+' sec planned</b><p>'+esc(scene.visual_description)+'</p><p><b>Voiceover:</b> '+esc(scene.voiceover)+'</p><p><b>Prompt:</b> '+esc(scene.image_or_video_prompt)+'</p><div class="scene-actions">'+clipUi+'</div></div>';
-   }).join("")+'</div>'+finalControl:'<p>'+esc(a.prompt)+'</p>';
+   }).join("")+'</div>'+batchControls+finalControl:'<p>'+esc(a.prompt)+'</p>';
    const actions=["review","brief"].includes(a.status)?'<div class="asset-actions"><button data-action="approved" data-id="'+esc(a.id)+'">Approve</button><button class="danger" data-action="rejected" data-id="'+esc(a.id)+'">Reject</button></div>':'';
    return '<article class="asset">'+media+'<div class="asset-body"><div class="top"><b>'+esc(a.title)+'</b><span class="badge">'+esc(a.status)+'</span></div><p>'+esc(a.asset_type)+' · '+esc(a.provider||"—")+'</p>'+details+actions+'</div></article>';
   }).join(""):'<p class="empty">No creative assets yet.</p>';
@@ -42,19 +44,31 @@
  $("assets").addEventListener("click",async e=>{
   const review=e.target.closest("button[data-action]");
   if(review){review.disabled=true;try{await request("PATCH",{client_id:current().id,asset_id:review.dataset.id,status:review.dataset.action});await load()}catch(x){$("image-status").textContent=x.message}finally{review.disabled=false}return;}
+  const startBatch=e.target.closest("button[data-start-video-batch]");
+  const pauseBatch=e.target.closest("button[data-pause-video-batch]");
+  const resumeBatch=e.target.closest("button[data-resume-video-batch]");
   const retryRender=e.target.closest("button[data-retry-render-job]");
   const renderVideo=e.target.closest("button[data-render-video]");
   const render=e.target.closest("button[data-render-scene]");
   const refresh=e.target.closest("button[data-refresh-job]");
-  if(!retryRender&&!renderVideo&&!render&&!refresh)return;
+  if(!startBatch&&!pauseBatch&&!resumeBatch&&!retryRender&&!renderVideo&&!render&&!refresh)return;
   if(render&&!window.confirm("Generate this 8-second video clip? Your connected video provider may charge credits. Only this one scene will be generated."))return;
   if(renderVideo&&!window.confirm("Assemble the approved scene clips into one MP4? This uses the AIVANTA render worker; the final duration equals the available clips, not necessarily the original planned runtime."))return;
-  const button=retryRender||renderVideo||render||refresh;button.disabled=true;$("video-status").textContent=render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":retryRender?"Retrying final MP4 assembly…":"Checking video provider status…";
+  const batchSize=startBatch?Number($( "assets").querySelector('[data-batch-size="'+startBatch.dataset.startVideoBatch+'"]')?.value||3):0;
+  if(startBatch&&(!Number.isInteger(batchSize)||batchSize<1||batchSize>10)){ $("video-status").textContent="Batch size must be between 1 and 10.";return;}
+  if(startBatch&&!window.confirm("Queue up to "+batchSize+" new 8-second video clips? This can consume ElevenLabs credits. AIVANTA will submit one clip every two minutes and stop at this cap."))return;
+  const button=startBatch||pauseBatch||resumeBatch||retryRender||renderVideo||render||refresh;button.disabled=true;$("video-status").textContent=startBatch?"Queueing capped video batch…":pauseBatch?"Pausing video batch…":resumeBatch?"Resuming video batch…":render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":retryRender?"Retrying final MP4 assembly…":"Checking video provider status…";
   try{
    const c=current();
-   const result=retryRender
-    ?await request("POST",{client_id:c.id,action:"retry_video_render",job_id:retryRender.dataset.retryRenderJob})
-    :render
+   const result=startBatch
+    ?await request("POST",{client_id:c.id,action:"start_video_batch",asset_id:startBatch.dataset.startVideoBatch,max_clips:batchSize})
+    :pauseBatch
+     ?await request("POST",{client_id:c.id,action:"pause_video_batch",batch_id:pauseBatch.dataset.pauseVideoBatch})
+     :resumeBatch
+      ?await request("POST",{client_id:c.id,action:"resume_video_batch",batch_id:resumeBatch.dataset.resumeVideoBatch})
+      :retryRender
+       ?await request("POST",{client_id:c.id,action:"retry_video_render",job_id:retryRender.dataset.retryRenderJob})
+       :render
      ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
      :renderVideo
       ?await request("POST",{client_id:c.id,action:"create_video_render",asset_id:renderVideo.dataset.renderVideo,confirm_render:true})
