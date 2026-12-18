@@ -11,7 +11,7 @@
    const plan=a.metadata?.video_plan,preview=a.preview_url;
    const finalVideo=clips.find(x=>x.metadata?.parent_asset_id===a.id&&!x.metadata?.scene_number);
    const readyForRender=plan&&plan.scenes.length>0&&plan.scenes.every(scene=>clips.some(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number)&&x.status==="approved"&&x.storage_path));
-   const finalControl=finalVideo? (finalVideo.status==="generating"?'<p class="badge">Final MP4 render queued</p>':finalVideo.status==="review"?'<p class="badge">Final MP4 ready for review</p>':'<p class="badge">Final render: '+esc(finalVideo.status)+'</p>') : (readyForRender?'<button data-render-video="'+esc(a.id)+'">Render final MP4 ↗</button>':'<p class="muted">Approve one clip for every scene to enable final MP4 rendering.</p>');
+   const finalControl=finalVideo? (finalVideo.status==="generating"?'<p class="badge">Final MP4 render queued</p>':finalVideo.status==="review"?'<p class="badge">Final MP4 ready for review</p>':'<p class="badge">Final render: '+esc(finalVideo.status)+'</p>'+(finalVideo.status==="failed"?'<button class="secondary" data-retry-render-job="'+esc(finalVideo.metadata?.job_id||"")+'">Retry final render</button>':'')) : (readyForRender?'<button data-render-video="'+esc(a.id)+'">Render final MP4 ↗</button>':'<p class="muted">Approve one clip for every scene to enable final MP4 rendering.</p>');
    const isVideo=a.metadata?.media_type==="video/mp4";
    const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
    let details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).map(scene=>{
@@ -42,20 +42,23 @@
  $("assets").addEventListener("click",async e=>{
   const review=e.target.closest("button[data-action]");
   if(review){review.disabled=true;try{await request("PATCH",{client_id:current().id,asset_id:review.dataset.id,status:review.dataset.action});await load()}catch(x){$("image-status").textContent=x.message}finally{review.disabled=false}return;}
+  const retryRender=e.target.closest("button[data-retry-render-job]");
   const renderVideo=e.target.closest("button[data-render-video]");
   const render=e.target.closest("button[data-render-scene]");
   const refresh=e.target.closest("button[data-refresh-job]");
-  if(!renderVideo&&!render&&!refresh)return;
+  if(!retryRender&&!renderVideo&&!render&&!refresh)return;
   if(render&&!window.confirm("Generate this 8-second video clip? Your connected video provider may charge credits. Only this one scene will be generated."))return;
   if(renderVideo&&!window.confirm("Assemble the approved scene clips into one MP4? This uses the AIVANTA render worker; the final duration equals the available clips, not necessarily the original planned runtime."))return;
-  const button=renderVideo||render||refresh;button.disabled=true;$("video-status").textContent=render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":"Checking video provider status…";
+  const button=retryRender||renderVideo||render||refresh;button.disabled=true;$("video-status").textContent=render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":retryRender?"Retrying final MP4 assembly…":"Checking video provider status…";
   try{
    const c=current();
-   const result=render
-    ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
-    :renderVideo
-     ?await request("POST",{client_id:c.id,action:"create_video_render",asset_id:renderVideo.dataset.renderVideo,confirm_render:true})
-     :await request("POST",{client_id:c.id,action:"refresh_video_scene",job_id:refresh.dataset.refreshJob});
+   const result=retryRender
+    ?await request("POST",{client_id:c.id,action:"retry_video_render",job_id:retryRender.dataset.retryRenderJob})
+    :render
+     ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
+     :renderVideo
+      ?await request("POST",{client_id:c.id,action:"create_video_render",asset_id:renderVideo.dataset.renderVideo,confirm_render:true})
+      :await request("POST",{client_id:c.id,action:"refresh_video_scene",job_id:refresh.dataset.refreshJob});
    $("video-status").textContent=result.message||"Updated.";
    await load();
   }catch(x){$("video-status").textContent=x.message;button.disabled=false}
