@@ -10,6 +10,7 @@ on:
       - "brand-os.js"
       - "creative-studio.html"
       - "creative-studio.js"
+      - "supabase/migrations/202612180008_video_scene_engine.sql"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
