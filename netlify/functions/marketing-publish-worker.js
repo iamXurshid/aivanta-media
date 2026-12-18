@@ -4,6 +4,7 @@ const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivant
 
 function errorResult(error) {
   const status = Number(error?.status || 0);
+  if (status >= 500) return { outcome: "ambiguous", code: "PROVIDER_HTTP_" + status, message: "Provider returned a server error; delivery may have succeeded and must be reconciled." };
   if (status) return { outcome: "failed", code: "PROVIDER_HTTP_" + status, message: String(error.message || "Provider rejected the request.").slice(0, 500) };
   return { outcome: "ambiguous", code: "PROVIDER_OUTCOME_UNKNOWN", message: "The provider request ended without a confirmed response. Reconciliation is required before retrying." };
 }
@@ -94,7 +95,9 @@ async function youtubePublish(job, credentials) {
 }
 
 async function deliver(job) {
-  const credentials = decryptCredentialBundle(job.credentials_ciphertext);
+  let credentials;
+  try { credentials = decryptCredentialBundle(job.credentials_ciphertext); }
+  catch { throw Object.assign(new Error("Stored credentials could not be decrypted. Check the server encryption key and reconnect the account if needed."), { status: 422 }); }
   if (job.platform === "telegram") return telegramPublish(job, credentials);
   if (job.platform === "youtube") return youtubePublish(job, credentials);
   throw Object.assign(new Error("Publishing adapter is not yet enabled for " + job.platform + "."), { status: 501 });
