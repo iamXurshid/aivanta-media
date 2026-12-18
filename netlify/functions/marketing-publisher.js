@@ -70,6 +70,7 @@ exports.handler = async (event) => {
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
       if (body.scheduled_at && (!scheduledAt || Number.isNaN(scheduledAt.getTime()))) return json(400, { error: "Invalid schedule date." });
+      if (scheduledAt && scheduledAt.getTime() <= Date.now()) return json(400, { error: "Schedule time must be in the future." });
       const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
       for (const item of media) {
         let mediaUrl;
