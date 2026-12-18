@@ -92,10 +92,11 @@
       const payload = await call("marketing-publisher", "POST", {
         client_id: client.id, title: $("title").value.trim(), content: $("content").value.trim(),
         content_type: $("content-type").value, account_ids: accountIds,
+        media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [],
         scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null
       });
       message("compose-msg", payload.message || "Post created.");
-      $("title").value = ""; $("content").value = ""; $("scheduled-at").value = "";
+      $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; $("media-url").value = ""; $("media-mime").value = "";
       document.querySelectorAll('input[name="account"]').forEach(input => input.checked = false);
       await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
