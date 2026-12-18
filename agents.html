@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="agents.css">
 </head>
 <body>
-  <header class="bar"><a class="brand" href="/">AI<span>VANTA</span></a><div class="bar-right"><a href="/platform.html">Platform overview ↗</a><a href="/admin.html">Editorial admin ↗</a></div></header>
+  <header class="bar"><a class="brand" href="/">AI<span>VANTA</span></a><div class="bar-right"><a href="/platform.html">Platform overview ↗</a><a href="/marketing-studio.html">Marketing Studio ↗</a></div></header>
   <main class="shell">
     <section class="intro"><div class="eyebrow">FULL ECOSYSTEM · AUTOMATION</div><h1>AI Agent <i>Manager.</i></h1><p>Create, configure and run your AIVANTA agents. Tasks are queued and processed by the scheduled Gemini worker.</p></section>
     <section id="login-panel" class="panel login-panel">
@@ -25,9 +25,9 @@
         <section class="panel"><div class="panel-heading"><div><span class="eyebrow">CONFIGURATION</span><h2 id="form-title">Create an agent</h2></div><button id="new-agent" class="secondary">New</button></div>
           <form id="agent-form" class="form-grid">
             <input id="agent-id" type="hidden">
-            <label>Agent name<input id="agent-name" maxlength="100" placeholder="News Researcher" required></label>
-            <label>Agent key<input id="agent-key" maxlength="80" placeholder="news-researcher" required></label>
-            <label>Module<select id="module"><option value="newsroom">Newsroom</option><option value="studio">AI Studio</option><option value="distribution">Distribution</option><option value="analytics">Analytics</option><option value="trust">Trust & Safety</option><option value="earn">Earn</option></select></label>
+            <label>Agent name<input id="agent-name" maxlength="100" placeholder="Marketing Strategist" required></label>
+            <label>Agent key<input id="agent-key" maxlength="80" placeholder="marketing-strategist" required></label>
+            <label>Module<select id="module"><option value="strategy">Marketing Strategy</option><option value="studio">Content Studio</option><option value="creative">Creative Production</option><option value="distribution">Publishing & Distribution</option><option value="analytics">Marketing Analytics</option><option value="community">Community Management</option></select></label>
             <label>Gemini model<select id="model"><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.5-pro">Gemini 2.5 Pro</option><option value="gemini-2.0-flash">Gemini 2.0 Flash</option></select></label>
             <label class="wide">Description<input id="description" maxlength="500" placeholder="What this agent is responsible for"></label>
             <label class="wide">System instructions<textarea id="system-prompt" rows="5" maxlength="12000" placeholder="Define the agent's role, rules, tone and output format…"></textarea></label>
