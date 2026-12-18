@@ -108,7 +108,7 @@ async function processOne(){
    method:"PATCH",body:JSON.stringify({status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()})
   });
   await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId),{
-   method:"PATCH",body:JSON.stringify({status:"failed",metadata:{render_status:"failed",error:String(error.message).slice(0,500)}})
+   method:"PATCH",body:JSON.stringify({status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}})
   }).catch(()=>{});
  }finally{
   if(directory)await fs.rm(directory,{recursive:true,force:true});
