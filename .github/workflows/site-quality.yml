@@ -11,6 +11,7 @@ on:
       - "creative-studio.html"
       - "creative-studio.js"
       - "supabase/migrations/202612180008_video_scene_engine.sql"
+      - "supabase/migrations/202612180009_video_render_queue.sql"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
