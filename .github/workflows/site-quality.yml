@@ -35,6 +35,9 @@ on:
       - "brand-os.js"
       - "creative-studio.html"
       - "creative-studio.js"
+      - "supabase/migrations/202612180010_video_generation_batches.sql"
+      - "netlify/functions/video-batch-worker.js"
+      - "automation/video-render-worker.mjs"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -68,6 +71,8 @@ jobs:
           node --check netlify/functions/brand-strategy.js
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/video-batch-worker.js
+          node --check automation/video-render-worker.mjs
           node --check netlify/functions/sitemap.js
           node --check netlify/functions/_shared/aivanta.js
           node --check netlify/functions/social-account-manager.js
