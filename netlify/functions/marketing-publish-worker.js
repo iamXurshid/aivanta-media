@@ -26,7 +26,7 @@ async function telegramPublish(job, credentials) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok) throw Object.assign(new Error(result.description || "Telegram rejected the publication."), { status: response.status || 502 });
+  if (!response.ok || !result.ok) throw Object.assign(new Error(result.description || "Telegram rejected the publication."), { status: response.status >= 400 ? response.status : 422 });
   const message = result.result || {};
   return { external_post_id: String(message.message_id || ""), permalink: chatId.startsWith("@") ? "https://t.me/" + chatId.slice(1) + "/" + message.message_id : null };
 }
@@ -87,10 +87,11 @@ async function youtubePublish(job, credentials) {
   const uploadUrl = start.headers.get("location");
   if (!uploadUrl) throw new Error("YouTube did not return a resumable upload URL.");
   const uploaded = await fetch(uploadUrl, {
-    method: "PUT", headers: { "Content-Type": mime, "Content-Length": String(bytes.length) }, body: bytes
+    method: "PUT", headers: { "Content-Type": mime }, body: bytes
   });
   const result = await uploaded.json().catch(() => ({}));
-  if (!uploaded.ok || !result.id) throw Object.assign(new Error(result.error?.message || "YouTube upload was not confirmed."), { status: uploaded.status || 502 });
+  if (!uploaded.ok) throw Object.assign(new Error(result.error?.message || "YouTube upload was not confirmed."), { status: uploaded.status || 502 });
+  if (!result.id) throw new Error("YouTube returned success without a video ID; reconcile the upload before retrying.");
   return { external_post_id: result.id, permalink: "https://www.youtube.com/watch?v=" + result.id };
 }
 
