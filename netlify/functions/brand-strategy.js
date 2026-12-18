@@ -41,6 +41,14 @@ exports.handler = async event => {
     if (auth.error) return auth.error;
     const user = auth.user;
     if (event.httpMethod === "GET") {
+      const clientId = String(event.queryStringParameters?.client_id || "");
+      if (clientId) {
+        const client = await getClient(clientId,user.id);
+        if (!client) return json(403,{error:"Client access denied."});
+        const strategies = await rest("marketing_strategies?client_id=eq."+encodeURIComponent(clientId)+
+          "&select=id,version,model,strategy,created_at&order=version.desc&limit=1");
+        return json(200,{strategy:strategies?.[0]||null});
+      }
       const workspaceId = String(event.queryStringParameters?.workspace_id || "");
       if (!workspaceId || !(await membership(workspaceId,user.id))) return json(403,{error:"Workspace access denied."});
       const clients = await rest("workspace_clients?workspace_id=eq."+encodeURIComponent(workspaceId)+
