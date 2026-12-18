@@ -39,6 +39,39 @@ async function rest(path, options = {}) {
   return data;
 }
 
+
+async function authenticate(event) {
+  if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
+  const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\\s+/i, "");
+  if (!token) return { error: json(401, { error: "Sign in is required." }) };
+  const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${token}` }
+  });
+  if (!userResponse.ok) return { error: json(401, { error: "Your session is invalid or expired." }) };
+  return { user: await userResponse.json() };
+}
+
+function decryptCredentialBundle(envelope) {
+  const [version, ivText, tagText, dataText] = String(envelope || "").split(".");
+  if (version !== "v1" || !ivText || !tagText || !dataText) throw new Error("Unsupported credential envelope.");
+  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw new Error("AIVANTA_TOKEN_ENCRYPTION_KEY is not configured.");
+  const decipher = require("node:crypto").createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64"));
+  const clear = Buffer.concat([decipher.update(Buffer.from(dataText, "base64")), decipher.final()]);
+  return JSON.parse(clear.toString("utf8"));
+}
+
+async function getSocialAccountCredentials(accountId) {
+  const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
+    "&status=eq.connected&select=id,client_id,platform,access_token_ciphertext,refresh_token_ciphertext&limit=1");
+  const row = rows?.[0];
+  if (!row) throw new Error("Connected social account not found.");
+  return { account: { id: row.id, client_id: row.client_id, platform: row.platform },
+    credentials: decryptCredentialBundle(row.access_token_ciphertext),
+    refresh_token: row.refresh_token_ciphertext ? decryptCredentialBundle(row.refresh_token_ciphertext) : null };
+}
+
 async function authorize(event) {
   if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
   const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
@@ -72,4 +105,4 @@ async function audit(userId, action, resourceType, resourceId, details = {}) {
   }
 }
 
-module.exports = { json, rest, authorize, audit, envReady };
+module.exports = { json, rest, authenticate, authorize, audit, envReady, decryptCredentialBundle, getSocialAccountCredentials };
