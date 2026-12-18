@@ -46,7 +46,8 @@ create table if not exists public.social_accounts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (client_id, platform, external_account_id),
-  unique (id, client_id)
+  unique (id, client_id),
+  unique (id, client_id, platform)
 );
 create index if not exists social_accounts_client_platform_idx
   on public.social_accounts(client_id, platform, status);
@@ -114,8 +115,8 @@ create table if not exists public.marketing_publications (
   updated_at timestamptz not null default now(),
   foreign key (post_id, client_id)
     references public.marketing_posts(id, client_id) on delete cascade,
-  foreign key (social_account_id, client_id)
-    references public.social_accounts(id, client_id) on delete restrict,
+  foreign key (social_account_id, client_id, platform)
+    references public.social_accounts(id, client_id, platform) on delete restrict,
   unique (post_id, social_account_id)
 );
 create index if not exists marketing_publications_due_idx
@@ -168,7 +169,7 @@ $$;
 
 revoke all on function public.aivanta_client_workspace(uuid) from public;
 revoke all on function public.aivanta_is_client_member(uuid) from public;
-grant execute on function public.aivanta_client_workspace(uuid) to authenticated, service_role;
+grant execute on function public.aivanta_client_workspace(uuid) to service_role;
 grant execute on function public.aivanta_is_client_member(uuid) to authenticated, service_role;
 
 alter table public.workspace_clients enable row level security;
