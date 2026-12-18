@@ -116,6 +116,25 @@ async function processOne(){
  return true;
 }
 
+
+async function recoverExpiredJobs(){
+ const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
+ const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,asset_id&limit=10");
+ for(const job of stale||[]){
+  const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&select=id,storage_path&limit=1");
+  if(assets?.[0]?.storage_path){
+   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+    method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
+   });
+  }else{
+   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+    method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
+   });
+  }
+ }
+}
+
+await recoverExpiredJobs();
 let processed=0;
 for(let i=0;i<2;i++){
  const found=await processOne();
