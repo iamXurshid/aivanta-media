@@ -25,3 +25,15 @@
   to = "/"
   status = 301
   force = true
+
+[[redirects]]
+  from = "/admin.html"
+  to = "/marketing-studio.html"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/analytics.html"
+  to = "/marketing-studio.html"
+  status = 301
+  force = true
