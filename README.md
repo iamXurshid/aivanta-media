@@ -23,7 +23,7 @@ AIVANTA brings the marketing workflow into one client-scoped workspace:
 - `202612180007_creative_production.sql`: private creative bucket and job ledger.
 - `202612180008_video_scene_engine.sql`: provider task IDs, idempotency fields and private MP4 storage support.
 - `202612180009_video_render_queue.sql`: final MP4 render queue and 1 GB storage limit.
-- `202612180010_video_generation_batches.sql` and `netlify/functions/video-batch-worker.js`: capped batches of 1–10 clips; scheduled worker submits one paid clip every two minutes and supports pause/resume.
+- `202612180010_video_generation_batches.sql` and `netlify/functions/video-batch-worker.js`: capped batches of 1–10 clips; Netlify Scheduled Function submits one paid clip every two minutes on published deploys and supports pause/resume.
 
 Image model defaults to `gemini-3.1-flash-image` (`AIVANTA_IMAGE_MODEL` can override it). Text generation defaults to `gemini-3.8-flash` (`AIVANTA_STRATEGY_MODEL` can override it). Scene video generation uses `veo-3.1-fast-generate-001` through ElevenLabs; configure `ELEVENLABS_API_KEY` and optionally `AIVANTA_VIDEO_MODEL` server-side. Each batch requires explicit confirmation and caps the number of paid clips at 1–10; one scene is submitted every two minutes. This is a clip-count ceiling, not a fixed dollar cap. Automatic generation of every scene in a long storyboard, voiceover tracks, subtitles and music mixing are not implemented yet. Final MP4 assembly is supported after all scene clips are generated and approved; its duration equals the number of 8-second clips.
 
