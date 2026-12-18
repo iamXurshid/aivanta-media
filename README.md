@@ -162,7 +162,7 @@ The Social MVP supports original media uploads up to 100 MB. It does not yet inc
 
 ## AIVANTA Marketing OS — multi-client foundation
 
-The additive Marketing OS schema is introduced in `supabase/migrations/202612180002_marketing_os_core.sql`. Apply it after the Core and Agent Manager migrations. It adds agency-managed client brands, per-client social account records, campaigns, canonical posts, per-destination publication jobs and an append-only attempt history.
+The additive Marketing OS schema is introduced in `supabase/migrations/202612180002_marketing_os_core.sql`. Apply it after the Core migration (`202612150001_aivanta_core.sql`). It adds agency-managed client brands, per-client social account records, campaigns, canonical posts, per-destination publication jobs and an append-only attempt history.
 
 - Architecture and delivery plan: `docs/architecture/MARKETING_OS.md`
 - Each client belongs to a workspace; membership-scoped RLS prevents cross-workspace reads.
