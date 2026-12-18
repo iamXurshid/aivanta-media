@@ -21,6 +21,30 @@ declare
   lease_id uuid;
   attempt_no integer;
 begin
+  -- A worker may have died after the provider accepted a request. Expired leases are
+  -- ambiguous and must be reconciled manually, never blindly re-sent.
+  update public.marketing_publications p
+    set status = 'review_required',
+        lease_token = null,
+        lease_expires_at = null,
+        last_error_code = 'WORKER_LEASE_EXPIRED',
+        last_error_message = 'Worker lease expired; provider outcome is unknown. Reconcile before retrying.',
+        updated_at = now()
+    where p.status = 'publishing'
+      and p.lease_expires_at < now();
+
+  update public.marketing_publication_attempts a
+    set outcome = 'ambiguous',
+        error_code = 'WORKER_LEASE_EXPIRED',
+        error_message = 'Worker lease expired; provider outcome is unknown.',
+        finished_at = now()
+    where a.outcome = 'started'
+      and a.publication_id in (
+        select p.id from public.marketing_publications p
+        where p.status = 'review_required'
+          and p.last_error_code = 'WORKER_LEASE_EXPIRED'
+      );
+
   for item in
     select p.id
     from public.marketing_publications p
@@ -29,7 +53,6 @@ begin
     where (
       (p.status = 'queued' and (p.scheduled_at is null or p.scheduled_at <= now())
         and (p.next_attempt_at is null or p.next_attempt_at <= now()))
-      or (p.status = 'publishing' and p.lease_expires_at < now())
     )
     and wc.status = 'active'
     and mp.approval_status in ('approved','not_required')
