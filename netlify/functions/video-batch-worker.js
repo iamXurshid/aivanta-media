@@ -6,7 +6,7 @@ const patch=(table,id,data)=>rest(table+"?id=eq."+encodeURIComponent(id),{method
 
 async function provider(path,options={}){
  if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured."),{status:503});
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
   const r=await fetch("https://api.elevenlabs.io/v1/flows/video"+path,{
    method:options.method||"GET",signal:controller.signal,
