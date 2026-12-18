@@ -115,7 +115,7 @@ async function processBatch(batch){
   await patch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await patch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
   await patch("video_generation_batches",live.id,{
-   status:"paused",lease_expires_at:null,current_job_id:job.id,
+   status:uncertain?"paused":"failed",lease_expires_at:null,current_job_id:job.id,
    last_error:uncertain?"Provider outcome unknown. Do not resume until this scene is reconciled.":clean(error.message,500),
    updated_at:new Date().toISOString()
   });
