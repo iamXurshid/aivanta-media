@@ -100,6 +100,20 @@ async function finish(job, result) {
     }),
     prefer: "return=minimal"
   });
+  if (!published && /^PROVIDER_HTTP_(401|403)$/.test(result.code || "")) {
+    await rest("social_accounts?id=eq." + encodeURIComponent(job.social_account_id), {
+      method: "PATCH",
+      body: JSON.stringify({ status: "reauthorization_required", last_error_code: result.code, updated_at: now }),
+      prefer: "return=minimal"
+    });
+  }
+  if (published) {
+    const pending = await rest("marketing_publications?post_id=eq." + encodeURIComponent(job.post_id) +
+      "&status=not.eq.published&select=id&limit=1");
+    if (!pending?.length) await rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id), {
+      method: "PATCH", body: JSON.stringify({ status: "published", updated_at: now }), prefer: "return=minimal"
+    });
+  }
   await audit(null, "marketing.publication." + state, "marketing_publication", job.publication_id, {
     client_id: job.client_id, platform: job.platform, attempt: job.attempt_number
   });
@@ -107,10 +121,6 @@ async function finish(job, result) {
 
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST" && event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
-  const expected = process.env.AIVANTA_PUBLISHER_CRON_SECRET;
-  const supplied = event.headers?.["x-aivanta-cron-secret"] || event.headers?.["X-Aivanta-Cron-Secret"] || "";
-  if (!expected || supplied !== expected) return json(401, { error: "Unauthorized worker invocation." });
-
   try {
     const jobs = await rest("rpc/aivanta_claim_marketing_publications", {
       method: "POST", body: JSON.stringify({ batch_size: 5 })
