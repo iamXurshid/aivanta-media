@@ -15,10 +15,12 @@ async function telegramPublish(job, credentials) {
   const variant = job.platform_variant || {};
   const text = String(variant.text || variant.caption || job.content || "").trim();
   const media = Array.isArray(job.media) ? job.media.find(item => item && item.url) : null;
-  const method = media?.type === "photo" || media?.kind === "image" ? "sendPhoto" : "sendMessage";
-  const payload = method === "sendPhoto"
-    ? { chat_id: chatId, photo: media.url, caption: text.slice(0, 1024) }
-    : { chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: false };
+  const method = media?.type === "video" ? "sendVideo" : media ? "sendPhoto" : "sendMessage";
+  const payload = method === "sendVideo"
+    ? { chat_id: chatId, video: media.url, caption: text.slice(0, 1024) }
+    : method === "sendPhoto"
+      ? { chat_id: chatId, photo: media.url, caption: text.slice(0, 1024) }
+      : { chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: false };
   const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
   });
