@@ -232,6 +232,20 @@ async function createVideoRender(clientId,userId,body){
  return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}},job_id:job.id,message:"Final MP4 render queued. The background FFmpeg worker will assemble "+ordered.length+" approved clips ("+Math.round(outputSeconds/60*10)/10+" minutes of footage)."};
 }
 
+
+async function retryVideoRender(clientId,userId,body){
+ const jobId=clean(body.job_id,80);
+ if(!jobId)throw Object.assign(new Error("job_id is required."),{status:400});
+ const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_render&status=eq.failed&select=id,asset_id,request&limit=1");
+ const job=rows?.[0];if(!job)throw Object.assign(new Error("Failed render job not found or not retryable."),{status:404});
+ const output=await rest("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,metadata&limit=1");
+ if(!output?.length)throw Object.assign(new Error("Final video asset not found."),{status:404});
+ await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{}});
+ await dbPatch("brand_assets",job.asset_id,{status:"generating",metadata:{...(output[0].metadata||{}),render_status:"queued",error:null}});
+ await audit(userId,"creative.video_render.retried","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id});
+ return {ok:true,message:"Final MP4 render has been queued again."};
+}
+
 exports.handler=async event=>{
  if(event.httpMethod==="OPTIONS")return json(200,{ok:true});
  if(!["GET","POST","PATCH"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
@@ -261,6 +275,10 @@ exports.handler=async event=>{
    return json(200,{ok:true,asset:saved?.[0]||{id,status}});
   }
   const action=String(body.action||"");
+  if(action==="retry_video_render"){
+   const result=await retryVideoRender(clientId,user.id,body);
+   return json(202,result);
+  }
   if(action==="create_video_render"){
    const result=await createVideoRender(clientId,user.id,body);
    return json(202,result);
