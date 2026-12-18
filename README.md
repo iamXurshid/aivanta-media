@@ -169,3 +169,10 @@ The additive Marketing OS schema is introduced in `supabase/migrations/202612180
 - Social account access/refresh tokens are represented only as encrypted ciphertext fields. The application must encrypt tokens server-side with an environment-held key before writing them; browser roles cannot select those columns.
 - Browser access is read-only in this foundation. Mutations, OAuth token handling and publishing must go through authenticated server APIs.
 - This migration does not change the legacy `video_platform_tokens` or existing Newsroom/Social publishing workflows. Tenant-aware OAuth and the client-scoped publishing worker are subsequent implementation phases.
+
+
+### Per-client social credentials (BYO token)
+
+Apply `supabase/migrations/202612180003_social_credentials_vault.sql` after the Marketing OS core migration. Open `/marketing-connections.html` to create client brands and store each client's own platform credential bundle. The Netlify Function encrypts credentials with AES-256-GCM; the browser only receives account metadata.
+
+Before using the credential vault, set the server-only Netlify environment variable `AIVANTA_TOKEN_ENCRYPTION_KEY` to a fresh base64-encoded 32-byte key (generate with `openssl rand -base64 32`). Never expose this key to client-side variables or commit it. The server helper `getSocialAccountCredentials(accountId)` decrypts credentials for trusted platform adapters. This release stores credentials securely but does not yet validate provider scopes or publish to every platform; adapters and provider-specific token validation are the next delivery phase.
