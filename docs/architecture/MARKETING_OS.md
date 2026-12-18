@@ -144,3 +144,12 @@ The active product is not a news publisher or editorial website. It is an afford
 4. Client approval portal, comments and revision requests.
 5. Provider-specific OAuth and publishing connectors beyond Telegram/YouTube.
 6. Marketing analytics, lead tracking, recurring reports and pricing/usage limits.
+
+
+## Brand OS implementation (2026-12-18)
+
+- `brand-strategy.html` and `netlify/functions/brand-strategy.js` provide client-scoped business onboarding and versioned AI marketing strategies.
+- `brand-os.html` and `netlify/functions/brand-os.js` generate a versioned identity specification: positioning, mission/vision, values, personality, tone of voice, HEX palette, typography directions, logo system, visual language, brand applications, brandbook outline and rebrand migration plan.
+- `supabase/migrations/202612180005_marketing_strategy.sql` stores strategy versions; `202612180006_brand_os.sql` stores identity versions and creative asset briefs.
+- Logo concepts are currently saved as prompt briefs only. Image generation, font licensing verification, downloadable brandbook export and asset storage integration remain unimplemented. Do not present a prompt brief as a rendered logo.
+- AI identity output is saved as a draft. It is not an approved brand system until reviewed by the client.
