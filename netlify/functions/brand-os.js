@@ -80,6 +80,6 @@ exports.handler=async event=>{
   }
   if(assets.length)await rest("brand_assets",{method:"POST",body:JSON.stringify(assets)});
   await audit(user.id,"marketing.brand_identity.generated","brand_identity_version",versionId,{client_id:clientId,version,model:MODEL});
-  return json(201,{identity_version:saved?.[0]||{id:versionId,version,identity},message:"Brand identity system generated and saved as a draft. Logo prompts are prepared; image rendering is not yet connected."});
+  return json(201,{identity_version:saved?.[0]||{id:versionId,version,identity},message:"Brand identity system generated and saved as a draft. Logo prompts are ready to use in Creative Studio; image output still requires review."});
  }catch(error){console.error("AIVANTA Brand OS error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status<500?error.message:"Could not generate the brand identity."})}
 };
