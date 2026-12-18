@@ -8,6 +8,8 @@ on:
       - "brand-strategy.js"
       - "brand-os.html"
       - "brand-os.js"
+      - "creative-studio.html"
+      - "creative-studio.js"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -15,15 +17,20 @@ on:
       - "platform.html"
       - "netlify.toml"
       - "netlify/functions/brand-*.js"
+      - "netlify/functions/creative-studio.js"
       - "netlify/functions/marketing-*.js"
+      - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
     paths:
       - "index.html"
+      - "brand-strategy.html"
       - "brand-os.html"
       - "brand-os.js"
+      - "creative-studio.html"
+      - "creative-studio.js"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -31,7 +38,9 @@ on:
       - "platform.html"
       - "netlify.toml"
       - "netlify/functions/brand-*.js"
+      - "netlify/functions/creative-studio.js"
       - "netlify/functions/marketing-*.js"
+      - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
 jobs:
@@ -46,6 +55,7 @@ jobs:
         run: |
           node --check brand-strategy.js
           node --check brand-os.js
+          node --check creative-studio.js
           node --check marketing-connections.js
           node --check marketing-studio.js
           node --check agents.js
@@ -53,6 +63,8 @@ jobs:
         run: |
           node --check netlify/functions/brand-strategy.js
           node --check netlify/functions/brand-os.js
+          node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/sitemap.js
           node --check netlify/functions/_shared/aivanta.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/marketing-publisher.js
@@ -60,6 +72,7 @@ jobs:
       - name: Check marketing homepage and routes
         run: |
           grep -q 'AIVANTA — Your AI Marketing Team' index.html
+          grep -q 'creative-studio.html' index.html
           grep -q 'marketing-connections.html' index.html
           grep -q 'marketing-studio.html' index.html
           grep -q 'brand-os.html' index.html
