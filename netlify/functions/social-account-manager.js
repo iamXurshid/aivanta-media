@@ -1,5 +1,5 @@
 const crypto = require("node:crypto");
-const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 
 const PLATFORMS = new Set(["instagram","facebook","threads","tiktok","youtube","telegram","linkedin","x"]);
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
@@ -46,7 +46,7 @@ exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
   if (!["GET","POST","DELETE"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
   try {
-    const auth = await authorize(event);
+    const auth = await authenticate(event);
     if (auth.error) return auth.error;
     const user = auth.user;
 
