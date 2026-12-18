@@ -28,12 +28,35 @@ async function telegramPublish(job, credentials) {
   return { external_post_id: String(message.message_id || ""), permalink: chatId.startsWith("@") ? "https://t.me/" + chatId.slice(1) + "/" + message.message_id : null };
 }
 
+function mediaHostAllowed(url) {
+  const allowed = (process.env.AIVANTA_MEDIA_HOSTS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  try { if (process.env.SUPABASE_URL) allowed.push(new URL(process.env.SUPABASE_URL).hostname.toLowerCase()); } catch {}
+  return url.protocol === "https:" && allowed.includes(url.hostname.toLowerCase());
+}
+
+async function fetchApprovedMedia(source) {
+  let current;
+  try { current = new URL(source); } catch { throw Object.assign(new Error("Invalid media URL."), { status: 422 }); }
+  for (let hop = 0; hop < 4; hop++) {
+    if (!mediaHostAllowed(current)) throw Object.assign(new Error("Video source host is not allowlisted. Configure AIVANTA_MEDIA_HOSTS for your public media CDN."), { status: 422 });
+    const response = await fetch(current, { redirect: "manual" });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location || hop === 3) throw Object.assign(new Error("Video source redirect could not be safely followed."), { status: 422 });
+      current = new URL(location, current);
+      continue;
+    }
+    return response;
+  }
+  throw Object.assign(new Error("Video source redirect limit exceeded."), { status: 422 });
+}
+
 async function youtubePublish(job, credentials) {
   const token = credentials.access_token || credentials.oauth_access_token;
   if (!token) throw Object.assign(new Error("YouTube credential bundle must include an OAuth access_token."), { status: 422 });
   const media = Array.isArray(job.media) ? job.media.find(item => item && item.url && (item.type === "video" || item.kind === "video" || /video/i.test(item.mime_type || ""))) : null;
   if (!media) throw Object.assign(new Error("YouTube Shorts/video publishing requires a media item with type=video and a public URL."), { status: 422 });
-  const videoResponse = await fetch(media.url);
+  const videoResponse = await fetchApprovedMedia(media.url);
   if (!videoResponse.ok) throw Object.assign(new Error("Could not retrieve the source video."), { status: 422 });
   const bytes = Buffer.from(await videoResponse.arrayBuffer());
   if (!bytes.length || bytes.length > 128 * 1024 * 1024) throw Object.assign(new Error("Video must be between 1 byte and 128 MB for this worker."), { status: 422 });
