@@ -18,11 +18,12 @@ AIVANTA brings the marketing workflow into one client-scoped workspace:
 
 ## Current implementation
 
-- `/creative-studio.html`: AI image generation, private creative-asset storage, video scripts/storyboards and asset review.
-- `netlify/functions/creative-studio.js`: Gemini image generation, scene-plan generation, private Supabase Storage upload and signed previews.
-- `supabase/migrations/202612180007_creative_production.sql`: private creative bucket and auditable generation jobs.
+- `/creative-studio.html`: AI image generation, timed video storyboards, individual scene-clip generation and asset review.
+- `netlify/functions/creative-studio.js`: Gemini image generation plus asynchronous ElevenLabs Video API jobs; completed MP4 scene clips are stored privately with signed previews.
+- `202612180007_creative_production.sql`: private creative bucket and job ledger.
+- `202612180008_video_scene_engine.sql`: provider task IDs, idempotency fields and private MP4 storage support.
 
-Image model defaults to `gemini-3.1-flash-image` (`AIVANTA_IMAGE_MODEL` can override it). Text generation defaults to `gemini-3.8-flash` (`AIVANTA_STRATEGY_MODEL` can override it). Actual video rendering, voiceover synthesis, music and final montage are not connected yet.
+Image model defaults to `gemini-3.1-flash-image` (`AIVANTA_IMAGE_MODEL` can override it). Text generation defaults to `gemini-3.8-flash` (`AIVANTA_STRATEGY_MODEL` can override it). Scene video generation uses `veo-3.1-fast-generate-001` through ElevenLabs; configure `ELEVENLABS_API_KEY` and optionally `AIVANTA_VIDEO_MODEL` server-side. Each 8-second scene requires explicit confirmation and may consume provider credits. Automatic batch generation and full-video stitching, voiceover tracks, subtitles and music mixing are not implemented yet.
 
 ## Current implementation
 
