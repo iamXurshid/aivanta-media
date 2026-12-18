@@ -70,13 +70,20 @@ exports.handler = async (event) => {
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
       if (body.scheduled_at && (!scheduledAt || Number.isNaN(scheduledAt.getTime()))) return json(400, { error: "Invalid schedule date." });
+      const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+      for (const item of media) {
+        let mediaUrl;
+        try { mediaUrl = new URL(String(item?.url || "")); } catch { return json(400, { error: "Each media item needs a valid public HTTPS URL." }); }
+        if (mediaUrl.protocol !== "https:" || !mediaUrl.hostname || mediaUrl.username || mediaUrl.password) return json(400, { error: "Media URLs must use public HTTPS addresses." });
+        if (!["image", "photo", "video"].includes(String(item.type || ""))) return json(400, { error: "Unsupported media type." });
+      }
       const needsApproval = Boolean(access.approval_required);
       const postRows = await rest("marketing_posts", {
         method: "POST",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({
           client_id: clientId, title, content,
-          media: Array.isArray(body.media) ? body.media.slice(0, 10) : [],
+          media,
           platform_variants: body.platform_variants && typeof body.platform_variants === "object" ? body.platform_variants : {},
           content_type: contentType,
           status: needsApproval ? "in_review" : (scheduledAt ? "scheduled" : "approved"),
