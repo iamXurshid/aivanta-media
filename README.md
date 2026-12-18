@@ -18,6 +18,14 @@ AIVANTA brings the marketing workflow into one client-scoped workspace:
 
 ## Current implementation
 
+- `/brand-strategy.html`: business profile and AI-generated 30-day marketing strategy.
+- `/brand-os.html`: versioned brand identity system (positioning, voice, palette, typography, logo direction, visual language, brandbook outline and rebrand plan). Logo prompts are stored as briefs; actual image rendering and brandbook export are not yet connected.
+- `netlify/functions/brand-os.js`: membership-scoped Gemini identity generation and saved asset briefs.
+- `supabase/migrations/202612180005_marketing_strategy.sql`: saved strategy versions.
+- `supabase/migrations/202612180006_brand_os.sql`: versioned identity and brand asset registry.
+
+## Current implementation
+
 - `/marketing-connections.html`: workspace/client setup and social account connections.
 - `/marketing-studio.html`: client-scoped composer, connected-account selection, scheduling, approvals and delivery status.
 - `netlify/functions/social-account-manager.js`: workspace-scoped social account management and first provider verification.
