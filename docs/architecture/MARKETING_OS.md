@@ -1,0 +1,92 @@
+# AIVANTA Marketing OS — architecture and rollout
+
+## Product boundary
+
+AIVANTA Marketing OS is the multi-client operating layer for social-media agencies and in-house marketing teams. It unifies client workspaces, connected social accounts, content production, approval, scheduling, publishing, AI agents and analytics. AIVANTA Social remains a first-party destination, not a replacement for external platforms.
+
+## Repository baseline (audited 2026-12-18)
+
+Already present:
+- Supabase Core: workspaces, workspace_members, ai_agents, agent_runs, content_assets and audit_events.
+- Agent Manager UI/API and a scheduled worker for queued Gemini tasks.
+- Existing video generation and a platform publisher with per-platform idempotency/reconciliation.
+- YouTube OAuth start/callback/status/disconnect endpoints.
+- Telegram and X publisher workflows.
+- AIVANTA Social creator platform and recommendation/analytics migrations.
+
+Gaps that prevent agency SaaS use:
+1. Legacy `video_platform_tokens` is keyed by platform, so it cannot represent many clients' separate accounts on the same platform.
+2. Legacy YouTube callback upserts by platform and disconnect deletes by platform; this is a single-connection flow, not a tenant-aware connection flow.
+3. `authorize()` in `netlify/functions/_shared/aivanta.js` checks `admin_users`, so it is an admin gate rather than a general workspace-membership authorization layer.
+4. Current publishing jobs are newsroom/video oriented; there is no client-scoped content calendar, campaign, approval workflow or publication ledger.
+5. Current agent prompts are generic text tasks. They do not yet have a permissioned tool/action layer for scheduling or publishing client content.
+
+## Target domain model
+
+- `workspaces`: agency or business organization boundary.
+- `workspace_members`: owner/admin/editor/analyst/viewer membership.
+- `workspace_clients`: each brand/customer managed by the workspace; timezone, brand profile and approval policy.
+- `social_accounts`: one row per connected client channel; token ciphertext encrypted server-side, never exposed to the browser.
+- `marketing_campaigns`: campaign brief, objective, time range and state.
+- `marketing_posts`: canonical content plus platform-specific variants and media metadata.
+- `marketing_publications`: one destination delivery per post/account; schedule, approval state, idempotency key and confirmed external result.
+- `marketing_publication_attempts`: append-only delivery attempt/reconciliation history.
+- Existing `ai_agents` and `agent_runs`: reusable agent registry and observability.
+
+The additive schema is introduced in `supabase/migrations/202612180002_marketing_os_core.sql`. It does not modify or remove legacy tables. Client data is scoped through the parent workspace membership helper. Browser roles receive read-only access; mutations and all token handling go through trusted server functions. Authenticated users cannot select token ciphertext.
+
+## Publishing state machine
+
+```text
+draft -> in_review -> approved -> queued -> publishing -> published
+                   |                         |-> failed (definite failure; retry policy)
+                   |                         |-> review_required (ambiguous external outcome)
+                   |-> rejected
+queued -> awaiting_approval (when client approval is required)
+queued / awaiting_approval -> cancelled
+```
+
+Each post may create multiple publication rows, one for each selected connected account. One channel's failure must not block successful delivery to other channels. Use an idempotency key per post and destination. Never blindly retry an ambiguous timeout: reconcile with the platform first.
+
+## AI agent contract
+
+Agents may draft copy, create platform variants, propose a calendar and summarize performance. Publishing is a separate privileged action. The agent must:
+- operate only inside its assigned workspace/client;
+- use only connected accounts explicitly selected for the task;
+- obey client timezone, platform limits and approval_required;
+- create a preview and await approval when required;
+- publish only through the same idempotent publication service used by manual scheduling;
+- record run ID, publication IDs and outcome summaries, never access tokens.
+
+A natural-language instruction such as “plan next week's content” should first create a proposed plan. It must not publish immediately unless the user has explicitly enabled auto-approval/auto-publish for that client and platform.
+
+## Delivery sequence
+
+1. **Foundation (this change):** tenant-aware client/channel/campaign/post/publication schema and security boundaries.
+2. **Workspace API:** membership-aware auth helper, client CRUD, safe social-account list/connect/disconnect endpoints.
+3. **Connectors:** per-client OAuth/token lifecycle for one platform at a time. Start with Telegram bot/channel and YouTube; then Meta (Instagram/Facebook/Threads), TikTok, LinkedIn and X according to app review/scopes.
+4. **Calendar + composer:** canonical post, per-platform variants, media, preview, approval and scheduling.
+5. **Publishing worker:** claim due publications atomically; adapter per platform; independent retries and review_required reconciliation.
+6. **Agent tools:** plan, draft, adapt, schedule and publish actions with strict client scope and approval checks.
+7. **Analytics + billing:** per-client delivery/engagement reporting, seats, connected-account limits and usage metering.
+
+## Security and operations
+
+- Add `AIVANTA_TOKEN_ENCRYPTION_KEY` (32-byte key, base64 encoded) only to Netlify server environment. Encrypt/decrypt tokens using authenticated encryption (AES-256-GCM) in server code. Never put tokens in browser JS, logs, agent prompts or `agent_runs` output.
+- Keep the Supabase service-role key server-side only.
+- Require workspace membership and role checks for every client API. Do not rely on client_id supplied by the browser without verifying membership.
+- OAuth state must be one-time, expiring and bound to both user and client.
+- Validate platform/account identity during OAuth callback before saving a connection.
+- Use platform-specific scopes and app-review status; a connected account is not automatically eligible for public publishing.
+- Preserve legacy newsroom automation until the new client-scoped publisher has passed end-to-end tests.
+
+## MVP acceptance criteria
+
+- One agency workspace can manage at least two client brands.
+- Each client can connect multiple accounts, including two different Instagram accounts under two different clients.
+- No client can read another client's account metadata or content.
+- Authenticated browser users cannot read token ciphertext.
+- A post can target multiple accounts, with independent delivery states.
+- Required approval blocks the publishing worker until approval is recorded.
+- Duplicate worker invocations do not create duplicate platform posts.
+- An ambiguous external API outcome is held for reconciliation, not blindly retried.
