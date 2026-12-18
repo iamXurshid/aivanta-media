@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const socialClient=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY);
-const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null,recommendationEvents:new Set(),feedObserver:null,mediaPreviewUrl:null,coverBlob:null,coverUrl:null};
+const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,forYouCandidates:[],momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null,recommendationEvents:new Set(),feedObserver:null,mediaPreviewUrl:null,coverBlob:null,coverUrl:null};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'A').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const timeAgo=v=>{const n=Math.max(0,Date.now()-new Date(v).getTime())/1000;if(n<60)return 'just now';if(n<3600)return Math.floor(n/60)+'m';if(n<86400)return Math.floor(n/3600)+'h';if(n<604800)return Math.floor(n/86400)+'d';return new Date(v).toLocaleDateString()};
@@ -201,6 +201,7 @@ async function loadFeed(reset=true,force=false){
     feedRequestId++;
     state.offset=0;
     state.hasMore=true;
+    if(feedKey==='for-you')state.forYouCandidates=[];
     if(state.feedLoadedFor!==feedKey)$('feed').innerHTML='';
   }
   const requestId=feedRequestId;
@@ -210,41 +211,54 @@ async function loadFeed(reset=true,force=false){
     $('feed').insertAdjacentHTML('beforeend','<div class="loading-card" data-feed-loading>Loading posts…</div>');
   }
   try{
-    let query=socialClient.from('social_posts').select('*').eq('status','published');
-    let followedIds=state.followedIds;
-    if(feedKey!=='latest'&&!followedIds.length){
-      const {data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);
-      if(fErr)throw fErr;followedIds=(follows||[]).map(x=>x.following_id);state.followedIds=followedIds;
-    }
-    if(feedKey==='following'){
-      query=query.in('author_id',followedIds.length?followedIds:['00000000-0000-0000-0000-000000000000']);
-      query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
-    }else if(feedKey==='nearby'){
-      const city=String(state.profile.location_city||'').trim();
-      if(!city){$('feed').innerHTML='<div class="empty-card">Add your city in Edit profile and enable Nearby discovery to see creators around you.</div>';state.hasMore=false;return}
-      const {data:locals,error:localError}=await socialClient.from('social_profiles').select('user_id').neq('user_id',state.user.id).eq('location_city',city).eq('discover_nearby',true).limit(100);
-      if(localError)throw localError;
-      const ids=(locals||[]).map(x=>x.user_id);
-      query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
-    }else if(feedKey==='for-you'){
-      query=query.order('published_at',{ascending:false}).limit(100);
+    let posts=[];
+    if(feedKey==='for-you'&&!reset&&state.forYouCandidates.length){
+      // Keep one ranked candidate snapshot while paging so new posts cannot shift pages.
+      posts=state.forYouCandidates.slice(state.offset,state.offset+10);
     }else{
-      query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
-    }
-    if(feedKey==='reels')query=query.eq('post_type','reel');
-    const {data,error}=await query;
-    if(error)throw error;
-    let posts=await hydratePosts(data||[]);
-    if(feedKey==='for-you'&&posts.length){
-      try{
-        const signals=await buildRecommendationSignals(followedIds);
-        posts=rankRecommendedPosts(posts,signals).slice(state.offset,state.offset+10);
-      }catch(recommendationError){
-        console.warn('AIVANTA recommendation fallback:',recommendationError.message);
-        posts=posts.map(p=>({...p,_recommendationScore:Math.log1p(Number(p.like_count||0))*2+Math.log1p(Number(p.comment_count||0))*2+Math.max(0,72-(Date.now()-new Date(p.published_at||p.created_at).getTime())/3600000)*.3}))
-          .sort((a,b)=>b._recommendationScore-a._recommendationScore).slice(state.offset,state.offset+10);
+      let query=socialClient.from('social_posts').select('*').eq('status','published');
+      let followedIds=state.followedIds;
+      if(feedKey!=='latest'&&!followedIds.length){
+        const {data:follows,error:fErr}=await socialClient.from('social_follows').select('following_id').eq('follower_id',state.user.id);
+        if(fErr)throw fErr;followedIds=(follows||[]).map(x=>x.following_id);state.followedIds=followedIds;
       }
-    }else if(feedKey==='for-you'){posts=posts.slice(state.offset,state.offset+10)}
+      if(feedKey==='following'){
+        query=query.in('author_id',followedIds.length?followedIds:['00000000-0000-0000-0000-000000000000']);
+        query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+      }else if(feedKey==='nearby'){
+        const city=String(state.profile.location_city||'').trim();
+        if(!city){$('feed').innerHTML='<div class="empty-card">Add your city in Edit profile and enable Nearby discovery to see creators around you.</div>';state.hasMore=false;return}
+        const {data:locals,error:localError}=await socialClient.from('social_profiles').select('user_id').neq('user_id',state.user.id).eq('location_city',city).eq('discover_nearby',true).limit(100);
+        if(localError)throw localError;
+        const ids=(locals||[]).map(x=>x.user_id);
+        query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+      }else if(feedKey==='for-you'){
+        query=query.order('published_at',{ascending:false}).limit(100);
+      }else{
+        query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
+      }
+      if(feedKey==='reels')query=query.eq('post_type','reel');
+      const {data,error}=await query;
+      if(error)throw error;
+      const fetched=await hydratePosts(data||[]);
+      if(feedKey==='for-you'){
+        try{
+          const signals=await buildRecommendationSignals(followedIds);
+          state.forYouCandidates=rankRecommendedPosts(fetched,signals);
+        }catch(recommendationError){
+          console.warn('AIVANTA recommendation fallback:',recommendationError.message);
+          state.forYouCandidates=fetched.map(p=>({...p,_recommendationScore:
+            Math.log1p(Number(p.like_count||0))*2+
+            Math.log1p(Number(p.comment_count||0))*2+
+            Math.log1p(Number(p.view_count||0))*.5+
+            Math.max(0,72-(Date.now()-new Date(p.published_at||p.created_at).getTime())/3600000)*.3
+          })).sort((a,b)=>b._recommendationScore-a._recommendationScore);
+        }
+        posts=state.forYouCandidates.slice(state.offset,state.offset+10);
+      }else{
+        posts=fetched;
+      }
+    }
     const {data:likes,error:likesError}=posts.length
       ?await socialClient.from('social_likes').select('post_id').eq('user_id',state.user.id).in('post_id',posts.map(p=>p.id))
       :{data:[],error:null};
@@ -252,7 +266,7 @@ async function loadFeed(reset=true,force=false){
     if(requestId!==feedRequestId)return;
     const liked=new Set((likes||[]).map(x=>x.post_id));
     state.offset+=posts.length;
-    state.hasMore=feedKey==='for-you'?state.offset<100&&posts.length===10:posts.length===10;
+    state.hasMore=feedKey==='for-you'?state.offset<state.forYouCandidates.length:posts.length===10;
     if(reset&&state.feedLoadedFor!==feedKey)$('feed').innerHTML='';
     if(!posts.length&&reset&&!hasVisiblePosts){
       $('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';
@@ -399,7 +413,7 @@ async function openProfile(username){
           errorBox.textContent=result.error.message||'Could not update follow status.';
           return;
         }
-        state.followedIds=[];state.recommendationSignalsCache=null;state.feedLoaded=false;
+        state.followedIds=[];state.recommendationSignalsCache=null;state.forYouCandidates=[];state.feedLoaded=false;
         await openProfile(username);
       });
     }
