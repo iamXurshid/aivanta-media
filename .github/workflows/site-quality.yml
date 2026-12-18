@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
-      - "marketing-*.html"
+      - "brand-strategy.html"\n      - "brand-strategy.js"\n      - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
       - "agents.js"
@@ -36,12 +36,12 @@ jobs:
           node-version: 22
       - name: Check Marketing OS browser JavaScript
         run: |
-          node --check marketing-connections.js
+          node --check brand-strategy.js\n          node --check marketing-connections.js
           node --check marketing-studio.js
           node --check agents.js
       - name: Check Marketing OS server functions
         run: |
-          node --check netlify/functions/_shared/aivanta.js
+          node --check netlify/functions/brand-strategy.js\n          node --check netlify/functions/_shared/aivanta.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/marketing-publisher.js
           node --check netlify/functions/marketing-publish-worker.js
