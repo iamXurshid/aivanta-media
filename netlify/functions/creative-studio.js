@@ -246,6 +246,40 @@ async function retryVideoRender(clientId,userId,body){
  return {ok:true,message:"Final MP4 render has been queued again."};
 }
 
+
+async function startVideoBatch(clientId,userId,body){
+ const planId=clean(body.asset_id,80);
+ const maxClips=Number(body.max_clips);
+ if(!planId||!Number.isInteger(maxClips)||maxClips<1||maxClips>10)throw Object.assign(new Error("Choose a batch size from 1 to 10 clips."),{status:400});
+ const rows=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,metadata&limit=1");
+ const asset=rows?.[0],plan=asset?.metadata?.video_plan;
+ if(!plan||!Array.isArray(plan.scenes)||!plan.scenes.length)throw Object.assign(new Error("Video plan not found."),{status:404});
+ const jobs=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&parent_asset_id=eq."+encodeURIComponent(planId)+"&operation=eq.video_scene_generation&select=scene_number,status,provider_job_id,idempotency_key&limit=500");
+ const already=new Set((jobs||[]).map(x=>Number(x.scene_number)));
+ const remaining=plan.scenes.map(x=>Number(x.scene_number)).filter(x=>Number.isInteger(x)&&x>0&&!already.has(x)).sort((a,b)=>a-b);
+ if(!remaining.length)throw Object.assign(new Error("Every scene already has a generation job. Refresh or review existing clips first."),{status:409});
+ const sceneNumbers=remaining.slice(0,maxClips);
+ const created=await rest("video_generation_batches",{method:"POST",body:JSON.stringify({
+  client_id:clientId,plan_asset_id:planId,scene_numbers:sceneNumbers,next_index:0,
+  clip_limit:sceneNumbers.length,submitted_count:0,status:"queued",created_by:userId
+ })});
+ const batch=created?.[0];if(!batch)throw new Error("Could not create the video batch.");
+ await audit(userId,"creative.video_batch.queued","video_generation_batch",batch.id,{client_id:clientId,plan_asset_id:planId,clip_limit:sceneNumbers.length,scene_numbers:sceneNumbers});
+ return {batch,message:"Batch queued: up to "+sceneNumbers.length+" new 8-second clips. The worker submits one clip every two minutes; the batch stops at this limit. Actual provider credit use depends on model settings."};
+}
+async function setVideoBatchStatus(clientId,userId,body){
+ const batchId=clean(body.batch_id,80),action=clean(body.action,20);
+ if(!batchId||!["pause_video_batch","resume_video_batch"].includes(action))throw Object.assign(new Error("A valid batch action is required."),{status:400});
+ const rows=await rest("video_generation_batches?id=eq."+encodeURIComponent(batchId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,status,plan_asset_id&limit=1");
+ const batch=rows?.[0];if(!batch)throw Object.assign(new Error("Video batch not found."),{status:404});
+ if(action==="pause_video_batch"&&batch.status!=="queued")throw Object.assign(new Error("Only a queued batch can be paused. Running or completed batches cannot be interrupted."),{status:409});
+ if(action==="resume_video_batch"&&batch.status!=="paused")throw Object.assign(new Error("Only a paused batch can be resumed. If a provider submission was uncertain, reconcile it first."),{status:409});
+ const status=action==="pause_video_batch"?"paused":"queued";
+ await rest("video_generation_batches?id=eq."+encodeURIComponent(batchId)+"&status=eq."+batch.status,{method:"PATCH",body:JSON.stringify({status,updated_at:new Date().toISOString()})});
+ await audit(userId,"creative.video_batch."+status,"video_generation_batch",batchId,{client_id:clientId});
+ return {ok:true,status,message:status==="paused"?"Batch paused. Already submitted clips continue generating.":"Batch resumed and will submit the next scene on the next worker run."};
+}
+
 exports.handler=async event=>{
  if(event.httpMethod==="OPTIONS")return json(200,{ok:true});
  if(!["GET","POST","PATCH"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
@@ -254,12 +288,13 @@ exports.handler=async event=>{
   if(event.httpMethod==="GET"){
    const clientId=String(event.queryStringParameters?.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
    if(!await getClient(clientId,user.id))return json(403,{error:"Client access denied."});
-   const [assets,jobs]=await Promise.all([
+   const [assets,jobs,batches]=await Promise.all([
     rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,storage_path,provider,provider_job_id,metadata,created_at&order=created_at.desc&limit=120"),
-    rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30")
+    rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30"),
+    rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&select=id,plan_asset_id,scene_numbers,next_index,clip_limit,submitted_count,status,last_error,created_at,updated_at&order=created_at.desc&limit=20")
    ]);
    const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path?await signedUrl(a.storage_path).catch(()=>null):null})));
-   return json(200,{assets:enriched,jobs:jobs||[]});
+   return json(200,{assets:enriched,jobs:jobs||[],batches:batches||[]});
   }
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
   const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
@@ -275,6 +310,14 @@ exports.handler=async event=>{
    return json(200,{ok:true,asset:saved?.[0]||{id,status}});
   }
   const action=String(body.action||"");
+  if(action==="start_video_batch"){
+   const result=await startVideoBatch(clientId,user.id,body);
+   return json(202,result);
+  }
+  if(action==="pause_video_batch"||action==="resume_video_batch"){
+   const result=await setVideoBatchStatus(clientId,user.id,body);
+   return json(200,result);
+  }
   if(action==="retry_video_render"){
    const result=await retryVideoRender(clientId,user.id,body);
    return json(202,result);
