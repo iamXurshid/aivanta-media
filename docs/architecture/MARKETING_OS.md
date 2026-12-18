@@ -85,7 +85,7 @@ A natural-language instruction such as “plan next week's content” should fir
 - OAuth state must be one-time, expiring and bound to both user and client.
 - Validate platform/account identity during OAuth callback before saving a connection.
 - Use platform-specific scopes and app-review status; a connected account is not automatically eligible for public publishing.
-- Preserve legacy newsroom automation until the new client-scoped publisher has passed end-to-end tests.
+- Newsroom and article-driven publishing workflows are paused and excluded from the active product. Retain their source only for possible future restoration.
 
 ## MVP acceptance criteria
 
@@ -111,3 +111,36 @@ The first publishing-engine slice is implemented by:
 Apply migration `202612180004_marketing_publishing_engine.sql` after migrations 002 and 003. Keep `AIVANTA_TOKEN_ENCRYPTION_KEY` server-only. For YouTube media, configure `AIVANTA_MEDIA_HOSTS` as a comma-separated list of exact public HTTPS hostnames; the Supabase project hostname is also allowed automatically. The worker only processes approved or not-required posts. A timeout/expired lease becomes `review_required` and is not automatically retried. Definite provider failures may be retried from the Studio UI after the connected account is healthy.
 
 This is not yet a universal connector release: Telegram and YouTube are the first implemented adapters. Other platforms remain stored/queued only until their official provider-specific adapters, OAuth scopes and app reviews are implemented. YouTube upload requires a valid OAuth access token and a public video URL hosted on an allowlisted domain. The first version does not refresh expired provider tokens automatically. Use Verify from the Connections UI before scheduling the first post for Telegram or YouTube.
+
+
+## Current product direction: replace agency busywork
+
+The active product is not a news publisher or editorial website. It is an affordable AI marketing operating system for individual businesses, creators and agencies. The value proposition is to make repeatable agency work self-serve at a low monthly price while keeping human approval and platform permissions explicit.
+
+### Core customer workflow
+
+1. **Brand onboarding:** business profile, products/services, target audience, location, competitors, brand voice, visual identity, goals and restrictions.
+2. **Marketing strategist:** generate positioning, content pillars, campaign ideas, offers, channel mix and a 30-day plan from the brand profile.
+3. **Content production:** generate platform-specific posts, captions, hooks, short-video scripts, creative briefs and image/video assets.
+4. **Calendar and approvals:** organize content by campaign, date and channel; allow client review, comments, edits and approval.
+5. **Distribution:** publish approved variants to the client's own connected accounts, respecting each platform's API capabilities and scopes.
+6. **Performance analyst:** summarize reach, engagement, leads and conversions where APIs provide the data; recommend the next actions.
+7. **Agency operations:** multi-client dashboard, reusable templates, team roles, client portal, task tracking, reporting and usage-based billing.
+
+### Product principles
+
+- One business owner should be able to onboard a brand and get a useful first marketing plan without hiring an agency.
+- AI output is a draft until the user approves it; optional auto-approval is an explicit per-client setting.
+- Never claim a social platform is supported until its official OAuth and publishing/analytics adapters are implemented and tested.
+- Keep workspaces and client data isolated. Every agent task and tool call carries workspace and client scope.
+- Pricing should be accessible to small businesses; expensive model calls and media generation need quotas, transparent usage and lower-cost defaults.
+- Build the repeatable agency workflow first. Do not expand into editorial/news publishing in the current roadmap.
+
+### Next implementation milestones
+
+1. Brand onboarding and persistent brand profile, with a guided setup flow.
+2. AI Marketing Strategist that converts a brand profile into a campaign and 30-day content calendar.
+3. Content Studio with platform variants, brand voice, reusable templates and creative asset generation.
+4. Client approval portal, comments and revision requests.
+5. Provider-specific OAuth and publishing connectors beyond Telegram/YouTube.
+6. Marketing analytics, lead tracking, recurring reports and pricing/usage limits.
