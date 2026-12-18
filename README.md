@@ -18,6 +18,14 @@ AIVANTA brings the marketing workflow into one client-scoped workspace:
 
 ## Current implementation
 
+- `/creative-studio.html`: AI image generation, private creative-asset storage, video scripts/storyboards and asset review.
+- `netlify/functions/creative-studio.js`: Gemini image generation, scene-plan generation, private Supabase Storage upload and signed previews.
+- `supabase/migrations/202612180007_creative_production.sql`: private creative bucket and auditable generation jobs.
+
+Image model defaults to `gemini-3.1-flash-image` (`AIVANTA_IMAGE_MODEL` can override it). Text generation defaults to `gemini-3.8-flash` (`AIVANTA_STRATEGY_MODEL` can override it). Actual video rendering, voiceover synthesis, music and final montage are not connected yet.
+
+## Current implementation
+
 - `/brand-strategy.html`: business profile and AI-generated 30-day marketing strategy.
 - `/brand-os.html`: versioned brand identity system (positioning, voice, palette, typography, logo direction, visual language, brandbook outline and rebrand plan). Logo prompts are stored as briefs; actual image rendering and brandbook export are not yet connected.
 - `netlify/functions/brand-os.js`: membership-scoped Gemini identity generation and saved asset briefs.
