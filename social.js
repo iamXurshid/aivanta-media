@@ -3,14 +3,19 @@ const socialClient=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,wind
 const state={user:null,profile:null,view:'home',feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,forYouCandidates:[],momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null,recommendationEvents:new Set(),feedObserver:null,mediaPreviewUrl:null,coverBlob:null,coverUrl:null};
 function resetSocialSession(){
   feedRequestId++;
+  state.view='home';state.feed='for-you';
   state.offset=0;state.loading=false;state.hasMore=true;
   state.feedLoaded=false;state.feedLoadedFor=null;state.forYouCandidates=[];
   state.followedIds=[];state.recommendationEvents=new Set();state.recommendationSignalsCache=null;
   state.momentsLoaded=false;state.studioLoaded=false;state.exploreLoaded=false;state.currentProfile=null;
   state.feedObserver?.disconnect();state.reelObserver?.disconnect();
+  $('socialContent').hidden=true;$('profileView').hidden=true;$('momentsView').hidden=true;
+  $('exploreView').hidden=true;$('savedView').hidden=true;$('notificationsView').hidden=true;$('studioView').hidden=true;
   $('feed').innerHTML='<div class="loading-card">Loading your feed…</div>';
   $('momentsFeed').innerHTML='';$('creatorGrid').innerHTML='';$('studioContent').innerHTML='';
   $('savedFeed').innerHTML='';$('notificationList').innerHTML='';$('profileView').innerHTML='';
+  document.querySelectorAll('[data-feed]').forEach(button=>button.classList.toggle('active',button.dataset.feed==='for-you'));
+  document.querySelectorAll('[data-view]').forEach(button=>button.classList.toggle('active',button.dataset.view==='home'));
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'A').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
