@@ -153,3 +153,14 @@ The active product is not a news publisher or editorial website. It is an afford
 - `supabase/migrations/202612180005_marketing_strategy.sql` stores strategy versions; `202612180006_brand_os.sql` stores identity versions and creative asset briefs.
 - Logo concepts are currently saved as prompt briefs only. Image generation, font licensing verification, downloadable brandbook export and asset storage integration remain unimplemented. Do not present a prompt brief as a rendered logo.
 - AI identity output is saved as a draft. It is not an approved brand system until reviewed by the client.
+
+
+## Creative Production OS implementation (2026-12-18)
+
+- `/creative-studio.html` provides a client-scoped image generator, video-plan builder and asset review library.
+- `netlify/functions/creative-studio.js` uses Gemini image generation, saves image bytes to the private `aivanta-creative-assets` Supabase Storage bucket and returns short-lived signed previews. AI-generated assets are marked `review`; approval/rejection is explicit.
+- Video planning generates a timed script outline and scene-by-scene visual prompts, voiceover, sound design and transitions. The requested duration is bounded to 1–60 minutes and scene duration totals are checked before saving.
+- `creative_generation_jobs` records provider/model, request metadata, status, completion and errors. No credentials or full prompt payloads are exposed to the browser.
+- `202612180007_creative_production.sql` creates the private bucket and job ledger. Apply after migration 006.
+- Actual video rendering, voiceover synthesis, music generation, clip stitching, brandbook PDF export and image editing are not implemented in this slice. A video plan is not a rendered video.
+- Default text model: `gemini-3.8-flash`; default image model: `gemini-3.1-flash-image`. Override via server-only Netlify environment variables `AIVANTA_STRATEGY_MODEL` and `AIVANTA_IMAGE_MODEL` respectively. Verify model access/quota in the project's Gemini account before enabling production generation.
