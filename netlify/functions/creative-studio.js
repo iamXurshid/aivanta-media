@@ -111,6 +111,7 @@ async function elevenlabs(path,options={}){
  }finally{clearTimeout(timer)}
 }
 async function generateVideoScene(clientId,userId,body){
+ if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured on the server."),{status:503});
  const planId=clean(body.asset_id,80),sceneNo=Number(body.scene_number);
  if(!planId||!Number.isInteger(sceneNo)||sceneNo<1)throw Object.assign(new Error("A video plan and valid scene number are required."),{status:400});
  if(body.confirm_cost!==true)throw Object.assign(new Error("Explicit confirmation is required because video generation may consume paid provider credits."),{status:400});
