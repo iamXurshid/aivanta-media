@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080812">
+<title>AIVANTA · Marketing Connections</title><link rel="stylesheet" href="marketing-connections.css">
+</head>
+<body>
+<header><a class="brand" href="/">AI<span>VANTA</span></a><nav><a href="/agents.html">AI Agents</a><a href="/admin.html">Newsroom</a></nav></header>
+<main>
+<section class="intro"><div class="eyebrow">MARKETING OS · CLIENT CONNECTIONS</div><h1>Your channels.<br><em>Your credentials.</em></h1><p>Connect each client's own social accounts. Credentials are encrypted on the server and are never displayed again after saving.</p></section>
+<section id="login" class="panel"><h2>Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form><p id="login-msg" class="msg"></p></section>
+<section id="app" hidden>
+<div class="panel top"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
+<div class="panel"><div class="section-head"><div><div class="eyebrow">CLIENT PORTFOLIO</div><h2>Clients</h2></div></div>
+<div class="row"><select id="workspace"></select><select id="client"></select></div>
+<form id="client-form" class="client-form"><label>New client / brand<input id="client-name" maxlength="160" placeholder="Acme Studio" required></label><label>Timezone<input id="timezone" value="Asia/Tashkent" maxlength="80"></label><button type="submit">＋ Add client</button></form>
+<p id="client-msg" class="msg"></p></div>
+<div class="panel"><div class="section-head"><div><div class="eyebrow">CONNECTED DESTINATIONS</div><h2>Social accounts</h2></div><button id="refresh" class="secondary">Refresh</button></div>
+<div id="accounts" class="accounts"><p class="empty">Select a client.</p></div></div>
+<div class="panel"><div class="eyebrow">BRING YOUR OWN TOKEN</div><h2>Connect a platform</h2><p class="hint">The client obtains its own API token or OAuth credential from the platform's developer portal, then enters it here. Never paste account passwords, recovery codes or 2FA codes.</p>
+<form id="connect-form" class="form">
+<label>Platform<select id="platform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="telegram">Telegram</option><option value="linkedin">LinkedIn</option><option value="x">X</option></select></label>
+<label>Account / channel name<input id="account-name" maxlength="160" placeholder="Acme Official" required></label>
+<label>Platform account ID or handle<input id="account-id" maxlength="200" placeholder="@acme or channel ID" required></label>
+<label>Account URL (optional)<input id="account-url" type="url" maxlength="1000" placeholder="https://…"></label>
+<label class="wide">Credentials JSON<textarea id="credentials" rows="7" spellcheck="false" autocomplete="off" placeholder='{"access_token":"paste-token-here","refresh_token":"optional","api_key":"optional"}' required></textarea><small>Use the exact credential fields required by that platform's API. You can store an access token, refresh token, bot token or API key bundle.</small></label>
+<label class="wide">Granted scopes (optional)<input id="scopes" placeholder="instagram_business_basic, instagram_business_content_publish"></label>
+<label class="check wide"><input id="approval" type="checkbox" checked> Require approval before AI agents publish for this client</label>
+<div class="wide"><button id="connect-button" type="submit">Encrypt & connect account ↗</button></div></form>
+<p id="connect-msg" class="msg" role="status"></p></div>
+<div class="security"><strong>Security:</strong> credentials are encrypted with AES-256-GCM in a Netlify Function using a server-only key. They are not returned by the API, exposed to frontend JavaScript, logged, or sent to AI model prompts. You can revoke a token in the platform's developer settings at any time.</div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
+<script src="marketing-connections.js"></script>
+</body></html>
