@@ -105,6 +105,27 @@ exports.handler = async (event) => {
 
     const action = String(body.action || "");
     const postId = String(body.post_id || "");
+    if (action === "retry") {
+      const publicationId = String(body.publication_id || "");
+      if (!publicationId) return json(400, { error: "publication_id is required." });
+      const rows = await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId) +
+        "&select=id,post_id,client_id,social_account_id,status&limit=1");
+      const publication = rows?.[0];
+      if (!publication || !(await membership(publication.client_id, user.id, true))) return json(404, { error: "Publication not found or access denied." });
+      if (publication.status !== "failed") return json(409, { error: "Only definite failures can be retried. Ambiguous outcomes require reconciliation." });
+      const account = await rest("social_accounts?id=eq." + encodeURIComponent(publication.social_account_id) +
+        "&client_id=eq." + encodeURIComponent(publication.client_id) + "&select=status&limit=1");
+      if (account?.[0]?.status !== "connected") return json(409, { error: "Reconnect this social account before retrying." });
+      const post = await rest("marketing_posts?id=eq." + encodeURIComponent(publication.post_id) + "&select=approval_status&limit=1");
+      if (!["approved", "not_required"].includes(post?.[0]?.approval_status)) return json(409, { error: "Post approval is required before retrying." });
+      await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId), {
+        method: "PATCH",
+        body: JSON.stringify({ status: "queued", next_attempt_at: null, last_error_code: null, last_error_message: null, updated_at: new Date().toISOString() }),
+        prefer: "return=minimal"
+      });
+      await audit(user.id, "marketing.publication.retry_queued", "marketing_publication", publicationId, { client_id: publication.client_id });
+      return json(200, { ok: true, action: "retry" });
+    }
     if (!postId) return json(400, { error: "post_id is required." });
     const found = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
       "&select=id,client_id,status,approval_status&limit=1");
