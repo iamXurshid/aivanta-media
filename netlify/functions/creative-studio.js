@@ -200,6 +200,38 @@ async function refreshVideoScene(clientId,userId,body){
  return {status:"completed",asset:{id:job.asset_id,preview_url:await signedUrl(path)},message:"Scene clip is ready for review."};
 }
 
+
+async function createVideoRender(clientId,userId,body){
+ const planId=clean(body.asset_id,80);
+ if(!planId)throw Object.assign(new Error("A video plan is required."),{status:400});
+ const plans=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,metadata&limit=1");
+ const planAsset=plans?.[0],plan=planAsset?.metadata?.video_plan;
+ if(!plan||!Array.isArray(plan.scenes)||!plan.scenes.length)throw Object.assign(new Error("Video plan not found."),{status:404});
+ const clips=await rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&metadata->>parent_asset_id=eq."+encodeURIComponent(planId)+"&select=id,status,storage_path,metadata&order=created_at.asc&limit=500");
+ const selected=(clips||[]).filter(x=>x.metadata?.media_type==="video/mp4");
+ const missing=plan.scenes.filter(scene=>!selected.some(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)&&clip.status==="approved"&&clip.storage_path));
+ if(missing.length)throw Object.assign(new Error("Approve a generated clip for every scene before final rendering. Missing or unapproved scenes: "+missing.map(x=>x.scene_number).join(", ")),{status:409});
+ if(body.confirm_render!==true)throw Object.assign(new Error("Confirm final video rendering first."),{status:400});
+ const ordered=plan.scenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
+ const outputSeconds=ordered.length*8;
+ const title="Final video · "+clean(planAsset.title,120);
+ const outputRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
+  client_id:clientId,asset_type:"other",title,status:"generating",prompt:"FFmpeg montage assembled from approved scene clips.",
+  provider:"ffmpeg",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds}
+ })});
+ const output=outputRows?.[0];if(!output)throw new Error("Could not create final video asset.");
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
+  client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
+  idempotency_key:planId+":final-render",
+  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80)},
+  created_by:userId
+ })});
+ const job=jobs?.[0];if(!job)throw new Error("Could not queue the final render.");
+ await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}});
+ await audit(userId,"creative.video_render.queued","brand_asset",output.id,{client_id:clientId,job_id:job.id,scene_count:ordered.length,duration_seconds:outputSeconds});
+ return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}},job_id:job.id,message:"Final MP4 render queued. The background FFmpeg worker will assemble "+ordered.length+" approved clips ("+Math.round(outputSeconds/60*10)/10+" minutes of footage)."};
+}
+
 exports.handler=async event=>{
  if(event.httpMethod==="OPTIONS")return json(200,{ok:true});
  if(!["GET","POST","PATCH"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
@@ -229,6 +261,10 @@ exports.handler=async event=>{
    return json(200,{ok:true,asset:saved?.[0]||{id,status}});
   }
   const action=String(body.action||"");
+  if(action==="create_video_render"){
+   const result=await createVideoRender(clientId,user.id,body);
+   return json(202,result);
+  }
   if(action==="generate_video_scene"){
    const result=await generateVideoScene(clientId,user.id,body);
    return json(202,result);
