@@ -1,7 +1,7 @@
 -- Create a personal agency workspace for an authenticated user on first sign-in.
 -- This is intentionally self-service: auth.uid() is the only identity accepted.
 create or replace function public.aivanta_create_personal_workspace(workspace_name text default 'My Agency')
-returns table(workspace_id uuid, workspace_name text)
+returns table(id uuid, name text)
 language plpgsql
 security definer
 set search_path = public, auth, pg_temp
@@ -19,6 +19,9 @@ begin
   if char_length(clean_name) < 2 then
     clean_name := 'My Agency';
   end if;
+
+  -- Serialize concurrent first-login requests for the same user.
+  perform pg_advisory_xact_lock(hashtextextended(actor::text, 0));
 
   -- Idempotent: never create a second personal workspace for an existing member.
   return query
