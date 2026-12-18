@@ -120,8 +120,14 @@ async function generateVideoScene(clientId,userId,body){
  if(!plan||!Array.isArray(plan.scenes))throw Object.assign(new Error("Video plan not found for this client."),{status:404});
  const scene=plan.scenes.find(x=>Number(x.scene_number)===sceneNo);
  if(!scene)throw Object.assign(new Error("Scene not found in this video plan."),{status:404});
- const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&parent_asset_id=eq."+encodeURIComponent(planId)+"&scene_number=eq."+sceneNo+"&operation=eq.video_scene_generation&select=id,status,provider_job_id&limit=1");
- if(existing?.length)throw Object.assign(new Error("This scene already has a generation job. Refresh its status instead of submitting a duplicate."),{status:409});
+ const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&parent_asset_id=eq."+encodeURIComponent(planId)+"&scene_number=eq."+sceneNo+"&operation=eq.video_scene_generation&select=id,status,provider_job_id,provider_status,idempotency_key&order=created_at.desc&limit=20");
+ let idempotencyKey=planId+":scene:"+sceneNo;
+ if(existing?.length){
+  const latest=existing[0];
+  const retryable=latest.status==="failed"&&["failed","rejected"].includes(latest.provider_status);
+  if(body.retry_failed!==true||!retryable)throw Object.assign(new Error("This scene already has a generation job. Refresh it, or retry only after the provider confirms a terminal failure."),{status:409});
+  idempotencyKey=planId+":scene:"+sceneNo+":retry:"+existing.length;
+ }
  const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
  const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_type:"other",title,status:"generating",
@@ -132,7 +138,7 @@ async function generateVideoScene(clientId,userId,body){
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_id:asset.id,parent_asset_id:planId,scene_number:sceneNo,
   operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
-  idempotency_key:planId+":scene:"+sceneNo,
+  idempotency_key:idempotencyKey,
   request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
   created_by:userId
  })});
