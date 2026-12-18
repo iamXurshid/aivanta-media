@@ -33,7 +33,13 @@ Gaps that prevent agency SaaS use:
 - `marketing_publication_attempts`: append-only delivery attempt/reconciliation history.
 - Existing `ai_agents` and `agent_runs`: reusable agent registry and observability.
 
-The additive schema is introduced in `supabase/migrations/202612180002_marketing_os_core.sql`. It does not modify or remove legacy tables. Client data is scoped through the parent workspace membership helper. Browser roles receive read-only access; mutations and all token handling go through trusted server functions. Authenticated users cannot select token ciphertext.
+The additive schema is introduced in `supabase/migrations/202612180002_marketing_os_core.sql`; per-client bring-your-own-token support is added by `supabase/migrations/202612180003_social_credentials_vault.sql`. It does not modify or remove legacy tables. Client data is scoped through workspace membership. Browser roles receive read-only access; mutations and all token handling go through trusted server functions. Authenticated users cannot select token ciphertext.
+
+### Bring-your-own-credentials flow
+
+Each agency/client obtains credentials from the relevant platform's developer portal and enters the credential bundle in `/marketing-connections.html`. The server validates JSON shape and size, encrypts the complete bundle using AES-256-GCM, and stores only the authenticated ciphertext in `social_accounts.access_token_ciphertext`. The list API returns metadata only, never credential values. `getSocialAccountCredentials(accountId)` in `netlify/functions/_shared/aivanta.js` is the server-only decryption helper intended for platform publishing adapters. The current connection UI stores credentials; it does not yet verify provider scopes or perform a real publish test. Do not paste account passwords, 2FA codes or recovery codes.
+
+Required Netlify server environment: `AIVANTA_TOKEN_ENCRYPTION_KEY` (base64-encoded 32-byte key; generate with `openssl rand -base64 32`). Never expose it to browser build variables or commit it to Git.
 
 ## Publishing state machine
 
@@ -62,7 +68,7 @@ A natural-language instruction such as “plan next week's content” should fir
 
 ## Delivery sequence
 
-1. **Foundation (this change):** tenant-aware client/channel/campaign/post/publication schema and security boundaries.
+1. **Foundation (this change):** tenant-aware client/channel/campaign/post/publication schema, per-client BYO credential vault and security boundaries.
 2. **Workspace API:** membership-aware auth helper, client CRUD, safe social-account list/connect/disconnect endpoints.
 3. **Connectors:** per-client OAuth/token lifecycle for one platform at a time. Start with Telegram bot/channel and YouTube; then Meta (Instagram/Facebook/Threads), TikTok, LinkedIn and X according to app review/scopes.
 4. **Calendar + composer:** canonical post, per-platform variants, media, preview, approval and scheduling.
