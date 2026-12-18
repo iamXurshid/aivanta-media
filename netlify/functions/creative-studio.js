@@ -1,0 +1,368 @@
+const crypto=require("node:crypto");
+const {json,rest,authenticate,audit}=require("./_shared/aivanta");
+const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
+const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
+const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
+const BUCKET="aivanta-creative-assets";
+const WRITE_ROLES=new Set(["owner","admin","editor"]);
+async function getClient(id,userId,write=false){
+ const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(id)+"&select=id,workspace_id,name,brand_profile&limit=1");
+ const c=rows?.[0];if(!c)return null;
+ const members=await rest("workspace_members?workspace_id=eq."+encodeURIComponent(c.workspace_id)+"&user_id=eq."+encodeURIComponent(userId)+"&select=role&limit=1");
+ const role=members?.[0]?.role;return role&&(!write||WRITE_ROLES.has(role))?c:null;
+}
+function clean(v,max=4000){return String(v??"").trim().slice(0,max);}
+function dbPatch(table,id,data){return rest(table+"?id=eq."+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(data)});}
+async function gemini(model,parts,generationConfig={},timeout=120000){
+ if(!process.env.GEMINI_API_KEY)throw Object.assign(new Error("GEMINI_API_KEY is not configured on the server."),{status:503});
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+ try{
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+   method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({contents:[{role:"user",parts}],generationConfig})
+  });
+  const p=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(p.error?.message||"AI provider request failed."),{status:r.status===429?429:502});
+  return p;
+ }finally{clearTimeout(timer)}
+}
+async function signedUrl(path){
+ const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/"+BUCKET+"/"+path,{
+  method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json"},
+  body:JSON.stringify({expiresIn:3600})
+ });
+ const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.message||"Could not create a private media link.");
+ return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
+}
+async function saveImage(clientId,userId,prompt,title,assetType){
+ const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:"gemini",metadata:{generation_model:IMAGE_MODEL}})});
+ const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the creative asset record.");
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:"gemini",model:IMAGE_MODEL,request:{prompt,title,asset_type:assetType},created_by:userId,started_at:new Date().toISOString()})});
+ const job=jobs?.[0];
+ try{
+  const payload=await gemini(IMAGE_MODEL,[{text:prompt}],{responseModalities:["IMAGE","TEXT"]},180000);
+  const parts=payload.candidates?.[0]?.content?.parts||[];
+  const imagePart=parts.find(x=>x.inlineData?.data||x.inline_data?.data);
+  if(!imagePart)throw new Error("The image model returned no image. Check model availability and try again.");
+  const inline=imagePart.inlineData||imagePart.inline_data;
+  const mime=inline.mimeType||inline.mime_type||"image/png";
+  if(!["image/png","image/jpeg","image/webp"].includes(mime))throw new Error("The image provider returned an unsupported file type.");
+  const bytes=Buffer.from(inline.data,"base64");
+  if(!bytes.length||bytes.length>12*1024*1024)throw new Error("Generated image exceeds the 12 MB storage limit.");
+  const ext=mime==="image/jpeg"?"jpg":mime==="image/webp"?"webp":"png";
+  const path=clientId+"/"+crypto.randomUUID()+"."+ext;
+  const upload=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+path,{
+   method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":mime,"x-upsert":"false"},
+   body:bytes
+  });
+  const up=await upload.json().catch(()=>({}));if(!upload.ok)throw new Error(up.message||"Could not store generated image.");
+  await dbPatch("brand_assets",asset.id,{status:"review",storage_path:path,provider:"gemini",metadata:{mime_type:mime,size_bytes:bytes.length,generation_model:IMAGE_MODEL,review_required:true}});
+  await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{storage_path:path,mime_type:mime,size_bytes:bytes.length},completed_at:new Date().toISOString()});
+  await audit(userId,"creative.image.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,model:IMAGE_MODEL});
+  return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,preview_url:await signedUrl(path)},job_id:job.id,message:"Image generated and saved privately. Review it before use."};
+ }catch(error){
+  await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{generation_model:IMAGE_MODEL,error:clean(error.message,500)}});
+  if(job)await dbPatch("creative_generation_jobs",job.id,{status:"failed",error_message:clean(error.message,500),completed_at:new Date().toISOString()});
+  throw error;
+ }
+}
+async function createVideoPlan(clientId,userId,body,profile){
+ const title=clean(body.title,160)||"Untitled video";
+ const duration=Math.max(1,Math.min(60,Number(body.duration_minutes)||1));
+ const format=clean(body.format,60)||"YouTube long-form";
+ const brief=clean(body.brief,5000);
+ if(!brief)throw Object.assign(new Error("Add a video brief first."),{status:400});
+ const rows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:"other",title:"Video plan · "+title,status:"generating",prompt:brief,provider:"gemini",metadata:{duration_minutes:duration,format}})});
+ const asset=rows?.[0];
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"video_plan",status:"running",provider:"gemini",model:MODEL,request:{title,duration_minutes:duration,format,brief},created_by:userId,started_at:new Date().toISOString()})});
+ const job=jobs?.[0];
+ try{
+  const prompt="Create a detailed production plan, not a finished video. Return JSON only with keys title, logline, audience, objective, format, total_duration_seconds, script_outline (array of sections with title, duration_seconds, narration, on_screen_text), scenes (array with scene_number, duration_seconds, visual_description, image_or_video_prompt, voiceover, sound_design, transition), production_notes, editing_checklist. The sum of section durations and scene durations must each equal "+(duration*60)+" seconds. Include enough scenes to make the runtime realistic. Split long narration into scene-sized units. Brand profile: "+JSON.stringify(profile||{})+". Format: "+format+". Video title: "+title+". Brief: "+brief;
+  const p=await gemini(MODEL,[{text:prompt}],{temperature:.45,responseMimeType:"application/json"});
+  const raw=(p.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
+  const plan=JSON.parse(raw);
+  if(!Array.isArray(plan.scenes)||!plan.scenes.length||!Array.isArray(plan.script_outline))throw new Error("AI returned an incomplete video plan.");
+  const sceneSeconds=plan.scenes.reduce((n,s)=>n+Number(s.duration_seconds||0),0);
+  if(Math.abs(sceneSeconds-duration*60)>Math.max(5,duration*3))throw new Error("AI video plan duration does not match the requested runtime. Please regenerate.");
+  await dbPatch("brand_assets",asset.id,{status:"review",metadata:{duration_minutes:duration,format,video_plan:plan,render_status:"not_connected",review_required:true}});
+  await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{scene_count:plan.scenes.length,total_duration_seconds:sceneSeconds,render_status:"not_connected"},completed_at:new Date().toISOString()});
+  await audit(userId,"creative.video_plan.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,duration_minutes:duration});
+  return {asset:{...asset,status:"review",metadata:{duration_minutes:duration,format,video_plan:plan,render_status:"not_connected"}},job_id:job.id,message:"Video plan and scene breakdown saved. Video rendering is not connected yet."};
+ }catch(error){
+  await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{duration_minutes:duration,format,error:clean(error.message,500)}});
+  if(job)await dbPatch("creative_generation_jobs",job.id,{status:"failed",error_message:clean(error.message,500),completed_at:new Date().toISOString()});
+  throw error;
+ }
+}
+
+async function elevenlabs(path,options={}){
+ if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured. Add it to Netlify server environment variables."),{status:503});
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),options.timeout||45000);
+ try{
+  let r;
+  try{r=await fetch("https://api.elevenlabs.io/v1/flows/video"+path,{
+   method:options.method||"GET",signal:controller.signal,
+   headers:{"xi-api-key":process.env.ELEVENLABS_API_KEY,"Content-Type":"application/json"},
+   body:options.body?JSON.stringify(options.body):undefined
+  });}catch(error){error.providerRequestStarted=true;throw error;}
+  const payload=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(payload.detail?.message||payload.message||payload.error||"Video provider request failed."),{status:r.status,providerPayload:payload,providerRequestStarted:r.status>=500});
+  return payload;
+ }finally{clearTimeout(timer)}
+}
+async function generateVideoScene(clientId,userId,body){
+ if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured on the server."),{status:503});
+ const planId=clean(body.asset_id,80),sceneNo=Number(body.scene_number);
+ if(!planId||!Number.isInteger(sceneNo)||sceneNo<1)throw Object.assign(new Error("A video plan and valid scene number are required."),{status:400});
+ if(body.confirm_cost!==true)throw Object.assign(new Error("Explicit confirmation is required because video generation may consume paid provider credits."),{status:400});
+ const plans=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,metadata,status&limit=1");
+ const planAsset=plans?.[0],plan=planAsset?.metadata?.video_plan;
+ if(!plan||!Array.isArray(plan.scenes))throw Object.assign(new Error("Video plan not found for this client."),{status:404});
+ const scene=plan.scenes.find(x=>Number(x.scene_number)===sceneNo);
+ if(!scene)throw Object.assign(new Error("Scene not found in this video plan."),{status:404});
+ const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&parent_asset_id=eq."+encodeURIComponent(planId)+"&scene_number=eq."+sceneNo+"&operation=eq.video_scene_generation&select=id,status,provider_job_id,provider_status,idempotency_key&order=created_at.desc&limit=20");
+ let idempotencyKey=planId+":scene:"+sceneNo;
+ if(existing?.length){
+  const latest=existing[0];
+  const retryable=latest.status==="failed"&&["failed","rejected"].includes(latest.provider_status);
+  if(body.retry_failed!==true||!retryable)throw Object.assign(new Error("This scene already has a generation job. Refresh it, or retry only after the provider confirms a terminal failure."),{status:409});
+  idempotencyKey=planId+":scene:"+sceneNo+":retry:"+existing.length;
+ }
+ const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
+ const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
+  client_id:clientId,asset_type:"other",title,status:"generating",
+  prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),
+  provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,render_status:"queued"}
+ })});
+ const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the scene asset record.");
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
+  client_id:clientId,asset_id:asset.id,parent_asset_id:planId,scene_number:sceneNo,
+  operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
+  idempotency_key:idempotencyKey,
+  request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
+  created_by:userId
+ })});
+ const job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
+ await dbPatch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:"submitting"}});
+ try{
+  const result=await elevenlabs("",{method:"POST",body:{
+   model_id:VIDEO_MODEL,
+   prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000)+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
+   duration_secs:8,
+   aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",
+   resolution:"720p",
+   generate_audio:true
+  }});
+  await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
+  await dbPatch("brand_assets",asset.id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending"}});
+  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:result.id,model:VIDEO_MODEL});
+  return {asset:{...asset,status:"generating",provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending"}},job_id:job.id,provider_status:result.status||"pending",message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
+ }catch(error){
+  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
+  await dbPatch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
+  await dbPatch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",error:clean(error.message,500)}});
+  throw Object.assign(new Error(uncertain?"The provider submission outcome is unknown. Do not submit this scene again; contact support to reconcile it.":error.message),{status:uncertain?502:(error.status||502)});
+ }
+}
+async function refreshVideoScene(clientId,userId,body){
+ const jobId=clean(body.job_id,80);if(!jobId)throw Object.assign(new Error("job_id is required."),{status:400});
+ const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_scene_generation&select=id,asset_id,provider_job_id,provider_status,status,last_polled_at,request,model&limit=1");
+ const job=rows?.[0];if(!job)throw Object.assign(new Error("Video scene job not found."),{status:404});
+ if(!job.provider_job_id)throw Object.assign(new Error("Provider submission has no confirmed job ID. Do not retry automatically; reconcile with the provider first."),{status:409});
+ const last=job.last_polled_at?Date.parse(job.last_polled_at):0;
+ if(last&&Date.now()-last<10000)throw Object.assign(new Error("Wait at least 10 seconds between provider status checks."),{status:429});
+ await dbPatch("creative_generation_jobs",job.id,{last_polled_at:new Date().toISOString()});
+ const result=await elevenlabs("/"+encodeURIComponent(job.provider_job_id));
+ const state=String(result.status||"").toLowerCase();
+ if(state==="failed"){
+  const message=clean(result.error_message||result.failure_reason||"Video generation failed.",500);
+  await dbPatch("creative_generation_jobs",job.id,{status:"failed",provider_status:state,error_message:message,completed_at:new Date().toISOString()});
+  await dbPatch("brand_assets",job.asset_id,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
+  return {status:"failed",message};
+ }
+ if(state!=="completed"){
+  await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_status:state||"generating"});
+  return {status:state||"generating",message:"Provider is still generating this scene. Check again later."};
+ }
+ const url=new URL(result.content_url||"");
+ if(url.protocol!=="https:"||url.hostname!=="storage.googleapis.com")throw new Error("Provider returned an unexpected video download host.");
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),180000);
+ let bytes,mime=result.content_mime_type||"video/mp4";
+ try{
+  const download=await fetch(url.toString(),{signal:controller.signal});
+  if(!download.ok)throw new Error("Could not download the completed video clip.");
+  mime=download.headers.get("content-type")||mime;
+  if(!mime.startsWith("video/mp4"))throw new Error("Provider output is not an MP4 video.");
+  const buffer=Buffer.from(await download.arrayBuffer());
+  if(!buffer.length||buffer.length>300*1024*1024)throw new Error("Generated clip is empty or exceeds the 300 MB storage limit.");
+  bytes=buffer;
+ }finally{clearTimeout(timer)}
+ const path=clientId+"/video-scenes/"+crypto.randomUUID()+".mp4";
+ const upload=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+path,{
+  method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"video/mp4","x-upsert":"false"},body:bytes
+ });
+ const up=await upload.json().catch(()=>({}));if(!upload.ok)throw new Error(up.message||"Could not store the generated video clip.");
+ await dbPatch("brand_assets",job.asset_id,{status:"review",storage_path:path,provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id||null,scene_number:job.request.scene_number||null,job_id:job.id,render_status:"review",duration_secs:job.request.duration_secs||8,size_bytes:bytes.length}});
+ await dbPatch("creative_generation_jobs",job.id,{status:"completed",provider_status:state,result:{storage_path:path,mime_type:"video/mp4",size_bytes:bytes.length},completed_at:new Date().toISOString()});
+ await audit(userId,"creative.video_scene.completed","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id,provider_job_id:job.provider_job_id});
+ return {status:"completed",asset:{id:job.asset_id,preview_url:await signedUrl(path)},message:"Scene clip is ready for review."};
+}
+
+
+async function createVideoRender(clientId,userId,body){
+ const planId=clean(body.asset_id,80);
+ if(!planId)throw Object.assign(new Error("A video plan is required."),{status:400});
+ const plans=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,metadata&limit=1");
+ const planAsset=plans?.[0],plan=planAsset?.metadata?.video_plan;
+ if(!plan||!Array.isArray(plan.scenes)||!plan.scenes.length)throw Object.assign(new Error("Video plan not found."),{status:404});
+ const clips=await rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&metadata->>parent_asset_id=eq."+encodeURIComponent(planId)+"&select=id,status,storage_path,metadata&order=created_at.asc&limit=500");
+ const selected=(clips||[]).filter(x=>x.metadata?.media_type==="video/mp4");
+ const missing=plan.scenes.filter(scene=>!selected.some(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)&&clip.status==="approved"&&clip.storage_path));
+ if(missing.length)throw Object.assign(new Error("Approve a generated clip for every scene before final rendering. Missing or unapproved scenes: "+missing.map(x=>x.scene_number).join(", ")),{status:409});
+ if(body.confirm_render!==true)throw Object.assign(new Error("Confirm final video rendering first."),{status:400});
+ const ordered=plan.scenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
+ if(ordered.length>500)throw Object.assign(new Error("Final montage is limited to 500 scene clips per render."),{status:400});
+ const idempotency=planId+":final-render";
+ const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
+ if(prior?.length){
+  const existing=prior[0];
+  if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A final render already exists for this video plan. Refresh its status instead of creating a duplicate."};
+  throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
+ }
+ const outputSeconds=ordered.length*8;
+ const title="Final video · "+clean(planAsset.title,120);
+ const outputRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
+  client_id:clientId,asset_type:"other",title,status:"generating",prompt:"FFmpeg montage assembled from approved scene clips.",
+  provider:"ffmpeg",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds}
+ })});
+ const output=outputRows?.[0];if(!output)throw new Error("Could not create final video asset.");
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
+  client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
+  idempotency_key:planId+":final-render",
+  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80)},
+  created_by:userId
+ })});
+ const job=jobs?.[0];if(!job)throw new Error("Could not queue the final render.");
+ await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}});
+ await audit(userId,"creative.video_render.queued","brand_asset",output.id,{client_id:clientId,job_id:job.id,scene_count:ordered.length,duration_seconds:outputSeconds});
+ return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}},job_id:job.id,message:"Final MP4 render queued. The background FFmpeg worker will assemble "+ordered.length+" approved clips ("+Math.round(outputSeconds/60*10)/10+" minutes of footage)."};
+}
+
+
+async function retryVideoRender(clientId,userId,body){
+ const jobId=clean(body.job_id,80);
+ if(!jobId)throw Object.assign(new Error("job_id is required."),{status:400});
+ const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_render&status=eq.failed&select=id,asset_id,request&limit=1");
+ const job=rows?.[0];if(!job)throw Object.assign(new Error("Failed render job not found or not retryable."),{status:404});
+ const output=await rest("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,metadata&limit=1");
+ if(!output?.length)throw Object.assign(new Error("Final video asset not found."),{status:404});
+ await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{}});
+ await dbPatch("brand_assets",job.asset_id,{status:"generating",metadata:{...(output[0].metadata||{}),render_status:"queued",error:null}});
+ await audit(userId,"creative.video_render.retried","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id});
+ return {ok:true,message:"Final MP4 render has been queued again."};
+}
+
+
+async function startVideoBatch(clientId,userId,body){
+ const planId=clean(body.asset_id,80);
+ const maxClips=Number(body.max_clips);
+ if(!planId||!Number.isInteger(maxClips)||maxClips<1||maxClips>10)throw Object.assign(new Error("Choose a batch size from 1 to 10 clips."),{status:400});
+ const rows=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,metadata&limit=1");
+ const asset=rows?.[0],plan=asset?.metadata?.video_plan;
+ if(!plan||!Array.isArray(plan.scenes)||!plan.scenes.length)throw Object.assign(new Error("Video plan not found."),{status:404});
+ const active=await rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&plan_asset_id=eq."+encodeURIComponent(planId)+"&status=in.(queued,running,paused)&select=id,status&limit=1");
+ if(active?.length)throw Object.assign(new Error("This video already has an active batch ("+active[0].status+"). Finish, pause or reconcile it before creating another batch."),{status:409});
+ const jobs=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&parent_asset_id=eq."+encodeURIComponent(planId)+"&operation=eq.video_scene_generation&select=scene_number,status,provider_job_id,idempotency_key&limit=500");
+ const already=new Set((jobs||[]).map(x=>Number(x.scene_number)));
+ const remaining=plan.scenes.map(x=>Number(x.scene_number)).filter(x=>Number.isInteger(x)&&x>0&&!already.has(x)).sort((a,b)=>a-b);
+ if(!remaining.length)throw Object.assign(new Error("Every scene already has a generation job. Refresh or review existing clips first."),{status:409});
+ const sceneNumbers=remaining.slice(0,maxClips);
+ const created=await rest("video_generation_batches",{method:"POST",body:JSON.stringify({
+  client_id:clientId,plan_asset_id:planId,scene_numbers:sceneNumbers,next_index:0,
+  clip_limit:sceneNumbers.length,submitted_count:0,status:"queued",created_by:userId
+ })});
+ const batch=created?.[0];if(!batch)throw new Error("Could not create the video batch.");
+ await audit(userId,"creative.video_batch.queued","video_generation_batch",batch.id,{client_id:clientId,plan_asset_id:planId,clip_limit:sceneNumbers.length,scene_numbers:sceneNumbers});
+ return {batch,message:"Batch queued: up to "+sceneNumbers.length+" new 8-second clips. The worker submits one clip every two minutes; the batch stops at this limit. Actual provider credit use depends on model settings."};
+}
+async function setVideoBatchStatus(clientId,userId,body){
+ const batchId=clean(body.batch_id,80),action=clean(body.action,20);
+ if(!batchId||!["pause_video_batch","resume_video_batch"].includes(action))throw Object.assign(new Error("A valid batch action is required."),{status:400});
+ const rows=await rest("video_generation_batches?id=eq."+encodeURIComponent(batchId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,status,plan_asset_id&limit=1");
+ const batch=rows?.[0];if(!batch)throw Object.assign(new Error("Video batch not found."),{status:404});
+ if(action==="pause_video_batch"&&batch.status!=="queued")throw Object.assign(new Error("Only a queued batch can be paused. Running or completed batches cannot be interrupted."),{status:409});
+ if(action==="resume_video_batch"&&batch.status!=="paused")throw Object.assign(new Error("Only a paused batch can be resumed. If a provider submission was uncertain, reconcile it first."),{status:409});
+ const status=action==="pause_video_batch"?"paused":"queued";
+ const changed=await rest("video_generation_batches?id=eq."+encodeURIComponent(batchId)+"&status=eq."+batch.status,{method:"PATCH",body:JSON.stringify({status,updated_at:new Date().toISOString()})});
+ if(!changed?.length)throw Object.assign(new Error("Batch state changed while you were updating it. Refresh and try again."),{status:409});
+ await audit(userId,"creative.video_batch."+status,"video_generation_batch",batchId,{client_id:clientId});
+ return {ok:true,status,message:status==="paused"?"Batch paused. Already submitted clips continue generating.":"Batch resumed and will submit the next scene on the next worker run."};
+}
+
+exports.handler=async event=>{
+ if(event.httpMethod==="OPTIONS")return json(200,{ok:true});
+ if(!["GET","POST","PATCH"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
+ try{
+  const auth=await authenticate(event);if(auth.error)return auth.error;const user=auth.user;
+  if(event.httpMethod==="GET"){
+   const clientId=String(event.queryStringParameters?.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
+   if(!await getClient(clientId,user.id))return json(403,{error:"Client access denied."});
+   const [assets,jobs,batches]=await Promise.all([
+    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,storage_path,provider,provider_job_id,metadata,created_at&order=created_at.desc&limit=120"),
+    rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30"),
+    rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&select=id,plan_asset_id,scene_numbers,next_index,clip_limit,submitted_count,status,last_error,current_job_id,created_at,updated_at&order=created_at.desc&limit=20")
+   ]);
+   const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path?await signedUrl(a.storage_path).catch(()=>null):null})));
+   return json(200,{assets:enriched,jobs:jobs||[],batches:batches||[]});
+  }
+  let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
+  const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
+  const client=await getClient(clientId,user.id,event.httpMethod!=="GET");if(!client)return json(403,{error:"Client access denied. Editor role or higher is required."});
+  if(event.httpMethod==="PATCH"){
+   const id=String(body.asset_id||"");const status=String(body.status||"");
+   if(!id||!["approved","rejected"].includes(status))return json(400,{error:"asset_id and approved/rejected status are required."});
+   const existing=await rest("brand_assets?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,status&limit=1");
+   if(!existing?.length)return json(404,{error:"Asset not found."});
+   if(!["review","brief"].includes(existing[0].status))return json(409,{error:"Only assets awaiting review can be approved or rejected."});
+   const saved=await dbPatch("brand_assets",id,{status,updated_at:new Date().toISOString()});
+   await audit(user.id,"creative.asset."+status,"brand_asset",id,{client_id:clientId});
+   return json(200,{ok:true,asset:saved?.[0]||{id,status}});
+  }
+  const action=String(body.action||"");
+  if(action==="start_video_batch"){
+   const result=await startVideoBatch(clientId,user.id,body);
+   return json(202,result);
+  }
+  if(action==="pause_video_batch"||action==="resume_video_batch"){
+   const result=await setVideoBatchStatus(clientId,user.id,body);
+   return json(200,result);
+  }
+  if(action==="retry_video_render"){
+   const result=await retryVideoRender(clientId,user.id,body);
+   return json(202,result);
+  }
+  if(action==="create_video_render"){
+   const result=await createVideoRender(clientId,user.id,body);
+   return json(202,result);
+  }
+  if(action==="generate_video_scene"){
+   const result=await generateVideoScene(clientId,user.id,body);
+   return json(202,result);
+  }
+  if(action==="refresh_video_scene"){
+   const result=await refreshVideoScene(clientId,user.id,body);
+   return json(200,result);
+  }
+  if(action==="generate_image"){
+   const prompt=clean(body.prompt,5000);if(prompt.length<20)return json(400,{error:"Image prompt must be at least 20 characters."});
+   const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
+   const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type);
+   return json(201,result);
+  }
+  if(action==="create_video_plan"){
+   const result=await createVideoPlan(clientId,user.id,body,client.brand_profile||{});
+   return json(201,result);
+  }
+  return json(400,{error:"Unsupported creative action."});
+ }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status===500?"Creative generation failed. Check provider and storage configuration.":error.message});}
+};

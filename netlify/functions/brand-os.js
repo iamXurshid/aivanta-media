@@ -1,0 +1,85 @@
+const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const WRITE_ROLES = new Set(["owner","admin","editor"]);
+const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.AIVANTA_STRATEGY_MODEL || "gemini-3.8-flash";
+async function membership(workspaceId,userId,write=false){
+ const rows=await rest("workspace_members?workspace_id=eq."+encodeURIComponent(workspaceId)+"&user_id=eq."+encodeURIComponent(userId)+"&select=role&limit=1");
+ const role=rows?.[0]?.role; return Boolean(role&&(!write||WRITE_ROLES.has(role)));
+}
+async function getClient(clientId,userId,write=false){
+ const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(clientId)+"&select=id,workspace_id,name,brand_profile&limit=1");
+ const c=rows?.[0]; return c&&await membership(c.workspace_id,userId,write)?c:null;
+}
+function clean(value,max=1800){return String(value??"").trim().slice(0,max);}
+function schema(){
+ return {type:"OBJECT",properties:{
+  brand_name:{type:"STRING"},brand_essence:{type:"STRING"},positioning_statement:{type:"STRING"},
+  mission:{type:"STRING"},vision:{type:"STRING"},values:{type:"ARRAY",items:{type:"STRING"}},
+  personality:{type:"ARRAY",items:{type:"STRING"}},tone_of_voice:{type:"OBJECT",properties:{description:{type:"STRING"},do:{type:"ARRAY",items:{type:"STRING"}},avoid:{type:"ARRAY",items:{type:"STRING"}}},required:["description","do","avoid"]},
+  color_palette:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},hex:{type:"STRING"},role:{type:"STRING"},usage:{type:"STRING"}},required:["name","hex","role","usage"]}},
+  typography:{type:"OBJECT",properties:{heading_style:{type:"STRING"},body_style:{type:"STRING"},accent_style:{type:"STRING"},font_pairing_rationale:{type:"STRING"}},required:["heading_style","body_style","accent_style","font_pairing_rationale"]},
+  logo_system:{type:"OBJECT",properties:{concept:{type:"STRING"},symbol_direction:{type:"STRING"},wordmark_direction:{type:"STRING"},lockups:{type:"ARRAY",items:{type:"STRING"}},clear_space:{type:"STRING"},avoid:{type:"ARRAY",items:{type:"STRING"}}},required:["concept","symbol_direction","wordmark_direction","lockups","clear_space","avoid"]},
+  visual_language:{type:"OBJECT",properties:{photography:{type:"STRING"},illustration:{type:"STRING"},layout:{type:"STRING"},iconography:{type:"STRING"},motion:{type:"STRING"}},required:["photography","illustration","layout","iconography","motion"]},
+  brand_applications:{type:"ARRAY",items:{type:"OBJECT",properties:{asset:{type:"STRING"},direction:{type:"STRING"}},required:["asset","direction"]}},
+  brandbook_outline:{type:"ARRAY",items:{type:"STRING"}},rebrand_migration:{type:"ARRAY",items:{type:"STRING"}},
+  logo_generation_prompts:{type:"ARRAY",items:{type:"OBJECT",properties:{variant:{type:"STRING"},prompt:{type:"STRING"}},required:["variant","prompt"]}},
+  assumptions:{type:"ARRAY",items:{type:"STRING"}}
+ },required:["brand_name","brand_essence","positioning_statement","mission","vision","values","personality","tone_of_voice","color_palette","typography","logo_system","visual_language","brand_applications","brandbook_outline","rebrand_migration","logo_generation_prompts","assumptions"]};
+}
+exports.handler=async event=>{
+ if(event.httpMethod==="OPTIONS")return json(200,{ok:true});
+ if(!["GET","POST"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
+ try{
+  const auth=await authenticate(event);if(auth.error)return auth.error;const user=auth.user;
+  if(event.httpMethod==="GET"){
+   const clientId=String(event.queryStringParameters?.client_id||"");
+   if(!clientId)return json(400,{error:"client_id is required."});
+   const client=await getClient(clientId,user.id);if(!client)return json(403,{error:"Client access denied."});
+   const [identities,assets]=await Promise.all([
+    rest("brand_identity_versions?client_id=eq."+encodeURIComponent(clientId)+"&select=id,version,identity,status,created_at&order=version.desc&limit=10"),
+    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,public_url,provider,metadata,created_at&order=created_at.desc&limit=50")
+   ]);
+   return json(200,{identities:identities||[],assets:assets||[]});
+  }
+  let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
+  const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
+  const client=await getClient(clientId,user.id,true);if(!client)return json(403,{error:"Client access denied. Editor role or higher is required."});
+  const profile=client.brand_profile||{};
+  if(!profile.business_name||!profile.industry||!profile.description||!profile.target_audience)
+   return json(422,{error:"Complete and save the required brand profile in Brand Strategy before generating a visual identity."});
+  if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+  const prompt=[
+   "Act as a senior brand strategist and identity designer. Create a coherent, production-ready brand identity system.",
+   "Use the business profile as truth. Do not invent customer research or claim trademark availability. Treat font suggestions as style directions unless exact licensing is verified.",
+   "Provide accessible color contrast guidance, practical logo directions and clear do/don't rules. Return valid JSON only.",
+   "For every color include a six-digit HEX code. Make palettes coherent and explain semantic roles. Include primary, secondary, accent, background and text roles.",
+   "Logo prompts must describe original, simple, scalable vector-like marks on clean backgrounds and must not imitate existing brands.",
+   "Business profile:",JSON.stringify(profile)
+  ].join("\n\n");
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);
+  let payload;
+  try{
+   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+    method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,responseMimeType:"application/json",responseSchema:schema()}})
+   });
+   payload=await response.json().catch(()=>({}));
+   if(!response.ok)return json(response.status===429?429:502,{error:payload.error?.message||"Brand identity provider request failed."});
+  }finally{clearTimeout(timer)}
+  const raw=(payload.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
+  let identity;try{identity=JSON.parse(raw)}catch{return json(502,{error:"AI returned an invalid brand identity format. Please retry."})}
+  if(!Array.isArray(identity.color_palette)||identity.color_palette.length<4||!Array.isArray(identity.logo_generation_prompts))
+   return json(502,{error:"AI did not return a complete visual identity. Please retry."});
+  for(const color of identity.color_palette){if(!/^#[0-9A-Fa-f]{6}$/.test(color.hex||""))return json(502,{error:"Brand palette contains an invalid HEX color. Please regenerate."})}
+  const prev=await rest("brand_identity_versions?client_id=eq."+encodeURIComponent(clientId)+"&select=version&order=version.desc&limit=1");
+  const version=Number(prev?.[0]?.version||0)+1;
+  const saved=await rest("brand_identity_versions",{method:"POST",body:JSON.stringify({client_id:clientId,version,identity,input_snapshot:profile,created_by:user.id})});
+  const versionId=saved?.[0]?.id;
+  const assets=[];
+  for(const item of identity.logo_generation_prompts.slice(0,6)){
+   assets.push({client_id:clientId,identity_version_id:versionId,asset_type:"logo",title:"Logo concept · "+clean(item.variant,80),status:"brief",prompt:clean(item.prompt,4000),provider:"prompt_only",metadata:{generation_ready:false,reason:"Image-generation provider adapter is not connected yet."},created_by:user.id});
+  }
+  if(assets.length)await rest("brand_assets",{method:"POST",body:JSON.stringify(assets)});
+  await audit(user.id,"marketing.brand_identity.generated","brand_identity_version",versionId,{client_id:clientId,version,model:MODEL});
+  return json(201,{identity_version:saved?.[0]||{id:versionId,version,identity},message:"Brand identity system generated and saved as a draft. Logo prompts are ready to use in Creative Studio; image output still requires review."});
+ }catch(error){console.error("AIVANTA Brand OS error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status<500?error.message:"Could not generate the brand identity."})}
+};

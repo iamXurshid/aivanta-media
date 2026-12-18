@@ -1,22 +1,54 @@
-name: AIVANTA Site Quality
+name: AIVANTA Marketing OS Quality
 on:
   pull_request:
     branches: [main]
     paths:
       - "index.html"
-      - "styles.css"
-      - "app.js"
-      - "article.html"
-      - "netlify/functions/articles.js"
+      - "brand-strategy.html"
+      - "brand-strategy.js"
+      - "brand-os.html"
+      - "brand-os.js"
+      - "creative-studio.html"
+      - "creative-studio.js"
+      - "supabase/migrations/202612180008_video_scene_engine.sql"
+      - "supabase/migrations/202612180009_video_render_queue.sql"
+      - "supabase/migrations/202612180010_video_generation_batches.sql"
+      - "netlify/functions/video-batch-worker.js"
+      - "marketing-*.html"
+      - "marketing-*.js"
+      - "agents.html"
+      - "agents.js"
+      - "platform.html"
+      - "netlify.toml"
+      - "netlify/functions/brand-*.js"
+      - "netlify/functions/creative-studio.js"
+      - "netlify/functions/marketing-*.js"
+      - "netlify/functions/sitemap.js"
+      - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
     paths:
       - "index.html"
-      - "styles.css"
-      - "app.js"
-      - "article.html"
-      - "netlify/functions/articles.js"
+      - "brand-strategy.html"
+      - "brand-os.html"
+      - "brand-os.js"
+      - "creative-studio.html"
+      - "creative-studio.js"
+      - "supabase/migrations/202612180010_video_generation_batches.sql"
+      - "netlify/functions/video-batch-worker.js"
+      - "automation/video-render-worker.mjs"
+      - "marketing-*.html"
+      - "marketing-*.js"
+      - "agents.html"
+      - "agents.js"
+      - "platform.html"
+      - "netlify.toml"
+      - "netlify/functions/brand-*.js"
+      - "netlify/functions/creative-studio.js"
+      - "netlify/functions/marketing-*.js"
+      - "netlify/functions/sitemap.js"
+      - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
 jobs:
   syntax-and-contract:
@@ -26,17 +58,39 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check frontend JavaScript
-        run: node --check app.js
-      - name: Check article API syntax
-        run: node --check netlify/functions/articles.js
-      - name: Check article page script syntax
+      - name: Check Marketing OS browser JavaScript
         run: |
-          node -e "const fs=require('fs');const html=fs.readFileSync('article.html','utf8');const scripts=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];if(!scripts.length)throw new Error('No inline article script found');scripts.forEach((m)=>new Function(m[1]));"
-      - name: Verify paginated feed contract
+          node --check brand-strategy.js
+          node --check brand-os.js
+          node --check creative-studio.js
+          node --check marketing-connections.js
+          node --check marketing-studio.js
+          node --check agents.js
+      - name: Check Marketing OS server functions
         run: |
-          grep -q 'PAGE_SIZE=10' app.js
-          grep -q 'hasMore' app.js
-          grep -q 'url.searchParams.set("limit",String(slug?1:limit))' netlify/functions/articles.js
-          grep -q 'role="search"' index.html
-          grep -q 'Skip to content' index.html
+          node --check netlify/functions/brand-strategy.js
+          node --check netlify/functions/brand-os.js
+          node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/video-batch-worker.js
+          node --check automation/video-render-worker.mjs
+          node --check netlify/functions/sitemap.js
+          node --check netlify/functions/_shared/aivanta.js
+          node --check netlify/functions/social-account-manager.js
+          node --check netlify/functions/marketing-publisher.js
+          node --check netlify/functions/marketing-publish-worker.js
+      - name: Check marketing homepage and routes
+        run: |
+          grep -q 'AIVANTA — Your AI Marketing Team' index.html
+          grep -q 'creative-studio.html' index.html
+          grep -q 'marketing-connections.html' index.html
+          grep -q 'marketing-studio.html' index.html
+          grep -q 'brand-os.html' index.html
+          grep -q 'from = "/article.html"' netlify.toml
+          grep -q 'to = "/marketing-studio.html"' netlify.toml
+      - name: Confirm public newsroom endpoints are paused
+        run: |
+          grep -q 'statusCode: 410' netlify/functions/articles.js
+          grep -q 'statusCode: 410' netlify/functions/article-view.js
+          grep -q 'statusCode: 410' netlify/functions/submit-news.js
+          grep -q 'statusCode: 410' netlify/functions/telegram-moderation.js
+          grep -q 'statusCode: 410' netlify/functions/rss-monitor.js

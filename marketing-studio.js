@@ -1,0 +1,122 @@
+(() => {
+  const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [];
+
+  function message(id, value, error = false) {
+    $(id).textContent = value;
+    $(id).classList.toggle("error", error);
+  }
+  async function call(path, method, body, query = "") {
+    const response = await fetch("/.netlify/functions/" + path + query, {
+      method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Request failed.");
+    return payload;
+  }
+  function selectedClient() { return clients.find(client => client.id === $("client").value); }
+  function renderAccounts() {
+    const clientId = $("client").value;
+    const list = accounts.filter(account => account.client_id === clientId && account.status === "connected");
+    $("account-picks").innerHTML = list.length ? list.map(account =>
+      '<label class="account-pick"><input type="checkbox" name="account" value="' + esc(account.id) + '">' +
+      '<span><b>' + esc(account.account_name) + '</b><small>' + esc(account.platform.toUpperCase()) + ' · ' + esc(account.external_account_id) + '</small></span></label>'
+    ).join("") : '<p class="empty">No connected accounts. Add one in Connections first.</p>';
+  }
+  function renderPosts() {
+    if (!posts.length) { $("posts").innerHTML = '<p class="empty">No posts yet. Create your first campaign post.</p>'; return; }
+    $("posts").innerHTML = posts.map(post => {
+      const destinations = publications.filter(item => item.post_id === post.id);
+      const cards = destinations.map(item => '<div class="account"><div><b>' + esc(item.platform.toUpperCase()) + '</b><small>' +
+        esc(item.status) + (item.scheduled_at ? ' · ' + esc(new Date(item.scheduled_at).toLocaleString()) : '') +
+        (item.last_error_message ? '<br>' + esc(item.last_error_message) : '') +
+        (item.permalink ? '<br><a href="' + esc(item.permalink) + '" target="_blank" rel="noopener">Open published post ↗</a>' : '') +
+        (item.status === "failed" ? '<br><button class="secondary" data-action="retry" data-id="' + esc(item.id) + '">Retry delivery</button>' : '') +
+        '</small></div></div>').join("");
+      const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
+      const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
+      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
+        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p><div class="accounts">' + cards + '</div><div class="post-actions">' + approve + cancel + '</div></article>';
+    }).join("");
+  }
+  async function loadPosts() {
+    const clientId = $("client").value;
+    if (!clientId) { posts = []; publications = []; renderPosts(); return; }
+    const data = await call("marketing-publisher", "GET", null, "?client_id=" + encodeURIComponent(clientId));
+    posts = data.posts || []; publications = data.publications || []; renderPosts();
+  }
+  async function loadWorkspace() {
+    const workspaceId = $("workspace").value;
+    const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
+    clients = data.clients || []; accounts = data.accounts || [];
+    $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");
+    renderAccounts();
+    await loadPosts();
+  }
+  async function boot() {
+    const { data, error } = await db.auth.getSession();
+    if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; return; }
+    session = data.session;
+    const { data: memberships, error: memberError } = await db.from("workspace_members").select("workspace_id,workspaces(id,name,slug)").eq("user_id", session.user.id);
+    if (memberError) throw memberError;
+    workspaces = (memberships || []).map(item => item.workspaces).filter(Boolean);
+    if (!workspaces.length) { message("login-msg", "No workspace membership found for this account.", true); return; }
+    $("login").hidden = true; $("app").hidden = false;
+    $("user-label").textContent = session.user.email || "Marketing workspace";
+    $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");
+    await loadWorkspace();
+  }
+
+  $("login-form").addEventListener("submit", async event => {
+    event.preventDefault(); message("login-msg", "Signing in…");
+    const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    if (error) return message("login-msg", error.message, true);
+    try { await boot(); } catch (error) { message("login-msg", error.message, true); }
+  });
+  $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
+  $("workspace").addEventListener("change", () => loadWorkspace().catch(error => message("load-msg", error.message, true)));
+  $("client").addEventListener("change", () => { renderAccounts(); loadPosts().catch(error => message("load-msg", error.message, true)); });
+  $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
+
+  $("compose-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = $("publish-button"); button.disabled = true;
+    try {
+      const accountIds = [...document.querySelectorAll('input[name="account"]:checked')].map(input => input.value);
+      if (!accountIds.length) throw new Error("Select at least one connected account.");
+      const localSchedule = $("scheduled-at").value;
+      const client = selectedClient();
+      const payload = await call("marketing-publisher", "POST", {
+        client_id: client.id, title: $("title").value.trim(), content: $("content").value.trim(),
+        content_type: $("content-type").value, account_ids: accountIds,
+        media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [],
+        scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null
+      });
+      message("compose-msg", payload.message || "Post created.");
+      $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; $("media-url").value = ""; $("media-mime").value = "";
+      document.querySelectorAll('input[name="account"]').forEach(input => input.checked = false);
+      await loadPosts();
+    } catch (error) { message("compose-msg", error.message, true); }
+    finally { button.disabled = false; }
+  });
+
+  $("posts").addEventListener("click", async event => {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const action = button.dataset.action;
+      await call("marketing-publisher", "PATCH", action === "retry"
+        ? { action, publication_id: button.dataset.id }
+        : { action, post_id: button.dataset.id });
+      message("load-msg", action === "approve" ? "Approved. The publishing queue will process it shortly." : "Post updated.");
+      await loadPosts();
+    } catch (error) { message("load-msg", error.message, true); }
+    finally { button.disabled = false; }
+  });
+
+  boot().catch(error => message("login-msg", error.message, true));
+})();

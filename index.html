@@ -3,113 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#080812">
-  <title>AIVANTA — AI & Technology News</title>
-  <meta name="description" content="Independent AI and technology news: breakthroughs, models, agents, robotics, tools and the future, decoded.">
+  <meta name="theme-color" content="#09090f">
+  <title>AIVANTA — Your AI Marketing Team</title>
+  <meta name="description" content="AIVANTA automates the work of a marketing agency: strategy, content, creative, scheduling, publishing and analytics in one affordable workspace.">
+  <meta name="robots" content="index,follow">
   <link rel="canonical" href="/">
-  <meta name="robots" content="index,follow,max-image-preview:large">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AIVANTA">
-  <meta property="og:title" content="AIVANTA — AI & Technology News">
-  <meta property="og:description" content="Independent AI and technology news, decoded.">
-  <meta property="og:url" content="/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:title" content="AIVANTA — Your AI Marketing Team">
+  <meta property="og:description" content="The work of a marketing agency. Powered by AI. Accessible to every business.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{color-scheme:dark;--bg:#09090f;--panel:#11111b;--line:#242436;--muted:#9a9ab0;--text:#f5f4fb;--violet:#9272ff;--cyan:#74e4df}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#29204a 0,transparent 48%),var(--bg);color:var(--text);font-family:"DM Sans",sans-serif}a{color:inherit;text-decoration:none}.wrap{width:min(1160px,calc(100% - 40px));margin:auto}
+    header{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}.brand{font:700 25px "Space Grotesk";letter-spacing:-1.5px}.brand span{color:var(--violet)}nav{display:flex;gap:28px;color:#c4c1d3;font-size:14px}nav a:hover{color:#fff}.actions{display:flex;gap:10px;align-items:center}.btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:12px;border:1px solid var(--line);font-weight:700;font-size:14px}.btn.primary{background:linear-gradient(120deg,#8865ff,#6548db);border:0;box-shadow:0 8px 32px #7956ff33}.btn:hover{transform:translateY(-1px)}
+    .hero{padding:104px 0 82px;text-align:center}.eyebrow{display:inline-flex;gap:8px;align-items:center;border:1px solid #9272ff55;background:#9272ff12;color:#c4b6ff;padding:8px 13px;border-radius:999px;font-size:11px;letter-spacing:1.7px;font-weight:700;text-transform:uppercase}.dot{width:7px;height:7px;background:#80e6c0;border-radius:50%;box-shadow:0 0 14px #80e6c0}.hero h1{font:600 clamp(44px,7.4vw,82px)/1.02 "Space Grotesk";letter-spacing:-5px;max-width:900px;margin:28px auto 20px}.hero h1 em{font-style:normal;background:linear-gradient(90deg,#a58cff,#75e3dc);color:transparent;background-clip:text}.hero p{max-width:690px;margin:0 auto;color:#aaa8bd;font-size:18px;line-height:1.7}.hero-cta{display:flex;justify-content:center;gap:12px;margin-top:32px}.micro{margin-top:18px!important;font-size:12px!important;color:#77768c!important}
+    .preview{margin:0 auto 100px;max-width:960px;border:1px solid #ffffff20;border-radius:22px;background:linear-gradient(145deg,#171525,#0e0e17);padding:14px;box-shadow:0 35px 100px #0008}.preview-top{display:flex;justify-content:space-between;padding:10px 12px 18px;color:#a6a3b7;font-size:12px}.lights{display:flex;gap:6px}.lights i{width:7px;height:7px;border-radius:50%;background:#514d64}.dash{display:grid;grid-template-columns:190px 1fr;min-height:300px;border:1px solid #ffffff12;border-radius:14px;overflow:hidden}.side{padding:20px;background:#0d0d16;border-right:1px solid #ffffff12}.side b{font:700 16px "Space Grotesk"}.side small{display:block;color:#77768c;margin:24px 0 10px;font-size:10px;letter-spacing:1px}.side span{display:block;padding:10px;border-radius:8px;color:#aaa8bd;font-size:12px}.side span:first-of-type{background:#8b6aff22;color:#d3c6ff}.dash-main{padding:22px}.dash-head{display:flex;justify-content:space-between;align-items:center}.dash-head b{font:600 17px "Space Grotesk"}.pill{font-size:10px;color:#85e4c0;background:#85e4c012;border:1px solid #85e4c033;padding:6px 9px;border-radius:99px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat,.task{background:#171724;border:1px solid #ffffff10;border-radius:10px;padding:14px}.stat small,.task small{color:#8f8da4;font-size:10px}.stat strong{display:block;font:600 22px "Space Grotesk";margin-top:7px}.tasklist{display:grid;grid-template-columns:1fr 1fr;gap:10px}.task b{display:block;font-size:12px;margin:8px 0 5px}.task small{line-height:1.5}
+    section.features{padding:22px 0 100px}.section-title{text-align:center;margin-bottom:38px}.section-title h2{font:600 clamp(30px,4vw,46px) "Space Grotesk";letter-spacing:-2px;margin:14px 0}.section-title p{color:var(--muted);margin:0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.feature{background:linear-gradient(145deg,#151522,#101018);border:1px solid var(--line);border-radius:17px;padding:24px;min-height:190px}.ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:#9272ff1c;color:#b7a5ff;font-size:18px}.feature h3{font:600 18px "Space Grotesk";margin:18px 0 8px}.feature p{color:#9997ad;font-size:13px;line-height:1.7;margin:0}
+    .flow{margin:0 0 100px;padding:44px;border:1px solid var(--line);border-radius:20px;background:#11111a}.flow h2{font:600 32px "Space Grotesk";margin:0 0 10px}.flow>p{color:var(--muted);margin:0 0 28px}.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.step{padding:17px;border-radius:12px;background:#191925;border:1px solid #ffffff10}.step strong{color:#b7a5ff;font-size:12px}.step b{display:block;margin:10px 0 5px}.step small{color:#9997ad;line-height:1.5}
+    .cta{padding:64px 24px;text-align:center;border:1px solid #9272ff44;border-radius:22px;background:radial-gradient(ellipse at 50% 0,#6d51c52b,transparent 70%),#12111c;margin-bottom:70px}.cta h2{font:600 38px "Space Grotesk";margin:0 0 12px}.cta p{color:var(--muted);margin:0 0 24px}footer{border-top:1px solid #ffffff12;padding:25px 0;color:#77768c;font-size:12px;display:flex;justify-content:space-between}
+    @media(max-width:760px){nav{display:none}.hero{padding:78px 0 58px}.hero h1{letter-spacing:-2.7px}.hero p{font-size:16px}.preview{margin-bottom:72px}.dash{grid-template-columns:1fr}.side{display:none}.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.flow{padding:26px}.stats{grid-template-columns:1fr 1fr}.stat:last-child{display:none}}
+    @media(max-width:480px){.wrap{width:min(100% - 28px,1160px)}header{height:70px}.actions .btn:first-child{display:none}.hero-cta{flex-direction:column;padding:0 24px}.grid,.steps{grid-template-columns:1fr}.tasklist{grid-template-columns:1fr}.dash-main{padding:14px}.cta h2{font-size:30px}footer{gap:10px;flex-direction:column}}
+  </style>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header">
-    <a class="logo" href="/" aria-label="AIVANTA home">AI<span>VANTA</span></a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="#latest">Latest</a><a href="#latest" data-nav-filter="Models">Models</a><a href="#latest" data-nav-filter="Agents">Agents</a><a href="#latest" data-nav-filter="Tools">Tools</a><a href="#latest" data-nav-filter="Robotics">Robotics</a>
-    </nav>
-    <div class="header-actions"><a class="admin-login-link" href="/social.html">Community <span aria-hidden="true">↗</span></a><a class="admin-login-link" href="/admin.html">AIVANTA Login <span aria-hidden="true">↗</span></a><a class="subscribe" href="#newsletter">Subscribe <span aria-hidden="true">↗</span></a></div>
+  <header class="wrap">
+    <a class="brand" href="/">AI<span>VANTA</span></a>
+    <nav aria-label="Main navigation"><a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="/brand-strategy.html">Brand Strategy</a><a href="/brand-os.html">Brand OS</a><a href="/creative-studio.html">Creative Studio</a><a href="/marketing-studio.html">Publishing</a><a href="/agents.html">AI Agents</a></nav>
+    <div class="actions"><a class="btn" href="/marketing-connections.html">Sign in</a><a class="btn primary" href="/brand-os.html">Build your brand identity ↗</a></div>
   </header>
-
-  <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">THE INTELLIGENCE ERA <span>• LIVE EDITION</span></p>
-        <p class="tag" id="hero-tag">EDITOR'S PICK</p>
-        <h1 id="hero-title">The future is already <em>thinking.</em></h1>
-        <p class="lede" id="hero-lede">A new era is taking shape. We decode the breakthroughs, models, agents and ideas moving intelligence forward.</p>
-        <a class="primary-link" id="hero-link" href="#latest">Explore the latest stories <span aria-hidden="true">↗</span></a>
-      </div>
-
+  <main>
+    <section class="hero wrap">
+      <span class="eyebrow"><i class="dot"></i> Your AI-powered marketing team</span>
+      <h1>The work of an agency.<br><em>Without agency prices.</em></h1>
+      <p>Strategy, content, creative, scheduling, publishing and performance insights — one intelligent workspace for every business. Let AI handle the busywork while you stay in control.</p>
+      <div class="hero-cta"><a class="btn primary" href="/brand-strategy.html">Start your brand strategy ↗</a><a class="btn" href="#platform">Explore the platform</a></div>
+      <p class="micro">Built for solo founders, local businesses, creators and marketing agencies.</p>
     </section>
-
-    <section class="section latest-section" id="latest" aria-labelledby="latest-title">
-      <div class="section-heading">
-        <div><p class="eyebrow">CURATED INTELLIGENCE</p><h2 id="latest-title">Latest stories</h2></div>
-        <p class="section-note">Clear signals. No noise.</p>
-      </div>
-      <div class="category-list" role="group" aria-label="Filter stories by category">
-        <button type="button" class="category-chip active" data-filter="All" aria-pressed="true">All topics</button>
-        <button type="button" class="category-chip" data-filter="AI" aria-pressed="false">AI</button>
-        <button type="button" class="category-chip" data-filter="Models" aria-pressed="false">Models</button>
-        <button type="button" class="category-chip" data-filter="Agents" aria-pressed="false">Agents</button>
-        <button type="button" class="category-chip" data-filter="Tools" aria-pressed="false">Tools</button>
-        <button type="button" class="category-chip" data-filter="Robotics" aria-pressed="false">Robotics</button>
-        <button type="button" class="category-chip" data-filter="Tech" aria-pressed="false">Tech</button>
-      </div>
-
-      <form class="filter-panel" id="filters" role="search" aria-label="Search and filter news">
-        <div class="search-field">
-          <label for="story-search">Search stories</label>
-          <input id="story-search" name="q" type="search" placeholder="Search headlines, topics or keywords" autocomplete="off">
+    <section class="preview wrap" aria-label="AIVANTA workspace preview">
+      <div class="preview-top"><span class="lights"><i></i><i></i><i></i></span><span>AIVANTA / MARKETING WORKSPACE</span><span>PRODUCT CONCEPT PREVIEW</span></div>
+      <div class="dash">
+        <aside class="side"><b>AI<span style="color:#9b80ff">VANTA</span></b><small>WORKSPACE</small><span>✦ Overview</span><span>◫ Content calendar</span><span>✧ AI agents</span><span>◎ Social accounts</span><span>↗ Analytics</span></aside>
+        <div class="dash-main">
+          <div class="dash-head"><b>Good morning. Let's grow your brand.</b><span class="pill">AI TEAM READY</span></div>
+          <div class="stats"><div class="stat"><small>CONTENT THIS MONTH</small><strong>24</strong></div><div class="stat"><small>CHANNELS</small><strong>5</strong></div><div class="stat"><small>TIME SAVED</small><strong>18h</strong></div></div>
+          <div class="tasklist"><div class="task"><small>AI STRATEGIST</small><b>Weekly content plan</b><small>Audience insights · 7-day calendar</small></div><div class="task"><small>CONTENT CREATOR</small><b>Reels scripts & captions</b><small>12 ideas ready for review</small></div><div class="task"><small>PUBLISHING AGENT</small><b>Scheduled content</b><small>Multi-channel publishing queue</small></div><div class="task"><small>ANALYTICS AGENT</small><b>Performance report</b><small>What worked · What to improve</small></div></div>
         </div>
-        <div class="filter-field">
-          <label for="date-from">From</label>
-          <input id="date-from" name="from" type="date">
-        </div>
-        <div class="filter-field">
-          <label for="date-to">To</label>
-          <input id="date-to" name="to" type="date">
-        </div>
-        <div class="filter-field sort-field">
-          <label for="story-sort">Sort by</label>
-          <select id="story-sort" name="sort">
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="popular">Most read</option>
-          </select>
-        </div>
-        <button class="clear-filters" type="button" id="clear-filters">Clear filters</button>
-      </form>
-
-      <div class="results-bar">
-        <p id="story-count" role="status" aria-live="polite" aria-atomic="true">Loading stories…</p>
-        <p class="page-size-note">10 stories per page</p>
       </div>
-      <div id="articles" class="story-grid" aria-busy="true" aria-describedby="story-count">
-        <div class="loading-state"><span class="spinner" aria-hidden="true"></span><p>Loading the latest stories…</p></div>
-      </div>
-      <div class="pagination">
-        <p id="load-status" class="load-status" aria-live="polite"></p>
-        <button type="button" id="load-more" class="load-more" hidden>Load 10 more stories <span aria-hidden="true">↓</span></button>
-      </div>
-      <div id="feed-error" class="feed-error" role="alert" hidden></div>
     </section>
-
-    <section class="community-section" id="submit-news" aria-labelledby="submit-title">
-      <div><p class="eyebrow">COMMUNITY SOURCES</p><h2 id="submit-title">Have a story tip?</h2><p>Send a news tip to the AIVANTA editorial team. Approved submissions are reviewed before publication.</p></div>
-      <form id="news-submit-form" class="community-form">
-        <label for="tip-title">Headline or topic</label><input id="tip-title" maxlength="180" placeholder="What happened?" required>
-        <label for="tip-details">Details</label><textarea id="tip-details" rows="4" maxlength="6000" placeholder="Share the details or paste the original article text…" required></textarea>
-        <label for="tip-source">Original source URL <span>(optional)</span></label><input id="tip-source" type="url" placeholder="https://example.com/story">
-        <label for="tip-contact">Your name or handle <span>(optional)</span></label><input id="tip-contact" maxlength="120" placeholder="Name / @handle">
-        <button type="submit">Submit news tip <span aria-hidden="true">↗</span></button>
-        <p id="tip-form-message" class="form-message" role="status"></p>
-      </form>
+    <section class="features wrap" id="platform">
+      <div class="section-title"><span class="eyebrow">ONE PLATFORM. THE WHOLE WORKFLOW.</span><h2>Everything your marketing needs.</h2><p>Replace disconnected tools and repetitive agency tasks with one AI-powered workflow.</p></div>
+      <div class="grid">
+        <article class="feature"><div class="ico">✦</div><h3>AI marketing strategy</h3><p>Brand onboarding, audience research, positioning, campaign plans and weekly content strategies.</p></article>
+        <article class="feature"><div class="ico">✎</div><h3>Content studio</h3><p>Generate post copy, hooks, Reels scripts, captions, creative briefs and platform-specific variants.</p></article>
+        <article class="feature"><div class="ico">▧</div><h3>Creative production</h3><p>Generate branded images and campaign assets, then turn video briefs into timed scripts and storyboards.</p><a href="/creative-studio.html">Open Creative Studio ↗</a></article>
+        <article class="feature"><div class="ico">◷</div><h3>Content calendar</h3><p>Plan, review, approve and schedule content across connected social accounts.</p></article>
+        <article class="feature"><div class="ico">↗</div><h3>Multi-channel publishing</h3><p>Manage destinations from one place, with separate status and delivery history per channel.</p></article>
+        <article class="feature"><div class="ico">⌁</div><h3>Analytics & optimization</h3><p>Understand performance, learn what resonates and turn results into the next campaign.</p></article>
+      </div>
     </section>
-
-    <section class="newsletter-section" id="newsletter" aria-labelledby="newsletter-title">
-      <div><p class="eyebrow">THE AIVANTA BRIEF</p><h2 id="newsletter-title">Stay ahead of the intelligence era.</h2><p>Get the latest intelligence, straight to your inbox.</p></div>
-      <form id="signup" class="signup-form"><label class="visually-hidden" for="signup-email">Your email address</label><input id="signup-email" type="email" placeholder="Your email address" required><button type="submit">Join the list <span aria-hidden="true">↗</span></button><p id="formmsg" class="form-message" role="status"></p></form>
+    <section class="flow wrap" id="how-it-works">
+      <h2>From brief to growth. Automatically.</h2><p>Your AI team handles the repeatable work. You approve the important decisions.</p>
+      <div class="steps"><div class="step"><strong>01 / ONBOARD</strong><b>Tell us about your brand</b><small>Business, audience, offer, tone and goals.</small></div><div class="step"><strong>02 / PLAN</strong><b>Build your strategy</b><small>AI creates campaigns and a practical content plan.</small></div><div class="step"><strong>03 / CREATE</strong><b>Produce and approve</b><small>Generate content and review before publishing.</small></div><div class="step"><strong>04 / IMPROVE</strong><b>Publish and learn</b><small>Track results and improve the next cycle.</small></div></div>
     </section>
+    <section class="cta wrap"><h2>Make professional marketing accessible.</h2><p>Your business deserves a full marketing team — not a full agency invoice.</p><a class="btn primary" href="/marketing-connections.html">Enter AIVANTA ↗</a></section>
   </main>
-  <footer class="site-footer"><a class="logo" href="/" aria-label="AIVANTA home">AI<span>VANTA</span></a><span>Independent AI &amp; technology media</span><a href="#main">Back to top ↑</a></footer>
-  <script src="app.js" defer></script>
+  <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><a href="/marketing-connections.html">Workspace sign in ↗</a></footer>
 </body>
 </html>

@@ -19,3 +19,21 @@
   to = "/.netlify/functions/robots"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/article.html"
+  to = "/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/admin.html"
+  to = "/marketing-studio.html"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/analytics.html"
+  to = "/marketing-studio.html"
+  status = 301
+  force = true
