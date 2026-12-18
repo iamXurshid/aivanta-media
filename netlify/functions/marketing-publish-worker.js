@@ -19,7 +19,7 @@ async function telegramPublish(job, credentials) {
   const payload = method === "sendPhoto"
     ? { chat_id: chatId, photo: media.url, caption: text.slice(0, 1024) }
     : { chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: false };
-  const response = await fetch("https://api.telegram.org/bot" + encodeURIComponent(token) + "/" + method, {
+  const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
   });
   const result = await response.json().catch(() => ({}));
