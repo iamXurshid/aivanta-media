@@ -175,4 +175,15 @@ The additive Marketing OS schema is introduced in `supabase/migrations/202612180
 
 Apply `supabase/migrations/202612180003_social_credentials_vault.sql` after the Marketing OS core migration. Open `/marketing-connections.html` to create client brands and store each client's own platform credential bundle. The Netlify Function encrypts credentials with AES-256-GCM; the browser only receives account metadata.
 
-Before using the credential vault, set the server-only Netlify environment variable `AIVANTA_TOKEN_ENCRYPTION_KEY` to a fresh base64-encoded 32-byte key (generate with `openssl rand -base64 32`). Never expose this key to client-side variables or commit it. The server helper `getSocialAccountCredentials(accountId)` decrypts credentials for trusted platform adapters. This release stores credentials securely but does not yet validate provider scopes or publish to every platform; adapters and provider-specific token validation are the next delivery phase.
+Before using the credential vault, set the server-only Netlify environment variable `AIVANTA_TOKEN_ENCRYPTION_KEY` to a fresh base64-encoded 32-byte key (generate with `openssl rand -base64 32`). Never expose this key to client-side variables or commit it. The server helper `getSocialAccountCredentials(accountId)` decrypts credentials for trusted platform adapters. The first publishing-engine slice supports Telegram text/photo/video and YouTube video uploads. Provider scopes and token validity still need platform-specific verification; other platforms remain queued until their adapters are added.
+
+
+### Marketing Studio and Publishing Engine
+
+Apply `supabase/migrations/202612180004_marketing_publishing_engine.sql` after migrations 002 and 003. Open `/marketing-studio.html` to create a post, select one or more connected accounts, schedule it and review each destination's status.
+
+The scheduled Netlify worker at `netlify/functions/marketing-publish-worker.js` claims due publications atomically. Telegram supports bot-token delivery of text, photos and videos. YouTube supports video uploads using an OAuth access token; uploaded videos default to **private**. Set `AIVANTA_MEDIA_HOSTS` to a comma-separated allowlist of exact public HTTPS hostnames for YouTube source videos (the configured Supabase project hostname is allowed automatically). Keep `AIVANTA_TOKEN_ENCRYPTION_KEY` and `SUPABASE_SERVICE_ROLE_KEY` server-side only.
+
+Client approval is enforced before the worker can claim a publication. Definite provider failures can be retried from the Studio. Ambiguous timeouts and expired worker leases are held in `review_required` to avoid accidental duplicate posts. Expired OAuth tokens are not refreshed automatically in this first slice; reconnect the account when its status changes to `reauthorization_required`.
+
+Only Telegram and YouTube have publishing adapters in this release. Instagram, Facebook, Threads, TikTok, LinkedIn and X require their own official OAuth scopes, app permissions and publishing adapters before live publishing is available.
