@@ -144,8 +144,7 @@ async function finish(job, result) {
   });
 }
 
-exports.handler = async (event) => {
-  if (event.httpMethod !== "POST" && event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
+exports.handler = async () => {
   try {
     const jobs = await rest("rpc/aivanta_claim_marketing_publications", {
       method: "POST", body: JSON.stringify({ batch_size: 5 })
