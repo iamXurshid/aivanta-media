@@ -34,6 +34,7 @@
         esc(item.status) + (item.scheduled_at ? ' · ' + esc(new Date(item.scheduled_at).toLocaleString()) : '') +
         (item.last_error_message ? '<br>' + esc(item.last_error_message) : '') +
         (item.permalink ? '<br><a href="' + esc(item.permalink) + '" target="_blank" rel="noopener">Open published post ↗</a>' : '') +
+        (item.status === "failed" ? '<br><button class="secondary" data-action="retry" data-id="' + esc(item.id) + '">Retry delivery</button>' : '') +
         '</small></div></div>').join("");
       const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
@@ -107,7 +108,9 @@
     button.disabled = true;
     try {
       const action = button.dataset.action;
-      await call("marketing-publisher", "PATCH", { action, post_id: button.dataset.id });
+      await call("marketing-publisher", "PATCH", action === "retry"
+        ? { action, publication_id: button.dataset.id }
+        : { action, post_id: button.dataset.id });
       message("load-msg", action === "approve" ? "Approved. The publishing queue will process it shortly." : "Post updated.");
       await loadPosts();
     } catch (error) { message("load-msg", error.message, true); }
