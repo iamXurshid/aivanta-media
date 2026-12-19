@@ -331,7 +331,7 @@
     ["Tomorrow","Ertaga","Завтра"],
     ["Settings","Sozlamalar","Настройки"],
     ["Language","Til","Язык"],
-    ["Til","Til","Language"],
+    ["Til","Language","Язык"],
     ["AIVANTA · Marketing Connections","AIVANTA · Marketing ulanishlari","AIVANTA · Маркетинговые подключения"],
     ["AIVANTA · Marketing Studio","AIVANTA · Marketing studiyasi","AIVANTA · Маркетинговая студия"],
     ["AIVANTA · Brand Strategy","AIVANTA · Brend strategiyasi","AIVANTA · Стратегия бренда"],
@@ -502,6 +502,61 @@
     ["Content library","Kontent kutubxonasi","Библиотека контента"],
     ["Search creators or posts","Ijodkorlar yoki postlarni qidirish","Поиск авторов или публикаций"],
     ["View website ↗","Saytni ko‘rish ↗","Открыть сайт ↗"]
+
+    ["This story was already imported.","Bu maqola avval import qilingan.","Эта статья уже импортирована."],
+    ["Imported as a draft. Review and adapt it in Recent posts before approval.","Qoralama sifatida import qilindi. Tasdiqlashdan oldin So‘nggi postlarda ko‘rib chiqing va moslang.","Импортировано как черновик. Проверьте и адаптируйте его в последних публикациях перед утверждением."],
+    ["Select at least one connected account.","Kamida bitta ulangan akkauntni tanlang.","Выберите хотя бы один подключённый аккаунт."],
+    ["Post created.","Post yaratildi.","Публикация создана."],
+    ["Approved. The publishing queue will process it shortly.","Tasdiqlandi. Nashr navbati tez orada uni qayta ishlaydi.","Утверждено. Очередь публикации скоро обработает запись."],
+    ["Post updated.","Post yangilandi.","Публикация обновлена."],
+    ["Account verified.","Akkaunt tasdiqlandi.","Аккаунт подтверждён."],
+    ["Account disconnected from AIVANTA.","Akkaunt AIVANTA'dan uzildi.","Аккаунт отключён от AIVANTA."],
+    ["Disconnect this account from AIVANTA? This does not revoke the token at the platform.","Bu akkaunt AIVANTA'dan uzilsinmi? Bu platformadagi tokenni bekor qilmaydi.","Отключить аккаунт от AIVANTA? Это не отзывает токен на самой платформе."],
+    ["AI is building your strategy…","AI strategiyangizni tayyorlamoqda…","ИИ разрабатывает вашу стратегию…"],
+    ["Strategy saved.","Strategiya saqlandi.","Стратегия сохранена."],
+    ["Fill the required business fields and save the profile first.","Avval biznesning majburiy maydonlarini to‘ldirib, profilni saqlang.","Сначала заполните обязательные поля бизнеса и сохраните профиль."],
+    ["Create or select a brand first.","Avval brend yarating yoki tanlang.","Сначала создайте или выберите бренд."],
+    ["This shot has no approved playable clip.","Bu sahnada tasdiqlangan ijro etiladigan klip yo‘q.","Для этого кадра нет утверждённого воспроизводимого клипа."],
+    ["No approved clips with playable preview URLs yet. Generate and approve scene clips first.","Hali ijro etiladigan preview havolali tasdiqlangan kliplar yo‘q. Avval sahna kliplarini yarating va tasdiqlang.","Пока нет утверждённых клипов с доступными ссылками предпросмотра. Сначала создайте и утвердите клипы сцен."],
+    ["Use a unique timeline position from 1 to 20 for each visible shot.","Har bir ko‘rinadigan sahna uchun 1 dan 20 gacha takrorlanmaydigan timeline o‘rnini belgilang.","Для каждого видимого кадра укажите уникальную позицию на таймлайне от 1 до 20."],
+    ["Saving timeline edits…","Timeline o‘zgarishlari saqlanmoqda…","Сохранение изменений таймлайна…"],
+    ["Retry this previously failed video shot?","Avval muvaffaqiyatsiz bo‘lgan ushbu video sahnani qayta urinib ko‘rasizmi?","Повторить генерацию этой ранее неудачной видеосцены?"],
+    ["Generate this video shot?","Ushbu video sahna yaratilsinmi?","Создать эту видеосцену?"],
+    ["Your connected video provider may charge credits. Only this one scene will be generated.","Ulangan video provayder kredit yechishi mumkin. Faqat shu bitta sahna yaratiladi.","Подключённый видеопровайдер может списать кредиты. Будет создана только эта сцена."],
+    ["Create a lower-resolution preview?","Pastroq aniqlikdagi preview yaratilsinmi?","Создать предпросмотр с более низким разрешением?"],
+    ["Assemble the final MP4?","Yakuniy MP4 yig‘ilsinmi?","Собрать итоговый MP4?"],
+    ["This may consume ElevenLabs TTS credits. Saved trim and fade edits will be applied.","Bu ElevenLabs TTS kreditlarini sarflashi mumkin. Saqlangan kesish va fade o‘zgarishlari qo‘llanadi.","Это может расходовать кредиты ElevenLabs TTS. Будут применены сохранённые настройки обрезки и затухания."],
+    ["Checking video provider status…","Video provayder holati tekshirilmoqda…","Проверка статуса видеопровайдера…"],
+    ["Updated.","Yangilandi.","Обновлено."],
+    ["Duration unavailable","Davomiylik mavjud emas","Длительность недоступна"],
+    ["For Reels, a portrait 9:16 video usually fills the screen best.","Reels uchun 9:16 vertikal video odatda ekranni eng yaxshi to‘ldiradi.","Для Reels вертикальное видео 9:16 обычно лучше всего заполняет экран."],
+    ["Video preview is ready.","Video preview tayyor.","Предпросмотр видео готов."],
+    ["This file type is not supported.","Bu fayl turi qo‘llab-quvvatlanmaydi.","Этот тип файла не поддерживается."],
+    ["Wait until the video preview is ready.","Video preview tayyor bo‘lguncha kuting.","Дождитесь готовности предпросмотра видео."],
+    ["Add text, a title or a media file first.","Avval matn, sarlavha yoki media fayl qo‘shing.","Сначала добавьте текст, заголовок или медиафайл."],
+    ["Choose a media file to continue.","Davom etish uchun media fayl tanlang.","Выберите медиафайл, чтобы продолжить."],
+    ["This file is over the 100 MB upload limit.","Bu fayl 100 MB yuklash limitidan katta.","Файл превышает лимит загрузки 100 МБ."],
+    ["Photo posts need an image file.","Foto post uchun rasm fayli kerak.","Для фотопубликации нужен файл изображения."],
+    ["Video posts need a video file.","Video post uchun video fayli kerak.","Для видеопубликации нужен видеофайл."],
+    ["Preparing your post…","Postingiz tayyorlanmoqda…","Подготовка публикации…"],
+    ["Confirm that you checked the platform and no post exists.","Platformani tekshirganingizni va u yerda post yo‘qligini tasdiqlang.","Подтвердите, что вы проверили платформу и публикации там нет."],
+    ["Retry claim released.","Qayta urinishga ruxsat berildi.","Повторная попытка разрешена."],
+    ["Saving…","Saqlanmoqda…","Сохранение…"],
+    ["Adding task to queue…","Vazifa navbatga qo‘shilmoqda…","Добавление задачи в очередь…"],
+    ["Task queued.","Vazifa navbatga qo‘shildi.","Задача добавлена в очередь."],
+    ["Signed out.","Tizimdan chiqildi.","Вы вышли из системы."],
+    ["Connection status unavailable","Ulanish holati mavjud emas","Статус подключения недоступен"],
+    ["Not connected yet.","Hali ulanmagan.","Пока не подключено."],
+    ["Connect YouTube ↗","YouTube'ni ulash ↗","Подключить YouTube ↗"],
+    ["Reauthorize YouTube ↗","YouTube ruxsatini qayta tasdiqlash ↗","Повторно авторизовать YouTube ↗"],
+    ["No unresolved publications.","Yakunlanmagan nashrlar yo‘q.","Нет незавершённых публикаций."],
+    ["Loading review queue…","Tekshiruv navbati yuklanmoqda…","Загрузка очереди проверки…"],
+    ["No connected accounts. Add one in Connections first.","Ulangan akkauntlar yo‘q. Avval Ulanishlar bo‘limida akkaunt qo‘shing.","Нет подключённых аккаунтов. Сначала добавьте аккаунт в разделе «Подключения»."],
+    ["No posts yet. Create your first campaign post.","Hali postlar yo‘q. Birinchi kampaniya postingizni yarating.","Публикаций пока нет. Создайте первую публикацию кампании."],
+    ["Untitled post","Nomsiz post","Публикация без названия"],
+    ["Open published post ↗","Nashr qilingan postni ochish ↗","Открыть опубликованную публикацию ↗"],
+    ["No data loaded.","Ma’lumot yuklanmadi.","Данные не загружены."],
+    ["No workspace membership found.","Ish maydoni a’zoligi topilmadi.","Членство в рабочем пространстве не найдено."]
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
@@ -549,7 +604,7 @@
     if (element.matches("input,button,select,option,textarea,meta")) {
       ["placeholder", "aria-label", "title", "content"].forEach(attr => {
         const saved = originalAttributes.get(element) || {};
-        if (!(attr in saved)) saved[attr] = element.getAttribute(attr);
+        if (!(attr in saved) || (saved[attr] === null && element.getAttribute(attr) !== null)) saved[attr] = element.getAttribute(attr);
         originalAttributes.set(element, saved);
         const value = saved[attr];
         if (value && DICTIONARY[normalize(value)]) {
@@ -563,7 +618,10 @@
         if (!(attr in saved)) saved[attr] = element.getAttribute(attr);
         originalAttributes.set(element, saved);
         const value = saved[attr];
-        if (value && DICTIONARY[normalize(value)]) element.setAttribute(attr, DICTIONARY[normalize(value)][language]);
+        if (value && DICTIONARY[normalize(value)]) {
+          const nextValue = DICTIONARY[normalize(value)][language];
+          if (element.getAttribute(attr) !== nextValue) element.setAttribute(attr, nextValue);
+        }
       });
     }
     if (element.tagName === "TITLE" && DICTIONARY[normalize(element.textContent)]) {
