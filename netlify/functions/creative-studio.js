@@ -1,5 +1,6 @@
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
+const {expandVideoScenes}=require("./_shared/video-shots");
 const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
 const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
@@ -77,15 +78,22 @@ async function createVideoPlan(clientId,userId,body,profile){
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"video_plan",status:"running",provider:"gemini",model:MODEL,request:{title,duration_minutes:duration,format,brief},created_by:userId,started_at:new Date().toISOString()})});
  const job=jobs?.[0];
  try{
-  const prompt="Create a detailed production plan, not a finished video. Return JSON only with keys title, logline, audience, objective, format, total_duration_seconds, script_outline (array of sections with title, duration_seconds, narration, on_screen_text), scenes (array with scene_number, duration_seconds, visual_description, image_or_video_prompt, voiceover, sound_design, transition), production_notes, editing_checklist. The sum of section durations and scene durations must each equal "+(duration*60)+" seconds. Include enough scenes to make the runtime realistic. Split long narration into scene-sized units. Brand profile: "+JSON.stringify(profile||{})+". Format: "+format+". Video title: "+title+". Brief: "+brief;
+  const prompt="Create a compact production storyboard, not a finished video. Return JSON only with keys title, logline, audience, objective, format, total_duration_seconds, script_outline (5-20 sections with title, duration_seconds, narration, on_screen_text), scenes (5-20 narrative scenes with scene_number, duration_seconds, visual_description, image_or_video_prompt, voiceover, sound_design, transition), production_notes, editing_checklist. The section and narrative-scene durations must each total "+(duration*60)+" seconds. Do NOT create hundreds of shots. Each narrative scene is a story beat; AIVANTA expands it into exact 4/8-second provider clips. Brand profile: "+JSON.stringify(profile||{})+". Format: "+format+". Video title: "+title+". Brief: "+brief;
   const p=await gemini(MODEL,[{text:prompt}],{temperature:.45,responseMimeType:"application/json"});
   const raw=(p.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
   const plan=JSON.parse(raw);
   if(!Array.isArray(plan.scenes)||!plan.scenes.length||!Array.isArray(plan.script_outline))throw new Error("AI returned an incomplete video plan.");
   const sceneSeconds=plan.scenes.reduce((n,s)=>n+Number(s.duration_seconds||0),0);
   if(Math.abs(sceneSeconds-duration*60)>Math.max(5,duration*3))throw new Error("AI video plan duration does not match the requested runtime. Please regenerate.");
-  await dbPatch("brand_assets",asset.id,{status:"review",metadata:{duration_minutes:duration,format,video_plan:plan,render_status:"not_connected",review_required:true}});
-  await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{scene_count:plan.scenes.length,total_duration_seconds:sceneSeconds,render_status:"not_connected"},completed_at:new Date().toISOString()});
+  const narrativeScenes=plan.scenes;
+  const shots=expandVideoScenes(narrativeScenes,duration*60);
+  plan.source_scenes=narrativeScenes;
+  plan.scenes=shots;
+  plan.total_duration_seconds=duration*60;
+  plan.shot_count=shots.length;
+  plan.shot_duration_policy="4_or_8_seconds";
+  await dbPatch("brand_assets",asset.id,{status:"review",metadata:{duration_minutes:duration,format,video_plan:plan,render_status:"not_connected",review_required:true,shot_count:shots.length,source_scene_count:narrativeScenes.length}});
+  await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{scene_count:shots.length,source_scene_count:narrativeScenes.length,total_duration_seconds:duration*60,render_status:"not_connected"},completed_at:new Date().toISOString()});
   await audit(userId,"creative.video_plan.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,duration_minutes:duration});
   return {asset:{...asset,status:"review",metadata:{duration_minutes:duration,format,video_plan:plan,render_status:"not_connected"}},job_id:job.id,message:"Video plan and scene breakdown saved. Video rendering is not connected yet."};
  }catch(error){
@@ -139,7 +147,7 @@ async function generateVideoScene(clientId,userId,body){
   client_id:clientId,asset_id:asset.id,parent_asset_id:planId,scene_number:sceneNo,
   operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
   idempotency_key:idempotencyKey,
-  request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
+  request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
   created_by:userId
  })});
  const job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
@@ -148,7 +156,7 @@ async function generateVideoScene(clientId,userId,body){
   const result=await elevenlabs("",{method:"POST",body:{
    model_id:VIDEO_MODEL,
    prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000)+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
-   duration_secs:8,
+   duration_secs:Number(scene.duration_seconds)||8,
    aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",
    resolution:"720p",
    generate_audio:true
@@ -229,7 +237,7 @@ async function createVideoRender(clientId,userId,body){
   if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A final render already exists for this video plan. Refresh its status instead of creating a duplicate."};
   throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
  }
- const outputSeconds=ordered.length*8;
+ const outputSeconds=ordered.reduce((sum,clip)=>sum+(Number(clip.metadata?.duration_secs)||8),0);
  const title="Final video · "+clean(planAsset.title,120);
  const outputRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_type:"other",title,status:"generating",prompt:"FFmpeg montage assembled from approved scene clips.",
