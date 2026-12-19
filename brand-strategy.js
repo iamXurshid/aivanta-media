@@ -37,20 +37,30 @@
     let progress={profileSnapshot,completed:{},model:null};
     try{const cached=JSON.parse(sessionStorage.getItem(progressKey)||"null");if(cached&&cached.profileSnapshot===profileSnapshot&&cached.completed)progress=cached;}catch{}
     const assembled={};
+    const mergePart=(result)=>{
+      if(!result||typeof result!=="object")return;
+      const calendar=Array.isArray(result.calendar_30_days)?result.calendar_30_days:null;
+      for(const [key,value] of Object.entries(result)){
+        if(key!=="calendar_30_days")assembled[key]=value;
+      }
+      if(calendar)assembled.calendar_30_days=[...(assembled.calendar_30_days||[]),...calendar];
+    };
     for(let i=0;i<parts.length;i++){
       const name=parts[i],saved=progress.completed[name];
-      if(saved&&saved.result){Object.assign(assembled,saved.result);progress.model=saved.model||progress.model;continue;}
+      if(saved&&saved.result){mergePart(saved.result);progress.model=saved.model||progress.model;continue;}
       say("strategy-msg","AI strategiya tayyorlayapti… "+(i+1)+"/"+parts.length+" ("+name+")");
       let part;
       try{part=await call("brand-strategy","POST",{action:"generate_strategy_part",client_id:c.id,part:name});}
       catch(err){try{sessionStorage.setItem(progressKey,JSON.stringify(progress));}catch{}throw new Error("Strategiya "+(i+1)+"/"+parts.length+" ("+name+") bosqichida xato. Qayta bosganda shu joydan davom etadi. "+err.message);}
       progress.completed[name]={result:part.result||{},model:part.model||null};
       progress.model=part.model||progress.model;
-      Object.assign(assembled,part.result||{});
+      mergePart(part.result||{});
       try{sessionStorage.setItem(progressKey,JSON.stringify(progress));}catch{}
     }
     assembled.calendar_30_days=[...(assembled.calendar_30_days||[])].sort((a,b)=>Number(a.day)-Number(b.day));
-    if(assembled.calendar_30_days.length!==30)throw new Error("30 kunlik kontent kalendari to‘liq yig‘ilmadi. Qayta urinib ko‘ring.");
+    const calendarDays=assembled.calendar_30_days.map(item=>Number(item.day));
+    const hasAllDays=calendarDays.length===30&&new Set(calendarDays).size===30&&calendarDays.every((day,index)=>day===index+1);
+    if(!hasAllDays)throw new Error("30 kunlik kontent kalendari to‘liq yig‘ilmadi: "+calendarDays.length+"/30 kun yoki kun raqamlari takrorlangan. Qayta urinib ko‘ring.");
     say("strategy-msg","Strategiya tayyor. Bazaga saqlanyapti…");
     const p=await call("brand-strategy","POST",{action:"save_generated_strategy",client_id:c.id,strategy:assembled,model:progress.model});
     renderStrategy(p.strategy?.strategy||p.strategy);say("strategy-msg",p.message||"Strategy saved.");
