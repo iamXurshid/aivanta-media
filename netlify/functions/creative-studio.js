@@ -256,11 +256,19 @@ async function createVideoRender(clientId,userId,body){
   throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
  }
  const outputSeconds=ordered.reduce((sum,clip)=>sum+(Number(clip.metadata?.duration_secs)||8),0);
- const narrationScript=(plan.script_outline||[]).map(x=>clean(x.narration,5000)).filter(Boolean).join("\n\n").slice(0,80000);
+ const sectionNarration=(plan.script_outline||[]).map(x=>clean(x.narration,5000)).filter(Boolean).join("\n\n");
+ const sceneNarration=(plan.source_scenes||[]).map(x=>clean(x.voiceover,5000)).filter(Boolean).join("\n\n");
+ const narrationScript=(sectionNarration||sceneNarration).slice(0,80000);
  const subtitleSegments=[];let subtitleCursor=0;
  for(const section of (plan.script_outline||[])){
   const duration=Math.max(1,Number(section.duration_seconds)||1),caption=clean(section.on_screen_text||section.narration,1200);
-  if(caption)subtitleSegments.push({start_seconds:subtitleCursor,end_seconds:Math.min(outputSeconds,subtitleCursor+duration),text:caption});
+  if(caption){
+   const words=caption.split(/\s+/),lines=[];let line="";
+   for(const word of words){if((line+" "+word).trim().length>42&&line){lines.push(line);line=word;}else line=(line+" "+word).trim();}
+   if(line)lines.push(line);
+   const groups=[];for(let i=0;i<lines.length;i+=2)groups.push(lines.slice(i,i+2).join("\n"));
+   groups.forEach((text,index)=>subtitleSegments.push({start_seconds:subtitleCursor+duration*index/groups.length,end_seconds:Math.min(outputSeconds,subtitleCursor+duration*(index+1)/groups.length),text}));
+  }
   subtitleCursor+=duration;
  }
  const musicAssetId=clean(body.music_asset_id,80);
