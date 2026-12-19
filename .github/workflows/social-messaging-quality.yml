@@ -1,0 +1,30 @@
+name: AIVANTA Social Messaging Quality
+on:
+  pull_request:
+    paths:
+      - 'netlify/functions/social-messages.js'
+      - 'social.html'
+      - 'social.js'
+      - 'supabase/migrations/*social_messaging.sql'
+      - 'automation/social-messaging.test.mjs'
+      - '.github/workflows/social-messaging-quality.yml'
+  push:
+    branches: [main, feat/long-video-shot-expansion]
+    paths:
+      - 'netlify/functions/social-messages.js'
+      - 'social.html'
+      - 'social.js'
+      - 'supabase/migrations/*social_messaging.sql'
+      - 'automation/social-messaging.test.mjs'
+      - '.github/workflows/social-messaging-quality.yml'
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check netlify/functions/social-messages.js
+      - run: node --check social.js
+      - run: node automation/social-messaging.test.mjs
