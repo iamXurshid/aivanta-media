@@ -89,3 +89,8 @@ Never expose service-role, provider or encryption keys in browser code or commit
 ## Deployment status
 
 A pull request is the current delivery vehicle. Do not treat the Marketing OS as deployed until the PR is merged, Netlify has deployed it, migrations have been applied, and real test accounts have passed connection and publishing tests.
+
+
+### Long-form video shot expansion
+
+Creative Studio now keeps the AI-generated storyboard compact (up to 40 narrative scenes) and deterministically expands it into provider-sized shots. Each shot is 8 seconds, with a final 4-second shot when needed, so requested runtimes from 1 to 60 minutes map to an exact clip timeline (for example, 50 minutes = 375 shots). Shot metadata includes sequential shot number, source narrative scene, shot index and exact timeline boundaries. Direct generation and capped batches use each shot's 4/8-second duration; final render duration is calculated from approved clip metadata. The UI previews the first 20 timeline shots to avoid rendering hundreds of scene cards at once. The batch remains capped at 10 paid shots and dispatches one shot every two minutes.
