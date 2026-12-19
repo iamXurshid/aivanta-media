@@ -897,10 +897,8 @@
   function setLanguage(next, options = {}) {
     if (!SUPPORTED.includes(next)) return;
     language = next;
-    if (options.persist !== false) {
-      try { localStorage.setItem(STORAGE_KEY, language); } catch (_) {}
-      if (preferenceUserId && preferenceReady) persistAccountPreference(preferenceUserId);
-    }
+    try { localStorage.setItem(STORAGE_KEY, language); } catch (_) {}
+    if (options.persist !== false && preferenceUserId && preferenceReady) persistAccountPreference(preferenceUserId);
     applyTranslations();
     updateSwitcher();
     window.dispatchEvent(new CustomEvent("aivanta:languagechange", { detail: { language } }));
