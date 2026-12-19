@@ -110,7 +110,7 @@ async function processOne(){
   }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
   else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume=0.12");}
   else args.push("-map","0:v:0","-map","0:a?");
-  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile.replace(/:/g,"\:");
+  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile);
   args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
   execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
