@@ -280,7 +280,8 @@ async function createVideoRender(clientId,userId,body){
   const orderedScenes=timelineOrder.map(number=>plan.scenes.find(scene=>Number(scene.scene_number)===Number(number))).filter(Boolean);
   const ordered=orderedScenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
  if(ordered.length>500)throw Object.assign(new Error("Final montage is limited to 500 scene clips per render."),{status:400});
- const renderMode=body.render_mode==="preview"?"preview":"final";\n const idempotency=planId+":video-render:"+renderMode;
+ const renderMode=body.render_mode==="preview"?"preview":"final";
+ const idempotency=planId+":video-render:"+renderMode;
  const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
  if(prior?.length){
   const existing=prior[0];
