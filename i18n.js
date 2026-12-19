@@ -385,7 +385,8 @@
     if (!entry) return;
     const leading = current.match(/^\s*/)?.[0] || "";
     const trailing = current.match(/\s*$/)?.[0] || "";
-    node.nodeValue = leading + entry[language] + trailing;
+    const nextValue = leading + entry[language] + trailing;
+    if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
   }
   function translateElement(element) {
     if (!(element instanceof Element)) return;
@@ -396,7 +397,10 @@
         if (!(attr in saved)) saved[attr] = element.getAttribute(attr);
         originalAttributes.set(element, saved);
         const value = saved[attr];
-        if (value && DICTIONARY[normalize(value)]) element.setAttribute(attr, DICTIONARY[normalize(value)][language]);
+        if (value && DICTIONARY[normalize(value)]) {
+          const nextValue = DICTIONARY[normalize(value)][language];
+          if (element.getAttribute(attr) !== nextValue) element.setAttribute(attr, nextValue);
+        }
       });
     } else {
       ["aria-label", "title", "content"].forEach(attr => {
@@ -424,7 +428,7 @@
       const raw = title.getAttribute("data-i18n-source") || title.textContent;
       if (!title.dataset.i18nSource) title.dataset.i18nSource = raw;
       const entry = DICTIONARY[normalize(title.dataset.i18nSource)];
-      if (entry) title.textContent = entry[language];
+      if (entry && title.textContent !== entry[language]) title.textContent = entry[language];
     }
   }
   function scheduleApply() {
