@@ -84,27 +84,54 @@ exports.handler = async event => {
       ].join("\n\n");
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
-      let payload;
+      let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
+      const models=[...new Set([MODEL,"gemini-3.8-flash","gemini-3.7-flash","gemini-3.1-flash-lite"])];
+      const requestBody={
+        contents:[{role:"user",parts:[{text:prompt}]}],
+        generationConfig:{temperature:0.35,maxOutputTokens:16384,responseMimeType:"application/json",
+          responseSchema:{type:"OBJECT",properties:{
+            positioning:{type:"STRING"},value_proposition:{type:"STRING"},
+            audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}},
+            content_pillars:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},purpose:{type:"STRING"},ideas:{type:"ARRAY",items:{type:"STRING"}}},required:["name","purpose","ideas"]}},
+            channel_strategy:{type:"ARRAY",items:{type:"OBJECT",properties:{channel:{type:"STRING"},role:{type:"STRING"},cadence:{type:"STRING"}},required:["channel","role","cadence"]}},
+            campaigns:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},objective:{type:"STRING"},offer:{type:"STRING"},steps:{type:"ARRAY",items:{type:"STRING"}}},required:["name","objective","offer","steps"]}},
+            calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}},
+            kpis:{type:"ARRAY",items:{type:"STRING"}},assumptions:{type:"ARRAY",items:{type:"STRING"}},first_week_actions:{type:"ARRAY",items:{type:"STRING"}}
+          },required:["positioning","value_proposition","audience_segments","content_pillars","channel_strategy","campaigns","calendar_30_days","kpis","assumptions","first_week_actions"]}
+        }
+      };
       try {
-        const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-          method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({
-            contents:[{role:"user",parts:[{text:prompt}]}],
-            generationConfig:{temperature:0.35,responseMimeType:"application/json",
-              responseSchema:{type:"OBJECT",properties:{
-                positioning:{type:"STRING"},value_proposition:{type:"STRING"},
-                audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}},
-                content_pillars:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},purpose:{type:"STRING"},ideas:{type:"ARRAY",items:{type:"STRING"}}},required:["name","purpose","ideas"]}},
-                channel_strategy:{type:"ARRAY",items:{type:"OBJECT",properties:{channel:{type:"STRING"},role:{type:"STRING"},cadence:{type:"STRING"}},required:["channel","role","cadence"]}},
-                campaigns:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},objective:{type:"STRING"},offer:{type:"STRING"},steps:{type:"ARRAY",items:{type:"STRING"}}},required:["name","objective","offer","steps"]}},
-                calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}},
-                kpis:{type:"ARRAY",items:{type:"STRING"}},assumptions:{type:"ARRAY",items:{type:"STRING"}},first_week_actions:{type:"ARRAY",items:{type:"STRING"}}
-              },required:["positioning","value_proposition","audience_segments","content_pillars","channel_strategy","campaigns","calendar_30_days","kpis","assumptions","first_week_actions"]}
+        for (const model of models) {
+          const attempts=model===MODEL?2:1;
+          for (let attempt=0;attempt<attempts;attempt++) {
+            try {
+              const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+                method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody)
+              });
+              const result=await response.json().catch(()=>({}));
+              if (response.ok) { payload=result; usedModel=model; break; }
+              lastProviderStatus=response.status;
+              lastProviderMessage=result.error?.message||"The AI provider rejected the request.";
+              const retryable=[408,429,500,502,503,504].includes(response.status);
+              if (!retryable) return json(502,{error:"AI provider error: "+lastProviderMessage});
+              if (attempt+1<attempts) {
+                await new Promise(resolve=>setTimeout(resolve,700));
+                continue;
+              }
+              break;
+            } catch (error) {
+              if (controller.signal.aborted) throw error;
+              lastProviderMessage=error.message||lastProviderMessage;
+              lastProviderStatus=503;
+              if (attempt+1<attempts) await new Promise(resolve=>setTimeout(resolve,700));
             }
-          })
-        });
-        payload=await response.json().catch(()=>({}));
-        if(!response.ok) return json(response.status===429?429:502,{error:payload.error?.message||"Strategy provider request failed."});
+          }
+          if (usedModel) break;
+        }
+        if (!usedModel) {
+          console.error("AIVANTA strategy provider exhausted fallback models:",lastProviderStatus,lastProviderMessage);
+          return json(lastProviderStatus===429?429:503,{error:"AI strategiya xizmati hozir band. Bir necha daqiqadan keyin qayta urinib ko‘ring. Zaxira modellar ham vaqtincha javob bermadi."});
+        }
       } finally { clearTimeout(timer); }
       const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
       let strategy;
@@ -115,9 +142,9 @@ exports.handler = async event => {
       const previous=await rest("marketing_strategies?client_id=eq."+encodeURIComponent(clientId)+"&select=version&order=version.desc&limit=1");
       const version=Number(previous?.[0]?.version||0)+1;
       const saved=await rest("marketing_strategies",{
-        method:"POST",body:JSON.stringify({client_id:clientId,version,model:MODEL,strategy,input_snapshot:profile,created_by:user.id})
+        method:"POST",body:JSON.stringify({client_id:clientId,version,model:usedModel,strategy,input_snapshot:profile,created_by:user.id})
       });
-      await audit(user.id,"marketing.strategy.generated","marketing_strategy",saved?.[0]?.id,{client_id:clientId,version,model:MODEL});
+      await audit(user.id,"marketing.strategy.generated","marketing_strategy",saved?.[0]?.id,{client_id:clientId,version,model:usedModel});
       return json(201,{strategy:saved?.[0]||{id:null,version,strategy},message:"30-day marketing strategy generated and saved."});
     }
     return json(400,{error:"Unsupported action."});
