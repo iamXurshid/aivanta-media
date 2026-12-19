@@ -114,7 +114,8 @@ exports.handler = async event => {
         range?"Create exactly 5 compact actionable calendar entries for days "+range[0]+" through "+range[1]+". Each field must be brief (max 12 words); avoid explanations, markdown and extra keys.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      // Use current, known Gemini model IDs for the chunked generator. Do not append a stale GEMINI_MODEL override here.\n      const models=["gemini-3.5-flash-lite","gemini-3.8-flash"];
+      // Use current, known Gemini model IDs for the chunked generator. Do not append a stale GEMINI_MODEL override here.
+      const models=["gemini-3.5-flash-lite","gemini-3.8-flash"];
       let result=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         for(let attempt=0;attempt<1;attempt++){
