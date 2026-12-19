@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "i18n.js"
       - "brand-strategy.html"
       - "brand-strategy.js"
       - "brand-os.html"
@@ -33,6 +34,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "i18n.js"
       - "brand-strategy.html"
       - "brand-os.html"
       - "brand-os.js"
@@ -65,6 +67,7 @@ jobs:
           node-version: 22
       - name: Check Marketing OS browser JavaScript
         run: |
+          node --check i18n.js
           node --check brand-strategy.js
           node --check brand-os.js
           node --check creative-studio.js
@@ -88,6 +91,8 @@ jobs:
       - name: Check marketing homepage and routes
         run: |
           grep -q 'AIVANTA — Your AI Marketing Team' index.html
+          grep -q 'src="/i18n.js"' index.html
+          grep -q 'lang="uz"' index.html
           grep -q 'creative-studio.html' index.html
           grep -q 'marketing-connections.html' index.html
           grep -q 'marketing-studio.html' index.html
