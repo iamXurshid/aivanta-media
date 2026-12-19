@@ -114,7 +114,10 @@ exports.handler = async event => {
               lastProviderMessage=result.error?.message||"The AI provider rejected the request.";
               const retryable=[408,429,500,502,503,504].includes(response.status);
               if (!retryable) return json(502,{error:"AI provider error: "+lastProviderMessage});
-              if (attempt+1<attempts) await new Promise(resolve=>setTimeout(resolve,700));
+              if (attempt+1<attempts) {
+                await new Promise(resolve=>setTimeout(resolve,700));
+                continue;
+              }
               break;
             } catch (error) {
               if (controller.signal.aborted) throw error;
