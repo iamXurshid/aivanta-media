@@ -21,7 +21,7 @@ exports.handler=async event=>{
       ]);
       const userIds=[...new Set((members||[]).map(x=>x.user_id))];
       const profiles=userIds.length?await rest("social_profiles?user_id=in.("+userIds.join(",")+")&select=user_id,username,display_name,avatar_url"): [];
-      return json(200,{conversations:(conversations||[]).map(c=>({...c,members:(members||[]).filter(m=>m.conversation_id===c.id).map(m=>({...m,profile:(profiles||[]).find(p=>p.user_id===m.user_id)||null})),last_message:(messages||[]).find(m=>m.conversation_id===c.id)||null}))});
+      return json(200,{conversations:(conversations||[]).map(c=>({...c,members:(members||[]).filter(m=>m.conversation_id===c.id).map(m=>({...m,profile:(profiles||[]).find(p=>p.user_id===m.user_id)||null})),last_message:(messages||[]).find(m=>m.conversation_id===c.id)||null,messages:(messages||[]).filter(m=>m.conversation_id===c.id).reverse()}))});
     }
     const input=bodyOf(event);
     if(event.httpMethod==="POST" && input.action==="start") {
