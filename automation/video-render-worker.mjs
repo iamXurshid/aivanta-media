@@ -64,7 +64,7 @@ async function generateVoiceover(script,directory){
 }
 function makeSrt(segments){
  const stamp=value=>{const ms=Math.max(0,Math.round(Number(value||0)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),r=ms%1000;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")+","+String(r).padStart(3,"0")};
- return (segments||[]).filter(x=>x.text&&Number(x.end_seconds)>Number(x.start_seconds)).map((x,i)=>(i+1)+"\n"+stamp(x.start_seconds)+" --> "+stamp(x.end_seconds)+"\n"+String(x.text).replace(/[\\r\n]+/g," ").trim()+"\n").join("\n");
+ return (segments||[]).filter(x=>x.text&&Number(x.end_seconds)>Number(x.start_seconds)).map((x,i)=>(i+1)+"\n"+stamp(x.start_seconds)+" --> "+stamp(x.end_seconds)+"\n"+String(x.text).replace(/[\r\n]+/g," ").trim()+"\n").join("\n");
 }
 async function processOne(){
  const jobs=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.queued&select=id,client_id,asset_id,request,created_at&order=created_at.asc&limit=1");
