@@ -2,7 +2,7 @@
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [];
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [];
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -48,7 +48,42 @@
     const data = await call("marketing-publisher", "GET", null, "?client_id=" + encodeURIComponent(clientId));
     posts = data.posts || []; publications = data.publications || []; renderPosts();
   }
-  async function loadWorkspace() {
+
+  function renderNewsroom() {
+    const root = $("newsroom-articles");
+    if (!newsroomArticles.length) { root.innerHTML = '<p class="empty">No published stories found.</p>'; return; }
+    root.innerHTML = newsroomArticles.map(article => '<article class="newsroom-card">' +
+      (article.image_url ? '<img src="' + esc(article.image_url) + '" alt="" loading="lazy">' : '') +
+      '<small>' + esc(article.category || "News") + (article.published_at ? ' · ' + esc(new Date(article.published_at).toLocaleDateString()) : '') + '</small>' +
+      '<h3>' + esc(article.title) + '</h3><p>' + esc(article.excerpt || '') + '</p>' +
+      '<a href="' + esc(article.source_url) + '" target="_blank" rel="noopener">Read story ↗</a>' +
+      (article.imported ? '<button class="secondary" disabled>Already imported</button>' : '<button data-newsroom-import="' + esc(article.id) + '">Import as draft</button>') +
+      '</article>').join('');
+  }
+  async function loadNewsroom() {
+    const clientId = $("client").value;
+    if (!clientId) { newsroomArticles = []; renderNewsroom(); return; }
+    const query = new URLSearchParams({ client_id: clientId });
+    const search = $("newsroom-search").value.trim(), category = $("newsroom-category").value;
+    if (search) query.set("q", search);
+    if (category) query.set("category", category);
+    const data = await call("newsroom-integration", "GET", null, "?" + query.toString());
+    newsroomArticles = data.articles || []; renderNewsroom();
+  }
+  $("newsroom-refresh").addEventListener("click", () => loadNewsroom().catch(error => message("newsroom-msg", error.message, true)));
+  $("newsroom-search").addEventListener("keydown", event => { if (event.key === "Enter") loadNewsroom().catch(error => message("newsroom-msg", error.message, true)); });
+  $("newsroom-category").addEventListener("change", () => loadNewsroom().catch(error => message("newsroom-msg", error.message, true)));
+  $("newsroom-articles").addEventListener("click", async event => {
+    const button = event.target.closest("[data-newsroom-import]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const data = await call("newsroom-integration", "POST", { client_id: $("client").value, article_id: button.dataset.newsroomImport });
+      message("newsroom-msg", data.already_imported ? "This story was already imported." : "Imported as a draft. Review and adapt it in Recent posts before approval.");
+      await Promise.all([loadNewsroom(), loadPosts()]);
+    } catch (error) { message("newsroom-msg", error.message, true); button.disabled = false; }
+  });
+\n  async function loadWorkspace() {
     const workspaceId = $("workspace").value;
     const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
     clients = data.clients || []; accounts = data.accounts || [];
@@ -78,7 +113,7 @@
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("workspace").addEventListener("change", () => loadWorkspace().catch(error => message("load-msg", error.message, true)));
-  $("client").addEventListener("change", () => { renderAccounts(); loadPosts().catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { renderAccounts(); Promise.all([loadPosts(), loadNewsroom()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
 
   $("compose-form").addEventListener("submit", async event => {
