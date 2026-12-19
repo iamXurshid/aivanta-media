@@ -40,6 +40,32 @@ async function downloadClip(clip,directory,index){
  await fs.writeFile(filename,bytes);
  return filename;
 }
+async function generateVoiceover(script,directory){
+ const text=String(script||"").trim();
+ if(!text)return null;
+ if(!process.env.ELEVENLABS_API_KEY||!process.env.AIVANTA_VOICE_ID)throw new Error("Set ELEVENLABS_API_KEY and AIVANTA_VOICE_ID GitHub secrets to render AI narration.");
+ const chunks=[];for(let i=0;i<text.length;i+=4500)chunks.push(text.slice(i,i+4500));
+ const files=[];
+ for(let i=0;i<chunks.length;i++){
+  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(process.env.AIVANTA_VOICE_ID)+"?output_format=mp3_44100_128",{
+   method:"POST",headers:{"xi-api-key":process.env.ELEVENLABS_API_KEY,"Content-Type":"application/json","Accept":"audio/mpeg"},
+   body:JSON.stringify({text:chunks[i],model_id:process.env.AIVANTA_TTS_MODEL||"eleven_multilingual_v2",voice_settings:{stability:0.48,similarity_boost:0.78}})
+  });
+  if(!response.ok)throw new Error("ElevenLabs voiceover failed ("+response.status+"): "+(await response.text()).slice(0,300));
+  const bytes=Buffer.from(await response.arrayBuffer());if(!bytes.length||bytes.length>25*1024*1024)throw new Error("Voiceover chunk is empty or too large.");
+  const file=path.join(directory,"voice-"+String(i+1).padStart(3,"0")+".mp3");await fs.writeFile(file,bytes);files.push(file);
+ }
+ if(files.length===1)return files[0];
+ const list=path.join(directory,"voice-concat.txt");
+ await fs.writeFile(list,files.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\\n")+"\\n");
+ const output=path.join(directory,"voiceover.mp3");
+ execFileSync("ffmpeg",["-hide_banner","-y","-f","concat","-safe","0","-i",list,"-c:a","libmp3lame","-q:a","3",output],{stdio:"inherit"});
+ return output;
+}
+function makeSrt(segments){
+ const stamp=value=>{const ms=Math.max(0,Math.round(Number(value||0)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),r=ms%1000;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")+","+String(r).padStart(3,"0")};
+ return (segments||[]).filter(x=>x.text&&Number(x.end_seconds)>Number(x.start_seconds)).map((x,i)=>(i+1)+"\\n"+stamp(x.start_seconds)+" --> "+stamp(x.end_seconds)+"\\n"+String(x.text).replace(/[\\r\\n]+/g," ").trim()+"\\n").join("\\n");
+}
 async function processOne(){
  const jobs=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.queued&select=id,client_id,asset_id,request,created_at&order=created_at.asc&limit=1");
  const job=jobs?.[0];if(!job)return false;
@@ -63,12 +89,30 @@ async function processOne(){
   const concatFile=path.join(directory,"concat.txt");
   await fs.writeFile(concatFile,localFiles.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\n")+"\n");
   const outputFile=path.join(directory,"final.mp4");
-  execFileSync("ffmpeg",[
-   "-hide_banner","-y","-f","concat","-safe","0","-i",concatFile,
-   "-c:v","libx264","-preset","veryfast","-crf","25",
-   "-pix_fmt","yuv420p","-c:a","aac","-b:a","128k",
-   "-movflags","+faststart",outputFile
-  ],{stdio:"inherit"});
+  const duration=Math.max(1,Number(job.request.duration_seconds)||ordered.reduce((sum,clip)=>sum+(Number(clip.metadata?.duration_secs)||8),0));
+  const args=["-hide_banner","-y","-f","concat","-safe","0","-i",concatFile];
+  const voiceFile=await generateVoiceover(job.request.narration_script,directory);
+  if(voiceFile)args.push("-i",voiceFile);
+  let musicFile=null;
+  if(job.request.music_storage_path){
+   if(!/^[0-9a-f-]{36}\\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
+   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+   if(!musicResponse.ok)throw new Error("Could not download approved background music.");
+   const musicBytes=Buffer.from(await musicResponse.arrayBuffer());if(!musicBytes.length||musicBytes.length>100*1024*1024)throw new Error("Music track is empty or exceeds 100 MB.");
+   musicFile=path.join(directory,"background-music"+(job.request.music_storage_path.toLowerCase().endsWith(".wav")?".wav":".mp3"));await fs.writeFile(musicFile,musicBytes);
+   args.push("-stream_loop","-1","-i",musicFile);
+  }
+  const subtitleText=makeSrt(job.request.subtitle_segments);
+  let subtitleFile=null;
+  if(subtitleText){subtitleFile=path.join(directory,"captions.srt");await fs.writeFile(subtitleFile,subtitleText,"utf8");}
+  if(voiceFile&&musicFile){
+   args.push("-filter_complex","[1:a]apad[voice];[2:a]volume=0.12[bg];[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2[aout]","-map","0:v:0","-map","[aout]");
+  }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
+  else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume=0.12");}
+  else args.push("-map","0:v:0","-map","0:a?");
+  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile.replace(/:/g,"\\\\:");
+  args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
+  execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
   if(!stat.size||stat.size>MAX_RENDER_BYTES)throw new Error("Final MP4 is empty or exceeds the 1 GB bucket limit.");
   const bytes=await fs.readFile(outputFile);
