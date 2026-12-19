@@ -250,6 +250,11 @@ async function saveVideoEdits(clientId,userId,body){
   const number=Number(edit.scene_number),scene=scenes.find(s=>Number(s.scene_number)===number);
   if(!scene||seen.has(number))throw Object.assign(new Error("Invalid or duplicate shot number."),{status:400});
   seen.add(number);scene.voiceover=clean(edit.voiceover,2500);scene.subtitle_text=clean(edit.subtitle_text,500);scene.edit_note=clean(edit.edit_note,500);
+  const trimStart=Number(edit.trim_start_seconds??0),trimEnd=Number(edit.trim_end_seconds??0),fade=Number(edit.fade_seconds??0);
+  const clipDuration=Number(scene.duration_seconds)||8;
+  if(!Number.isFinite(trimStart)||!Number.isFinite(trimEnd)||trimStart<0||trimEnd<0||trimStart+trimEnd>=clipDuration-0.5)throw Object.assign(new Error("Trim values must leave at least 0.5 seconds of the original shot."),{status:400});
+  if(!Number.isFinite(fade)||fade<0||fade>2||fade*2>=clipDuration-trimStart-trimEnd)throw Object.assign(new Error("Fade duration must be 0–2 seconds and fit inside the trimmed shot."),{status:400});
+  scene.trim_start_seconds=trimStart;scene.trim_end_seconds=trimEnd;scene.fade_seconds=fade;
  }
  const order=Array.isArray(body.timeline_order)?body.timeline_order.map(Number):scenes.map(s=>Number(s.scene_number));
  if(order.length!==scenes.length||new Set(order).size!==scenes.length||order.some(n=>!scenes.some(s=>Number(s.scene_number)===n)))throw Object.assign(new Error("Timeline order must include every shot exactly once."),{status:400});
@@ -275,7 +280,7 @@ async function createVideoRender(clientId,userId,body){
   const orderedScenes=timelineOrder.map(number=>plan.scenes.find(scene=>Number(scene.scene_number)===Number(number))).filter(Boolean);
   const ordered=orderedScenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
  if(ordered.length>500)throw Object.assign(new Error("Final montage is limited to 500 scene clips per render."),{status:400});
- const idempotency=planId+":final-render";
+ const renderMode=body.render_mode==="preview"?"preview":"final";\n const idempotency=planId+":video-render:"+renderMode;
  const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
  if(prior?.length){
   const existing=prior[0];
@@ -315,13 +320,14 @@ async function createVideoRender(clientId,userId,body){
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
   idempotency_key:planId+":final-render",
-  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12)},
+  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12),render_mode:renderMode,
+   scene_edits:orderedScenes.map(scene=>({scene_number:Number(scene.scene_number),trim_start_seconds:Number(scene.trim_start_seconds)||0,trim_end_seconds:Number(scene.trim_end_seconds)||0,fade_seconds:Number(scene.fade_seconds)||0}))},
   created_by:userId
  })});
  const job=jobs?.[0];if(!job)throw new Error("Could not queue the final render.");
- await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}});
+ await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,job_id:job.id}});
  await audit(userId,"creative.video_render.queued","brand_asset",output.id,{client_id:clientId,job_id:job.id,scene_count:ordered.length,duration_seconds:outputSeconds});
- return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}},job_id:job.id,message:"Final MP4 render queued with "+(narrationScript?"AI voiceover and timed subtitles":"no narration script")+(musicStoragePath?", plus selected music track":"")+". FFmpeg will assemble "+ordered.length+" approved shots."};
+ return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}},job_id:job.id,message:(renderMode==="preview"?"Preview":"Final MP4")+" render queued with "+(narrationScript?"AI voiceover and timed subtitles":"no narration script")+(musicStoragePath?", plus selected music track":"")+". FFmpeg will assemble "+ordered.length+" approved shots."};
 }
 
 
