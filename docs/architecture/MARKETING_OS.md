@@ -187,3 +187,14 @@ Final FFmpeg assembly can generate narration from the storyboard script using El
 - Shorts/Reels/TikTok render portrait 1080×1920; other long-form formats render landscape 1920×1080. Large final MP4s stream from disk to private Storage.
 - `automation/video-render-smoke-test.mjs` creates mixed-dimension clips (with and without audio), then validates normalization, original audio + voiceover + music mixing, subtitle burn-in and output streams. The PR workflow runs it with FFmpeg installed.
 - A successful smoke test validates the local FFmpeg pipeline contract only. A real provider-to-storage end-to-end render still requires configured secrets, deployed workers, applied migrations and approved generated clips.
+
+
+## Newsroom Integration (Stage 5)
+
+- The Newsroom RSS ingestion/publishing pipeline remains paused; this bridge does not restart scheduled ingestion.
+- Marketing Studio reads only rows where `articles.status = 'published'`, after validating the caller's workspace membership for the selected client.
+- Search and category filters are supported. Article image URLs are accepted only as HTTPS URLs without embedded credentials.
+- Import creates a `marketing_posts` row with `content_type='article'`, `status='draft'`, and `approval_status='pending'`. The source article ID, category, source URLs and source path are retained in `platform_variants.newsroom`.
+- `newsroom_social_imports` enforces one import per article per client and one mapping per marketing draft. The API checks the ledger before creating a draft and reconciles a concurrent duplicate insert.
+- No social account is selected, no publication is queued, and no external platform is called by the import action. A human must review/adapt the draft and use the existing Marketing Studio approval/publishing flow.
+- Apply `202612190001_newsroom_social_imports.sql` after the Newsroom `articles` table and Marketing OS `marketing_posts` table exist. It has been added to the repository but has not been applied.
