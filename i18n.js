@@ -11,7 +11,11 @@
   let preferenceSyncSequence = 0;
 
   function initializeAccountPreferenceSync() {
-    if (preferenceClient || !window.supabase?.createClient || !window.AIVANTA_SUPABASE_URL || !window.AIVANTA_SUPABASE_KEY) return;
+    if (preferenceClient) return;
+    if (!window.supabase?.createClient || !window.AIVANTA_SUPABASE_URL || !window.AIVANTA_SUPABASE_KEY) {
+      window.addEventListener("aivanta:supabase-ready", initializeAccountPreferenceSync, { once: true });
+      return;
+    }
     try {
       preferenceClient = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
       preferenceClient.auth.getSession().then(({ data, error }) => {
