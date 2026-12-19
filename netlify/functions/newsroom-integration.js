@@ -33,9 +33,9 @@ exports.handler = async (event) => {
     if (event.httpMethod === "GET") {
       const clientId = String(event.queryStringParameters?.client_id || "");
       if (!clientId || !(await access(clientId, user.id))) return json(404, { error: "Client not found or access denied." });
-      const q = String(event.queryStringParameters?.q || "").trim().slice(0, 100);
+      const q = String(event.queryStringParameters?.q || "").trim().replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 80);
       const category = String(event.queryStringParameters?.category || "").trim().slice(0, 40);
-      let filter = "status=eq.published&select=id,slug,title,excerpt,body,category,source_urls,image_url,published_at,created_at&order=published_at.desc.nullslast&limit=40";
+      let filter = "status=eq.published&select=id,slug,title,excerpt,category,source_urls,image_url,published_at,created_at&order=published_at.desc.nullslast&limit=40";
       if (q) filter += "&or=" + encodeURIComponent("(title.ilike.*" + q.replace(/[%_*(),]/g, "") + "*,excerpt.ilike.*" + q.replace(/[%_*(),]/g, "") + "*)");
       if (category) filter += "&category=eq." + encodeURIComponent(category);
       const articles = await rest("articles?" + filter);
