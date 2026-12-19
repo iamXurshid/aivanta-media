@@ -1,4 +1,4 @@
-const fs=require("node:fs");const api=fs.readFileSync("netlify/functions/social-moderation.js","utf8");const sql=fs.readFileSync("supabase/migrations/202612190003_social_moderation.sql","utf8");
+import fs from "node:fs";const api=fs.readFileSync("netlify/functions/social-moderation.js","utf8");const sql=fs.readFileSync("supabase/migrations/202612190003_social_moderation.sql","utf8");
 for(const [name,ok] of Object.entries({
 "session authentication":api.includes("authenticate(event)"),
 "admin queue authorization":api.includes("if(!await admin(user.id))"),
