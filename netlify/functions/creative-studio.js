@@ -238,6 +238,28 @@ async function uploadMusicAsset(clientId,userId,body){
  await audit(userId,"creative.music.uploaded","brand_asset",asset.id,{client_id:clientId,size_bytes:bytes.length,mime_type:mime});
  return {asset:{...asset,preview_url:await signedUrl(path)},message:"Background music uploaded privately. Approve the asset before using it in a final video."};
 }
+async function saveVideoEdits(clientId,userId,body){
+ const planId=clean(body.asset_id,80),updates=Array.isArray(body.scene_edits)?body.scene_edits:[];
+ if(!planId)throw Object.assign(new Error("Video plan is required."),{status:400});
+ if(updates.length>20)throw Object.assign(new Error("Edit up to 20 visible shots at a time."),{status:400});
+ const rows=await rest("brand_assets?id=eq."+encodeURIComponent(planId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,title,status,metadata&limit=1");
+ const asset=rows?.[0],metadata=asset?.metadata||{},plan=metadata.video_plan;
+ if(!plan||!Array.isArray(plan.scenes))throw Object.assign(new Error("Video plan not found."),{status:404});
+ const scenes=plan.scenes.map(s=>({...s})),seen=new Set();
+ for(const edit of updates){
+  const number=Number(edit.scene_number),scene=scenes.find(s=>Number(s.scene_number)===number);
+  if(!scene||seen.has(number))throw Object.assign(new Error("Invalid or duplicate shot number."),{status:400});
+  seen.add(number);scene.voiceover=clean(edit.voiceover,2500);scene.subtitle_text=clean(edit.subtitle_text,500);scene.edit_note=clean(edit.edit_note,500);
+ }
+ const order=Array.isArray(body.timeline_order)?body.timeline_order.map(Number):scenes.map(s=>Number(s.scene_number));
+ if(order.length!==scenes.length||new Set(order).size!==scenes.length||order.some(n=>!scenes.some(s=>Number(s.scene_number)===n)))throw Object.assign(new Error("Timeline order must include every shot exactly once."),{status:400});
+ const musicVolume=Number(body.music_volume_percent??12);
+ if(!Number.isFinite(musicVolume)||musicVolume<0||musicVolume>100)throw Object.assign(new Error("Music volume must be between 0 and 100 percent."),{status:400});
+ const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,edited_at:new Date().toISOString()};
+ await dbPatch("brand_assets",planId,{metadata:{...metadata,video_plan:updatedPlan,editor_version:1},updated_at:new Date().toISOString()});
+ await audit(userId,"creative.video_plan.edited","brand_asset",planId,{client_id:clientId,edited_shots:updates.length,music_volume_percent:musicVolume});
+ return {ok:true,plan:updatedPlan,message:"Timeline edits saved. They will be used when the final MP4 is rendered."};
+}
 async function createVideoRender(clientId,userId,body){
  const planId=clean(body.asset_id,80);
  if(!planId)throw Object.assign(new Error("A video plan is required."),{status:400});
@@ -249,7 +271,9 @@ async function createVideoRender(clientId,userId,body){
  const missing=plan.scenes.filter(scene=>!selected.some(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)&&clip.status==="approved"&&clip.storage_path));
  if(missing.length)throw Object.assign(new Error("Approve a generated clip for every scene before final rendering. Missing or unapproved scenes: "+missing.map(x=>x.scene_number).join(", ")),{status:409});
  if(body.confirm_render!==true)throw Object.assign(new Error("Confirm final video rendering first."),{status:400});
- const ordered=plan.scenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
+ const timelineOrder=Array.isArray(plan.timeline_order)?plan.timeline_order:plan.scenes.map(scene=>Number(scene.scene_number));
+  const orderedScenes=timelineOrder.map(number=>plan.scenes.find(scene=>Number(scene.scene_number)===Number(number))).filter(Boolean);
+  const ordered=orderedScenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
  if(ordered.length>500)throw Object.assign(new Error("Final montage is limited to 500 scene clips per render."),{status:400});
  const idempotency=planId+":final-render";
  const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
@@ -259,12 +283,12 @@ async function createVideoRender(clientId,userId,body){
   throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
  }
  const outputSeconds=ordered.reduce((sum,clip)=>sum+(Number(clip.metadata?.duration_secs)||8),0);
+ const sceneNarration=orderedScenes.map(x=>clean(x.voiceover,2500)).filter(Boolean).join("\n\n");
  const sectionNarration=(plan.script_outline||[]).map(x=>clean(x.narration,5000)).filter(Boolean).join("\n\n");
- const sceneNarration=(plan.source_scenes||[]).map(x=>clean(x.voiceover,5000)).filter(Boolean).join("\n\n");
- const narrationScript=(sectionNarration||sceneNarration).slice(0,80000);
+ const narrationScript=(sceneNarration||sectionNarration||(plan.source_scenes||[]).map(x=>clean(x.voiceover,5000)).filter(Boolean).join("\n\n")).slice(0,80000);
  const subtitleSegments=[];let subtitleCursor=0;
- for(const section of (plan.script_outline||[])){
-  const duration=Math.max(1,Number(section.duration_seconds)||1),caption=clean(section.on_screen_text||section.narration,1200);
+ for(const section of orderedScenes){
+  const duration=Math.max(1,Number(section.duration_seconds)||1),caption=clean(section.subtitle_text||section.on_screen_text||section.voiceover,500);
   if(caption){
    const words=caption.split(/\s+/),lines=[];let line="";
    for(const word of words){if((line+" "+word).trim().length>42&&line){lines.push(line);line=word;}else line=(line+" "+word).trim();}
@@ -291,7 +315,7 @@ async function createVideoRender(clientId,userId,body){
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
   idempotency_key:planId+":final-render",
-  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath},
+  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12)},
   created_by:userId
  })});
  const job=jobs?.[0];if(!job)throw new Error("Could not queue the final render.");
@@ -392,6 +416,10 @@ exports.handler=async event=>{
   if(action==="retry_video_render"){
    const result=await retryVideoRender(clientId,user.id,body);
    return json(202,result);
+  }
+  if(action==="save_video_edits"){
+   const result=await saveVideoEdits(clientId,user.id,body);
+   return json(200,result);
   }
   if(action==="create_video_render"){
    const result=await createVideoRender(clientId,user.id,body);
