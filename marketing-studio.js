@@ -83,7 +83,8 @@
       await Promise.all([loadNewsroom(), loadPosts()]);
     } catch (error) { message("newsroom-msg", error.message, true); button.disabled = false; }
   });
-\n  async function loadWorkspace() {
+
+  async function loadWorkspace() {
     const workspaceId = $("workspace").value;
     const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
     clients = data.clients || []; accounts = data.accounts || [];
