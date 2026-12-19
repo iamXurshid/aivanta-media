@@ -217,6 +217,24 @@ async function refreshVideoScene(clientId,userId,body){
 }
 
 
+async function uploadMusicAsset(clientId,userId,body){
+ const title=clean(body.title,160)||"Background music";
+ const mime=clean(body.mime_type,40).toLowerCase();
+ if(!["audio/mpeg","audio/wav","audio/x-wav"].includes(mime))throw Object.assign(new Error("Upload an MP3 or WAV audio file."),{status:400});
+ const encoded=String(body.data_base64||"");
+ if(!encoded||encoded.length>4*1024*1024)throw Object.assign(new Error("Audio file must be no larger than 3 MB."),{status:413});
+ const bytes=Buffer.from(encoded,"base64");
+ if(!bytes.length||bytes.length>3*1024*1024)throw Object.assign(new Error("Audio file is empty or exceeds 3 MB."),{status:413});
+ const ext=mime==="audio/mpeg"?"mp3":"wav",path=clientId+"/music/"+crypto.randomUUID()+"."+ext;
+ const upload=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+path,{
+  method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":mime,"x-upsert":"false"},body:bytes
+ });
+ const result=await upload.json().catch(()=>({}));if(!upload.ok)throw new Error(result.message||"Could not save background music.");
+ const rows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:"other",title,status:"review",prompt:"User-provided background music. Confirm usage rights before approval.",provider:"user_upload",storage_path:path,metadata:{media_type:"audio",mime_type:mime,size_bytes:bytes.length,review_required:true}})});
+ const asset=rows?.[0];if(!asset)throw new Error("Audio uploaded but asset record could not be created. Contact support before uploading again.");
+ await audit(userId,"creative.music.uploaded","brand_asset",asset.id,{client_id:clientId,size_bytes:bytes.length,mime_type:mime});
+ return {asset:{...asset,preview_url:await signedUrl(path)},message:"Background music uploaded privately. Approve the asset before using it in a final video."};
+}
 async function createVideoRender(clientId,userId,body){
  const planId=clean(body.asset_id,80);
  if(!planId)throw Object.assign(new Error("A video plan is required."),{status:400});
@@ -375,6 +393,10 @@ exports.handler=async event=>{
   if(action==="refresh_video_scene"){
    const result=await refreshVideoScene(clientId,user.id,body);
    return json(200,result);
+  }
+  if(action==="upload_music"){
+   const result=await uploadMusicAsset(clientId,user.id,body);
+   return json(201,result);
   }
   if(action==="generate_image"){
    const prompt=clean(body.prompt,5000);if(prompt.length<20)return json(400,{error:"Image prompt must be at least 20 characters."});
