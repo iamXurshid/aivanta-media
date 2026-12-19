@@ -58,6 +58,23 @@ $("music-upload-form").addEventListener("submit",async e=>{
  $("image-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("image-button");b.disabled=true;$("image-status").textContent="Generating image and saving to private storage…";try{const p=await request("POST",{client_id:c.id,action:"generate_image",title:$("image-title").value,asset_type:$("asset-type").value,prompt:$("image-prompt").value});$("image-status").textContent=p.message;await load()}catch(x){$("image-status").textContent=x.message}finally{b.disabled=false}});
  $("video-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("video-button");b.disabled=true;$("video-status").textContent="Creating timed script and scene breakdown…";try{const p=await request("POST",{client_id:c.id,action:"create_video_plan",title:$("video-title").value,duration_minutes:Number($("duration").value),format:$("video-format").value,brief:$("video-brief").value});$("video-status").textContent=p.message;await load()}catch(x){$("video-status").textContent=x.message}finally{b.disabled=false}});
  $("assets").addEventListener("click",async e=>{
+  const saveEdits=e.target.closest("button[data-save-video-edits]");
+  if(saveEdits){
+   const planAsset=assetsCache.find(x=>x.id===saveEdits.dataset.saveVideoEdits);
+   if(!planAsset){$("video-status").textContent="Refresh the asset list and try again.";return;}
+   const root=saveEdits.closest(".asset-body");
+   const sceneEdits=Array.from(root.querySelectorAll("[data-editor-scene]")).map(el=>({scene_number:Number(el.dataset.editorScene),voiceover:el.querySelector("[data-scene-voiceover]")?.value||"",subtitle_text:el.querySelector("[data-scene-subtitle]")?.value||""}));
+   const positions=Array.from(root.querySelectorAll("[data-scene-order]")).map(el=>({scene_number:Number(el.dataset.sceneOrder),position:Number(el.value)}));
+   if(positions.some(x=>!Number.isInteger(x.position)||x.position<1||x.position>20)||new Set(positions.map(x=>x.position)).size!==positions.length){$("video-status").textContent="Use a unique timeline position from 1 to 20 for each visible shot.";return;}
+   const visibleOrder=positions.sort((x,y)=>x.position-y.position).map(x=>x.scene_number);
+   const plan=planAsset.metadata.video_plan;
+   const existingOrder=Array.isArray(plan.timeline_order)?plan.timeline_order:plan.scenes.map(x=>Number(x.scene_number));
+   const visibleSet=new Set(visibleOrder),timeline_order=[...visibleOrder,...existingOrder.filter(n=>!visibleSet.has(Number(n)))];
+   const music_volume_percent=Number(root.querySelector("[data-music-volume]")?.value??12);
+   saveEdits.disabled=true;$("video-status").textContent="Saving timeline edits…";
+   try{const result=await request("POST",{client_id:current().id,action:"save_video_edits",asset_id:planAsset.id,scene_edits:sceneEdits,timeline_order,music_volume_percent});$("video-status").textContent=result.message;await load();}
+   catch(error){$("video-status").textContent=error.message;saveEdits.disabled=false;}return;
+  }
   const review=e.target.closest("button[data-action]");
   if(review){review.disabled=true;try{await request("PATCH",{client_id:current().id,asset_id:review.dataset.id,status:review.dataset.action});await load()}catch(x){$("image-status").textContent=x.message}finally{review.disabled=false}return;}
   const startBatch=e.target.closest("button[data-start-video-batch]");
