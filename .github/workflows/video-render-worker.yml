@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "automation/video-render-worker.mjs"
+      - "automation/video-render-smoke-test.mjs"
       - "supabase/migrations/202612180012_audio_assets.sql"
       - ".github/workflows/video-render-worker.yml"
   schedule:
@@ -23,8 +24,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Validate video render worker
         run: node --check automation/video-render-worker.mjs
+      - name: Run FFmpeg integration smoke test
+        run: node automation/video-render-smoke-test.mjs
   render:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
