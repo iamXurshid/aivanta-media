@@ -759,8 +759,48 @@
     ["Finance","Moliya","Финансы"],
     ["Technology","Texnologiya","Технологии"],
     ["MIME type","MIME turi","Тип MIME"],
-    ["Write a message…","Xabar yozing…","Напишите сообщение…"]
+    ["Write a message…","Xabar yozing…","Напишите сообщение…"],
     ["Til","Til","Язык"],
+    ["Sign out of AIVANTA?","AIVANTA hisobidan chiqilsinmi?","Выйти из AIVANTA?"],
+    ["Setting up your creator profile…","Ijodkor profilingiz sozlanmoqda…","Настраиваем профиль автора…"],
+    ["Sharing stories on AIVANTA.","AIVANTA’da hikoyalar ulashish.","Делитесь историями на AIVANTA."],
+    ["JPG, PNG, WebP or GIF · up to 100 MB.","JPG, PNG, WebP yoki GIF · 100 MB gacha.","JPG, PNG, WebP или GIF · до 100 МБ."],
+    ["MP4, WebM or MOV · vertical 9:16 recommended · up to 100 MB.","MP4, WebM yoki MOV · 9:16 vertikal format tavsiya etiladi · 100 MB gacha.","MP4, WebM или MOV · рекомендуется вертикальный формат 9:16 · до 100 МБ."],
+    ["MP4, WebM or MOV · up to 100 MB.","MP4, WebM yoki MOV · 100 MB gacha.","MP4, WebM или MOV · до 100 МБ."],
+    ["Could not capture this frame on this device.","Bu qurilmada ushbu kadrni olish imkoni bo‘lmadi.","Не удалось захватить этот кадр на этом устройстве."],
+    ["Uploading media…","Media yuklanmoqda…","Загрузка медиа…"],
+    ["Publishing your post…","Postingiz e’lon qilinmoqda…","Публикуем вашу публикацию…"],
+    ["Upload failed. Please try again.","Yuklash amalga oshmadi. Qayta urinib ko‘ring.","Не удалось загрузить. Попробуйте ещё раз."],
+    ["Report failed.","Shikoyat yuborilmadi.","Не удалось отправить жалобу."],
+    ["Link copied","Havola nusxalandi","Ссылка скопирована"],
+    ["Creator preferences unavailable:","Ijodkor sozlamalari mavjud emas:","Настройки автора недоступны:"],
+    ["Could not save recommendation preference:","Tavsiya sozlamasini saqlab bo‘lmadi:","Не удалось сохранить настройку рекомендаций:"],
+    ["Could not load ledger.","Hisob-kitob ma’lumotlarini yuklab bo‘lmadi.","Не удалось загрузить данные реестра."],
+    ["Ledger information only.","Faqat hisob-kitob ma’lumotlari.","Только информация из реестра."],
+    ["Saving your profile…","Profilingiz saqlanmoqda…","Сохраняем ваш профиль…"],
+    ["Could not save your profile.","Profilingizni saqlab bo‘lmadi.","Не удалось сохранить ваш профиль."],
+    ["Messaging request failed.","Xabar yuborish so‘rovi bajarilmadi.","Не удалось выполнить запрос сообщений."],
+    ["Published posts","E’lon qilingan postlar","Опубликованные публикации"],
+    ["Your live content","Sizning faol kontentingiz","Ваш опубликованный контент"],
+    ["Times content entered view","Kontent ko‘rilgan holatlar soni","Количество появлений контента в просмотре"],
+    ["Unique viewers","Noyob tomoshabinlar","Уникальные зрители"],
+    ["Accounts with a meaningful view","Mazmunli ko‘rish qilgan akkauntlar","Аккаунты со значимым просмотром"],
+    ["3-second views","3 soniyalik ko‘rishlar","Просмотры от 3 секунд"],
+    ["Meaningful video / post views","Video / postning mazmunli ko‘rilishi","Значимые просмотры видео / публикации"],
+    ["95% completions","95% gacha ko‘rilganlar","Просмотры до 95%"],
+    ["Videos watched almost to the end","Deyarli oxirigacha ko‘rilgan videolar","Видео, просмотренные почти до конца"],
+    ["People in your circle","Sizning doirangizdagi odamlar","Люди из вашего круга"],
+    ["View counts are not estimates; only recorded events are included.","Ko‘rishlar taxminiy emas — faqat qayd etilgan hodisalar hisobga olinadi.","Количество просмотров не является оценкой — учитываются только зарегистрированные события."],
+    ["Only rendered videos with a valid MP4 URL can be published.","Faqat tayyorlangan va yaroqli MP4 havolasiga ega videolarni e’lon qilish mumkin.","Публиковать можно только готовые видео с действительной ссылкой MP4."],
+    ["Workspace refreshed successfully.","Ish maydoni muvaffaqiyatli yangilandi.","Рабочая область успешно обновлена."],
+    ["Article deleted or unavailable","Maqola o‘chirib yuborilgan yoki mavjud emas","Статья удалена или недоступна"],
+    ["Saved to database!","Ma’lumotlar bazasiga saqlandi!","Сохранено в базе данных!"],
+    ["Loading video library…","Video kutubxonasi yuklanmoqda…","Загрузка видеотеки…"],
+    ["Video Library error:","Video kutubxonasi xatosi:","Ошибка видеотеки:"],
+    ["Not connected","Ulanmagan","Не подключено"],
+    ["Connection status unavailable:","Ulanish holati mavjud emas:","Статус подключения недоступен:"],
+    ["YouTube connected successfully:","YouTube muvaffaqiyatli ulandi:","YouTube успешно подключён:"],
+    ["Verifying platform token and account permissions…","Platforma tokeni va akkaunt ruxsatlari tekshirilmoqda…","Проверка токена платформы и прав аккаунта…"],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
@@ -857,7 +897,10 @@
   function setLanguage(next, options = {}) {
     if (!SUPPORTED.includes(next)) return;
     language = next;
-    try { localStorage.setItem(STORAGE_KEY, language); } catch (_) {}
+    if (options.persist !== false) {
+      try { localStorage.setItem(STORAGE_KEY, language); } catch (_) {}
+      if (preferenceUserId && preferenceReady) persistAccountPreference(preferenceUserId);
+    }
     applyTranslations();
     updateSwitcher();
     window.dispatchEvent(new CustomEvent("aivanta:languagechange", { detail: { language } }));
