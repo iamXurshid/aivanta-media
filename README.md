@@ -2,7 +2,7 @@
 
 AIVANTA is building an affordable AI-powered marketing workspace that automates the repeatable work of a marketing agency for solo founders, creators, local businesses and agencies.
 
-The current product focus is **marketing operations only**. The public newsroom/news website and its scheduled publishing pipelines are paused. Their source code is retained for possible future reuse, but they are not part of the active product.
+The current product focus is **marketing operations only**. The public Newsroom ingestion and scheduled publishing pipelines remain paused. The active Marketing Studio now includes a secure import bridge for existing published Newsroom articles; importing creates a draft and never publishes automatically.
 
 ## Product direction
 
@@ -18,7 +18,7 @@ AIVANTA brings the marketing workflow into one client-scoped workspace:
 
 ## Current implementation
 
-- `/creative-studio.html`: AI image generation, timed video storyboards, individual scene-clip generation and asset review.
+- `/creative-studio.html`: AI image generation, timed video storyboards, individual scene-clip generation and asset review.\n- `/marketing-studio.html`: imports published Newsroom stories into a selected client's Marketing Studio as review-required drafts.\n- `netlify/functions/newsroom-integration.js`: workspace-membership protected, published-only Newsroom reader and idempotent draft importer.\n- `202612190001_newsroom_social_imports.sql`: per-client article import ledger preventing duplicate drafts.
 - `netlify/functions/creative-studio.js`: Gemini image generation plus asynchronous ElevenLabs Video API jobs; completed MP4 scene clips are stored privately with signed previews.
 - `202612180007_creative_production.sql`: private creative bucket and job ledger.
 - `202612180008_video_scene_engine.sql`: provider task IDs, idempotency fields and private MP4 storage support.
