@@ -5,6 +5,62 @@
   const SUPPORTED = ["uz", "en", "ru"];
   const LABELS = { uz: "O‘zbekcha", en: "English", ru: "Русский" };
 
+  let preferenceClient = null;
+  let preferenceUserId = null;
+  let preferenceReady = false;
+  let preferenceSyncSequence = 0;
+
+  function initializeAccountPreferenceSync() {
+    if (preferenceClient || !window.supabase?.createClient || !window.AIVANTA_SUPABASE_URL || !window.AIVANTA_SUPABASE_KEY) return;
+    try {
+      preferenceClient = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
+      preferenceClient.auth.getSession().then(({ data, error }) => {
+        if (!error) syncAccountPreference(data.session);
+      }).catch(() => {});
+      preferenceClient.auth.onAuthStateChange((_event, session) => {
+        window.setTimeout(() => syncAccountPreference(session), 0);
+      });
+    } catch (_) {
+      preferenceClient = null;
+    }
+  }
+
+  async function syncAccountPreference(session) {
+    const sequence = ++preferenceSyncSequence;
+    preferenceReady = false;
+    preferenceUserId = session?.user?.id || null;
+    if (!preferenceUserId || !preferenceClient) return;
+    try {
+      const { data, error } = await preferenceClient
+        .from("aivanta_user_preferences")
+        .select("locale")
+        .eq("user_id", preferenceUserId)
+        .maybeSingle();
+      if (error || sequence !== preferenceSyncSequence || !preferenceUserId) return;
+      if (SUPPORTED.includes(data?.locale)) {
+        setLanguage(data.locale, { persist: false });
+      } else {
+        await persistAccountPreference(preferenceUserId);
+      }
+      if (sequence === preferenceSyncSequence) preferenceReady = true;
+    } catch (_) {
+      // Keep the local preference working when the account preference service is unavailable.
+    }
+  }
+
+  async function persistAccountPreference(userId = preferenceUserId) {
+    if (!preferenceClient || !userId) return;
+    try {
+      await preferenceClient.from("aivanta_user_preferences").upsert({
+        user_id: userId,
+        locale: language,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+    } catch (_) {
+      // Local storage remains the fallback if account sync is unavailable.
+    }
+  }
+
   // Add translations here as the product grows. English remains the source language.
   const ROWS = [
     ["AIVANTA — Your AI Marketing Team","AIVANTA — Sizning AI marketing jamoangiz","AIVANTA — Ваша AI-маркетинговая команда"],
@@ -798,7 +854,7 @@
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; applyTranslations(); });
   }
-  function setLanguage(next) {
+  function setLanguage(next, options = {}) {
     if (!SUPPORTED.includes(next)) return;
     language = next;
     try { localStorage.setItem(STORAGE_KEY, language); } catch (_) {}
