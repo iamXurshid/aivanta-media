@@ -17,19 +17,23 @@ async function getClient(clientId, userId, write = false) {
   return client;
 }
 const STRATEGY_PARTS = {
-  foundation: {required:["positioning","value_proposition","audience_segments","content_pillars","channel_strategy","campaigns"],properties:{
+  positioning:{required:["positioning","value_proposition","audience_segments"],properties:{
     positioning:{type:"STRING"},value_proposition:{type:"STRING"},
-    audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}},
+    audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}}
+  }},
+  content:{required:["content_pillars","channel_strategy"],properties:{
     content_pillars:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},purpose:{type:"STRING"},ideas:{type:"ARRAY",items:{type:"STRING"}}},required:["name","purpose","ideas"]}},
-    channel_strategy:{type:"ARRAY",items:{type:"OBJECT",properties:{channel:{type:"STRING"},role:{type:"STRING"},cadence:{type:"STRING"}},required:["channel","role","cadence"]}},
+    channel_strategy:{type:"ARRAY",items:{type:"OBJECT",properties:{channel:{type:"STRING"},role:{type:"STRING"},cadence:{type:"STRING"}},required:["channel","role","cadence"]}}
+  }},
+  campaigns:{required:["campaigns"],properties:{
     campaigns:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},objective:{type:"STRING"},offer:{type:"STRING"},steps:{type:"ARRAY",items:{type:"STRING"}}},required:["name","objective","offer","steps"]}}
   }},
   calendar_a:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   calendar_b:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   calendar_c:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
-  calendar_d: {required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
-  calendar_e: {required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
-  calendar_f: {required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
+  calendar_d:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
+  calendar_e:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
+  calendar_f:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   measurement:{required:["kpis","assumptions","first_week_actions"],properties:{kpis:{type:"ARRAY",items:{type:"STRING"}},assumptions:{type:"ARRAY",items:{type:"STRING"}},first_week_actions:{type:"ARRAY",items:{type:"STRING"}}}}
 };
 function cleanProfile(input) {
@@ -94,7 +98,7 @@ exports.handler = async event => {
       if(!spec) return json(400,{error:"Unknown strategy generation part."});
       const ranges={calendar_a:[1,5],calendar_b:[6,10],calendar_c:[11,15],calendar_d:[16,20],calendar_e:[21,25],calendar_f:[26,30]};
       const range=ranges[part];
-      const task=part==="foundation"?"Create positioning, value proposition, 3 audience segments, 4 content pillars and a practical channel strategy with 3 campaigns.":
+      const task=part==="positioning"?"Create a concise positioning statement, value proposition and exactly 3 audience segments.":part==="content"?"Create exactly 4 content pillars and a practical channel strategy for the supplied channels.":part==="campaigns"?"Create exactly 3 realistic marketing campaigns with objective, offer and 3 concise steps each.":
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
@@ -102,10 +106,11 @@ exports.handler = async event => {
       let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         try{
-          const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-            method:"POST",headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,maxOutputTokens:part.startsWith("calendar")?1800:(part==="foundation"?2600:1200),responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
-          });
+          const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),21000);
+          let response;try{response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+            method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,maxOutputTokens:part.startsWith("calendar")?1400:1100,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+          });}catch(e){if(controller.signal.aborted)return json(504,{error:"AI javobi 21 soniyada kelmadi. Shu bo‘limni qayta urinib ko‘ring."});throw e;}finally{clearTimeout(timer);}
           const result=await response.json().catch(()=>({}));
           if(response.ok){payload=result;usedModel=model;break;}
           lastStatus=response.status;lastMessage=result.error?.message||lastMessage;
