@@ -704,6 +704,7 @@
     ["Technology","Texnologiya","Технологии"],
     ["MIME type","MIME turi","Тип MIME"],
     ["Write a message…","Xabar yozing…","Напишите сообщение…"]
+    ["Til","Til","Язык"],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
