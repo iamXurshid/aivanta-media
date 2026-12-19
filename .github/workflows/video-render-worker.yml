@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "automation/video-render-worker.mjs"
+      - "supabase/migrations/202612180012_audio_assets.sql"
       - ".github/workflows/video-render-worker.yml"
   schedule:
     - cron: "*/10 * * * *"
