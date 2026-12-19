@@ -43,4 +43,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          AIVANTA_VOICE_ID: ${{ secrets.AIVANTA_VOICE_ID }}
+          AIVANTA_TTS_MODEL: eleven_multilingual_v2
         run: node automation/video-render-worker.mjs
