@@ -27,6 +27,9 @@ const STRATEGY_PARTS = {
   calendar_a:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   calendar_b:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   calendar_c:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
+  calendar_d: {required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
+  calendar_e: {required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
+  calendar_f: {required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   measurement:{required:["kpis","assumptions","first_week_actions"],properties:{kpis:{type:"ARRAY",items:{type:"STRING"}},assumptions:{type:"ARRAY",items:{type:"STRING"}},first_week_actions:{type:"ARRAY",items:{type:"STRING"}}}}
 };
 function cleanProfile(input) {
@@ -89,10 +92,10 @@ exports.handler = async event => {
       const part=String(body.part||"");
       const spec=STRATEGY_PARTS[part];
       if(!spec) return json(400,{error:"Unknown strategy generation part."});
-      const ranges={calendar_a:[1,10],calendar_b:[11,20],calendar_c:[21,30]};
+      const ranges={calendar_a:[1,5],calendar_b:[6,10],calendar_c:[11,15],calendar_d:[16,20],calendar_e:[21,25],calendar_f:[26,30]};
       const range=ranges[part];
       const task=part==="foundation"?"Create positioning, value proposition, 3 audience segments, 4 content pillars and a practical channel strategy with 3 campaigns.":
-        range?"Create exactly 10 actionable calendar entries for days "+range[0]+" through "+range[1]+", with varied platform formats, hooks, CTAs and objectives.":
+        range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
       const models=[...new Set([MODEL,"gemini-3.8-flash","gemini-3.7-flash","gemini-3.1-flash-lite"])];
@@ -101,7 +104,7 @@ exports.handler = async event => {
         try{
           const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
             method:"POST",headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,maxOutputTokens:part.startsWith("calendar")?4096:4096,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+            body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,maxOutputTokens:part.startsWith("calendar")?1800:(part==="foundation"?2600:1200),responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
           });
           const result=await response.json().catch(()=>({}));
           if(response.ok){payload=result;usedModel=model;break;}
