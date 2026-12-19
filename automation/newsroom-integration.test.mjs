@@ -1,6 +1,5 @@
-"use strict";
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
+import assert from "node:assert/strict";
+import fs from "node:fs";
 const api = fs.readFileSync("netlify/functions/newsroom-integration.js", "utf8");
 const ui = fs.readFileSync("marketing-studio.js", "utf8");
 const html = fs.readFileSync("marketing-studio.html", "utf8");
