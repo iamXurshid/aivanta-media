@@ -67,7 +67,7 @@ $("music-upload-form").addEventListener("submit",async e=>{
   const refresh=e.target.closest("button[data-refresh-job]");
   if(!startBatch&&!pauseBatch&&!resumeBatch&&!retryRender&&!renderVideo&&!retryScene&&!render&&!refresh)return;
   if((render||retryScene)&&!window.confirm((retryScene?"Retry this previously failed video shot?":"Generate this video shot?")+" Your connected video provider may charge credits. Only this one scene will be generated."))return;
-  if(renderVideo&&!window.confirm("Assemble the approved scene clips into one MP4? This uses the AIVANTA render worker; the final duration equals the available clips, not necessarily the original planned runtime."))return;
+  if(renderVideo&&!window.confirm("Assemble the approved shots into one MP4 with AI voiceover and subtitles? This may consume ElevenLabs TTS credits. The final duration follows the approved clips."))return;
   const batchSize=startBatch?Number($( "assets").querySelector('[data-batch-size="'+startBatch.dataset.startVideoBatch+'"]')?.value||3):0;
   if(startBatch&&(!Number.isInteger(batchSize)||batchSize<1||batchSize>10)){ $("video-status").textContent="Batch size must be between 1 and 10.";return;}
   if(startBatch&&!window.confirm("Queue up to "+batchSize+" new 4/8-second video shots? This can consume ElevenLabs credits. AIVANTA will submit one clip every two minutes and stop at this cap."))return;
