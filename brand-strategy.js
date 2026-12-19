@@ -1,13 +1,13 @@
 (() => {
  const db=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY),$=id=>document.getElementById(id);
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- let session=null,workspaces=[],clients=[],profile={};
+ let session=null,workspaces=[],clients=[],profile={},currentStrategy=null;
  async function call(path,method,body,query=""){let r;try{r=await fetch("/.netlify/functions/"+path+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});}catch(e){throw new Error("Serverga ulanish amalga oshmadi. Internet yoki Netlify deploy holatini tekshiring: "+(e.message||"network error"));}const raw=await r.text();let p={};try{p=raw?JSON.parse(raw):{};}catch{p={};}if(!r.ok){const detail=p.error||p.message||(raw?raw.slice(0,240):"Empty response");throw new Error("Strategy API HTTP "+r.status+": "+detail);}if(!p||typeof p!=="object")throw new Error("Strategy API noto‘g‘ri javob qaytardi.");return p;}
  function say(id,s,error=false){$(id).textContent=s;$(id).classList.toggle("error",error);}
  function current(){return clients.find(c=>c.id===$("client").value);}
  function readForm(){const p={};["business_name","industry","website","location","description","products_services","target_audience","customer_pain_points","competitors","brand_voice","unique_value","marketing_goals","primary_channels","monthly_budget","language","restrictions"].forEach(k=>p[k]=$(k).value.trim());if(!p.language){const locale=window.AIVANTA_I18N?.getLanguage?.()||"uz";p.language=({uz:"Uzbek",en:"English",ru:"Russian"})[locale]||"Uzbek";}return p;}
  function fillForm(p={}){Object.keys(p).forEach(k=>{if($(k))$(k).value=Array.isArray(p[k])?p[k].join(", "):p[k]||"";});}
- function renderStrategy(s){if(!s){$("strategy").innerHTML='<p class="empty">No strategy generated yet.</p>';return;}const list=(arr,fn)=>Array.isArray(arr)?arr.map(fn).join(""):"";$("strategy").innerHTML=
+ function renderStrategy(s){currentStrategy=s||null;$("export-pdf").hidden=!s;$("export-pdf").disabled=!s;if(!s){$("strategy").innerHTML='<p class="empty">No strategy generated yet.</p>';return;}const list=(arr,fn)=>Array.isArray(arr)?arr.map(fn).join(""):"";$("strategy").innerHTML=
  '<div class="strategy-section"><h3>Positioning</h3><p>'+esc(s.positioning)+'</p><b>Value proposition</b><p>'+esc(s.value_proposition)+'</p></div>'+
  '<div class="strategy-section"><h3>Audience segments</h3>'+list(s.audience_segments,x=>'<p><b>'+esc(x.name)+'</b><br>'+esc(x.needs)+'<br>'+esc(x.message)+'</p>')+'</div>'+
  '<div class="strategy-section"><h3>Content pillars</h3>'+list(s.content_pillars,x=>'<p><b>'+esc(x.name)+'</b> — '+esc(x.purpose)+'<br>'+list(x.ideas,i=>'<span>• '+esc(i)+'</span><br>')+'</p>')+'</div>'+
@@ -25,6 +25,62 @@
  $("client").addEventListener("change",loadClient);
  $("new-client").addEventListener("click",async()=>{const name=prompt("New brand / client name");if(!name||name.trim().length<2)return;try{const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");await call("social-account-manager","POST",{action:"create_client",workspace_id:$("workspace").value,name:name.trim(),slug,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"});await loadClients();say("profile-msg","New brand created. Complete its profile.");}catch(e){say("profile-msg",e.message,true);}});
  $("brand-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return say("profile-msg","Create or select a brand first.",true);const b=$("save-profile");b.disabled=true;try{const p=await call("brand-strategy","PATCH",{action:"save_profile",client_id:c.id,profile:readForm()});c.brand_profile=p.profile;profile=p.profile;say("profile-msg",p.message||"Saved.");}catch(x){say("profile-msg",x.message,true);}finally{b.disabled=false;}});
+ async function ensurePdfLibrary(){
+  if(window.html2pdf)return;
+  await new Promise((resolve,reject)=>{
+   const script=document.createElement("script");
+   script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";
+   script.onload=resolve;script.onerror=()=>reject(new Error("PDF kutubxonasi yuklanmadi. Internetni tekshirib qayta urinib ko‘ring."));
+   document.head.appendChild(script);
+  });
+  if(!window.html2pdf)throw new Error("PDF export kutubxonasi ishga tushmadi.");
+ }
+ async function exportStrategyPdf(){
+  if(!currentStrategy)return say("strategy-msg","Avval strategiyani yarating yoki yuklang.",true);
+  const button=$("export-pdf");button.disabled=true;const old=button.textContent;button.textContent="PDF tayyorlanmoqda…";
+  let report;
+  try{
+   await ensurePdfLibrary();
+   const c=current(),brand=(c?.brand_profile?.business_name||$("business_name").value.trim()||c?.name||"AIVANTA Client").trim();
+   const meta=[c?.brand_profile?.industry||$("industry").value, c?.brand_profile?.location||$("location").value, c?.brand_profile?.monthly_budget||$("monthly_budget").value].filter(Boolean).map(esc).join(" · ");
+   report=document.createElement("div");
+   report.style.cssText="position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#171629;z-index:-1;";
+   const content=$("strategy").cloneNode(true);
+   report.innerHTML=`<style>
+    #aivanta-pdf{font-family:Arial,Helvetica,sans-serif;color:#171629;background:#fff;padding:42px 48px;width:794px;box-sizing:border-box;font-size:12px;line-height:1.55}
+    #aivanta-pdf .cover{padding:8px 0 28px;border-bottom:3px solid #8b5cf6;margin-bottom:24px}
+    #aivanta-pdf .logo{font-size:27px;font-weight:900;letter-spacing:-1.2px;color:#171629}
+    #aivanta-pdf .logo span{color:#8b5cf6}
+    #aivanta-pdf .eyebrow{font-size:9px;letter-spacing:2.5px;font-weight:800;color:#7657d8;margin-top:28px}
+    #aivanta-pdf h1{font-size:30px;line-height:1.15;margin:9px 0;color:#171629}
+    #aivanta-pdf .meta{color:#66647a;font-size:11px;margin-top:8px}
+    #aivanta-pdf .generated{color:#777;font-size:10px;margin-top:15px}
+    #aivanta-pdf .strategy-section{border-top:1px solid #e5e2ef;padding:15px 0;break-inside:auto}
+    #aivanta-pdf h3{font-size:16px;color:#4f36a8;margin:0 0 9px;break-after:avoid}
+    #aivanta-pdf p,#aivanta-pdf li{color:#343247;line-height:1.55}
+    #aivanta-pdf b{color:#292343}
+    #aivanta-pdf ul,#aivanta-pdf ol{padding-left:20px}
+    #aivanta-pdf .calendar-row{padding:10px 0;border-bottom:1px solid #eceaf3;break-inside:avoid}
+    #aivanta-pdf .calendar-row> b{color:#6d4bd1}
+    #aivanta-pdf .calendar-row p{margin:5px 0}
+    #aivanta-pdf .footer{border-top:1px solid #e5e2ef;margin-top:26px;padding-top:12px;color:#858197;font-size:9px}
+   </style><article id="aivanta-pdf"><header class="cover"><div class="logo">AI<span>VANTA</span></div><div class="eyebrow">MARKETING OS · STRATEGY REPORT</div><h1>${esc(brand)}<br>30-Day Marketing Strategy</h1><div class="meta">${meta||"Brand growth blueprint"}</div><div class="generated">Prepared by AIVANTA · ${new Date().toLocaleDateString()}</div></header><main></main><footer class="footer">AIVANTA · AI-powered marketing strategy · Confidential client document</footer></article>`;
+   report.querySelector("main").append(...Array.from(content.childNodes).map(n=>n.cloneNode(true)));
+   document.body.appendChild(report);
+   const element=report.querySelector("#aivanta-pdf");
+   await window.html2pdf().set({
+    margin:[10,10,12,10],
+    filename:(brand.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"aivanta")+"-30-day-marketing-strategy.pdf",
+    image:{type:"jpeg",quality:0.96},
+    html2canvas:{scale:1.7,useCORS:true,backgroundColor:"#ffffff",logging:false},
+    jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
+    pagebreak:{mode:["css","legacy"],avoid:[".calendar-row","h3"]}
+   }).from(element).save();
+   say("strategy-msg","PDF muvaffaqiyatli yuklandi.");
+  }catch(e){say("strategy-msg","PDF yaratishda xato: "+e.message,true);}
+  finally{if(report?.parentNode)report.remove();button.disabled=!currentStrategy;button.textContent=old;}
+ }
+ $("export-pdf").addEventListener("click",exportStrategyPdf);
  $("reset-strategy").addEventListener("click",async()=>{const c=current();if(!c)return say("strategy-msg","Select a brand first.",true);if(!confirm("Ushbu brand uchun saqlangan eski strategiyalar va tugallanmagan AI progressi o‘chirilsinmi? Brand profilingiz saqlanib qoladi."))return;const b=$("reset-strategy");b.disabled=true;try{await call("brand-strategy","DELETE",{action:"clear_strategy_history",client_id:c.id});try{sessionStorage.removeItem("aivanta-strategy-progress:"+c.id);}catch{}renderStrategy(null);say("strategy-msg","Eski strategiyalar tozalandi. Brand profilingiz saqlangan. Endi noldan boshlashingiz mumkin.");}catch(e){say("strategy-msg",e.message,true);}finally{b.disabled=false;}});
  $("generate").addEventListener("click",async()=>{
   const c=current();if(!c)return say("strategy-msg","Create or select a brand first.",true);
