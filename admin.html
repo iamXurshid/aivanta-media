@@ -47,6 +47,7 @@
         <button class="admin-nav-item" type="button" data-admin-nav="library"><span>▤</span> Content library <span class="nav-count" id="sidebarArticleCount">0</span></button>
         <button class="admin-nav-item" type="button" data-admin-nav="videos"><span>▶</span> Video library</button>
         <button class="admin-nav-item" type="button" data-admin-nav="social"><span>◎</span> Social accounts</button>
+        <button class="admin-nav-item" type="button" data-admin-nav="moderation"><span>⚑</span> Moderation queue</button>
         <div class="sidebar-bottom">
           <div class="sidebar-status"><span class="admin-live-dot"></span><span>LIVE DATABASE</span></div>
           <a href="/platform.html">Platform control ↗</a>
@@ -72,6 +73,8 @@
             <section class="admin-surface"><div class="surface-heading"><div><div class="eyebrow">CHANNEL STATUS</div><h2>YouTube</h2></div><span class="status-pill">ACCOUNT</span></div><p id="youtubeOverviewStatus" class="youtube-overview-status">Checking connection…</p><button type="button" class="admin-secondary-button" data-admin-nav="social">Manage connection ↗</button></section>
           </div>
         </section>
+
+        <section id="moderation-section" class="admin-section" data-section="moderation"><div class="admin-section-heading"><div><div class="eyebrow">TRUST & SAFETY</div><h2>Social moderation</h2><p>Review user reports and record moderation outcomes.</p></div><button id="refreshModeration" type="button" class="admin-secondary-button">↻ Refresh</button></div><div class="admin-surface"><div class="library-filters"><label>Queue status<select id="moderationStatus"><option value="open">Open</option><option value="reviewing">Reviewing</option><option value="actioned">Actioned</option><option value="dismissed">Dismissed</option></select></label></div><div id="moderationList"><div class="empty">Loading moderation queue…</div></div><div id="moderationMessage" class="admin-msg" role="status"></div></div></section>
 
         <section id="social-section" class="admin-section" data-section="social">
           <div class="admin-section-heading"><div><div class="eyebrow">DISTRIBUTION</div><h2>Social accounts</h2><p>Manage connected publishing destinations.</p></div></div>
