@@ -111,20 +111,20 @@ exports.handler = async event => {
       const ranges={calendar_a:[1,5],calendar_b:[6,10],calendar_c:[11,15],calendar_d:[16,20],calendar_e:[21,25],calendar_f:[26,30]};
       const range=ranges[part];
       const task=part==="positioning"?"Create a concise positioning statement, value proposition and exactly 3 audience segments.":part==="content"?"Create exactly 4 content pillars and a practical channel strategy for the supplied channels.":part==="campaigns"?"Create exactly 3 realistic marketing campaigns with objective, offer and 3 concise steps each.":
-        range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
+        range?"Create exactly 5 compact actionable calendar entries for days "+range[0]+" through "+range[1]+". Each field must be brief (max 12 words); avoid explanations, markdown and extra keys.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=[...new Set(["gemini-3.5-flash-lite","gemini-3.8-flash",MODEL])];
+      // Use current, known Gemini model IDs for the chunked generator. Do not append a stale GEMINI_MODEL override here.\n      const models=["gemini-3.5-flash-lite","gemini-3.8-flash"];
       let result=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         for(let attempt=0;attempt<1;attempt++){
           const controller=new AbortController();
-          const timer=setTimeout(()=>controller.abort(),7000);
+          const timer=setTimeout(()=>controller.abort(),8000);
           let response;
           try{
             response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
               method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?1400:1200,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{temperature:0.2,maxOutputTokens:part.startsWith("calendar")?900:800,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
             });
           }catch(e){
             lastMessage=controller.signal.aborted?"Model "+model+" timed out after 11 seconds.":(e.message||lastMessage);
