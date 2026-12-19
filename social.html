@@ -232,6 +232,7 @@
         sdk.crossOrigin = 'anonymous';
         sdk.onload = function() {
           if (window.supabase && typeof window.supabase.createClient === 'function') {
+            window.dispatchEvent(new Event("aivanta:supabase-ready"));
             loadApp();
           } else {
             sdk.remove();
