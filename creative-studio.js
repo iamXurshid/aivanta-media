@@ -16,7 +16,7 @@
    const batchControls=plan?'<div class="batch-controls"><label>Max new clips (1–10)<input type="number" min="1" max="10" step="1" value="3" data-batch-size="'+esc(a.id)+'"></label><button data-start-video-batch="'+esc(a.id)+'">Start capped batch ↗</button>'+(batch?'<span class="badge">Batch '+esc(batch.status)+' · '+esc(batch.submitted_count)+'/'+esc(batch.scene_numbers?.length||0)+' submitted</span>'+(batch.last_error?'<p class="muted">'+esc(batch.last_error)+'</p>':'')+(batch.status==="queued"?'<button class="secondary" data-pause-video-batch="'+esc(batch.id)+'">Pause batch</button>':batch.status==="paused"&&!batch.current_job_id?'<button class="secondary" data-resume-video-batch="'+esc(batch.id)+'">Resume batch</button>':batch.status==="paused"&&batch.current_job_id?'<p class="muted">Provider submission needs reconciliation. Do not resume to avoid duplicate charges.</p>':''):'')+'</div>':'';
    const isVideo=a.metadata?.media_type==="video/mp4";
    const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
-   let details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).map(scene=>{
+   let details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).slice(0,20).map(scene=>{
     const clip=clips.find(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number));
     let clipUi="";
     if(clip?.preview_url)clipUi='<video class="scene-video" controls preload="metadata" src="'+esc(clip.preview_url)+'"></video><span class="badge">Clip ready · review</span>';
@@ -24,7 +24,7 @@
     else if(clip?.status==="failed")clipUi='<span class="badge">Generation failed · '+esc(clip.metadata?.error||"check provider")+'</span><button class="secondary" data-retry-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Retry failed scene</button>';
     else clipUi='<button data-render-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Generate 8-sec clip ↗</button>';
     return '<div class="scene"><b>Scene '+esc(scene.scene_number)+' · '+esc(scene.duration_seconds)+' sec planned</b><p>'+esc(scene.visual_description)+'</p><p><b>Voiceover:</b> '+esc(scene.voiceover)+'</p><p><b>Prompt:</b> '+esc(scene.image_or_video_prompt)+'</p><div class="scene-actions">'+clipUi+'</div></div>';
-   }).join("")+'</div>'+batchControls+finalControl:'<p>'+esc(a.prompt)+'</p>';
+   }).join("")+'</div>'+(plan.scenes.length>20?'<p class="muted">Showing first 20 of '+esc(plan.scenes.length)+' shots. Batch generation covers the complete timeline; review and approve generated clips in the asset list.</p>':'')+batchControls+finalControl:'<p>'+esc(a.prompt)+'</p>';
    const actions=["review","brief"].includes(a.status)?'<div class="asset-actions"><button data-action="approved" data-id="'+esc(a.id)+'">Approve</button><button class="danger" data-action="rejected" data-id="'+esc(a.id)+'">Reject</button></div>':'';
    return '<article class="asset">'+media+'<div class="asset-body"><div class="top"><b>'+esc(a.title)+'</b><span class="badge">'+esc(a.status)+'</span></div><p>'+esc(a.asset_type)+' · '+esc(a.provider||"—")+'</p>'+details+actions+'</div></article>';
   }).join(""):'<p class="empty">No creative assets yet.</p>';
