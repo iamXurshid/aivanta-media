@@ -95,7 +95,7 @@ async function processOne(){
   if(voiceFile)args.push("-i",voiceFile);
   let musicFile=null;
   if(job.request.music_storage_path){
-   if(!/^[0-9a-f-]{36}\\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
+   if(!/^[0-9a-f-]{36}\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
    const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
    if(!musicResponse.ok)throw new Error("Could not download approved background music.");
    const musicBytes=Buffer.from(await musicResponse.arrayBuffer());if(!musicBytes.length||musicBytes.length>100*1024*1024)throw new Error("Music track is empty or exceeds 100 MB.");
@@ -110,7 +110,7 @@ async function processOne(){
   }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
   else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume=0.12");}
   else args.push("-map","0:v:0","-map","0:a?");
-  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile.replace(/:/g,"\\:");
+  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile.replace(/:/g,"\:");
   args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
   execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
