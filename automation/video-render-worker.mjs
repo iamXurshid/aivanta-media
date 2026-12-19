@@ -85,11 +85,25 @@ async function processOne(){
   if(ordered.some(x=>!x))throw new Error("One or more scene clips no longer exist in this client workspace.");
   directory=await fs.mkdtemp(path.join(os.tmpdir(),"aivanta-video-"));
   const localFiles=[];
-  for(let i=0;i<ordered.length;i++)localFiles.push(await downloadClip(ordered[i],directory,i));
+  const edits=new Map((job.request.scene_edits||[]).map(x=>[Number(x.scene_number),x]));
+  for(let i=0;i<ordered.length;i++){
+   const clip=ordered[i],source=await downloadClip(clip,directory,i),edit=edits.get(Number(clip.metadata?.scene_number))||{};
+   const trimStart=Math.max(0,Number(edit.trim_start_seconds)||0),trimEnd=Math.max(0,Number(edit.trim_end_seconds)||0);
+   const sourceDuration=Number(clip.metadata?.duration_secs)||8,clipDuration=sourceDuration-trimStart-trimEnd;
+   if(clipDuration<0.5)throw new Error("Trim settings leave less than 0.5 seconds in scene "+clip.metadata?.scene_number+".");
+   const fade=Math.max(0,Math.min(2,Number(edit.fade_seconds)||0)),output=path.join(directory,"processed-"+String(i+1).padStart(4,"0")+".mp4");
+   const filter=[];
+   if(fade>0){filter.push("fade=t=in:st=0:d="+Math.min(fade,clipDuration/2));filter.push("fade=t=out:st="+Math.max(0,clipDuration-fade)+":d="+Math.min(fade,clipDuration/2));}
+   const ff=["-hide_banner","-y","-ss",String(trimStart),"-i",source,"-t",String(clipDuration)];
+   if(filter.length)ff.push("-vf",filter.join(","));
+   ff.push("-an","-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p",output);
+   execFileSync("ffmpeg",ff,{stdio:"inherit"});localFiles.push(output);
+  }
   const concatFile=path.join(directory,"concat.txt");
   await fs.writeFile(concatFile,localFiles.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\n")+"\n");
   const outputFile=path.join(directory,"final.mp4");
-  const duration=Math.max(1,Number(job.request.duration_seconds)||ordered.reduce((sum,clip)=>sum+(Number(clip.metadata?.duration_secs)||8),0));
+  const trimmedDuration=ordered.reduce((sum,clip)=>{const edit=edits.get(Number(clip.metadata?.scene_number))||{};return sum+(Number(clip.metadata?.duration_secs)||8)-(Number(edit.trim_start_seconds)||0)-(Number(edit.trim_end_seconds)||0);},0);
+  const duration=Math.max(1,trimmedDuration||Number(job.request.duration_seconds)||8);
   const args=["-hide_banner","-y","-f","concat","-safe","0","-i",concatFile];
   const voiceFile=await generateVoiceover(job.request.narration_script,directory);
   if(voiceFile)args.push("-i",voiceFile);
@@ -112,7 +126,8 @@ async function processOne(){
   else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume="+musicVolume);}
   else args.push("-map","0:v:0","-map","0:a?");
   if(subtitleFile)args.push("-vf","subtitles="+subtitleFile);
-  args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
+  if(job.request.render_mode==="preview")args.push("-vf","scale='min(640,iw)':-2");
+  args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf",job.request.render_mode==="preview"?"32":"25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
   execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
   if(!stat.size||stat.size>MAX_RENDER_BYTES)throw new Error("Final MP4 is empty or exceeds the 1 GB bucket limit.");
