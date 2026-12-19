@@ -1,7 +1,7 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
-const MODEL = process.env.AIVANTA_STRATEGY_MODEL || "gemini-3.8-flash";
+const MODEL = process.env.AIVANTA_STRATEGY_MODEL || "gemini-3.5-flash-lite";
 
 async function membership(workspaceId, userId, write = false) {
   const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
@@ -102,7 +102,7 @@ exports.handler = async event => {
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=[...new Set([MODEL,"gemini-2.5-flash","gemini-2.0-flash"])];
+      const models=[...new Set([MODEL,"gemini-3.5-flash-lite"])];
       let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         try{
@@ -121,6 +121,7 @@ exports.handler = async event => {
           const result=await response.json().catch(()=>({}));
           if(response.ok){payload=result;usedModel=model;break;}
           lastStatus=response.status;lastMessage=result.error?.message||lastMessage;
+          if(response.status===404 || (response.status===400 && /model|not found|not available/i.test(lastMessage))) continue;
           if(![408,429,500,502,503,504].includes(response.status))return json(502,{error:"AI provider error: "+lastMessage});
         }catch(e){lastMessage=e.message||lastMessage;lastStatus=503;}
       }
@@ -155,7 +156,7 @@ exports.handler = async event => {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
       let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
-      const models=[...new Set([MODEL,"gemini-3.8-flash","gemini-3.7-flash","gemini-3.1-flash-lite"])];
+      const models=[...new Set([MODEL,"gemini-3.5-flash-lite"])];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
         generationConfig:{temperature:0.35,maxOutputTokens:16384,responseMimeType:"application/json",
