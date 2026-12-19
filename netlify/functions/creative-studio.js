@@ -225,6 +225,9 @@ async function uploadMusicAsset(clientId,userId,body){
  if(!encoded||encoded.length>4*1024*1024)throw Object.assign(new Error("Audio file must be no larger than 3 MB."),{status:413});
  const bytes=Buffer.from(encoded,"base64");
  if(!bytes.length||bytes.length>3*1024*1024)throw Object.assign(new Error("Audio file is empty or exceeds 3 MB."),{status:413});
+ const validMp3=mime==="audio/mpeg"&&(bytes.subarray(0,3).toString()==="ID3"||(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0));
+ const validWav=["audio/wav","audio/x-wav"].includes(mime)&&bytes.subarray(0,4).toString()==="RIFF"&&bytes.subarray(8,12).toString()==="WAVE";
+ if(!validMp3&&!validWav)throw Object.assign(new Error("The selected file does not match its MP3/WAV format."),{status:400});
  const ext=mime==="audio/mpeg"?"mp3":"wav",path=clientId+"/music/"+crypto.randomUUID()+"."+ext;
  const upload=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+path,{
   method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":mime,"x-upsert":"false"},body:bytes
