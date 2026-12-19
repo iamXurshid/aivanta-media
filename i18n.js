@@ -779,12 +779,31 @@
     ["Connection status unavailable:","Ulanish holati mavjud emas:","Статус подключения недоступен:"],
     ["YouTube connected successfully:","YouTube muvaffaqiyatli ulandi:","YouTube успешно подключён:"],
     ["Verifying platform token and account permissions…","Platforma tokeni va akkaunt ruxsatlari tekshirilmoqda…","Проверка токена платформы и прав аккаунта…"],
+    ["Headings:","Sarlavhalar:","Заголовки:"],
+    ["Body:","Asosiy matn:","Основной текст:"],
+    ["Accent:","Ajratma:","Акцент:"],
+    ["Symbol:","Belgi:","Символ:"],
+    ["Wordmark:","Matnli logo:","Текстовый логотип:"],
+    ["Lockups","Logo kombinatsiyalari","Варианты логотипа"],
+    ["Clear space","Himoya maydoni","Охранное поле"],
+    ["Photography:","Fotografiya:","Фотография:"],
+    ["Illustration:","Illustratsiya:","Иллюстрация:"],
+    ["Layout:","Joylashuv:","Компоновка:"],
+    ["Iconography:","Ikonografika:","Иконографика:"],
+    ["Motion:","Animatsiya:","Анимация:"],
+    ["Rendering adapter:","Generatsiya xizmati:","Сервис генерации:"],
+    ["not connected","ulanmagan","не подключён"],
+    ["Create a client in Brand Strategy first.","Avval Brand Strategy bo‘limida mijoz yarating.","Сначала создайте клиента в разделе Brand Strategy."],
+    ["Creating your visual identity…","Vizual identitetingiz yaratilmoqda…","Создаём вашу визуальную айдентику…"],
+    ["Signing in…","Tizimga kirilmoqda…","Выполняется вход…"],
+    ["This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","Hozir AI modeliga talab yuqori. Bu vaqtinchalik holat. Iltimos, keyinroq qayta urinib ko‘ring.","Сейчас нагрузка на AI-модель повышена. Обычно это временно. Пожалуйста, попробуйте позже."],
+    ["Unable to generate your brand identity right now. Please try again.","Hozir brand identity yaratib bo‘lmadi. Qayta urinib ko‘ring.","Сейчас не удалось создать айдентику бренда. Попробуйте ещё раз."],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
   const IGNORE = [
     "#feed", "#storiesStrip", "#momentsFeed", "#savedFeed", "#creatorGrid",
-    "#profileView", "#identity", "#strategy", "#assets", "#newsroom-articles",
+    "#profileView", "#strategy", "#newsroom-articles",
     ".user-generated", ".post-content", ".story-content", "[data-no-translate]"
   ].join(",");
 
@@ -898,7 +917,7 @@
     wrap.id = "aivanta-language-switcher";
     wrap.innerHTML = '<label for="aivanta-language-select">🌐 <span data-language-label>Til</span></label><select id="aivanta-language-select" aria-label="Choose language"><option value="uz">O‘zbekcha</option><option value="en">English</option><option value="ru">Русский</option></select>';
     const style = document.createElement("style");
-    style.textContent = '#aivanta-language-switcher{position:fixed;right:16px;bottom:16px;z-index:99999;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #51466f;border-radius:12px;background:rgba(15,14,26,.96);color:#f4f1ff;box-shadow:0 8px 28px #0008;font:600 12px system-ui,sans-serif;backdrop-filter:blur(12px)}#aivanta-language-switcher label{display:flex;align-items:center;gap:5px}#aivanta-language-switcher select{max-width:112px;border:1px solid #51466f;border-radius:8px;background:#211d32;color:#fff;padding:7px 8px;font:600 12px system-ui,sans-serif}#aivanta-language-switcher select:focus{outline:2px solid #9272ff;outline-offset:2px}@media(max-width:560px){#aivanta-language-switcher{right:10px;bottom:10px;padding:6px 8px}#aivanta-language-switcher label{font-size:0}#aivanta-language-switcher label:first-letter{font-size:12px}}';
+    style.textContent = '#aivanta-language-switcher{position:fixed;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #51466f;border-radius:12px;background:rgba(15,14,26,.96);color:#f4f1ff;box-shadow:0 8px 28px #0008;font:600 12px system-ui,sans-serif;backdrop-filter:blur(12px)}#aivanta-language-switcher label{display:flex;align-items:center;gap:5px}#aivanta-language-switcher select{max-width:112px;border:1px solid #51466f;border-radius:8px;background:#211d32;color:#fff;padding:7px 8px;font:600 12px system-ui,sans-serif}#aivanta-language-switcher select:focus{outline:2px solid #9272ff;outline-offset:2px}@media(max-width:560px){#aivanta-language-switcher{right:10px;bottom:calc(76px + env(safe-area-inset-bottom));padding:6px 8px}#aivanta-language-switcher label{font-size:0}#aivanta-language-switcher label:first-letter{font-size:12px}}';
     document.head.appendChild(style);
     document.body.appendChild(wrap);
     wrap.querySelector("select").addEventListener("change", event => setLanguage(event.target.value));
