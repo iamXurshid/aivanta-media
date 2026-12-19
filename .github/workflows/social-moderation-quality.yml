@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'netlify/functions/social-moderation.js'
+      - 'admin.html'
+      - 'admin.js'
+      - 'social.js'
       - 'supabase/migrations/*social_moderation.sql'
       - 'automation/social-moderation.test.mjs'
       - '.github/workflows/social-moderation-quality.yml'
@@ -10,6 +13,9 @@ on:
     branches: [main, feat/long-video-shot-expansion]
     paths:
       - 'netlify/functions/social-moderation.js'
+      - 'admin.html'
+      - 'admin.js'
+      - 'social.js'
       - 'supabase/migrations/*social_moderation.sql'
       - 'automation/social-moderation.test.mjs'
       - '.github/workflows/social-moderation-quality.yml'
@@ -22,4 +28,6 @@ jobs:
         with:
           node-version: 22
       - run: node --check netlify/functions/social-moderation.js
+      - run: node --check social.js
+      - run: node --check admin.js
       - run: node automation/social-moderation.test.mjs
