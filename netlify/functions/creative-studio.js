@@ -263,7 +263,7 @@ async function saveVideoEdits(clientId,userId,body){
  const suppliedTracks=body.track_settings&&typeof body.track_settings==="object"?body.track_settings:{};
  const trackSettings={voiceover_offset_seconds:Number(suppliedTracks.voiceover_offset_seconds??plan.track_settings?.voiceover_offset_seconds??0),subtitle_offset_seconds:Number(suppliedTracks.subtitle_offset_seconds??plan.track_settings?.subtitle_offset_seconds??0),music_offset_seconds:Number(suppliedTracks.music_offset_seconds??plan.track_settings?.music_offset_seconds??0)};
  if(Object.values(trackSettings).some(v=>!Number.isFinite(v)||v<0||v>3600))throw Object.assign(new Error("Track start offsets must be between 0 and 3600 seconds."),{status:400});
- const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,track_settings:trackSettings,edited_at:new Date().toISOString()};
+ const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,track_settings:trackSettings,edit_revision:(Number(plan.edit_revision)||0)+1,edited_at:new Date().toISOString()};
  await dbPatch("brand_assets",planId,{metadata:{...metadata,video_plan:updatedPlan,editor_version:1},updated_at:new Date().toISOString()});
  await audit(userId,"creative.video_plan.edited","brand_asset",planId,{client_id:clientId,edited_shots:updates.length,music_volume_percent:musicVolume});
  return {ok:true,plan:updatedPlan,message:"Timeline edits saved. They will be used when the final MP4 is rendered."};
@@ -284,7 +284,8 @@ async function createVideoRender(clientId,userId,body){
   const ordered=orderedScenes.map(scene=>selected.find(clip=>Number(clip.metadata?.scene_number)===Number(scene.scene_number)));
  if(ordered.length>500)throw Object.assign(new Error("Final montage is limited to 500 scene clips per render."),{status:400});
  const renderMode=body.render_mode==="preview"?"preview":"final";
- const idempotency=planId+":video-render:"+renderMode;
+ const revision=Math.max(0,Number(plan.edit_revision)||0);
+ const idempotency=planId+":video-render:"+renderMode+":r"+revision;
  const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
  if(prior?.length){
   const existing=prior[0];
