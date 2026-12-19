@@ -114,7 +114,7 @@ exports.handler = async event => {
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=["gemini-3.5-flash-lite"];
+      const models=[MODEL,"gemini-3.6-flash","gemini-3.1-flash-lite"];
       let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         try{
@@ -171,7 +171,7 @@ exports.handler = async event => {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
       let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
-      const models=["gemini-3.5-flash-lite"];
+      const models=[MODEL,"gemini-3.6-flash","gemini-3.1-flash-lite"];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
         generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",
