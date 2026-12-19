@@ -316,11 +316,11 @@ exports.handler=async event=>{
    const clientId=String(event.queryStringParameters?.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
    if(!await getClient(clientId,user.id))return json(403,{error:"Client access denied."});
    const [assets,jobs,batches]=await Promise.all([
-    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,storage_path,provider,provider_job_id,metadata,created_at&order=created_at.desc&limit=120"),
+    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,storage_path,provider,provider_job_id,metadata,created_at&order=created_at.desc&limit=500"),
     rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30"),
     rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&select=id,plan_asset_id,scene_numbers,next_index,clip_limit,submitted_count,status,last_error,current_job_id,created_at,updated_at&order=created_at.desc&limit=20")
    ]);
-   const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path?await signedUrl(a.storage_path).catch(()=>null):null})));
+   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path&&previewIds.has(a.id)?await signedUrl(a.storage_path).catch(()=>null):null})));
    return json(200,{assets:enriched,jobs:jobs||[],batches:batches||[]});
   }
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
