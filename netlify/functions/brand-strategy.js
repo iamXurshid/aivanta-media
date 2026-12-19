@@ -102,22 +102,29 @@ exports.handler = async event => {
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=[MODEL];
+      const models=[...new Set([MODEL,"gemini-2.5-flash","gemini-2.0-flash"])];
       let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         try{
-          const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),21000);
-          let response;try{response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-            method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,maxOutputTokens:part.startsWith("calendar")?1400:1100,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
-          });}catch(e){if(controller.signal.aborted)return json(504,{error:"AI javobi 21 soniyada kelmadi. Shu bo‘limni qayta urinib ko‘ring."});throw e;}finally{clearTimeout(timer);}
+          const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),7200);
+          let response;
+          try{
+            response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+              method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.25,maxOutputTokens:part.startsWith("calendar")?1100:850,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+            });
+          }catch(e){
+            lastMessage=controller.signal.aborted?"Model "+model+" timed out after 7.2 seconds.":(e.message||lastMessage);
+            lastStatus=504;
+            continue;
+          }finally{clearTimeout(timer);}
           const result=await response.json().catch(()=>({}));
           if(response.ok){payload=result;usedModel=model;break;}
           lastStatus=response.status;lastMessage=result.error?.message||lastMessage;
           if(![408,429,500,502,503,504].includes(response.status))return json(502,{error:"AI provider error: "+lastMessage});
-        }catch(e){lastMessage=e.message||lastMessage;}
+        }catch(e){lastMessage=e.message||lastMessage;lastStatus=503;}
       }
-      if(!payload)return json(lastStatus===429?429:503,{error:"AI strategiya bo‘limini yaratib bo‘lmadi: "+lastMessage.slice(0,300)});
+      if(!payload)return json(lastStatus===429?429:503,{error:"AI strategiya bo‘limini yaratib bo‘lmadi. Zaxira modellar ham javob bermadi. Oxirgi xabar: "+lastMessage.slice(0,220)});
       const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
       let result;try{result=JSON.parse(raw);}catch{return json(502,{error:"AI bo‘limni noto‘g‘ri JSON formatida qaytardi."});}
       if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
