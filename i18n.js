@@ -937,6 +937,7 @@
   } else start();
 
   function start() {
+    initializeAccountPreferenceSync();
     applyTranslations();
     mountSwitcher();
     if (observer) observer.disconnect();
