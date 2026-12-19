@@ -1,9 +1,10 @@
 (() => {
  const db=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY),$=id=>document.getElementById(id);
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- let session=null,clients=[],assetsCache=[];
+ let session=null,clients=[],assetsCache=[],timelinePreviewItems=[],timelinePreviewIndex=0;
  async function request(method,body,query=""){const r=await fetch("/.netlify/functions/creative-studio"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.error||"Request failed.");return p;}
  function current(){return clients.find(c=>c.id===$("client").value);}
+ function playTimelineItem(){const player=$("timeline-preview-video"),label=$("timeline-preview-label");if(!player||!timelinePreviewItems.length)return;if(timelinePreviewIndex>=timelinePreviewItems.length){label.textContent="Preview finished · "+timelinePreviewItems.length+" shots";player.pause();return;}const item=timelinePreviewItems[timelinePreviewIndex];label.textContent="Shot "+item.scene_number+" · "+(timelinePreviewIndex+1)+" / "+timelinePreviewItems.length;player.src=item.url;player.play().catch(()=>{label.textContent+=" · Press play to continue";});}
  async function load(){const c=current();if(!c){$("assets").innerHTML='<p class="empty">Choose a client.</p>';return;}const p=await request("GET",null,"?client_id="+encodeURIComponent(c.id));render(p.assets||[],p.batches||[]);}
  function render(assets,batches=[]){
   assetsCache=assets;
@@ -20,7 +21,7 @@
    const isVideo=a.metadata?.media_type==="video/mp4",isAudio=["audio/mpeg","audio/wav","audio/x-wav"].includes(a.metadata?.mime_type);
    const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':isAudio?'<audio controls preload="metadata" src="'+esc(preview)+'" style="width:100%;padding:18px"></audio>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
    const timelineOrder=Array.isArray(plan?.timeline_order)?plan.timeline_order:(plan?.scenes||[]).map(s=>Number(s.scene_number));
-   let details=plan?'<section class="timeline-editor"><div class="top"><div><div class="eyebrow">TIMELINE EDITOR</div><b>Edit first 20 shots</b></div><span class="badge">'+esc(plan.total_duration_seconds||0)+' sec</span></div><label>Background music volume <input type="range" min="0" max="100" value="'+esc(plan.music_volume_percent??12)+'" data-music-volume="'+esc(a.id)+'"><small class="muted">'+esc(plan.music_volume_percent??12)+'% mix level</small></label><p class="muted">Change shot order, narration and subtitle text. Generated clips stay unchanged; saved edits apply to final assembly.</p><div class="plan-scenes">'+(plan.scenes||[]).slice(0,20).map(scene=>{
+   let details=plan?'<section class="timeline-editor"><div class="top"><div><div class="eyebrow">TIMELINE EDITOR</div><b>Edit first 20 shots</b></div><span class="badge">'+esc(plan.total_duration_seconds||0)+' sec</span></div><label>Background music volume <input type="range" min="0" max="100" value="'+esc(plan.music_volume_percent??12)+'" data-music-volume="'+esc(a.id)+'"><small class="muted">'+esc(plan.music_volume_percent??12)+'% mix level</small></label><p class="muted">Change shot order, narration and subtitle text. Generated clips stay unchanged; saved edits apply to final assembly.</p><div class="timeline-preview-controls"><button type="button" class="secondary" data-preview-timeline="'+esc(a.id)+'">▶ Preview approved timeline</button><span class="muted">No new AI generation or render cost.</span></div><div class="timeline-preview" id="timeline-preview-'+esc(a.id)+'" hidden><div class="top"><b id="timeline-preview-label">Ready</b><button type="button" class="secondary" data-stop-timeline-preview>Stop</button></div><video id="timeline-preview-video" controls playsinline preload="metadata"></video></div><div class="plan-scenes">'+(plan.scenes||[]).slice(0,20).map(scene=>{
     const clip=clips.find(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number));
     let clipUi="";
     if(clip?.preview_url)clipUi='<video class="scene-video" controls preload="metadata" src="'+esc(clip.preview_url)+'"></video><span class="badge">Clip ready · review</span>';
@@ -58,6 +59,20 @@ $("music-upload-form").addEventListener("submit",async e=>{
  $("image-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("image-button");b.disabled=true;$("image-status").textContent="Generating image and saving to private storage…";try{const p=await request("POST",{client_id:c.id,action:"generate_image",title:$("image-title").value,asset_type:$("asset-type").value,prompt:$("image-prompt").value});$("image-status").textContent=p.message;await load()}catch(x){$("image-status").textContent=x.message}finally{b.disabled=false}});
  $("video-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("video-button");b.disabled=true;$("video-status").textContent="Creating timed script and scene breakdown…";try{const p=await request("POST",{client_id:c.id,action:"create_video_plan",title:$("video-title").value,duration_minutes:Number($("duration").value),format:$("video-format").value,brief:$("video-brief").value});$("video-status").textContent=p.message;await load()}catch(x){$("video-status").textContent=x.message}finally{b.disabled=false}});
  $("assets").addEventListener("click",async e=>{
+  const previewTimeline=e.target.closest("button[data-preview-timeline]");
+  if(previewTimeline){
+   const planAsset=assetsCache.find(x=>x.id===previewTimeline.dataset.previewTimeline),root=previewTimeline.closest(".timeline-editor");
+   if(!planAsset||!root)return;
+   const plan=planAsset.metadata?.video_plan,scenes=plan?.scenes||[];
+   const visible=Array.from(root.querySelectorAll("[data-scene-order]")).map(el=>({scene_number:Number(el.dataset.sceneOrder),position:Number(el.value)})).sort((a,b)=>a.position-b.position).map(x=>x.scene_number);
+   const order=[...visible,...(Array.isArray(plan.timeline_order)?plan.timeline_order:scenes.map(x=>Number(x.scene_number))).filter(n=>!visible.includes(Number(n)))];
+   timelinePreviewItems=order.map(n=>{const scene=scenes.find(x=>Number(x.scene_number)===Number(n));const clip=assetsCache.find(x=>x.metadata?.parent_asset_id===planAsset.id&&Number(x.metadata?.scene_number)===Number(n)&&x.status==="approved"&&x.preview_url);return scene&&clip?{scene_number:Number(n),url:clip.preview_url}:null;}).filter(Boolean);
+   if(!timelinePreviewItems.length){$("video-status").textContent="No approved clips with playable preview URLs yet. Generate and approve scene clips first.";return;}
+   timelinePreviewIndex=0;const playerBox=$("timeline-preview-"+planAsset.id);playerBox.hidden=false;playTimelineItem();
+   const player=$("timeline-preview-video");player.onended=()=>{timelinePreviewIndex++;playTimelineItem();};
+   const stop=playerBox.querySelector("[data-stop-timeline-preview]");stop.onclick=()=>{player.pause();player.removeAttribute("src");player.load();playerBox.hidden=true;timelinePreviewItems=[];timelinePreviewIndex=0;};
+   const missing=scenes.length-timelinePreviewItems.length;$("video-status").textContent="Playing "+timelinePreviewItems.length+" approved shots in timeline order."+(missing>0?" "+missing+" shot(s) are not yet approved and were skipped.":"");return;
+  }
   const saveEdits=e.target.closest("button[data-save-video-edits]");
   if(saveEdits){
    const planAsset=assetsCache.find(x=>x.id===saveEdits.dataset.saveVideoEdits);
