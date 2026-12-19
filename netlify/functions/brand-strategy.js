@@ -1,7 +1,7 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
-const MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 async function membership(workspaceId, userId, write = false) {
   const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
@@ -114,12 +114,12 @@ exports.handler = async event => {
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=[MODEL,"gemini-3.8-flash"];
+      const models=[...new Set(["gemini-3.5-flash-lite","gemini-3.8-flash",MODEL])];
       let result=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
-        for(let attempt=0;attempt<2;attempt++){
+        for(let attempt=0;attempt<1;attempt++){
           const controller=new AbortController();
-          const timer=setTimeout(()=>controller.abort(),11000);
+          const timer=setTimeout(()=>controller.abort(),7000);
           let response;
           try{
             response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
@@ -184,7 +184,7 @@ exports.handler = async event => {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
       let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
-      const models=[MODEL,"gemini-3.8-flash"];
+      const models=[...new Set(["gemini-3.5-flash-lite","gemini-3.8-flash",MODEL])];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
         generationConfig:{maxOutputTokens:4096,responseMimeType:"application/json",
