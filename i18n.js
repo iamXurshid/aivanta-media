@@ -331,6 +331,16 @@
     ["Tomorrow","Ertaga","Завтра"],
     ["Settings","Sozlamalar","Настройки"],
     ["Language","Til","Язык"],
+    ["Til","Til","Language"],
+    ["AIVANTA · Marketing Connections","AIVANTA · Marketing ulanishlari","AIVANTA · Маркетинговые подключения"],
+    ["AIVANTA · Marketing Studio","AIVANTA · Marketing studiyasi","AIVANTA · Маркетинговая студия"],
+    ["AIVANTA · Brand Strategy","AIVANTA · Brend strategiyasi","AIVANTA · Стратегия бренда"],
+    ["AIVANTA · Brand OS","AIVANTA · Brend OS","AIVANTA · Brand OS"],
+    ["AIVANTA · Creative Studio","AIVANTA · Kreativ studiya","AIVANTA · Креативная студия"],
+    ["AIVANTA · AI Agent Manager","AIVANTA · AI agentlar boshqaruvi","AIVANTA · Управление AI-агентами"],
+    ["AIVANTA Platform","AIVANTA platformasi","Платформа AIVANTA"],
+    ["AIVANTA — Social","AIVANTA — Ijtimoiy tarmoq","AIVANTA — Социальная сеть"],
+    ["AIVANTA Admin · Newsroom","AIVANTA Admin · Newsroom","AIVANTA Админ · Newsroom"],
     ["Choose language","Tilni tanlang","Выберите язык"],
     ["Uzbek","O‘zbekcha","Узбекский"],
     ["English","Inglizcha","Английский"],
@@ -348,6 +358,8 @@
 
   let language = "uz";
   let observer = null;
+  const originalText = new WeakMap();
+  const originalAttributes = new WeakMap();
   let scheduled = false;
 
   function normalize(value) { return String(value || "").replace(/\s+/g, " ").trim(); }
@@ -365,7 +377,8 @@
   }
   function translateTextNode(node) {
     if (!node || node.nodeType !== Node.TEXT_NODE || ignored(node)) return;
-    const current = node.nodeValue;
+    if (!originalText.has(node)) originalText.set(node, node.nodeValue);
+    const current = originalText.get(node);
     const trimmed = normalize(current);
     if (!trimmed) return;
     const entry = DICTIONARY[trimmed];
@@ -377,14 +390,20 @@
   function translateElement(element) {
     if (!(element instanceof Element)) return;
     if (element.matches(IGNORE) || element.closest(IGNORE)) return;
-    if (element.matches("input,button,select,option,textarea")) {
-      ["placeholder", "aria-label", "title"].forEach(attr => {
-        const value = element.getAttribute(attr);
+    if (element.matches("input,button,select,option,textarea,meta")) {
+      ["placeholder", "aria-label", "title", "content"].forEach(attr => {
+        const saved = originalAttributes.get(element) || {};
+        if (!(attr in saved)) saved[attr] = element.getAttribute(attr);
+        originalAttributes.set(element, saved);
+        const value = saved[attr];
         if (value && DICTIONARY[normalize(value)]) element.setAttribute(attr, DICTIONARY[normalize(value)][language]);
       });
     } else {
-      ["aria-label", "title"].forEach(attr => {
-        const value = element.getAttribute(attr);
+      ["aria-label", "title", "content"].forEach(attr => {
+        const saved = originalAttributes.get(element) || {};
+        if (!(attr in saved)) saved[attr] = element.getAttribute(attr);
+        originalAttributes.set(element, saved);
+        const value = saved[attr];
         if (value && DICTIONARY[normalize(value)]) element.setAttribute(attr, DICTIONARY[normalize(value)][language]);
       });
     }
