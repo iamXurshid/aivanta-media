@@ -6,6 +6,8 @@
  function current(){return clients.find(c=>c.id===$("client").value);}
  async function load(){const c=current();if(!c){$("assets").innerHTML='<p class="empty">Choose a client.</p>';return;}const p=await request("GET",null,"?client_id="+encodeURIComponent(c.id));render(p.assets||[],p.batches||[]);}
  function render(assets,batches=[]){
+  const musicSelect=$("music-track");
+  if(musicSelect){const selected=musicSelect.value;const tracks=assets.filter(a=>a.status==="approved"&&["audio/mpeg","audio/wav","audio/x-wav"].includes(a.metadata?.mime_type));musicSelect.innerHTML='<option value="">No background music</option>'+tracks.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.title)+'</option>').join("");if(tracks.some(a=>a.id===selected))musicSelect.value=selected;}
   const clips=assets.filter(x=>x.metadata?.parent_asset_id);
   $("assets").innerHTML=assets.length?assets.map(a=>{
    const plan=a.metadata?.video_plan,preview=a.preview_url;
@@ -14,8 +16,8 @@
    const readyForRender=plan&&plan.scenes.length>0&&plan.scenes.every(scene=>clips.some(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number)&&x.status==="approved"&&x.storage_path));
    const finalControl=finalVideo? (finalVideo.status==="generating"?'<p class="badge">Final MP4 render queued</p>':finalVideo.status==="review"?'<p class="badge">Final MP4 ready for review</p>':'<p class="badge">Final render: '+esc(finalVideo.status)+'</p>'+(finalVideo.status==="failed"?'<button class="secondary" data-retry-render-job="'+esc(finalVideo.metadata?.job_id||"")+'">Retry final render</button>':'')) : (readyForRender?'<button data-render-video="'+esc(a.id)+'">Render final MP4 ↗</button>':'<p class="muted">Approve one clip for every scene to enable final MP4 rendering.</p>');
    const batchControls=plan?'<div class="batch-controls"><label>Max new clips (1–10)<input type="number" min="1" max="10" step="1" value="3" data-batch-size="'+esc(a.id)+'"></label><button data-start-video-batch="'+esc(a.id)+'">Start capped batch ↗</button>'+(batch?'<span class="badge">Batch '+esc(batch.status)+' · '+esc(batch.submitted_count)+'/'+esc(batch.scene_numbers?.length||0)+' submitted</span>'+(batch.last_error?'<p class="muted">'+esc(batch.last_error)+'</p>':'')+(batch.status==="queued"?'<button class="secondary" data-pause-video-batch="'+esc(batch.id)+'">Pause batch</button>':batch.status==="paused"&&!batch.current_job_id?'<button class="secondary" data-resume-video-batch="'+esc(batch.id)+'">Resume batch</button>':batch.status==="paused"&&batch.current_job_id?'<p class="muted">Provider submission needs reconciliation. Do not resume to avoid duplicate charges.</p>':''):'')+'</div>':'';
-   const isVideo=a.metadata?.media_type==="video/mp4";
-   const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
+   const isVideo=a.metadata?.media_type==="video/mp4",isAudio=["audio/mpeg","audio/wav","audio/x-wav"].includes(a.metadata?.mime_type);
+   const media=preview?(isVideo?'<video controls preload="metadata" src="'+esc(preview)+'"></video>':isAudio?'<audio controls preload="metadata" src="'+esc(preview)+'" style="width:100%;padding:18px"></audio>':'<img src="'+esc(preview)+'" alt="'+esc(a.title)+'" loading="lazy">'):'<div class="asset-placeholder">'+(plan?"VIDEO PLAN":"CREATIVE BRIEF")+'</div>';
    let details=plan?'<div class="plan-scenes">'+(plan.scenes||[]).slice(0,20).map(scene=>{
     const clip=clips.find(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number));
     let clipUi="";
@@ -74,7 +76,7 @@
         :render
          ?await request("POST",{client_id:c.id,action:"generate_video_scene",asset_id:render.dataset.renderScene,scene_number:Number(render.dataset.sceneNumber),confirm_cost:true})
      :renderVideo
-      ?await request("POST",{client_id:c.id,action:"create_video_render",asset_id:renderVideo.dataset.renderVideo,confirm_render:true})
+      ?await request("POST",{client_id:c.id,action:"create_video_render",asset_id:renderVideo.dataset.renderVideo,confirm_render:true,music_asset_id:$("music-track")?.value||null})
       :await request("POST",{client_id:c.id,action:"refresh_video_scene",job_id:refresh.dataset.refreshJob});
    $("video-status").textContent=result.message||"Updated.";
    await load();
