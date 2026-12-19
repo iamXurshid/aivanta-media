@@ -125,8 +125,10 @@ async function processOne(){
   }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
   else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume="+musicVolume);}
   else args.push("-map","0:v:0","-map","0:a?");
-  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile);
-  if(job.request.render_mode==="preview")args.push("-vf","scale='min(640,iw)':-2");
+  const outputFilters=[];
+  if(subtitleFile)outputFilters.push("subtitles="+subtitleFile);
+  if(job.request.render_mode==="preview")outputFilters.push("scale='min(640,iw)':-2");
+  if(outputFilters.length)args.push("-vf",outputFilters.join(","));
   args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf",job.request.render_mode==="preview"?"32":"25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
   execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
@@ -147,7 +149,7 @@ async function processOne(){
     metadata:{
      media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,
      render_status:"review",scene_count:ordered.length,
-     duration_seconds:job.request.duration_seconds,size_bytes:stat.size,
+     duration_seconds:job.request.duration_seconds,render_mode:job.request.render_mode||"final",size_bytes:stat.size,
      review_required:true
     },
     updated_at:new Date().toISOString()
