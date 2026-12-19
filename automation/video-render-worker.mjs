@@ -105,10 +105,11 @@ async function processOne(){
   const subtitleText=makeSrt(job.request.subtitle_segments);
   let subtitleFile=null;
   if(subtitleText){subtitleFile=path.join(directory,"captions.srt");await fs.writeFile(subtitleFile,subtitleText,"utf8");}
+  const musicVolume=Math.max(0,Math.min(1,Number(job.request.music_volume_percent??12)/100));
   if(voiceFile&&musicFile){
-   args.push("-filter_complex","[1:a]apad[voice];[2:a]volume=0.12[bg];[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2[aout]","-map","0:v:0","-map","[aout]");
+   args.push("-filter_complex","[1:a]apad[voice];[2:a]volume="+musicVolume+"[bg];[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2[aout]","-map","0:v:0","-map","[aout]");
   }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
-  else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume=0.12");}
+  else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume="+musicVolume);}
   else args.push("-map","0:v:0","-map","0:a?");
   if(subtitleFile)args.push("-vf","subtitles="+subtitleFile);
   args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
