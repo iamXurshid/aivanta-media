@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const socialClient=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY);
-const state={user:null,profile:null,view:'home',activeConversation:null,feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,forYouCandidates:[],momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null,recommendationEvents:new Set(),feedObserver:null,mediaPreviewUrl:null,coverBlob:null,coverUrl:null};
+const state={user:null,profile:null,view:'home',activeConversation:null,personalizedFeedEnabled:true,feed:'for-you',offset:0,loading:false,hasMore:true,commentPost:null,searchTimer:null,authMode:'signin',currentProfile:null,feedLoaded:false,feedLoadedFor:null,forYouCandidates:[],momentsLoaded:false,studioLoaded:false,exploreLoaded:false,followedIds:[],reelObserver:null,recommendationEvents:new Set(),feedObserver:null,mediaPreviewUrl:null,coverBlob:null,coverUrl:null};
 function resetSocialSession(){
   feedRequestId++;
   state.view='home';state.feed='for-you';
@@ -28,7 +28,7 @@ document.querySelectorAll('[data-auth-mode]').forEach(b=>b.addEventListener('cli
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('authEmail').value.trim(),password=$('authPassword').value;const btn=$('authSubmit');btn.disabled=true;message('authMessage',state.authMode==='signup'?'Creating your account…':'Signing you in…');try{let result;if(state.authMode==='signup')result=await socialClient.auth.signUp({email,password,options:{data:{display_name:$('authName').value.trim()||email.split('@')[0]}}});else result=await socialClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(state.authMode==='signup'&&!result.data.session){message('authMessage','Account created. Check your email to confirm it, then log in here.');return}state.user=result.data.user;resetSocialSession();await boot()}catch(error){message('authMessage',error.message||'Could not authenticate.')}finally{btn.disabled=false}});
 window.__aivantaSocialReady=true;
 $('accountButton').addEventListener('click',async()=>{if(state.user){if(confirm('Sign out of AIVANTA?'))await socialClient.auth.signOut()}else $('authEmail').focus()});
-async function boot(){const{data:{session}}=await socialClient.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;document.querySelector('.mobile-nav').hidden=!state.user;if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();maybeShowOnboarding();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();const startupTasks=await Promise.allSettled([loadStories(),loadFeed(),loadNotifications()]);
+async function boot(){const{data:{session}}=await socialClient.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;document.querySelector('.mobile-nav').hidden=!state.user;if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();await loadCreatorPreferences();maybeShowOnboarding();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();const startupTasks=await Promise.allSettled([loadStories(),loadFeed(),loadNotifications()]);
   startupTasks.forEach((task,index)=>{if(task.status==='rejected')console.error('AIVANTA startup task failed:',index,task.reason)});const params=new URLSearchParams(location.search),target=params.get('u'),postId=params.get('p');if(target)await openProfile(target);else if(postId){const{data:post}=await socialClient.from('social_posts').select('*').eq('id',postId).maybeSingle();if(post){const[hydrated]=await hydratePosts([post]);$('feed').innerHTML=postCard(hydrated,false);bindPostActions()}}}
 async function hydratePosts(posts){
   if(!posts.length)return [];
@@ -228,7 +228,7 @@ async function loadFeed(reset=true,force=false){
   }
   try{
     let posts=[];
-    if(feedKey==='for-you'&&!reset&&state.forYouCandidates.length){
+    if(feedKey==='for-you'&&state.personalizedFeedEnabled&&!reset&&state.forYouCandidates.length){
       // Keep one ranked candidate snapshot while paging so new posts cannot shift pages.
       posts=state.forYouCandidates.slice(state.offset,state.offset+10);
     }else{
@@ -257,7 +257,7 @@ async function loadFeed(reset=true,force=false){
       const {data,error}=await query;
       if(error)throw error;
       const fetched=await hydratePosts(data||[]);
-      if(feedKey==='for-you'){
+      if(feedKey==='for-you'&&state.personalizedFeedEnabled){
         try{
           const signals=await buildRecommendationSignals(followedIds);
           state.forYouCandidates=rankRecommendedPosts(fetched,signals);
@@ -282,7 +282,7 @@ async function loadFeed(reset=true,force=false){
     if(requestId!==feedRequestId)return;
     const liked=new Set((likes||[]).map(x=>x.post_id));
     state.offset+=posts.length;
-    state.hasMore=feedKey==='for-you'?state.offset<state.forYouCandidates.length:posts.length===10;
+    state.hasMore=feedKey==='for-you'&&state.personalizedFeedEnabled?state.offset<state.forYouCandidates.length:posts.length===10;
     if(reset&&state.feedLoadedFor!==feedKey)$('feed').innerHTML='';
     if(!posts.length&&reset&&!hasVisiblePosts){
       $('feed').innerHTML='<div class="empty-card">No posts yet. Be the first to share something with the world.</div>';
@@ -476,6 +476,33 @@ async function loadStudio(){
  '<section class="studio-panel"><div class="studio-panel-head"><div><span class="eyebrow">ENGAGEMENT</span><h3>Community response</h3></div></div><div class="studio-network"><div><strong>'+fmt(likes)+'</strong><span>Likes</span></div><div><strong>'+fmt(comments)+'</strong><span>Comments</span></div><div><strong>'+fmt(insights.watch_95)+'</strong><span>Near-completions</span></div></div><p class="studio-note">Analytics use first-party AIVANTA events. '+(ae?'Audience analytics need the Creator Analytics SQL migration. Apply the new migration in Supabase to enable views and reach.':'View counts are not estimates; only recorded events are included.')+'</p></section></div>'+
  '<section class="studio-panel studio-posts-panel"><div class="studio-panel-head"><div><span class="eyebrow">PUBLISHING HISTORY</span><h3>Your recent posts</h3></div><span class="studio-count">'+all.length+' loaded</span></div>'+(recent.length?'<div class="studio-post-list">'+recent.map(p=>'<article class="studio-post"><div class="studio-post-main"><strong>'+esc(p.title||p.body||'Untitled post').slice(0,100)+'</strong><span>'+esc(p.post_type)+' · '+esc(p.visibility)+' · '+(p.published_at?new Date(p.published_at).toLocaleDateString():'Draft')+'</span></div><div class="studio-post-stats"><span>♥ '+Number(p.like_count||0)+'</span><span>♡ '+Number(p.comment_count||0)+'</span></div><span class="studio-status '+(p.status==='published'?'is-live':'')+'">'+esc(p.status)+'</span></article>').join('')+'</div>':'<p class="studio-empty">You have not published anything yet. Share your first update to start building your creator presence.</p>')+'</section>';
 }
+
+async function loadCreatorPreferences(){
+ const {data,error}=await socialClient.from('social_creator_preferences').select('personalized_feed_enabled').eq('user_id',state.user.id).maybeSingle();
+ if(error&&error.code!=='PGRST116'){console.warn('Creator preferences unavailable:',error.message);return}
+ state.personalizedFeedEnabled=data?.personalized_feed_enabled!==false;
+ const toggle=$('personalizedFeedToggle');if(toggle)toggle.checked=state.personalizedFeedEnabled;
+}
+$('personalizedFeedToggle')?.addEventListener('change',async()=>{
+ const toggle=$('personalizedFeedToggle');toggle.disabled=true;
+ try{
+  const {error}=await socialClient.from('social_creator_preferences').upsert({user_id:state.user.id,personalized_feed_enabled:toggle.checked},{onConflict:'user_id'});
+  if(error)throw error;state.personalizedFeedEnabled=toggle.checked;state.feedLoaded=false;state.forYouCandidates=[];await loadFeed(true,true);
+ }catch(error){toggle.checked=state.personalizedFeedEnabled;alert('Could not save recommendation preference: '+error.message)}
+ finally{toggle.disabled=false;}
+});
+async function loadCreatorEarnings(){
+ const root=$('creatorEarnings');if(!root)return;root.innerHTML='<p class="studio-empty">Loading ledger…</p>';
+ try{
+  const {data:{session}}=await socialClient.auth.getSession();
+  const response=await fetch('/.netlify/functions/social-earnings',{headers:{Authorization:'Bearer '+session.access_token}});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not load ledger.');
+  const fmt=n=>Number(n||0).toLocaleString(undefined,{maximumFractionDigits:4});
+  root.innerHTML=(result.balances||[]).map(b=>'<div class="studio-network"><div><strong>'+fmt(b.available)+' '+esc(b.currency)+'</strong><span>Available in ledger</span></div><div><strong>'+fmt(b.pending)+' '+esc(b.currency)+'</strong><span>Pending</span></div><div><strong>'+fmt(b.paid)+' '+esc(b.currency)+'</strong><span>Marked paid</span></div></div>').join('')||'<p class="studio-empty">No reward ledger entries yet. Verified revenue allocations will appear here when enabled.</p>';
+  root.insertAdjacentHTML('beforeend','<p class="studio-note">'+esc(result.note||'Ledger information only.')+'</p>');
+ }catch(error){root.innerHTML='<p class="studio-empty">'+esc(error.message)+'</p>';}
+}
+
 $('refreshStudio').addEventListener('click',loadStudio);
 
 function editProfile(){
