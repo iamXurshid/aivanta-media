@@ -40,7 +40,18 @@
  }
  $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-msg").textContent="Signing in…";const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("login-msg").textContent=error.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}});
  $("logout").addEventListener("click",async()=>{await db.auth.signOut();location.reload()});
- $("client").addEventListener("change",()=>load().catch(e=>$("image-status").textContent=e.message));$("refresh").addEventListener("click",()=>load().catch(e=>$("image-status").textContent=e.message));
+$("music-upload-form").addEventListener("submit",async e=>{
+  e.preventDefault();const file=$("music-file").files?.[0],client=current();if(!file||!client)return;
+  if(file.size>3*1024*1024){$("music-upload-status").textContent="Audio file must be 3 MB or smaller.";return;}
+  const button=$("music-upload-button");button.disabled=true;$("music-upload-status").textContent="Uploading private audio asset…";
+  try{
+   const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("Could not read audio file."));reader.readAsDataURL(file);});
+   const result=await request("POST",{client_id:client.id,action:"upload_music",title:$("music-title").value||file.name,mime_type:file.type,data_base64:data});
+   $("music-upload-status").textContent=result.message; $("music-file").value="";await load();
+  }catch(error){$("music-upload-status").textContent=error.message;}
+  finally{button.disabled=false;}
+ });
+  $("client").addEventListener("change",()=>load().catch(e=>$("image-status").textContent=e.message));$("refresh").addEventListener("click",()=>load().catch(e=>$("image-status").textContent=e.message));
  $("image-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("image-button");b.disabled=true;$("image-status").textContent="Generating image and saving to private storage…";try{const p=await request("POST",{client_id:c.id,action:"generate_image",title:$("image-title").value,asset_type:$("asset-type").value,prompt:$("image-prompt").value});$("image-status").textContent=p.message;await load()}catch(x){$("image-status").textContent=x.message}finally{b.disabled=false}});
  $("video-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return;const b=$("video-button");b.disabled=true;$("video-status").textContent="Creating timed script and scene breakdown…";try{const p=await request("POST",{client_id:c.id,action:"create_video_plan",title:$("video-title").value,duration_minutes:Number($("duration").value),format:$("video-format").value,brief:$("video-brief").value});$("video-status").textContent=p.message;await load()}catch(x){$("video-status").textContent=x.message}finally{b.disabled=false}});
  $("assets").addEventListener("click",async e=>{
