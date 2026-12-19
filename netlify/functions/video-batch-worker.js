@@ -84,7 +84,7 @@ async function processBatch(batch){
   return true;
  }
 
- const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
+ const title="Shot "+sceneNo+" clip · "+clean(planAsset.title,100);
  const prompt=clean(scene.image_or_video_prompt||scene.visual_description,5000);
  const aspect=/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9";
  const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
@@ -95,7 +95,7 @@ async function processBatch(batch){
  const jobRows=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:live.client_id,asset_id:asset.id,parent_asset_id:live.plan_asset_id,scene_number:sceneNo,batch_id:live.id,
   operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,idempotency_key:idempotency,
-  request:{parent_asset_id:live.plan_asset_id,scene_number:sceneNo,prompt,duration_secs:8,aspect_ratio:aspect,resolution:"720p",generate_audio:true,batch_id:live.id},
+  request:{parent_asset_id:live.plan_asset_id,scene_number:sceneNo,prompt,duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true,batch_id:live.id},
   created_by:live.created_by,started_at:new Date().toISOString()
  })});
  const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
@@ -104,7 +104,7 @@ async function processBatch(batch){
  try{
   const result=await provider("",{method:"POST",body:{
    model_id:VIDEO_MODEL,prompt:prompt+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
-   duration_secs:8,aspect_ratio:aspect,resolution:"720p",generate_audio:true
+   duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true
   }});
   if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID."),{status:502});
   await patch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
