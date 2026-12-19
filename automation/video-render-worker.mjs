@@ -131,11 +131,12 @@ async function processOne(){
   if(subtitleText){subtitleFile=path.join(directory,"captions.srt");await fs.writeFile(subtitleFile,subtitleText,"utf8");}
   const musicVolume=Math.max(0,Math.min(1,Number(job.request.music_volume_percent??12)/100));
   const tracks=job.request.track_settings||{},voiceDelay=Math.round(Math.max(0,Number(tracks.voiceover_offset_seconds)||0)*1000),musicDelay=Math.round(Math.max(0,Number(tracks.music_offset_seconds)||0)*1000);
-  if(voiceFile&&musicFile){
-   args.push("-filter_complex","[1:a]adelay="+voiceDelay+"|"+voiceDelay+",apad[voice];[2:a]adelay="+musicDelay+"|"+musicDelay+",volume="+musicVolume+"[bg];[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2,atrim=duration="+duration+"[aout]","-map","0:v:0","-map","[aout]");
-  }else if(voiceFile){args.push("-filter_complex","[1:a]adelay="+voiceDelay+"|"+voiceDelay+",apad,atrim=duration="+duration+"[aout]","-map","0:v:0","-map","[aout]");}
-  else if(musicFile){args.push("-filter_complex","[1:a]adelay="+musicDelay+"|"+musicDelay+",volume="+musicVolume+",atrim=duration="+duration+"[aout]","-map","0:v:0","-map","[aout]");}
-  else args.push("-map","0:v:0","-map","0:a?");
+  const audioInputs=["[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.8[original]"];
+  const mixLabels=["[original]"];let nextAudioInput=1;
+  if(voiceFile){audioInputs.push("["+nextAudioInput+":a]adelay="+voiceDelay+"|"+voiceDelay+",apad,atrim=duration="+duration+"[voice]");mixLabels.push("[voice]");nextAudioInput++;}
+  if(musicFile){audioInputs.push("["+nextAudioInput+":a]adelay="+musicDelay+"|"+musicDelay+",volume="+musicVolume+",atrim=duration="+duration+"[music]");mixLabels.push("[music]");}
+  audioInputs.push(mixLabels.join("")+"amix=inputs="+mixLabels.length+":duration=longest:dropout_transition=2,atrim=duration="+duration+"[aout]");
+  args.push("-filter_complex",audioInputs.join(";"),"-map","0:v:0","-map","[aout]");
   const outputFilters=[];
   if(subtitleFile)outputFilters.push("subtitles="+subtitleFile);
   if(job.request.render_mode==="preview")outputFilters.push("scale='min(640,iw)':-2");
