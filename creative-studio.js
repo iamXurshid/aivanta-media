@@ -22,7 +22,7 @@
     if(clip?.preview_url)clipUi='<video class="scene-video" controls preload="metadata" src="'+esc(clip.preview_url)+'"></video><span class="badge">Clip ready · review</span>';
     else if(clip?.status==="generating")clipUi='<span class="badge">Generating · '+esc(clip.metadata?.render_status||"pending")+'</span><button class="secondary" data-refresh-job="'+esc(clip.metadata?.job_id||"")+'">Check status</button>';
     else if(clip?.status==="failed")clipUi='<span class="badge">Generation failed · '+esc(clip.metadata?.error||"check provider")+'</span><button class="secondary" data-retry-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Retry failed scene</button>';
-    else clipUi='<button data-render-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Generate 8-sec clip ↗</button>';
+    else clipUi='<button data-render-scene="'+esc(a.id)+'" data-scene-number="'+esc(scene.scene_number)+'">Generate '+esc(scene.duration_seconds)+'-sec shot ↗</button>';
     return '<div class="scene"><b>Scene '+esc(scene.scene_number)+' · '+esc(scene.duration_seconds)+' sec planned</b><p>'+esc(scene.visual_description)+'</p><p><b>Voiceover:</b> '+esc(scene.voiceover)+'</p><p><b>Prompt:</b> '+esc(scene.image_or_video_prompt)+'</p><div class="scene-actions">'+clipUi+'</div></div>';
    }).join("")+'</div>'+(plan.scenes.length>20?'<p class="muted">Showing first 20 of '+esc(plan.scenes.length)+' shots. Batch generation covers the complete timeline; review and approve generated clips in the asset list.</p>':'')+batchControls+finalControl:'<p>'+esc(a.prompt)+'</p>';
    const actions=["review","brief"].includes(a.status)?'<div class="asset-actions"><button data-action="approved" data-id="'+esc(a.id)+'">Approve</button><button class="danger" data-action="rejected" data-id="'+esc(a.id)+'">Reject</button></div>':'';
@@ -53,11 +53,11 @@
   const render=e.target.closest("button[data-render-scene]");
   const refresh=e.target.closest("button[data-refresh-job]");
   if(!startBatch&&!pauseBatch&&!resumeBatch&&!retryRender&&!renderVideo&&!retryScene&&!render&&!refresh)return;
-  if((render||retryScene)&&!window.confirm((retryScene?"Retry this previously failed 8-second clip?":"Generate this 8-second video clip?")+" Your connected video provider may charge credits. Only this one scene will be generated."))return;
+  if((render||retryScene)&&!window.confirm((retryScene?"Retry this previously failed video shot?":"Generate this video shot?")+" Your connected video provider may charge credits. Only this one scene will be generated."))return;
   if(renderVideo&&!window.confirm("Assemble the approved scene clips into one MP4? This uses the AIVANTA render worker; the final duration equals the available clips, not necessarily the original planned runtime."))return;
   const batchSize=startBatch?Number($( "assets").querySelector('[data-batch-size="'+startBatch.dataset.startVideoBatch+'"]')?.value||3):0;
   if(startBatch&&(!Number.isInteger(batchSize)||batchSize<1||batchSize>10)){ $("video-status").textContent="Batch size must be between 1 and 10.";return;}
-  if(startBatch&&!window.confirm("Queue up to "+batchSize+" new 8-second video clips? This can consume ElevenLabs credits. AIVANTA will submit one clip every two minutes and stop at this cap."))return;
+  if(startBatch&&!window.confirm("Queue up to "+batchSize+" new 4/8-second video shots? This can consume ElevenLabs credits. AIVANTA will submit one clip every two minutes and stop at this cap."))return;
   const button=startBatch||pauseBatch||resumeBatch||retryRender||renderVideo||retryScene||render||refresh;button.disabled=true;$("video-status").textContent=startBatch?"Queueing capped video batch…":pauseBatch?"Pausing video batch…":resumeBatch?"Resuming video batch…":retryScene?"Retrying failed scene…":render?"Submitting one video scene…":renderVideo?"Queueing final MP4 assembly…":retryRender?"Retrying final MP4 assembly…":"Checking video provider status…";
   try{
    const c=current();
