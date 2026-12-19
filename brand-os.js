@@ -2,7 +2,7 @@
  const db=window.supabase.createClient(window.AIVANTA_SUPABASE_URL,window.AIVANTA_SUPABASE_KEY),$=id=>document.getElementById(id);
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  let session=null,workspaces=[],clients=[];
- async function call(method,body,query=""){const r=await fetch("/.netlify/functions/brand-os"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.error||"Request failed.");return p;}
+ async function call(method,body,query=""){const r=await fetch("/.netlify/functions/brand-os"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const raw=await r.text();let p={};try{p=raw?JSON.parse(raw):{}}catch{}if(!r.ok){const message=p.error||p.message||("Brand OS request failed (HTTP "+r.status+"). "+raw.slice(0,220));throw new Error(message)}return p;}
  function current(){return clients.find(c=>c.id===$("client").value);}
  function renderIdentity(id){
   if(!id){$("identity").innerHTML='<p class="empty">No identity created yet.</p>';return;}
