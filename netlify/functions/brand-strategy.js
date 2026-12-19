@@ -184,7 +184,7 @@ exports.handler = async event => {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
       let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
-      const models=[MODEL,"gemini-3.6-flash","gemini-3.1-flash-lite"];
+      const models=[MODEL,"gemini-3.8-flash"];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
         generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",
