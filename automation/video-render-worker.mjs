@@ -30,6 +30,12 @@ async function supabase(resource,options={}){
 function storageUrl(objectPath){
  return URL_BASE+"/storage/v1/object/"+BUCKET+"/"+objectPath.split("/").map(encodeURIComponent).join("/");
 }
+function probeMedia(file){
+ const raw=execFileSync("ffprobe",["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file],{encoding:"utf8"});
+ const data=JSON.parse(raw),video=(data.streams||[]).find(x=>x.codec_type==="video");
+ if(!video)throw new Error("Scene file has no video stream.");
+ return {duration:Number(data.format?.duration)||8,hasAudio:(data.streams||[]).some(x=>x.codec_type==="audio")};
+}
 async function downloadClip(clip,directory,index){
  if(!clip.storage_path||clip.status!=="approved"||clip.metadata?.media_type!=="video/mp4")throw new Error("A scene clip is missing, unapproved or not MP4: "+clip.id);
  const response=await fetch(storageUrl(clip.storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
@@ -89,20 +95,24 @@ async function processOne(){
   for(let i=0;i<ordered.length;i++){
    const clip=ordered[i],source=await downloadClip(clip,directory,i),edit=edits.get(Number(clip.metadata?.scene_number))||{};
    const trimStart=Math.max(0,Number(edit.trim_start_seconds)||0),trimEnd=Math.max(0,Number(edit.trim_end_seconds)||0);
-   const sourceDuration=Number(clip.metadata?.duration_secs)||8,clipDuration=sourceDuration-trimStart-trimEnd;
+   const probed=probeMedia(source),sourceDuration=probed.duration||Number(clip.metadata?.duration_secs)||8,clipDuration=sourceDuration-trimStart-trimEnd;
    if(clipDuration<0.5)throw new Error("Trim settings leave less than 0.5 seconds in scene "+clip.metadata?.scene_number+".");
    const fade=Math.max(0,Math.min(2,Number(edit.fade_seconds)||0)),output=path.join(directory,"processed-"+String(i+1).padStart(4,"0")+".mp4");
-   const filter=[];
-   if(fade>0){filter.push("fade=t=in:st=0:d="+Math.min(fade,clipDuration/2));filter.push("fade=t=out:st="+Math.max(0,clipDuration-fade)+":d="+Math.min(fade,clipDuration/2));}
-   const ff=["-hide_banner","-y","-ss",String(trimStart),"-i",source,"-t",String(clipDuration)];
-   if(filter.length)ff.push("-vf",filter.join(","));
-   ff.push("-c:a","aac","-b:a","128k","-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p",output);
+   const vertical=/shorts|reels|tiktok/i.test(String(job.request.format||"")),width=vertical?1080:1920,height=vertical?1920:1080;
+   const videoFilters=["scale="+width+":"+height+":force_original_aspect_ratio=decrease","pad="+width+":"+height+":(ow-iw)/2:(oh-ih)/2","setsar=1","fps=30","format=yuv420p"];
+   if(fade>0){videoFilters.push("fade=t=in:st=0:d="+Math.min(fade,clipDuration/2));videoFilters.push("fade=t=out:st="+Math.max(0,clipDuration-fade)+":d="+Math.min(fade,clipDuration/2));}
+   const ff=["-hide_banner","-y","-ss",String(trimStart),"-i",source];
+   if(!probed.hasAudio)ff.push("-f","lavfi","-t",String(clipDuration),"-i","anullsrc=channel_layout=stereo:sample_rate=48000");
+   ff.push("-t",String(clipDuration),"-map","0:v:0");
+   if(probed.hasAudio)ff.push("-map","0:a:0","-af","aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration="+clipDuration);
+   else ff.push("-map","1:a:0");
+   ff.push("-vf",videoFilters.join(","),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-r","30","-c:a","aac","-ar","48000","-ac","2","-b:a","128k","-shortest",output);
    execFileSync("ffmpeg",ff,{stdio:"inherit"});localFiles.push(output);
   }
   const concatFile=path.join(directory,"concat.txt");
   await fs.writeFile(concatFile,localFiles.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\n")+"\n");
   const outputFile=path.join(directory,"final.mp4");
-  const trimmedDuration=ordered.reduce((sum,clip)=>{const edit=edits.get(Number(clip.metadata?.scene_number))||{};return sum+(Number(clip.metadata?.duration_secs)||8)-(Number(edit.trim_start_seconds)||0)-(Number(edit.trim_end_seconds)||0);},0);
+  const trimmedDuration=localFiles.reduce((sum,file)=>sum+probeMedia(file).duration,0);
   const duration=Math.max(1,trimmedDuration||Number(job.request.duration_seconds)||8);
   const args=["-hide_banner","-y","-f","concat","-safe","0","-i",concatFile];
   const voiceFile=await generateVoiceover(job.request.narration_script,directory);
@@ -134,12 +144,11 @@ async function processOne(){
   execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
   if(!stat.size||stat.size>MAX_RENDER_BYTES)throw new Error("Final MP4 is empty or exceeds the 1 GB bucket limit.");
-  const bytes=await fs.readFile(outputFile);
   const objectPath=job.client_id+"/video-renders/"+crypto.randomUUID()+".mp4";
   const upload=await fetch(storageUrl(objectPath),{
    method:"POST",
-   headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","x-upsert":"false"},
-   body:bytes
+   headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","Content-Length":String(stat.size),"x-upsert":"false"},
+   body:fs.createReadStream(outputFile),duplex:"half"
   });
   const uploaded=await upload.json().catch(()=>({}));
   if(!upload.ok)throw new Error(uploaded.message||"Could not upload final MP4 to private storage.");
@@ -150,7 +159,7 @@ async function processOne(){
     metadata:{
      media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,
      render_status:"review",scene_count:ordered.length,
-     duration_seconds:job.request.duration_seconds,render_mode:job.request.render_mode||"final",size_bytes:stat.size,
+     duration_seconds:duration,render_mode:job.request.render_mode||"final",width:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1080:1920,height:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1920:1080,fps:30,size_bytes:stat.size,
      review_required:true
     },
     updated_at:new Date().toISOString()
