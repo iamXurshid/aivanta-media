@@ -124,7 +124,7 @@ exports.handler = async event => {
           try{
             response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
               method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?1400:1200,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}})
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?1400:1200,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
             });
           }catch(e){
             lastMessage=controller.signal.aborted?"Model "+model+" timed out after 11 seconds.":(e.message||lastMessage);
