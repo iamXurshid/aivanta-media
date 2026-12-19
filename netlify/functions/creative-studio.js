@@ -260,7 +260,10 @@ async function saveVideoEdits(clientId,userId,body){
  if(order.length!==scenes.length||new Set(order).size!==scenes.length||order.some(n=>!scenes.some(s=>Number(s.scene_number)===n)))throw Object.assign(new Error("Timeline order must include every shot exactly once."),{status:400});
  const musicVolume=Number(body.music_volume_percent??12);
  if(!Number.isFinite(musicVolume)||musicVolume<0||musicVolume>100)throw Object.assign(new Error("Music volume must be between 0 and 100 percent."),{status:400});
- const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,edited_at:new Date().toISOString()};
+ const suppliedTracks=body.track_settings&&typeof body.track_settings==="object"?body.track_settings:{};
+ const trackSettings={voiceover_offset_seconds:Number(suppliedTracks.voiceover_offset_seconds??plan.track_settings?.voiceover_offset_seconds??0),subtitle_offset_seconds:Number(suppliedTracks.subtitle_offset_seconds??plan.track_settings?.subtitle_offset_seconds??0),music_offset_seconds:Number(suppliedTracks.music_offset_seconds??plan.track_settings?.music_offset_seconds??0)};
+ if(Object.values(trackSettings).some(v=>!Number.isFinite(v)||v<0||v>3600))throw Object.assign(new Error("Track start offsets must be between 0 and 3600 seconds."),{status:400});
+ const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,track_settings:trackSettings,edited_at:new Date().toISOString()};
  await dbPatch("brand_assets",planId,{metadata:{...metadata,video_plan:updatedPlan,editor_version:1},updated_at:new Date().toISOString()});
  await audit(userId,"creative.video_plan.edited","brand_asset",planId,{client_id:clientId,edited_shots:updates.length,music_volume_percent:musicVolume});
  return {ok:true,plan:updatedPlan,message:"Timeline edits saved. They will be used when the final MP4 is rendered."};
@@ -307,6 +310,7 @@ async function createVideoRender(clientId,userId,body){
   }
   subtitleCursor+=effectiveDuration;
  }
+ const trackSettings={voiceover_offset_seconds:Number(plan.track_settings?.voiceover_offset_seconds)||0,subtitle_offset_seconds:Number(plan.track_settings?.subtitle_offset_seconds)||0,music_offset_seconds:Number(plan.track_settings?.music_offset_seconds)||0};
  const musicAssetId=clean(body.music_asset_id,80);
  let musicStoragePath=null;
  if(musicAssetId){
@@ -315,6 +319,7 @@ async function createVideoRender(clientId,userId,body){
   if(!music||!music.storage_path||!["audio/mpeg","audio/wav","audio/x-wav"].includes(music.metadata?.mime_type))throw Object.assign(new Error("Choose an approved MP3/WAV music asset belonging to this client."),{status:400});
   musicStoragePath=music.storage_path;
  }
+ for(const segment of subtitleSegments){segment.start_seconds+=trackSettings.subtitle_offset_seconds;segment.end_seconds+=trackSettings.subtitle_offset_seconds;}
  const title="Final video · "+clean(planAsset.title,120);
  const outputRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_type:"other",title,status:"generating",prompt:"FFmpeg montage assembled from approved scene clips.",
@@ -324,7 +329,7 @@ async function createVideoRender(clientId,userId,body){
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
   idempotency_key:idempotency,
-  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12),render_mode:renderMode,
+  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12),track_settings:trackSettings,render_mode:renderMode,
    scene_edits:orderedScenes.map(scene=>({scene_number:Number(scene.scene_number),trim_start_seconds:Number(scene.trim_start_seconds)||0,trim_end_seconds:Number(scene.trim_end_seconds)||0,fade_seconds:Number(scene.fade_seconds)||0}))},
   created_by:userId
  })});
