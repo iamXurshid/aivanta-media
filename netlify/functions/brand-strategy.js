@@ -36,6 +36,18 @@ const STRATEGY_PARTS = {
   calendar_f:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}}},
   measurement:{required:["kpis","assumptions","first_week_actions"],properties:{kpis:{type:"ARRAY",items:{type:"STRING"}},assumptions:{type:"ARRAY",items:{type:"STRING"}},first_week_actions:{type:"ARRAY",items:{type:"STRING"}}}}
 };
+function parseModelJson(raw) {
+  const text = String(raw || "").trim().replace(/^\uFEFF/, "");
+  if (!text) throw new Error("AI returned an empty response.");
+  const unfenced = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  try { return JSON.parse(unfenced); } catch {}
+  const start = unfenced.indexOf("{");
+  const end = unfenced.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(unfenced.slice(start, end + 1)); } catch {}
+  }
+  throw new Error("AI response was not valid JSON: " + unfenced.slice(0, 180));
+}
 function cleanProfile(input) {
   const p = input && typeof input === "object" && !Array.isArray(input) ? input : {};
   const fields = ["business_name","industry","website","location","description","products_services",
@@ -127,7 +139,10 @@ exports.handler = async event => {
       }
       if(!payload)return json(lastStatus===429?429:503,{error:"AI strategiya bo‘limini yaratib bo‘lmadi. Zaxira modellar ham javob bermadi. Oxirgi xabar: "+lastMessage.slice(0,220)});
       const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
-      let result;try{result=JSON.parse(raw);}catch{return json(502,{error:"AI bo‘limni noto‘g‘ri JSON formatida qaytardi."});}
+      let result;try{result=parseModelJson(raw);}catch(e){
+        console.error("AIVANTA strategy part JSON parse failed:",part,e.message,"finishReason:",payload.candidates?.[0]?.finishReason);
+        return json(502,{error:"AI "+part+" bo‘limini to‘liq JSON formatida qaytarmadi. Qayta urinib ko‘ring."});
+      }
       if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
       return json(200,{part,result,model:usedModel});
     }
@@ -206,7 +221,10 @@ exports.handler = async event => {
       } finally { clearTimeout(timer); }
       const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
       let strategy;
-      try { strategy=JSON.parse(raw); } catch { return json(502,{error:"AI returned an invalid strategy format. Please try again."}); }
+      try { strategy=parseModelJson(raw); } catch(error) {
+        console.error("AIVANTA full strategy JSON parse failed:",error.message,"finishReason:",payload.candidates?.[0]?.finishReason);
+        return json(502,{error:"AI strategiyani to‘liq JSON formatida qaytarmadi. Qayta urinib ko‘ring."});
+      }
       if(!Array.isArray(strategy.calendar_30_days)||strategy.calendar_30_days.length!==30) {
         return json(502,{error:"AI did not return a complete 30-day calendar. Please generate again."});
       }
