@@ -262,7 +262,8 @@ async function saveVideoEdits(clientId,userId,body){
  if(!Number.isFinite(musicVolume)||musicVolume<0||musicVolume>100)throw Object.assign(new Error("Music volume must be between 0 and 100 percent."),{status:400});
  const suppliedTracks=body.track_settings&&typeof body.track_settings==="object"?body.track_settings:{};
  const trackSettings={voiceover_offset_seconds:Number(suppliedTracks.voiceover_offset_seconds??plan.track_settings?.voiceover_offset_seconds??0),subtitle_offset_seconds:Number(suppliedTracks.subtitle_offset_seconds??plan.track_settings?.subtitle_offset_seconds??0),music_offset_seconds:Number(suppliedTracks.music_offset_seconds??plan.track_settings?.music_offset_seconds??0)};
- if(Object.values(trackSettings).some(v=>!Number.isFinite(v)||v<0||v>3600))throw Object.assign(new Error("Track start offsets must be between 0 and 3600 seconds."),{status:400});
+ const timelineDuration=Number(plan.total_duration_seconds)||scenes.reduce((sum,scene)=>sum+(Number(scene.duration_seconds)||8),0);
+ if(Object.values(trackSettings).some(v=>!Number.isFinite(v)||v<0||v>Math.min(3600,timelineDuration)))throw Object.assign(new Error("Track start offsets must be between 0 and the video duration (maximum 3600 seconds)."),{status:400});
  const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,track_settings:trackSettings,edit_revision:(Number(plan.edit_revision)||0)+1,edited_at:new Date().toISOString()};
  await dbPatch("brand_assets",planId,{metadata:{...metadata,video_plan:updatedPlan,editor_version:1},updated_at:new Date().toISOString()});
  await audit(userId,"creative.video_plan.edited","brand_asset",planId,{client_id:clientId,edited_shots:updates.length,music_volume_percent:musicVolume});
