@@ -115,7 +115,7 @@ exports.handler = async event => {
       if(!payload)return json(lastStatus===429?429:503,{error:"AI strategiya bo‘limini yaratib bo‘lmadi: "+lastMessage.slice(0,300)});
       const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
       let result;try{result=JSON.parse(raw);}catch{return json(502,{error:"AI bo‘limni noto‘g‘ri JSON formatida qaytardi."});}
-      if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==10||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
+      if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
       return json(200,{part,result,model:usedModel});
     }
     if (body.action === "save_generated_strategy" && event.httpMethod === "POST") {
