@@ -1,0 +1,25 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const api = fs.readFileSync("netlify/functions/newsroom-integration.js", "utf8");
+const ui = fs.readFileSync("marketing-studio.js", "utf8");
+const html = fs.readFileSync("marketing-studio.html", "utf8");
+const migration = fs.readFileSync("supabase/migrations/202612190001_newsroom_social_imports.sql", "utf8");
+
+assert.match(api, /status=eq\.published/, "only published Newsroom articles may be read");
+assert.match(api, /workspace_members/, "API must check workspace membership");
+assert.match(api, /\["owner", "admin", "editor"\]/, "only editor roles may import");
+assert.match(api, /newsroom_social_imports/, "imports must be tracked");
+assert.match(api, /status: "draft"/, "imported content must remain a draft");
+assert.match(api, /approval_status: "pending"/, "imported content must require approval");
+assert.match(api, /safeUrl\(article\.image_url\)/, "article images must pass HTTPS validation");
+assert.doesNotMatch(api, /marketing-publisher|social_accounts.*POST/, "import must not directly publish");
+assert.match(migration, /unique \(client_id, article_id\)/, "one article import per client");
+assert.match(migration, /unique \(marketing_post_id\)/, "one mapping per draft");
+assert.match(migration, /enable row level security/i, "import ledger must have RLS enabled");
+assert.match(migration, /revoke all on public\.newsroom_social_imports from anon, authenticated/i, "ledger must be server-only");
+assert.match(ui, /newsroom-integration/);
+assert.match(ui, /Import as draft/);
+assert.match(html, /id="newsroom-articles"/);
+assert.match(html, /id="newsroom-search"/);
+console.log("Newsroom integration contract test passed.");
