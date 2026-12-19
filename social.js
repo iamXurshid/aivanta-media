@@ -249,7 +249,8 @@ async function loadFeed(reset=true,force=false){
         const ids=(locals||[]).map(x=>x.user_id);
         query=query.in('author_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']).order('published_at',{ascending:false}).range(state.offset,state.offset+9);
       }else if(feedKey==='for-you'){
-        query=query.order('published_at',{ascending:false}).limit(100);
+        query=query.order('published_at',{ascending:false});
+        if(state.personalizedFeedEnabled)query=query.limit(100);else query=query.range(state.offset,state.offset+9);
       }else{
         query=query.order('published_at',{ascending:false}).range(state.offset,state.offset+9);
       }
