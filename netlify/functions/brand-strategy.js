@@ -124,7 +124,7 @@ exports.handler = async event => {
           try{
             response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
               method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?1400:1200,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?1400:1200,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
             });
           }catch(e){
             lastMessage=controller.signal.aborted?"Model "+model+" timed out after 11 seconds.":(e.message||lastMessage);
@@ -187,7 +187,7 @@ exports.handler = async event => {
       const models=[MODEL,"gemini-3.8-flash"];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
-        generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",
+        generationConfig:{maxOutputTokens:4096,responseMimeType:"application/json",
           responseSchema:{type:"OBJECT",properties:{
             positioning:{type:"STRING"},value_proposition:{type:"STRING"},
             audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}},
