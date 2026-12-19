@@ -16,8 +16,6 @@ on:
       - "netlify/functions/video-batch-worker.js"
       - "netlify/functions/_shared/video-shots.js"
       - "scripts/test-video-shots.js"
-      - "netlify/functions/_shared/video-shots.js"
-      - "scripts/test-video-shots.js"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -41,6 +39,8 @@ on:
       - "creative-studio.js"
       - "supabase/migrations/202612180010_video_generation_batches.sql"
       - "netlify/functions/video-batch-worker.js"
+      - "netlify/functions/_shared/video-shots.js"
+      - "scripts/test-video-shots.js"
       - "automation/video-render-worker.mjs"
       - "marketing-*.html"
       - "marketing-*.js"
@@ -76,6 +76,8 @@ jobs:
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/creative-studio.js
           node --check netlify/functions/video-batch-worker.js
+          node --check netlify/functions/_shared/video-shots.js
+          node scripts/test-video-shots.js
           node --check automation/video-render-worker.mjs
           node --check netlify/functions/sitemap.js
           node --check netlify/functions/_shared/aivanta.js
