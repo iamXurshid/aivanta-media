@@ -1,7 +1,7 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
-const MODEL = process.env.AIVANTA_STRATEGY_MODEL || "gemini-3.5-flash-lite";
+const MODEL = "gemini-3.5-flash-lite";
 
 async function membership(workspaceId, userId, write = false) {
   const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
@@ -114,19 +114,19 @@ exports.handler = async event => {
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=[...new Set([MODEL,"gemini-3.5-flash-lite"])];
+      const models=["gemini-3.5-flash-lite"];
       let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
         try{
-          const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),7200);
+          const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8500);
           let response;
           try{
             response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
               method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.25,maxOutputTokens:part.startsWith("calendar")?1100:850,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?850:650,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
             });
           }catch(e){
-            lastMessage=controller.signal.aborted?"Model "+model+" timed out after 7.2 seconds.":(e.message||lastMessage);
+            lastMessage=controller.signal.aborted?"Model "+model+" timed out after 8.5 seconds.":(e.message||lastMessage);
             lastStatus=504;
             continue;
           }finally{clearTimeout(timer);}
@@ -171,10 +171,10 @@ exports.handler = async event => {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
       let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
-      const models=[...new Set([MODEL,"gemini-3.5-flash-lite"])];
+      const models=["gemini-3.5-flash-lite"];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
-        generationConfig:{temperature:0.35,maxOutputTokens:16384,responseMimeType:"application/json",
+        generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",
           responseSchema:{type:"OBJECT",properties:{
             positioning:{type:"STRING"},value_proposition:{type:"STRING"},
             audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}},
