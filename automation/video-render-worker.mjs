@@ -120,10 +120,11 @@ async function processOne(){
   let subtitleFile=null;
   if(subtitleText){subtitleFile=path.join(directory,"captions.srt");await fs.writeFile(subtitleFile,subtitleText,"utf8");}
   const musicVolume=Math.max(0,Math.min(1,Number(job.request.music_volume_percent??12)/100));
+  const tracks=job.request.track_settings||{},voiceDelay=Math.round(Math.max(0,Number(tracks.voiceover_offset_seconds)||0)*1000),musicDelay=Math.round(Math.max(0,Number(tracks.music_offset_seconds)||0)*1000);
   if(voiceFile&&musicFile){
-   args.push("-filter_complex","[1:a]apad[voice];[2:a]volume="+musicVolume+"[bg];[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2[aout]","-map","0:v:0","-map","[aout]");
-  }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
-  else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume="+musicVolume);}
+   args.push("-filter_complex","[1:a]adelay="+voiceDelay+"|"+voiceDelay+",apad[voice];[2:a]adelay="+musicDelay+"|"+musicDelay+",volume="+musicVolume+"[bg];[voice][bg]amix=inputs=2:duration=longest:dropout_transition=2,atrim=duration="+duration+"[aout]","-map","0:v:0","-map","[aout]");
+  }else if(voiceFile){args.push("-filter_complex","[1:a]adelay="+voiceDelay+"|"+voiceDelay+",apad,atrim=duration="+duration+"[aout]","-map","0:v:0","-map","[aout]");}
+  else if(musicFile){args.push("-filter_complex","[1:a]adelay="+musicDelay+"|"+musicDelay+",volume="+musicVolume+",atrim=duration="+duration+"[aout]","-map","0:v:0","-map","[aout]");}
   else args.push("-map","0:v:0","-map","0:a?");
   const outputFilters=[];
   if(subtitleFile)outputFilters.push("subtitles="+subtitleFile);
