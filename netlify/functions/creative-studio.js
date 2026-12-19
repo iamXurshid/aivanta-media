@@ -285,7 +285,7 @@ async function createVideoRender(clientId,userId,body){
  const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
  if(prior?.length){
   const existing=prior[0];
-  if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A renderMode render already exists for this video plan. Refresh its status instead of creating a duplicate."};
+  if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A render already exists for this video plan. Refresh its status instead of creating a duplicate."};
   throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
  }
  const trimFor=scene=>({start:Math.max(0,Number(scene.trim_start_seconds)||0),end:Math.max(0,Number(scene.trim_end_seconds)||0)});
