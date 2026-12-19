@@ -25,6 +25,37 @@
  $("client").addEventListener("change",loadClient);
  $("new-client").addEventListener("click",async()=>{const name=prompt("New brand / client name");if(!name||name.trim().length<2)return;try{const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");await call("social-account-manager","POST",{action:"create_client",workspace_id:$("workspace").value,name:name.trim(),slug,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"});await loadClients();say("profile-msg","New brand created. Complete its profile.");}catch(e){say("profile-msg",e.message,true);}});
  $("brand-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return say("profile-msg","Create or select a brand first.",true);const b=$("save-profile");b.disabled=true;try{const p=await call("brand-strategy","PATCH",{action:"save_profile",client_id:c.id,profile:readForm()});c.brand_profile=p.profile;profile=p.profile;say("profile-msg",p.message||"Saved.");}catch(x){say("profile-msg",x.message,true);}finally{b.disabled=false;}});
- $("generate").addEventListener("click",async()=>{const c=current();if(!c)return say("strategy-msg","Create or select a brand first.",true);if(!$("business_name").value.trim()||!$("industry").value.trim()||!$("description").value.trim()||!$("target_audience").value.trim())return say("strategy-msg","Fill the required business fields and save the profile first.",true);const b=$("generate");b.disabled=true;say("strategy-msg","AI is building your strategy…");try{await call("brand-strategy","PATCH",{action:"save_profile",client_id:c.id,profile:readForm()});const parts=["positioning","content","campaigns","calendar_a","calendar_b","calendar_c","calendar_d","calendar_e","calendar_f","measurement"];const assembled={};let usedModel=null;for(let i=0;i<parts.length;i++){say("strategy-msg","AI strategiya tayyorlayapti… "+(i+1)+"/"+parts.length);let part;try{part=await call("brand-strategy","POST",{action:"generate_strategy_part",client_id:c.id,part:parts[i]});}catch(err){throw new Error("Strategiya "+(i+1)+"/"+parts.length+" ("+parts[i]+") bosqichida xato: "+err.message);}Object.assign(assembled,part.result||{});usedModel=part.model||usedModel;}assembled.calendar_30_days=[...(assembled.calendar_30_days||[])].sort((a,b)=>Number(a.day)-Number(b.day));if(assembled.calendar_30_days.length!==30)throw new Error("30 kunlik kontent kalendari to‘liq yig‘ilmadi. Qayta urinib ko‘ring.");say("strategy-msg","Strategiya saqlandi, yakuniy bosqich…");const p=await call("brand-strategy","POST",{action:"save_generated_strategy",client_id:c.id,strategy:assembled,model:usedModel});renderStrategy(p.strategy?.strategy||p.strategy);say("strategy-msg",p.message||"Strategy saved.");}catch(x){say("strategy-msg",x.message,true);}finally{b.disabled=false;}});
+ $("generate").addEventListener("click",async()=>{
+  const c=current();if(!c)return say("strategy-msg","Create or select a brand first.",true);
+  if(!$("business_name").value.trim()||!$("industry").value.trim()||!$("description").value.trim()||!$("target_audience").value.trim())return say("strategy-msg","Fill the required business fields and save the profile first.",true);
+  const b=$("generate"),parts=["positioning","content","campaigns","calendar_a","calendar_b","calendar_c","calendar_d","calendar_e","calendar_f","measurement"];
+  const progressKey="aivanta-strategy-progress:"+c.id,profileNow=readForm(),profileSnapshot=JSON.stringify(profileNow);
+  b.disabled=true;
+  try{
+    await call("brand-strategy","PATCH",{action:"save_profile",client_id:c.id,profile:profileNow});
+    c.brand_profile=profileNow;
+    let progress={profileSnapshot,completed:{},model:null};
+    try{const cached=JSON.parse(sessionStorage.getItem(progressKey)||"null");if(cached&&cached.profileSnapshot===profileSnapshot&&cached.completed)progress=cached;}catch{}
+    const assembled={};
+    for(let i=0;i<parts.length;i++){
+      const name=parts[i],saved=progress.completed[name];
+      if(saved&&saved.result){Object.assign(assembled,saved.result);progress.model=saved.model||progress.model;continue;}
+      say("strategy-msg","AI strategiya tayyorlayapti… "+(i+1)+"/"+parts.length+" ("+name+")");
+      let part;
+      try{part=await call("brand-strategy","POST",{action:"generate_strategy_part",client_id:c.id,part:name});}
+      catch(err){try{sessionStorage.setItem(progressKey,JSON.stringify(progress));}catch{}throw new Error("Strategiya "+(i+1)+"/"+parts.length+" ("+name+") bosqichida xato. Qayta bosganda shu joydan davom etadi. "+err.message);}
+      progress.completed[name]={result:part.result||{},model:part.model||null};
+      progress.model=part.model||progress.model;
+      Object.assign(assembled,part.result||{});
+      try{sessionStorage.setItem(progressKey,JSON.stringify(progress));}catch{}
+    }
+    assembled.calendar_30_days=[...(assembled.calendar_30_days||[])].sort((a,b)=>Number(a.day)-Number(b.day));
+    if(assembled.calendar_30_days.length!==30)throw new Error("30 kunlik kontent kalendari to‘liq yig‘ilmadi. Qayta urinib ko‘ring.");
+    say("strategy-msg","Strategiya tayyor. Bazaga saqlanyapti…");
+    const p=await call("brand-strategy","POST",{action:"save_generated_strategy",client_id:c.id,strategy:assembled,model:progress.model});
+    renderStrategy(p.strategy?.strategy||p.strategy);say("strategy-msg",p.message||"Strategy saved.");
+    try{sessionStorage.removeItem(progressKey);}catch{}
+  }catch(x){say("strategy-msg",x.message,true);}finally{b.disabled=false;}
+ });
  boot().catch(e=>{if(!$("app").hidden){say("profile-msg","Brand Strategy yuklash xatosi: "+e.message,true);}else{say("login-msg",e.message,true);}});
 })();
