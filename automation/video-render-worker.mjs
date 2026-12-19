@@ -96,7 +96,7 @@ async function processOne(){
    if(fade>0){filter.push("fade=t=in:st=0:d="+Math.min(fade,clipDuration/2));filter.push("fade=t=out:st="+Math.max(0,clipDuration-fade)+":d="+Math.min(fade,clipDuration/2));}
    const ff=["-hide_banner","-y","-ss",String(trimStart),"-i",source,"-t",String(clipDuration)];
    if(filter.length)ff.push("-vf",filter.join(","));
-   ff.push("-an","-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p",output);
+   ff.push("-c:a","aac","-b:a","128k","-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p",output);
    execFileSync("ffmpeg",ff,{stdio:"inherit"});localFiles.push(output);
   }
   const concatFile=path.join(directory,"concat.txt");
