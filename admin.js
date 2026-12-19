@@ -145,6 +145,7 @@ function navigateAdmin(section){
  const target=section==='videos'?'library':section;
  document.querySelectorAll('[data-admin-nav]').forEach(button=>button.classList.toggle('active',button.dataset.adminNav===section));
  document.querySelectorAll('[data-section]').forEach(panel=>{panel.hidden=panel.dataset.section!==target});
+ if(section==='moderation')loadModeration();
  if(section==='videos')document.querySelector('[data-tab="videos"]')?.click();
  else if(section==='library')document.querySelector('[data-tab="articles"]')?.click();
  const panel=document.querySelector('[data-section="'+target+'"]');
@@ -153,3 +154,12 @@ function navigateAdmin(section){
 document.querySelectorAll('[data-admin-nav]').forEach(button=>button.addEventListener('click',()=>navigateAdmin(button.dataset.adminNav)));
 $('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
 check();
+
+async function loadModeration(){
+ const status=$('moderationStatus')?.value||'open';$('moderationList').innerHTML='<div class="empty">Loading reports…</div>';
+ try{const data=await api('/.netlify/functions/social-moderation?status='+encodeURIComponent(status));const rows=data.reports||[];
+ $('moderationList').innerHTML=rows.map(r=>'<article class="admin-item"><div class="admin-item-main"><h3>'+esc(r.target_type.toUpperCase())+' · '+esc(r.reason)+'</h3><small>Reporter: '+esc(r.reporter?.display_name||'Unknown')+' · '+esc(r.reporter?.username||'')+'</small><small>Target ID: '+esc(r.target_id)+' · '+esc(videoDate(r.created_at))+'</small>'+(r.details?'<p>'+esc(r.details)+'</p>':'')+'</div><div class="admin-item-actions">'+(r.status==='open'?'<button data-report-status="reviewing" data-report-id="'+esc(r.id)+'">Review</button>':'')+(r.status!=='actioned'?'<button data-report-status="actioned" data-report-id="'+esc(r.id)+'">Actioned</button>':'')+(r.status!=='dismissed'?'<button data-report-status="dismissed" data-report-id="'+esc(r.id)+'" class="danger">Dismiss</button>':'')+'</div></article>').join('')||'<div class="empty">No reports in this queue.</div>';
+ $('moderationList').querySelectorAll('[data-report-status]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;try{await api('/.netlify/functions/social-moderation',{method:'PATCH',body:JSON.stringify({report_id:b.dataset.reportId,status:b.dataset.reportStatus})});await loadModeration()}catch(e){msg('moderationMessage',e.message);b.disabled=false}}));
+ }catch(error){$('moderationList').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+}
+$('refreshModeration')?.addEventListener('click',loadModeration);$('moderationStatus')?.addEventListener('change',loadModeration);
