@@ -16,6 +16,19 @@ async function getClient(clientId, userId, write = false) {
   if (!client || !(await membership(client.workspace_id, userId, write))) return null;
   return client;
 }
+const STRATEGY_PARTS = {
+  foundation: {required:["positioning","value_proposition","audience_segments","content_pillars","channel_strategy","campaigns"],properties:{
+    positioning:{type:"STRING"},value_proposition:{type:"STRING"},
+    audience_segments:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},needs:{type:"STRING"},message:{type:"STRING"}},required:["name","needs","message"]}},
+    content_pillars:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},purpose:{type:"STRING"},ideas:{type:"ARRAY",items:{type:"STRING"}}},required:["name","purpose","ideas"]}},
+    channel_strategy:{type:"ARRAY",items:{type:"OBJECT",properties:{channel:{type:"STRING"},role:{type:"STRING"},cadence:{type:"STRING"}},required:["channel","role","cadence"]}},
+    campaigns:{type:"ARRAY",items:{type:"OBJECT",properties:{name:{type:"STRING"},objective:{type:"STRING"},offer:{type:"STRING"},steps:{type:"ARRAY",items:{type:"STRING"}}},required:["name","objective","offer","steps"]}}
+  }},
+  calendar_a:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}},
+  calendar_b:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}},
+  calendar_c:{required:["calendar_30_days"],properties:{calendar_30_days:{type:"ARRAY",items:{type:"OBJECT",properties:{day:{type:"INTEGER"},channel:{type:"STRING"},format:{type:"STRING"},topic:{type:"STRING"},hook:{type:"STRING"},cta:{type:"STRING"},objective:{type:"STRING"}},required:["day","channel","format","topic","hook","cta","objective"]}}},
+  measurement:{required:["kpis","assumptions","first_week_actions"],properties:{kpis:{type:"ARRAY",items:{type:"STRING"}},assumptions:{type:"ARRAY",items:{type:"STRING"}},first_week_actions:{type:"ARRAY",items:{type:"STRING"}}}}
+};
 function cleanProfile(input) {
   const p = input && typeof input === "object" && !Array.isArray(input) ? input : {};
   const fields = ["business_name","industry","website","location","description","products_services",
@@ -69,6 +82,48 @@ exports.handler = async event => {
       });
       await audit(user.id,"marketing.brand_profile.updated","workspace_client",clientId,{fields:Object.keys(profile)});
       return json(200,{profile:rows?.[0]?.brand_profile||profile,message:"Brand profile saved."});
+    }
+    if (body.action === "generate_strategy_part" && event.httpMethod === "POST") {
+      const profile=cleanProfile(client.brand_profile);
+      if (!process.env.GEMINI_API_KEY) return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+      const part=String(body.part||"");
+      const spec=STRATEGY_PARTS[part];
+      if(!spec) return json(400,{error:"Unknown strategy generation part."});
+      const ranges={calendar_a:[1,10],calendar_b:[11,20],calendar_c:[21,30]};
+      const range=ranges[part];
+      const task=part==="foundation"?"Create positioning, value proposition, 3 audience segments, 4 content pillars and a practical channel strategy with 3 campaigns.":
+        range?"Create exactly 10 actionable calendar entries for days "+range[0]+" through "+range[1]+", with varied platform formats, hooks, CTAs and objectives.":
+        "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
+      const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
+      const models=[...new Set([MODEL,"gemini-3.8-flash","gemini-3.7-flash","gemini-3.1-flash-lite"])];
+      let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
+      for(const model of models){
+        try{
+          const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+            method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.3,maxOutputTokens:part.startsWith("calendar")?4096:4096,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+          });
+          const result=await response.json().catch(()=>({}));
+          if(response.ok){payload=result;usedModel=model;break;}
+          lastStatus=response.status;lastMessage=result.error?.message||lastMessage;
+          if(![408,429,500,502,503,504].includes(response.status))return json(502,{error:"AI provider error: "+lastMessage});
+        }catch(e){lastMessage=e.message||lastMessage;}
+      }
+      if(!payload)return json(lastStatus===429?429:503,{error:"AI strategiya bo‘limini yaratib bo‘lmadi: "+lastMessage.slice(0,300)});
+      const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
+      let result;try{result=JSON.parse(raw);}catch{return json(502,{error:"AI bo‘limni noto‘g‘ri JSON formatida qaytardi."});}
+      if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==10||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
+      return json(200,{part,result,model:usedModel});
+    }
+    if (body.action === "save_generated_strategy" && event.httpMethod === "POST") {
+      const profile=cleanProfile(client.brand_profile);
+      const strategy=body.strategy;
+      if(!strategy||!Array.isArray(strategy.calendar_30_days)||strategy.calendar_30_days.length!==30)return json(400,{error:"Complete 30-day strategy is required."});
+      const previous=await rest("marketing_strategies?client_id=eq."+encodeURIComponent(clientId)+"&select=version&order=version.desc&limit=1");
+      const version=Number(previous?.[0]?.version||0)+1;
+      const saved=await rest("marketing_strategies",{method:"POST",body:JSON.stringify({client_id:clientId,version,model:String(body.model||MODEL),strategy,input_snapshot:profile,created_by:user.id})});
+      await audit(user.id,"marketing.strategy.generated","marketing_strategy",saved?.[0]?.id,{client_id:clientId,version,model:body.model||MODEL});
+      return json(201,{strategy:saved?.[0]||{id:null,version,strategy},message:"30-day marketing strategy generated and saved."});
     }
     if (body.action === "generate_strategy" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
