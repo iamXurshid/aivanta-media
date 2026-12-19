@@ -285,24 +285,27 @@ async function createVideoRender(clientId,userId,body){
  const prior=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&operation=eq.video_render&select=id,asset_id,status&limit=1");
  if(prior?.length){
   const existing=prior[0];
-  if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A final render already exists for this video plan. Refresh its status instead of creating a duplicate."};
+  if(existing.status!=="failed")return {asset:{id:existing.asset_id,status:existing.status},job_id:existing.id,message:"A renderMode render already exists for this video plan. Refresh its status instead of creating a duplicate."};
   throw Object.assign(new Error("A failed final render already exists. Use Retry final render to safely requeue it."),{status:409});
  }
- const outputSeconds=ordered.reduce((sum,clip)=>sum+(Number(clip.metadata?.duration_secs)||8),0);
+ const trimFor=scene=>({start:Math.max(0,Number(scene.trim_start_seconds)||0),end:Math.max(0,Number(scene.trim_end_seconds)||0)});
+ const durationFor=(scene,clip)=>Number(clip.metadata?.duration_secs)||Number(scene.duration_seconds)||8;
+ const outputSeconds=orderedScenes.reduce((sum,scene,index)=>{const trim=trimFor(scene),duration=durationFor(scene,ordered[index]),remaining=duration-trim.start-trim.end;if(remaining<0.5)throw Object.assign(new Error("Trim settings leave less than 0.5 seconds in shot "+scene.scene_number+"."),{status:400});return sum+remaining;},0);
  const sceneNarration=orderedScenes.map(x=>clean(x.voiceover,2500)).filter(Boolean).join("\n\n");
  const sectionNarration=(plan.script_outline||[]).map(x=>clean(x.narration,5000)).filter(Boolean).join("\n\n");
  const narrationScript=(sceneNarration||sectionNarration||(plan.source_scenes||[]).map(x=>clean(x.voiceover,5000)).filter(Boolean).join("\n\n")).slice(0,80000);
  const subtitleSegments=[];let subtitleCursor=0;
- for(const section of orderedScenes){
-  const duration=Math.max(1,Number(section.duration_seconds)||1),caption=clean(section.subtitle_text||section.on_screen_text||section.voiceover,500);
+ for(let sceneIndex=0;sceneIndex<orderedScenes.length;sceneIndex++){
+  const section=orderedScenes[sceneIndex],duration=durationFor(section,ordered[sceneIndex]),trim=trimFor(section),effectiveDuration=duration-trim.start-trim.end;
+  const caption=clean(section.subtitle_text||section.on_screen_text||section.voiceover,500);
   if(caption){
    const words=caption.split(/\s+/),lines=[];let line="";
    for(const word of words){if((line+" "+word).trim().length>42&&line){lines.push(line);line=word;}else line=(line+" "+word).trim();}
    if(line)lines.push(line);
    const groups=[];for(let i=0;i<lines.length;i+=2)groups.push(lines.slice(i,i+2).join("\n"));
-   groups.forEach((text,index)=>subtitleSegments.push({start_seconds:subtitleCursor+duration*index/groups.length,end_seconds:Math.min(outputSeconds,subtitleCursor+duration*(index+1)/groups.length),text}));
+   groups.forEach((text,index)=>{const rawStart=duration*index/groups.length,rawEnd=duration*(index+1)/groups.length,start=Math.max(rawStart,trim.start),end=Math.min(rawEnd,duration-trim.end);if(end>start)subtitleSegments.push({start_seconds:subtitleCursor+start-trim.start,end_seconds:subtitleCursor+end-trim.start,text});});
   }
-  subtitleCursor+=duration;
+  subtitleCursor+=effectiveDuration;
  }
  const musicAssetId=clean(body.music_asset_id,80);
  let musicStoragePath=null;
@@ -320,7 +323,7 @@ async function createVideoRender(clientId,userId,body){
  const output=outputRows?.[0];if(!output)throw new Error("Could not create final video asset.");
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
-  idempotency_key:planId+":final-render",
+  idempotency_key:idempotency,
   request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12),render_mode:renderMode,
    scene_edits:orderedScenes.map(scene=>({scene_number:Number(scene.scene_number),trim_start_seconds:Number(scene.trim_start_seconds)||0,trim_end_seconds:Number(scene.trim_end_seconds)||0,fade_seconds:Number(scene.fade_seconds)||0}))},
   created_by:userId
