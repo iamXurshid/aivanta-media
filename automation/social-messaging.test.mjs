@@ -1,4 +1,4 @@
-const fs=require("node:fs");const api=fs.readFileSync("netlify/functions/social-messages.js","utf8");const sql=fs.readFileSync("supabase/migrations/202612190002_social_messaging.sql","utf8");const html=fs.readFileSync("social.html","utf8");const js=fs.readFileSync("social.js","utf8");
+import fs from "node:fs";const api=fs.readFileSync("netlify/functions/social-messages.js","utf8");const sql=fs.readFileSync("supabase/migrations/202612190002_social_messaging.sql","utf8");const html=fs.readFileSync("social.html","utf8");const js=fs.readFileSync("social.js","utf8");
 for(const [name,ok] of Object.entries({
 "authenticated API":api.includes("authenticate(event)"),
 "conversation membership checked":api.includes("isMember(id,user.id)"),
