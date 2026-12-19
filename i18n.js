@@ -779,12 +779,31 @@
     ["Connection status unavailable:","Ulanish holati mavjud emas:","Статус подключения недоступен:"],
     ["YouTube connected successfully:","YouTube muvaffaqiyatli ulandi:","YouTube успешно подключён:"],
     ["Verifying platform token and account permissions…","Platforma tokeni va akkaunt ruxsatlari tekshirilmoqda…","Проверка токена платформы и прав аккаунта…"],
+    ["Headings:","Sarlavhalar:","Заголовки:"],
+    ["Body:","Asosiy matn:","Основной текст:"],
+    ["Accent:","Ajratma:","Акцент:"],
+    ["Symbol:","Belgi:","Символ:"],
+    ["Wordmark:","Matnli logo:","Текстовый логотип:"],
+    ["Lockups","Logo kombinatsiyalari","Варианты логотипа"],
+    ["Clear space","Himoya maydoni","Охранное поле"],
+    ["Photography:","Fotografiya:","Фотография:"],
+    ["Illustration:","Illustratsiya:","Иллюстрация:"],
+    ["Layout:","Joylashuv:","Компоновка:"],
+    ["Iconography:","Ikonografika:","Иконографика:"],
+    ["Motion:","Animatsiya:","Анимация:"],
+    ["Rendering adapter:","Generatsiya xizmati:","Сервис генерации:"],
+    ["not connected","ulanmagan","не подключён"],
+    ["Create a client in Brand Strategy first.","Avval Brand Strategy bo‘limida mijoz yarating.","Сначала создайте клиента в разделе Brand Strategy."],
+    ["Creating your visual identity…","Vizual identitetingiz yaratilmoqda…","Создаём вашу визуальную айдентику…"],
+    ["Signing in…","Tizimga kirilmoqda…","Выполняется вход…"],
+    ["This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","Hozir AI modeliga talab yuqori. Bu vaqtinchalik holat. Iltimos, keyinroq qayta urinib ko‘ring.","Сейчас нагрузка на AI-модель повышена. Обычно это временно. Пожалуйста, попробуйте позже."],
+    ["Unable to generate your brand identity right now. Please try again.","Hozir brand identity yaratib bo‘lmadi. Qayta urinib ko‘ring.","Сейчас не удалось создать айдентику бренда. Попробуйте ещё раз."],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
   const IGNORE = [
     "#feed", "#storiesStrip", "#momentsFeed", "#savedFeed", "#creatorGrid",
-    "#profileView", "#identity", "#strategy", "#assets", "#newsroom-articles",
+    "#profileView", "#strategy", "#newsroom-articles",
     ".user-generated", ".post-content", ".story-content", "[data-no-translate]"
   ].join(",");
 
