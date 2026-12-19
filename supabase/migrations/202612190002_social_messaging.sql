@@ -39,3 +39,5 @@ create policy "participants read messages" on public.social_messages for select 
 -- All writes are server-mediated so a client cannot add arbitrary members or impersonate senders.
 revoke all on public.social_conversations,public.social_conversation_members,public.social_messages from anon,authenticated;
 grant select on public.social_conversations,public.social_conversation_members,public.social_messages to authenticated;
+
+grant all on public.social_conversations,public.social_conversation_members,public.social_messages to service_role;
