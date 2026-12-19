@@ -57,7 +57,7 @@ async function generateVoiceover(script,directory){
  }
  if(files.length===1)return files[0];
  const list=path.join(directory,"voice-concat.txt");
- await fs.writeFile(list,files.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\\n")+"\\n");
+ await fs.writeFile(list,files.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\n")+"\n");
  const output=path.join(directory,"voiceover.mp3");
  execFileSync("ffmpeg",["-hide_banner","-y","-f","concat","-safe","0","-i",list,"-c:a","libmp3lame","-q:a","3",output],{stdio:"inherit"});
  return output;
@@ -110,7 +110,7 @@ async function processOne(){
   }else if(voiceFile){args.push("-map","0:v:0","-map","1:a:0","-af","apad");}
   else if(musicFile){args.push("-map","0:v:0","-map","1:a:0","-af","volume=0.12");}
   else args.push("-map","0:v:0","-map","0:a?");
-  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile.replace(/:/g,"\\\\:");
+  if(subtitleFile)args.push("-vf","subtitles="+subtitleFile.replace(/:/g,"\\:");
   args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
   execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
