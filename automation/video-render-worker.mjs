@@ -30,6 +30,12 @@ async function supabase(resource,options={}){
 function storageUrl(objectPath){
  return URL_BASE+"/storage/v1/object/"+BUCKET+"/"+objectPath.split("/").map(encodeURIComponent).join("/");
 }
+function probeMedia(file){
+ const raw=execFileSync("ffprobe",["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file],{encoding:"utf8"});
+ const data=JSON.parse(raw),video=(data.streams||[]).find(x=>x.codec_type==="video");
+ if(!video)throw new Error("Scene file has no video stream.");
+ return {duration:Number(data.format?.duration)||8,hasAudio:(data.streams||[]).some(x=>x.codec_type==="audio")};
+}
 async function downloadClip(clip,directory,index){
  if(!clip.storage_path||clip.status!=="approved"||clip.metadata?.media_type!=="video/mp4")throw new Error("A scene clip is missing, unapproved or not MP4: "+clip.id);
  const response=await fetch(storageUrl(clip.storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
@@ -39,6 +45,32 @@ async function downloadClip(clip,directory,index){
  const filename=path.join(directory,"scene-"+String(index+1).padStart(4,"0")+".mp4");
  await fs.writeFile(filename,bytes);
  return filename;
+}
+async function generateVoiceover(script,directory){
+ const text=String(script||"").trim();
+ if(!text)return null;
+ if(!process.env.ELEVENLABS_API_KEY||!process.env.AIVANTA_VOICE_ID)throw new Error("Set ELEVENLABS_API_KEY and AIVANTA_VOICE_ID GitHub secrets to render AI narration.");
+ const chunks=[];for(let i=0;i<text.length;i+=4500)chunks.push(text.slice(i,i+4500));
+ const files=[];
+ for(let i=0;i<chunks.length;i++){
+  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(process.env.AIVANTA_VOICE_ID)+"?output_format=mp3_44100_128",{
+   method:"POST",headers:{"xi-api-key":process.env.ELEVENLABS_API_KEY,"Content-Type":"application/json","Accept":"audio/mpeg"},
+   body:JSON.stringify({text:chunks[i],model_id:process.env.AIVANTA_TTS_MODEL||"eleven_multilingual_v2",voice_settings:{stability:0.48,similarity_boost:0.78}})
+  });
+  if(!response.ok)throw new Error("ElevenLabs voiceover failed ("+response.status+"): "+(await response.text()).slice(0,300));
+  const bytes=Buffer.from(await response.arrayBuffer());if(!bytes.length||bytes.length>25*1024*1024)throw new Error("Voiceover chunk is empty or too large.");
+  const file=path.join(directory,"voice-"+String(i+1).padStart(3,"0")+".mp3");await fs.writeFile(file,bytes);files.push(file);
+ }
+ if(files.length===1)return files[0];
+ const list=path.join(directory,"voice-concat.txt");
+ await fs.writeFile(list,files.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\n")+"\n");
+ const output=path.join(directory,"voiceover.mp3");
+ execFileSync("ffmpeg",["-hide_banner","-y","-f","concat","-safe","0","-i",list,"-c:a","libmp3lame","-q:a","3",output],{stdio:"inherit"});
+ return output;
+}
+function makeSrt(segments){
+ const stamp=value=>{const ms=Math.max(0,Math.round(Number(value||0)*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),r=ms%1000;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")+","+String(r).padStart(3,"0")};
+ return (segments||[]).filter(x=>x.text&&Number(x.end_seconds)>Number(x.start_seconds)).map((x,i)=>(i+1)+"\n"+stamp(x.start_seconds)+" --> "+stamp(x.end_seconds)+"\n"+String(x.text).replace(/[\r\n]+/g," ").trim()+"\n").join("\n");
 }
 async function processOne(){
  const jobs=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.queued&select=id,client_id,asset_id,request,created_at&order=created_at.asc&limit=1");
@@ -59,24 +91,65 @@ async function processOne(){
   if(ordered.some(x=>!x))throw new Error("One or more scene clips no longer exist in this client workspace.");
   directory=await fs.mkdtemp(path.join(os.tmpdir(),"aivanta-video-"));
   const localFiles=[];
-  for(let i=0;i<ordered.length;i++)localFiles.push(await downloadClip(ordered[i],directory,i));
+  const edits=new Map((job.request.scene_edits||[]).map(x=>[Number(x.scene_number),x]));
+  for(let i=0;i<ordered.length;i++){
+   const clip=ordered[i],source=await downloadClip(clip,directory,i),edit=edits.get(Number(clip.metadata?.scene_number))||{};
+   const trimStart=Math.max(0,Number(edit.trim_start_seconds)||0),trimEnd=Math.max(0,Number(edit.trim_end_seconds)||0);
+   const probed=probeMedia(source),sourceDuration=probed.duration||Number(clip.metadata?.duration_secs)||8,clipDuration=sourceDuration-trimStart-trimEnd;
+   if(clipDuration<0.5)throw new Error("Trim settings leave less than 0.5 seconds in scene "+clip.metadata?.scene_number+".");
+   const fade=Math.max(0,Math.min(2,Number(edit.fade_seconds)||0)),output=path.join(directory,"processed-"+String(i+1).padStart(4,"0")+".mp4");
+   const vertical=/shorts|reels|tiktok/i.test(String(job.request.format||"")),width=vertical?1080:1920,height=vertical?1920:1080;
+   const videoFilters=["scale="+width+":"+height+":force_original_aspect_ratio=decrease","pad="+width+":"+height+":(ow-iw)/2:(oh-ih)/2","setsar=1","fps=30","format=yuv420p"];
+   if(fade>0){videoFilters.push("fade=t=in:st=0:d="+Math.min(fade,clipDuration/2));videoFilters.push("fade=t=out:st="+Math.max(0,clipDuration-fade)+":d="+Math.min(fade,clipDuration/2));}
+   const ff=["-hide_banner","-y","-ss",String(trimStart),"-i",source];
+   if(!probed.hasAudio)ff.push("-f","lavfi","-t",String(clipDuration),"-i","anullsrc=channel_layout=stereo:sample_rate=48000");
+   ff.push("-t",String(clipDuration),"-map","0:v:0");
+   if(probed.hasAudio)ff.push("-map","0:a:0","-af","aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration="+clipDuration);
+   else ff.push("-map","1:a:0");
+   ff.push("-vf",videoFilters.join(","),"-c:v","libx264","-preset","veryfast","-crf","25","-pix_fmt","yuv420p","-r","30","-c:a","aac","-ar","48000","-ac","2","-b:a","128k","-shortest",output);
+   execFileSync("ffmpeg",ff,{stdio:"inherit"});localFiles.push(output);
+  }
   const concatFile=path.join(directory,"concat.txt");
   await fs.writeFile(concatFile,localFiles.map(file=>"file '"+file.replace(/'/g,"'\\''")+"'").join("\n")+"\n");
   const outputFile=path.join(directory,"final.mp4");
-  execFileSync("ffmpeg",[
-   "-hide_banner","-y","-f","concat","-safe","0","-i",concatFile,
-   "-c:v","libx264","-preset","veryfast","-crf","25",
-   "-pix_fmt","yuv420p","-c:a","aac","-b:a","128k",
-   "-movflags","+faststart",outputFile
-  ],{stdio:"inherit"});
+  const trimmedDuration=localFiles.reduce((sum,file)=>sum+probeMedia(file).duration,0);
+  const duration=Math.max(1,trimmedDuration||Number(job.request.duration_seconds)||8);
+  const args=["-hide_banner","-y","-f","concat","-safe","0","-i",concatFile];
+  const voiceFile=await generateVoiceover(job.request.narration_script,directory);
+  if(voiceFile)args.push("-i",voiceFile);
+  let musicFile=null;
+  if(job.request.music_storage_path){
+   if(!/^[0-9a-f-]{36}\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
+   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+   if(!musicResponse.ok)throw new Error("Could not download approved background music.");
+   const musicBytes=Buffer.from(await musicResponse.arrayBuffer());if(!musicBytes.length||musicBytes.length>100*1024*1024)throw new Error("Music track is empty or exceeds 100 MB.");
+   musicFile=path.join(directory,"background-music"+(job.request.music_storage_path.toLowerCase().endsWith(".wav")?".wav":".mp3"));await fs.writeFile(musicFile,musicBytes);
+   args.push("-stream_loop","-1","-i",musicFile);
+  }
+  const subtitleText=makeSrt(job.request.subtitle_segments);
+  let subtitleFile=null;
+  if(subtitleText){subtitleFile=path.join(directory,"captions.srt");await fs.writeFile(subtitleFile,subtitleText,"utf8");}
+  const musicVolume=Math.max(0,Math.min(1,Number(job.request.music_volume_percent??12)/100));
+  const tracks=job.request.track_settings||{},voiceDelay=Math.round(Math.max(0,Number(tracks.voiceover_offset_seconds)||0)*1000),musicDelay=Math.round(Math.max(0,Number(tracks.music_offset_seconds)||0)*1000);
+  const audioInputs=["[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.8[original]"];
+  const mixLabels=["[original]"];let nextAudioInput=1;
+  if(voiceFile){audioInputs.push("["+nextAudioInput+":a]adelay="+voiceDelay+"|"+voiceDelay+",apad,atrim=duration="+duration+"[voice]");mixLabels.push("[voice]");nextAudioInput++;}
+  if(musicFile){audioInputs.push("["+nextAudioInput+":a]adelay="+musicDelay+"|"+musicDelay+",volume="+musicVolume+",atrim=duration="+duration+"[music]");mixLabels.push("[music]");}
+  audioInputs.push(mixLabels.join("")+"amix=inputs="+mixLabels.length+":duration=longest:dropout_transition=2,atrim=duration="+duration+"[aout]");
+  args.push("-filter_complex",audioInputs.join(";"),"-map","0:v:0","-map","[aout]");
+  const outputFilters=[];
+  if(subtitleFile)outputFilters.push("subtitles="+subtitleFile);
+  if(job.request.render_mode==="preview")outputFilters.push("scale='min(640,iw)':-2");
+  if(outputFilters.length)args.push("-vf",outputFilters.join(","));
+  args.push("-t",String(duration),"-c:v","libx264","-preset","veryfast","-crf",job.request.render_mode==="preview"?"32":"25","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",outputFile);
+  execFileSync("ffmpeg",args,{stdio:"inherit"});
   const stat=await fs.stat(outputFile);
   if(!stat.size||stat.size>MAX_RENDER_BYTES)throw new Error("Final MP4 is empty or exceeds the 1 GB bucket limit.");
-  const bytes=await fs.readFile(outputFile);
   const objectPath=job.client_id+"/video-renders/"+crypto.randomUUID()+".mp4";
   const upload=await fetch(storageUrl(objectPath),{
    method:"POST",
-   headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","x-upsert":"false"},
-   body:bytes
+   headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","Content-Length":String(stat.size),"x-upsert":"false"},
+   body:fs.createReadStream(outputFile),duplex:"half"
   });
   const uploaded=await upload.json().catch(()=>({}));
   if(!upload.ok)throw new Error(uploaded.message||"Could not upload final MP4 to private storage.");
@@ -87,7 +160,7 @@ async function processOne(){
     metadata:{
      media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,
      render_status:"review",scene_count:ordered.length,
-     duration_seconds:job.request.duration_seconds,size_bytes:stat.size,
+     duration_seconds:duration,render_mode:job.request.render_mode||"final",edit_revision:Number(job.request.edit_revision)||0,width:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1080:1920,height:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1920:1080,fps:30,size_bytes:stat.size,
      review_required:true
     },
     updated_at:new Date().toISOString()

@@ -1,0 +1,33 @@
+name: AIVANTA Newsroom Integration Quality
+on:
+  pull_request:
+    paths:
+      - "netlify/functions/newsroom-integration.js"
+      - "marketing-studio.js"
+      - "marketing-studio.html"
+      - "supabase/migrations/202612190001_newsroom_social_imports.sql"
+      - "automation/newsroom-integration.test.mjs"
+      - ".github/workflows/newsroom-integration-quality.yml"
+  push:
+    branches: [feat/long-video-shot-expansion]
+    paths:
+      - "netlify/functions/newsroom-integration.js"
+      - "marketing-studio.js"
+      - "marketing-studio.html"
+      - "supabase/migrations/202612190001_newsroom_social_imports.sql"
+      - "automation/newsroom-integration.test.mjs"
+      - ".github/workflows/newsroom-integration-quality.yml"
+jobs:
+  newsroom-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check integration API syntax
+        run: node --check netlify/functions/newsroom-integration.js
+      - name: Check Marketing Studio syntax
+        run: node --check marketing-studio.js
+      - name: Verify import safety contract
+        run: node automation/newsroom-integration.test.mjs

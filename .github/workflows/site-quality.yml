@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "i18n.js"
       - "brand-strategy.html"
       - "brand-strategy.js"
       - "brand-os.html"
@@ -13,7 +14,10 @@ on:
       - "supabase/migrations/202612180008_video_scene_engine.sql"
       - "supabase/migrations/202612180009_video_render_queue.sql"
       - "supabase/migrations/202612180010_video_generation_batches.sql"
+      - "supabase/migrations/202612180012_audio_assets.sql"
       - "netlify/functions/video-batch-worker.js"
+      - "netlify/functions/_shared/video-shots.js"
+      - "scripts/test-video-shots.js"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -30,6 +34,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "i18n.js"
       - "brand-strategy.html"
       - "brand-os.html"
       - "brand-os.js"
@@ -37,6 +42,8 @@ on:
       - "creative-studio.js"
       - "supabase/migrations/202612180010_video_generation_batches.sql"
       - "netlify/functions/video-batch-worker.js"
+      - "netlify/functions/_shared/video-shots.js"
+      - "scripts/test-video-shots.js"
       - "automation/video-render-worker.mjs"
       - "marketing-*.html"
       - "marketing-*.js"
@@ -60,6 +67,7 @@ jobs:
           node-version: 22
       - name: Check Marketing OS browser JavaScript
         run: |
+          node --check i18n.js
           node --check brand-strategy.js
           node --check brand-os.js
           node --check creative-studio.js
@@ -72,6 +80,8 @@ jobs:
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/creative-studio.js
           node --check netlify/functions/video-batch-worker.js
+          node --check netlify/functions/_shared/video-shots.js
+          node scripts/test-video-shots.js
           node --check automation/video-render-worker.mjs
           node --check netlify/functions/sitemap.js
           node --check netlify/functions/_shared/aivanta.js
@@ -81,6 +91,8 @@ jobs:
       - name: Check marketing homepage and routes
         run: |
           grep -q 'AIVANTA — Your AI Marketing Team' index.html
+          grep -q 'src="/i18n.js"' index.html
+          grep -q 'lang="uz"' index.html
           grep -q 'creative-studio.html' index.html
           grep -q 'marketing-connections.html' index.html
           grep -q 'marketing-studio.html' index.html

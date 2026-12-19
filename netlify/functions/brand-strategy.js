@@ -79,6 +79,7 @@ exports.handler = async event => {
         "Use the supplied business profile as source of truth. Clearly label assumptions and recommend low-cost tests.",
         "Create a 30-day calendar with one actionable item per day, platform-specific content formats, a hook, CTA and objective.",
         "Keep the plan realistic for the stated budget, location, language and channels.",
+        "Write every human-readable strategy field in the requested content language: "+(profile.language||"Uzbek")+". Keep JSON property names and schema keys in English.",
         "Business profile:",JSON.stringify(profile)
       ].join("\n\n");
       const controller=new AbortController();

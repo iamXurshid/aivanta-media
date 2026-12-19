@@ -2,7 +2,7 @@
 
 AIVANTA is building an affordable AI-powered marketing workspace that automates the repeatable work of a marketing agency for solo founders, creators, local businesses and agencies.
 
-The current product focus is **marketing operations only**. The public newsroom/news website and its scheduled publishing pipelines are paused. Their source code is retained for possible future reuse, but they are not part of the active product.
+The current product focus is **marketing operations only**. The public Newsroom ingestion and scheduled publishing pipelines remain paused. The active Marketing Studio now includes a secure import bridge for existing published Newsroom articles; importing creates a draft and never publishes automatically.
 
 ## Product direction
 
@@ -18,14 +18,14 @@ AIVANTA brings the marketing workflow into one client-scoped workspace:
 
 ## Current implementation
 
-- `/creative-studio.html`: AI image generation, timed video storyboards, individual scene-clip generation and asset review.
+- `/creative-studio.html`: AI image generation, timed video storyboards, individual scene-clip generation and asset review.\n- `/marketing-studio.html`: imports published Newsroom stories into a selected client's Marketing Studio as review-required drafts.\n- `netlify/functions/newsroom-integration.js`: workspace-membership protected, published-only Newsroom reader and idempotent draft importer.\n- `202612190001_newsroom_social_imports.sql`: per-client article import ledger preventing duplicate drafts.
 - `netlify/functions/creative-studio.js`: Gemini image generation plus asynchronous ElevenLabs Video API jobs; completed MP4 scene clips are stored privately with signed previews.
 - `202612180007_creative_production.sql`: private creative bucket and job ledger.
 - `202612180008_video_scene_engine.sql`: provider task IDs, idempotency fields and private MP4 storage support.
 - `202612180009_video_render_queue.sql`: final MP4 render queue and 1 GB storage limit.
 - `202612180010_video_generation_batches.sql` and `netlify/functions/video-batch-worker.js`: capped batches of 1–10 clips; Netlify Scheduled Function submits one paid clip every two minutes on published deploys and supports pause/resume.
 
-Image model defaults to `gemini-3.1-flash-image` (`AIVANTA_IMAGE_MODEL` can override it). Text generation defaults to `gemini-3.8-flash` (`AIVANTA_STRATEGY_MODEL` can override it). Scene video generation uses `veo-3.1-fast-generate-001` through ElevenLabs; configure `ELEVENLABS_API_KEY` and optionally `AIVANTA_VIDEO_MODEL` server-side. Each batch requires explicit confirmation and caps the number of paid clips at 1–10; one scene is submitted every two minutes. This is a clip-count ceiling, not a fixed dollar cap. Automatic generation of every scene in a long storyboard, voiceover tracks, subtitles and music mixing are not implemented yet. Final MP4 assembly is supported after all scene clips are generated and approved; its duration equals the number of 8-second clips.
+Image model defaults to `gemini-3.1-flash-image` (`AIVANTA_IMAGE_MODEL` can override it). Text generation defaults to `gemini-3.8-flash` (`AIVANTA_STRATEGY_MODEL` can override it). Scene video generation uses `veo-3.1-fast-generate-001` through ElevenLabs; configure `ELEVENLABS_API_KEY` and optionally `AIVANTA_VIDEO_MODEL` server-side. Each batch requires explicit confirmation and caps the number of paid clips at 1–10; one scene is submitted every two minutes. This is a clip-count ceiling, not a fixed dollar cap. Long storyboards expand into exact 4/8-second shots; generation is intentionally dispatched in user-confirmed batches of up to 10 paid clips (one submission every two minutes), rather than silently generating every scene. After all clips are approved, final MP4 assembly supports AI narration, timed/burned subtitles, approved background music, independently offset voiceover/subtitle/music tracks, trim/fade edits and saved shot ordering. Render duration is calculated from the trimmed source clips.
 
 ## Current implementation
 
@@ -65,6 +65,7 @@ Apply migrations in order, after the existing AIVANTA core migration:
 7. `202612180008_video_scene_engine.sql`
 8. `202612180009_video_render_queue.sql`
 9. `202612180010_video_generation_batches.sql`
+10. `202612180012_audio_assets.sql`
 
 Server-only Netlify variables:
 
@@ -89,3 +90,18 @@ Never expose service-role, provider or encryption keys in browser code or commit
 ## Deployment status
 
 A pull request is the current delivery vehicle. Do not treat the Marketing OS as deployed until the PR is merged, Netlify has deployed it, migrations have been applied, and real test accounts have passed connection and publishing tests.
+
+
+### Long-form video shot expansion
+
+Creative Studio now keeps the AI-generated storyboard compact (up to 40 narrative scenes) and deterministically expands it into provider-sized shots. Each shot is 8 seconds, with a final 4-second shot when needed, so requested runtimes from 1 to 60 minutes map to an exact clip timeline (for example, 50 minutes = 375 shots). Shot metadata includes sequential shot number, source narrative scene, shot index and exact timeline boundaries. Direct generation and capped batches use each shot's 4/8-second duration; final render duration is calculated from approved clip metadata. The UI previews the first 20 timeline shots to avoid rendering hundreds of scene cards at once. The batch remains capped at 10 paid shots and dispatches one shot every two minutes.
+
+
+### Video post-production: narration, captions and soundtrack
+
+Final FFmpeg assembly can generate narration from the storyboard script using ElevenLabs TTS, create and burn timed SRT captions, and optionally mix a client-approved MP3/WAV music asset at the user-selected background volume. Creative Studio saves timeline order for the first 20 visible shots, per-shot narration and subtitle text, and soundtrack level. The timeline editor saves the order of the first 20 visible shots, narration, subtitle text, trim-in/trim-out, per-shot fade and music level. A no-cost in-browser timeline preview plays approved clips in saved order without creating another provider job. Editors can drag-and-drop the first 20 shots, retain numeric order controls, and preview an individual approved shot. Low-resolution FFmpeg preview and full-quality final render are separate modes. Configure GitHub Actions secrets `ELEVENLABS_API_KEY` and `AIVANTA_VOICE_ID`; optional model override `AIVANTA_TTS_MODEL`. Background music can be uploaded from Creative Studio (MP3/WAV, max 3 MB), is saved privately and must be approved before use. The migration `202612180012_audio_assets.sql` expands allowed bucket MIME types.
+
+
+### Video editor completion scope
+
+The timeline has VIDEO, VOICEOVER, SUBTITLES and MUSIC lanes. Voiceover, subtitle and music start offsets are independently editable and checked against the project runtime; music volume is independently adjustable. Shot trim-in/trim-out, fade-to-black, first-20-shot drag ordering, numeric order fallback, individual shot preview and sequential browser preview are supported. The browser preview honors shot trim points. Final export normalizes all clips to a consistent 30 fps H.264/AAC stereo stream (including silent audio for clips without an audio stream), preserves original scene audio, and mixes voiceover/music. Shorts/Reels/TikTok export at 1080×1920; long-form exports at 1920×1080. Render outputs are revisioned so saving edits enables a fresh render. The FFmpeg smoke test runs in pull-request CI; it does not replace a live provider/Supabase end-to-end test.
