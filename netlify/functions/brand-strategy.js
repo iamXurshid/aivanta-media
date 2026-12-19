@@ -67,7 +67,7 @@ function cleanProfile(input) {
 }
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
-  if (!["GET","POST","PATCH"].includes(event.httpMethod)) return json(405,{error:"Method not allowed."});
+  if (!["GET","POST","PATCH","DELETE"].includes(event.httpMethod)) return json(405,{error:"Method not allowed."});
   try {
     const auth = await authenticate(event);
     if (auth.error) return auth.error;
@@ -94,6 +94,11 @@ exports.handler = async event => {
     const client=await getClient(clientId,user.id,true);
     if (!client) return json(403,{error:"Client access denied. Editor role or higher is required."});
 
+    if (body.action === "clear_strategy_history" && event.httpMethod === "DELETE") {
+      const deleted = await rest("marketing_strategies?client_id=eq." + encodeURIComponent(clientId), { method: "DELETE" });
+      await audit(user.id, "marketing.strategy.history_cleared", "workspace_client", clientId, { scope: "marketing_strategies_only" });
+      return json(200, { ok: true, message: "Saved strategy history cleared. Brand profile preserved." });
+    }
     if (body.action === "save_profile" && event.httpMethod === "PATCH") {
       const profile=cleanProfile(body.profile);
       const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(clientId),{
@@ -163,7 +168,7 @@ exports.handler = async event => {
     if (body.action === "save_generated_strategy" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
       const strategy=body.strategy;
-      if(!strategy||!Array.isArray(strategy.calendar_30_days)||strategy.calendar_30_days.length!==30)return json(400,{error:"Complete 30-day strategy is required."});
+      if(!strategy||!Array.isArray(strategy.calendar_30_days)||strategy.calendar_30_days.length!==30||new Set(strategy.calendar_30_days.map(x=>Number(x?.day))).size!==30||strategy.calendar_30_days.some((x,i)=>!x||Number(x.day)<1||Number(x.day)>30)||Array.from({length:30},(_,i)=>i+1).some(day=>!strategy.calendar_30_days.some(x=>Number(x.day)===day)))return json(400,{error:"Complete calendar with unique days 1–30 is required."});
       const previous=await rest("marketing_strategies?client_id=eq."+encodeURIComponent(clientId)+"&select=version&order=version.desc&limit=1");
       const version=Number(previous?.[0]?.version||0)+1;
       const saved=await rest("marketing_strategies",{method:"POST",body:JSON.stringify({client_id:clientId,version,model:String(body.model||MODEL),strategy,input_snapshot:profile,created_by:user.id})});
