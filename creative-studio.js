@@ -12,7 +12,7 @@
   const clips=assets.filter(x=>x.metadata?.parent_asset_id);
   $("assets").innerHTML=assets.length?assets.map(a=>{
    const plan=a.metadata?.video_plan,preview=a.preview_url;
-   const finalVideo=clips.find(x=>x.metadata?.parent_asset_id===a.id&&!x.metadata?.scene_number);
+   const finalVideo=clips.find(x=>x.metadata?.parent_asset_id===a.id&&!x.metadata?.scene_number&&x.metadata?.render_mode!=="preview");
    const batch=(batches||[]).find(x=>x.plan_asset_id===a.id);
    const readyForRender=plan&&plan.scenes.length>0&&plan.scenes.every(scene=>clips.some(x=>x.metadata?.parent_asset_id===a.id&&Number(x.metadata?.scene_number)===Number(scene.scene_number)&&x.status==="approved"&&x.storage_path));
    const finalControl=finalVideo? (finalVideo.status==="generating"?'<p class="badge">Final MP4 render queued</p>':finalVideo.status==="review"?'<p class="badge">Final MP4 ready for review</p>':'<p class="badge">Final render: '+esc(finalVideo.status)+'</p>'+(finalVideo.status==="failed"?'<button class="secondary" data-retry-render-job="'+esc(finalVideo.metadata?.job_id||"")+'">Retry final render</button>':'')) : (readyForRender?'<div class="render-actions"><button class="secondary" data-render-video="'+esc(a.id)+'" data-render-mode="preview">Render preview ↗</button><button data-render-video="'+esc(a.id)+'" data-render-mode="final">Render final MP4 ↗</button></div>':'<p class="muted">Approve one clip for every scene to enable final MP4 rendering.</p>');
