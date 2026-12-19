@@ -615,7 +615,7 @@
     } else {
       ["aria-label", "title", "content"].forEach(attr => {
         const saved = originalAttributes.get(element) || {};
-        if (!(attr in saved)) saved[attr] = element.getAttribute(attr);
+        if (!(attr in saved) || (saved[attr] === null && element.getAttribute(attr) !== null)) saved[attr] = element.getAttribute(attr);
         originalAttributes.set(element, saved);
         const value = saved[attr];
         if (value && DICTIONARY[normalize(value)]) {
@@ -636,6 +636,7 @@
     if (!document.body) return;
     document.documentElement.lang = language;
     translateElement(document.body);
+    document.querySelectorAll("meta[content]").forEach(translateElement);
     const title = document.querySelector("title");
     if (title) {
       const raw = title.getAttribute("data-i18n-source") || title.textContent;
