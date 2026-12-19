@@ -149,8 +149,9 @@ exports.handler = async event => {
     }
     return json(400,{error:"Unsupported action."});
   } catch(error) {
-    console.error("AIVANTA brand strategy error:",error.message);
+    console.error("AIVANTA brand strategy error:",error.stack||error.message);
     const status=error.status&&error.status<500?error.status:500;
-    return json(status,{error:status<500?error.message:"Could not complete the brand strategy request."});
+    const safeMessage=String(error.message||"Unexpected server error.").slice(0,500);
+    return json(status,{error:status<500?safeMessage:"Strategy backend error: "+safeMessage});
   }
 };
