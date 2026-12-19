@@ -44,37 +44,42 @@
    const c=current(),brand=(c?.brand_profile?.business_name||$("business_name").value.trim()||c?.name||"AIVANTA Client").trim();
    const meta=[c?.brand_profile?.industry||$("industry").value, c?.brand_profile?.location||$("location").value, c?.brand_profile?.monthly_budget||$("monthly_budget").value].filter(Boolean).map(esc).join(" · ");
    report=document.createElement("div");
-   report.style.cssText="position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#171629;z-index:-1;";
+   report.style.cssText="position:absolute;left:-12000px;top:0;width:718px;background:#fff;color:#171629;z-index:-1;";
    const content=$("strategy").cloneNode(true);
    report.innerHTML=`<style>
-    #aivanta-pdf{font-family:Arial,Helvetica,sans-serif;color:#171629;background:#fff;padding:42px 48px;width:794px;box-sizing:border-box;font-size:12px;line-height:1.55}
-    #aivanta-pdf .cover{padding:8px 0 28px;border-bottom:3px solid #8b5cf6;margin-bottom:24px}
-    #aivanta-pdf .logo{font-size:27px;font-weight:900;letter-spacing:-1.2px;color:#171629}
+    *,*::before,*::after{box-sizing:border-box}
+    #aivanta-pdf{font-family:Arial,Helvetica,sans-serif;color:#202033;background:#fff;width:718px;padding:26px 30px;font-size:10.5px;line-height:1.42;overflow:visible}
+    #aivanta-pdf .cover{padding:0 0 17px;border-bottom:2px solid #8b5cf6;margin:0 0 14px}
+    #aivanta-pdf .logo{font-size:23px;font-weight:900;letter-spacing:-1px;color:#171629;line-height:1.1}
     #aivanta-pdf .logo span{color:#8b5cf6}
-    #aivanta-pdf .eyebrow{font-size:9px;letter-spacing:2.5px;font-weight:800;color:#7657d8;margin-top:28px}
-    #aivanta-pdf h1{font-size:30px;line-height:1.15;margin:9px 0;color:#171629}
-    #aivanta-pdf .meta{color:#66647a;font-size:11px;margin-top:8px}
-    #aivanta-pdf .generated{color:#777;font-size:10px;margin-top:15px}
-    #aivanta-pdf .strategy-section{border-top:1px solid #e5e2ef;padding:15px 0;break-inside:auto}
-    #aivanta-pdf h3{font-size:16px;color:#4f36a8;margin:0 0 9px;break-after:avoid}
-    #aivanta-pdf p,#aivanta-pdf li{color:#343247;line-height:1.55}
+    #aivanta-pdf .eyebrow{font-size:8px;letter-spacing:1.7px;font-weight:800;color:#7657d8;margin-top:17px}
+    #aivanta-pdf h1{font-size:25px;line-height:1.12;margin:6px 0;color:#171629}
+    #aivanta-pdf .meta{color:#66647a;font-size:9px;margin-top:6px}
+    #aivanta-pdf .generated{color:#777;font-size:8px;margin-top:8px}
+    #aivanta-pdf main{display:block;width:100%;margin:0;padding:0}
+    #aivanta-pdf .strategy-section{border-top:1px solid #e8e6ef;padding:10px 0 8px;margin:0;break-inside:auto;page-break-inside:auto;width:100%}
+    #aivanta-pdf h3{font-size:13px;line-height:1.2;color:#5137a8;margin:0 0 6px;padding:0;break-after:avoid;page-break-after:avoid}
+    #aivanta-pdf p{color:#343247;line-height:1.42;margin:3px 0 6px;overflow-wrap:anywhere}
+    #aivanta-pdf li{color:#343247;line-height:1.4;margin:0 0 3px;overflow-wrap:anywhere}
     #aivanta-pdf b{color:#292343}
-    #aivanta-pdf ul,#aivanta-pdf ol{padding-left:20px}
-    #aivanta-pdf .calendar-row{padding:10px 0;border-bottom:1px solid #eceaf3;break-inside:avoid}
-    #aivanta-pdf .calendar-row> b{color:#6d4bd1}
-    #aivanta-pdf .calendar-row p{margin:5px 0}
-    #aivanta-pdf .footer{border-top:1px solid #e5e2ef;margin-top:26px;padding-top:12px;color:#858197;font-size:9px}
+    #aivanta-pdf ul,#aivanta-pdf ol{padding-left:16px;margin:4px 0 8px}
+    #aivanta-pdf .calendar-row{padding:7px 0 6px;margin:0;border-bottom:1px solid #eeedf3;break-inside:auto;page-break-inside:auto;width:100%}
+    #aivanta-pdf .calendar-row> b{display:block;color:#6545c4;font-size:9.5px;line-height:1.3;margin-bottom:3px}
+    #aivanta-pdf .calendar-row p{margin:2px 0 4px}
+    #aivanta-pdf .footer{border-top:1px solid #e5e2ef;margin-top:14px;padding-top:7px;color:#858197;font-size:8px}
+    #aivanta-pdf br{line-height:1.25}
    </style><article id="aivanta-pdf"><header class="cover"><div class="logo">AI<span>VANTA</span></div><div class="eyebrow">MARKETING OS · STRATEGY REPORT</div><h1>${esc(brand)}<br>30-Day Marketing Strategy</h1><div class="meta">${meta||"Brand growth blueprint"}</div><div class="generated">Prepared by AIVANTA · ${new Date().toLocaleDateString()}</div></header><main></main><footer class="footer">AIVANTA · AI-powered marketing strategy · Confidential client document</footer></article>`;
-   report.querySelector("main").append(...Array.from(content.childNodes).map(n=>n.cloneNode(true)));
+   const main=report.querySelector("main");
+   main.append(...Array.from(content.childNodes).map(n=>n.cloneNode(true)));
    document.body.appendChild(report);
    const element=report.querySelector("#aivanta-pdf");
    await window.html2pdf().set({
-    margin:[10,10,12,10],
+    margin:[7,7,8,7],
     filename:(brand.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"aivanta")+"-30-day-marketing-strategy.pdf",
-    image:{type:"jpeg",quality:0.96},
-    html2canvas:{scale:1.7,useCORS:true,backgroundColor:"#ffffff",logging:false},
-    jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
-    pagebreak:{mode:["css","legacy"],avoid:[".calendar-row","h3"]}
+    image:{type:"jpeg",quality:0.98},
+    html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",logging:false,windowWidth:718,scrollX:0,scrollY:0},
+    jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},
+    pagebreak:{mode:["css","legacy"],avoid:["h3"]}
    }).from(element).save();
    say("strategy-msg","PDF muvaffaqiyatli yuklandi.");
   }catch(e){say("strategy-msg","PDF yaratishda xato: "+e.message,true);}
