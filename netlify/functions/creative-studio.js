@@ -325,20 +325,20 @@ async function createVideoRender(clientId,userId,body){
  const title="Final video · "+clean(planAsset.title,120);
  const outputRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_type:"other",title,status:"generating",prompt:"FFmpeg montage assembled from approved scene clips.",
-  provider:"ffmpeg",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds}
+  provider:"ffmpeg",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,edit_revision:revision}
  })});
  const output=outputRows?.[0];if(!output)throw new Error("Could not create final video asset.");
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_id:output.id,parent_asset_id:planId,operation:"video_render",status:"queued",provider:"ffmpeg",model:"ffmpeg-libx264",
   idempotency_key:idempotency,
-  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12),track_settings:trackSettings,render_mode:renderMode,
+  request:{parent_asset_id:planId,clip_asset_ids:ordered.map(x=>x.id),scene_count:ordered.length,duration_seconds:outputSeconds,edit_revision:revision,format:clean(plan.format,80),narration_script:narrationScript,subtitle_segments:subtitleSegments,music_storage_path:musicStoragePath,music_volume_percent:Number(plan.music_volume_percent??12),track_settings:trackSettings,render_mode:renderMode,
    scene_edits:orderedScenes.map(scene=>({scene_number:Number(scene.scene_number),trim_start_seconds:Number(scene.trim_start_seconds)||0,trim_end_seconds:Number(scene.trim_end_seconds)||0,fade_seconds:Number(scene.fade_seconds)||0}))},
   created_by:userId
  })});
  const job=jobs?.[0];if(!job)throw new Error("Could not queue the final render.");
- await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,job_id:job.id}});
+ await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,edit_revision:revision,job_id:job.id}});
  await audit(userId,"creative.video_render.queued","brand_asset",output.id,{client_id:clientId,job_id:job.id,scene_count:ordered.length,duration_seconds:outputSeconds});
- return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,job_id:job.id}},job_id:job.id,message:(renderMode==="preview"?"Preview":"Final MP4")+" render queued with "+(narrationScript?"AI voiceover and timed subtitles":"no narration script")+(musicStoragePath?", plus selected music track":"")+". FFmpeg will assemble "+ordered.length+" approved shots."};
+ return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,edit_revision:revision,job_id:job.id}},job_id:job.id,message:(renderMode==="preview"?"Preview":"Final MP4")+" render queued with "+(narrationScript?"AI voiceover and timed subtitles":"no narration script")+(musicStoragePath?", plus selected music track":"")+". FFmpeg will assemble "+ordered.length+" approved shots."};
 }
 
 
