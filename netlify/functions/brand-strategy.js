@@ -1,7 +1,7 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
-const MODEL = "gemini-3.5-flash-lite";
+const MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 
 async function membership(workspaceId, userId, write = false) {
   const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
@@ -114,35 +114,48 @@ exports.handler = async event => {
         range?"Create exactly 5 concise actionable calendar entries for days "+range[0]+" through "+range[1]+". Keep each topic, hook, CTA and objective to one short sentence.":
         "Create 5 measurable KPIs, 5 clearly labeled assumptions, and 7 prioritized first-week actions.";
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
-      const models=[MODEL,"gemini-3.6-flash","gemini-3.1-flash-lite"];
-      let payload=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
+      const models=[MODEL,"gemini-3.8-flash"];
+      let result=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
       for(const model of models){
-        try{
-          const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8500);
+        for(let attempt=0;attempt<2;attempt++){
+          const controller=new AbortController();
+          const timer=setTimeout(()=>controller.abort(),11000);
           let response;
           try{
             response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
               method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?850:650,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{maxOutputTokens:part.startsWith("calendar")?1400:1200,thinkingConfig:{thinkingLevel:"MINIMAL"},responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}})
             });
           }catch(e){
-            lastMessage=controller.signal.aborted?"Model "+model+" timed out after 8.5 seconds.":(e.message||lastMessage);
+            lastMessage=controller.signal.aborted?"Model "+model+" timed out after 11 seconds.":(e.message||lastMessage);
             lastStatus=504;
+            clearTimeout(timer);
             continue;
-          }finally{clearTimeout(timer);}
-          const result=await response.json().catch(()=>({}));
-          if(response.ok){payload=result;usedModel=model;break;}
-          lastStatus=response.status;lastMessage=result.error?.message||lastMessage;
-          if(response.status===404 || (response.status===400 && /model|not found|not available/i.test(lastMessage))) continue;
-          if(![408,429,500,502,503,504].includes(response.status))return json(502,{error:"AI provider error: "+lastMessage});
-        }catch(e){lastMessage=e.message||lastMessage;lastStatus=503;}
+          }
+          clearTimeout(timer);
+          const providerResult=await response.json().catch(()=>({}));
+          if(!response.ok){
+            lastStatus=response.status;
+            lastMessage=providerResult.error?.message||("HTTP "+response.status);
+            if(response.status===404 || (response.status===400 && /model|not found|not available/i.test(lastMessage))) break;
+            if([408,429,500,502,503,504].includes(response.status)) continue;
+            return json(502,{error:"AI provider error: "+lastMessage.slice(0,220)});
+          }
+          const raw=(providerResult.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
+          try{
+            const candidate=parseModelJson(raw);
+            if(!spec.required.every(key=>Object.prototype.hasOwnProperty.call(candidate,key)))throw new Error("Required JSON fields are missing.");
+            if(range&&(!Array.isArray(candidate.calendar_30_days)||candidate.calendar_30_days.length!==5||candidate.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))throw new Error("Calendar entries are incomplete.");
+            result=candidate;usedModel=model;break;
+          }catch(e){
+            lastMessage=e.message+" Finish reason: "+String(providerResult.candidates?.[0]?.finishReason||"unknown");
+            lastStatus=502;
+            console.error("AIVANTA strategy part retry:",part,model,"attempt",attempt+1,lastMessage);
+          }
+        }
+        if(result)break;
       }
-      if(!payload)return json(lastStatus===429?429:503,{error:"AI strategiya bo‘limini yaratib bo‘lmadi. Zaxira modellar ham javob bermadi. Oxirgi xabar: "+lastMessage.slice(0,220)});
-      const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
-      let result;try{result=parseModelJson(raw);}catch(e){
-        console.error("AIVANTA strategy part JSON parse failed:",part,e.message,"finishReason:",payload.candidates?.[0]?.finishReason);
-        return json(502,{error:"AI "+part+" bo‘limini to‘liq JSON formatida qaytarmadi. Qayta urinib ko‘ring."});
-      }
+      if(!result)return json(lastStatus===429?429:502,{error:"AI "+part+" bo‘limini to‘liq JSON formatida yarata olmadi. Oxirgi sabab: "+lastMessage.slice(0,180)});
       if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
       return json(200,{part,result,model:usedModel});
     }
