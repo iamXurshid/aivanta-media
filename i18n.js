@@ -798,6 +798,12 @@
     ["Signing in…","Tizimga kirilmoqda…","Выполняется вход…"],
     ["This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","Hozir AI modeliga talab yuqori. Bu vaqtinchalik holat. Iltimos, keyinroq qayta urinib ko‘ring.","Сейчас нагрузка на AI-модель повышена. Обычно это временно. Пожалуйста, попробуйте позже."],
     ["Unable to generate your brand identity right now. Please try again.","Hozir brand identity yaratib bo‘lmadi. Qayta urinib ko‘ring.","Сейчас не удалось создать айдентику бренда. Попробуйте ещё раз."],
+    ["Generate logo image ↗","Logo rasmini yaratish ↗","Создать изображение логотипа ↗"],
+    ["Generating logo…","Logo yaratilmoqda…","Создаём логотип…"],
+    ["Try logo generation again","Logo yaratishni qayta urinish","Повторить создание логотипа"],
+    ["AI image · Review before publishing","AI rasmi · Nashrdan oldin tekshiring","AI-изображение · Проверьте перед публикацией"],
+    ["Logo image generated and saved for review.","Logo rasmi yaratildi va tekshirish uchun saqlandi.","Изображение логотипа создано и сохранено для проверки."],
+    ["Logo concepts are saved as prompts. Generate logo images here, review the results, and continue refining them in Creative Studio. Downloadable brandbook export is a later milestone.","Logo g‘oyalari prompt sifatida saqlanadi. Shu yerning o‘zida logo rasmlarini yarating, tekshiring va Creative Studio’da takomillashtiring. Brandbook PDF keyingi bosqichda qo‘shiladi.","Концепции логотипов сохраняются как промпты. Создавайте изображения логотипов здесь, проверяйте их и дорабатывайте в Creative Studio. Экспорт брендбука в PDF появится на следующем этапе."],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
