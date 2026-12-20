@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
   <script src="/i18n.js" defer></script>
+<style>.youtube-analytics-panel{margin-top:14px}.youtube-analytics-panel .surface-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.youtube-analytics-panel label{font-size:12px}.youtube-analytics-panel select{margin-left:8px;background:#111122;color:inherit;border:1px solid #35354a;border-radius:8px;padding:8px}.youtube-analytics-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}.youtube-analytics-metrics>div{padding:12px;border:1px solid #303044;border-radius:10px;background:#0b0b18;min-width:0}.youtube-analytics-metrics small{display:block;color:#a6a6bd;font-size:11px}.youtube-analytics-metrics strong{display:block;font-size:22px;margin-top:5px;overflow-wrap:anywhere}.youtube-analytics-daily{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:7px;margin:12px 0}.youtube-analytics-day{border:1px solid #303044;border-radius:9px;padding:9px}.youtube-analytics-day small{display:block;color:#a6a6bd}.youtube-analytics-day b{font-size:14px}.youtube-analytics-note{font-size:12px;color:#a6a6bd}@media(max-width:650px){.youtube-analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.youtube-analytics-panel .surface-heading{align-items:flex-start;flex-direction:column}}</style>
 </head>
 <body class="admin-body">
   <header class="admin-topbar">
@@ -82,6 +83,14 @@
           <div class="admin-surface social-card" id="youtubeConnectPanel">
             <div class="social-icon">▶</div><div class="social-info"><div class="eyebrow">VIDEO CHANNEL</div><h3>YouTube</h3><p id="youtubeConnectionStatus">Checking connection…</p></div>
             <div class="social-actions"><button id="connectYoutube" type="button" class="admin-primary-button">Connect YouTube ↗</button><button id="disconnectYoutube" type="button" class="admin-danger-quiet" hidden>Disconnect</button></div>
+          </div>
+          <div class="admin-surface youtube-analytics-panel">
+            <div class="surface-heading"><div><div class="eyebrow">CHANNEL PERFORMANCE</div><h2>YouTube Analytics</h2></div><label>Period <select id="youtubeAnalyticsDays"><option value="7">7 days</option><option value="28" selected>28 days</option><option value="90">90 days</option></select></label></div>
+            <p id="youtubeAnalyticsMessage" class="admin-msg" role="status">Connect YouTube, then load channel analytics.</p>
+            <div id="youtubeAnalyticsMetrics" class="youtube-analytics-metrics"><div><small>Views</small><strong>—</strong></div><div><small>Watch time</small><strong>—</strong></div><div><small>Net subscribers</small><strong>—</strong></div><div><small>Avg. view duration</small><strong>—</strong></div></div>
+            <div id="youtubeAnalyticsDaily" class="youtube-analytics-daily"><p class="empty">No report loaded.</p></div>
+            <button id="loadYoutubeAnalytics" type="button" class="admin-secondary-button">Load channel analytics</button>
+            <p class="youtube-analytics-note">Official YouTube Analytics API data. Reports end yesterday because same-day metrics may be incomplete.</p>
           </div>
         </section>
 

@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "admin.html"
+      - "admin.js"
+      - "netlify/functions/youtube-*.js"
+      - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
       - "brand-strategy.html"
@@ -34,6 +38,10 @@ on:
   push:
     branches: [main]
     paths:
+      - "admin.html"
+      - "admin.js"
+      - "netlify/functions/youtube-*.js"
+      - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
       - "brand-strategy.html"
@@ -74,6 +82,7 @@ jobs:
           node --check creative-studio.js
           node --check marketing-connections.js
           node --check marketing-studio.js
+          node --check admin.js
           node --check agents.js
       - name: Check Marketing OS server functions
         run: |
@@ -92,10 +101,14 @@ jobs:
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-readiness.js
           node --check netlify/functions/marketing-analytics.js
+          node --check netlify/functions/youtube-analytics.js
+          node --check netlify/functions/youtube-oauth-start.js
+          node --check netlify/functions/youtube-oauth-callback.js
           node scripts/test-marketing-readiness.js
           node scripts/test-marketing-content.js
           node scripts/test-marketing-campaigns.js
           node scripts/test-marketing-analytics.js
+          node scripts/test-youtube-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
       - name: Check marketing homepage and routes
         run: |

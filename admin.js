@@ -14,6 +14,24 @@ function videoDate(value){if(!value)return 'Date unavailable';const d=new Date(v
 async function api(path,options={}){const{data:{session}}=await sb.auth.getSession();if(!session?.access_token)throw new Error('Please sign in again.');const response=await fetch(path,{...options,headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,...(options.headers||{})}});const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||'Request failed');return payload}
 async function check(){const{data:{session}}=await sb.auth.getSession();if(session){currentUser=session.user;await showDash()}else{$('authbox').hidden=false;$('dash').hidden=true}}
 async function showDash(){$('authbox').hidden=true;$('dash').hidden=false;navigateAdmin('overview');await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);handleYoutubeReturn()}
+async function loadYoutubeAnalytics(){
+ const button=$('loadYoutubeAnalytics'),message=$('youtubeAnalyticsMessage'),metrics=$('youtubeAnalyticsMetrics'),daily=$('youtubeAnalyticsDaily');
+ if(!button||!message||!metrics||!daily)return;
+ button.disabled=true;button.textContent='Loading…';message.textContent='Fetching official channel analytics…';
+ try{
+  const data=await api('/.netlify/functions/youtube-analytics?days='+encodeURIComponent($('youtubeAnalyticsDays').value));
+  const m=data.metrics||{},fmt=value=>Number(value||0).toLocaleString(),duration=Number(m.average_view_duration_seconds||0);
+  const mm=Math.floor(duration/60),ss=String(duration%60).padStart(2,'0');
+  const cards=[['Views',fmt(m.views)],['Watch time',fmt(m.estimated_hours_watched)+' hrs'],['Net subscribers',(m.net_subscribers>0?'+':'')+fmt(m.net_subscribers)],['Avg. view duration',mm+':'+ss]];
+  metrics.innerHTML=cards.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join('');
+  const rows=data.by_day||[],max=Math.max(1,...rows.map(row=>Number(row.views||0)));
+  daily.innerHTML=rows.length?rows.map(row=>'<article class="youtube-analytics-day"><small>'+esc(row.date)+'</small><b>'+esc(fmt(row.views))+' views</b><div class="analytics-track"><div class="analytics-fill" style="height:6px;width:'+Math.max(2,Math.round(Number(row.views||0)/max*100))+'%;background:#8b5cf6;border-radius:99px"></div></div></article>').join(''):'<p class="empty">No daily rows were returned for this period.</p>';
+  message.textContent=(data.channel?.title||'YouTube channel')+' · '+data.start_date+' – '+data.end_date+' · official YouTube Analytics data';
+ }catch(error){
+  metrics.innerHTML='<div><small>Views</small><strong>—</strong></div><div><small>Watch time</small><strong>—</strong></div><div><small>Net subscribers</small><strong>—</strong></div><div><small>Avg. view duration</small><strong>—</strong></div>';
+  daily.innerHTML='<p class="empty">'+esc(error.message)+'</p>';message.textContent=error.message;
+ }finally{button.disabled=false;button.textContent='Refresh channel analytics'}
+}
 async function loadYoutubeStatus(){
  try{const data=await api('/.netlify/functions/youtube-oauth-status');$('youtubeConnectionStatus').textContent=data.connected?'Connected: '+(data.channel?.title||'YouTube channel')+' · video publishing permission may need reauthorization.':'Not connected yet.';$('youtubeOverviewStatus').textContent=data.connected?'Connected · '+(data.channel?.title||'YouTube channel'):'Not connected';$('connectYoutube').hidden=false;$('connectYoutube').textContent=data.connected?'Reauthorize YouTube ↗':'Connect YouTube ↗';$('disconnectYoutube').hidden=!data.connected}
  catch(error){$('youtubeConnectionStatus').textContent='Connection status unavailable: '+error.message;$('youtubeOverviewStatus').textContent='Connection status unavailable'}
@@ -152,6 +170,7 @@ function navigateAdmin(section){
  if(panel)window.scrollTo({top:0,behavior:'smooth'});
 }
 document.querySelectorAll('[data-admin-nav]').forEach(button=>button.addEventListener('click',()=>navigateAdmin(button.dataset.adminNav)));
+$('loadYoutubeAnalytics')?.addEventListener('click',loadYoutubeAnalytics);$('youtubeAnalyticsDays')?.addEventListener('change',loadYoutubeAnalytics);
 $('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
 check();
 
