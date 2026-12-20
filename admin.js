@@ -170,7 +170,8 @@ function navigateAdmin(section){
  if(panel)window.scrollTo({top:0,behavior:'smooth'});
 }
 document.querySelectorAll('[data-admin-nav]').forEach(button=>button.addEventListener('click',()=>navigateAdmin(button.dataset.adminNav)));
-$('loadYoutubeAnalytics')?.addEventListener('click',loadYoutubeAnalytics);$('youtubeAnalyticsDays')?.addEventListener('change',loadYoutubeAnalytics);\n$('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
+$('loadYoutubeAnalytics')?.addEventListener('click',loadYoutubeAnalytics);$('youtubeAnalyticsDays')?.addEventListener('change',loadYoutubeAnalytics);
+$('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
 check();
 
 async function loadModeration(){
