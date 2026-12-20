@@ -413,6 +413,12 @@ exports.handler = async () => {
     const results = [];
     for (const job of jobs || []) {
       try {
+        const policy = await clientPolicy(job);
+        if (policy.approval_required) {
+          await holdForApproval(job);
+          results.push({ publication_id: job.publication_id, status: "awaiting_approval", platform: job.platform });
+          continue;
+        }
         const delivery = await deliver(job);
         await finish(job, { outcome: "published", ...delivery });
         results.push({ publication_id: job.publication_id, status: "published", platform: job.platform });
