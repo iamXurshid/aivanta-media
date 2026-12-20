@@ -92,6 +92,7 @@ jobs:
           node --check netlify/functions/marketing-readiness.js
           node scripts/test-marketing-readiness.js
           node scripts/test-marketing-content.js
+          node scripts/test-marketing-campaigns.js
           node --check netlify/functions/marketing-publish-worker.js
       - name: Check marketing homepage and routes
         run: |
