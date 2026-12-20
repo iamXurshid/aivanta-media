@@ -261,6 +261,42 @@
     } finally { button.disabled = false; }
   }
 
+  function renderCopilot(data) {
+    const analysis = data.analysis || {};
+    const health = ["healthy", "attention", "blocked"].includes(analysis.health) ? analysis.health : "attention";
+    const priorities = analysis.priorities || [];
+    $("copilot-result").innerHTML =
+      '<div class="copilot-meta">' + esc(health.toUpperCase()) + ' · ' + esc(data.model || "AI") + ' · ' + esc(new Date(data.generated_at || Date.now()).toLocaleString()) + '</div>' +
+      '<p class="copilot-summary">' + esc(analysis.executive_summary || "") + '</p>' +
+      '<div class="copilot-priorities">' + priorities.map((item, index) =>
+        '<article class="copilot-priority"><div class="copilot-meta">PRIORITY ' + (index + 1) + ' · ' + esc(item.impact) + ' IMPACT</div>' +
+        '<h3>' + esc(item.title) + '</h3><p><b>Why:</b> ' + esc(item.reason) + '</p><p><b>Action:</b> ' + esc(item.action) + '</p>' +
+        '<p>Effort: ' + esc(item.effort) + '</p>' +
+        (item.composer_brief ? '<button class="secondary" data-copilot-brief="' + esc(item.composer_brief) + '">Use brief in composer</button>' : '') +
+        '</article>'
+      ).join("") + '</div>' +
+      '<div class="copilot-columns"><div><b>Next 7 days</b><ol>' + (analysis.next_7_days || []).map(item => '<li>' + esc(item) + '</li>').join("") + '</ol></div>' +
+      '<div><b>Missing information</b><ul>' + (analysis.missing_information || []).map(item => '<li>' + esc(item) + '</li>').join("") + '</ul></div></div>' +
+      '<p class="analytics-note">' + esc(data.limitation || "") + '</p>';
+  }
+  async function runCopilot() {
+    const client = selectedClient();
+    if (!client) throw new Error("Select a client first.");
+    const button = $("copilot-run");
+    button.disabled = true;
+    const oldLabel = button.textContent;
+    button.textContent = "Analyzing…";
+    message("copilot-message", "Reviewing brand strategy, campaigns and publishing records…");
+    try {
+      const data = await call("marketing-copilot", "POST", { client_id: client.id });
+      renderCopilot(data);
+      message("copilot-message", "Analysis ready. Recommendations are advisory; no changes or posts were made.");
+    } finally {
+      button.disabled = false;
+      button.textContent = oldLabel;
+    }
+  }
+
   async function loadWorkspace() {
     const workspaceId = $("workspace").value;
     const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
@@ -298,6 +334,15 @@
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
+  $("copilot-run").addEventListener("click", () => runCopilot().catch(error => message("copilot-message", error.message, true)));
+  $("copilot-result").addEventListener("click", event => {
+    const button = event.target.closest("[data-copilot-brief]");
+    if (!button) return;
+    $("content").value = button.dataset.copilotBrief || "";
+    $("content").focus();
+    message("compose-msg", "AI recommendation brief added to the composer. Review and edit before submitting.");
+    $("compose-form").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
   $("create-campaign").addEventListener("click", () => {
     $("campaign-name").focus();
     $("campaign-form").scrollIntoView({ behavior: "smooth", block: "center" });
