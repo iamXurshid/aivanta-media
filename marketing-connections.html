@@ -31,12 +31,11 @@
 </div><p id="social-oauth-msg" class="msg" role="status" aria-live="polite"></p><p id="meta-oauth-msg" class="msg" role="status" aria-live="polite"></p><p class="hint">Some platforms require AIVANTA's app to be approved before publishing is enabled. You only sign in and grant permission; you never enter your social account password into AIVANTA.</p></div>
 <details class="panel" id="telegram-setup"><summary><strong>Telegram channel setup</strong></summary><div class="eyebrow">TELEGRAM BOT</div><h2>Connect a Telegram channel</h2><p class="hint">Telegram does not provide a normal social-account approval screen for channel publishing. Create a bot with <a href="https://t.me/BotFather" target="_blank" rel="noopener">BotFather</a>, add it as an administrator to your channel with permission to post, then enter the bot token and channel username below. AIVANTA encrypts the token on the server.</p>
 <form id="connect-form" class="form">
-<label>Platform<select id="platform"><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="threads">Threads</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="telegram">Telegram</option><option value="linkedin">LinkedIn</option><option value="x">X</option></select></label>
+<input id="platform" type="hidden" value="telegram">
 <label>Account / channel name<input id="account-name" maxlength="160" placeholder="Acme Official" required></label>
 <label>Platform account ID or handle<input id="account-id" maxlength="200" placeholder="@acme or channel ID" required></label>
 <label>Account URL (optional)<input id="account-url" type="url" maxlength="1000" placeholder="https://…"></label>
-<label class="wide">Credentials JSON<textarea id="credentials" rows="7" spellcheck="false" autocomplete="off" placeholder='{"access_token":"paste-token-here","login_type":"instagram_login","instagram_user_id":"1784…"}' required></textarea><small>Use the exact credential fields required by that platform's API. You can store an access token, refresh token, bot token or API key bundle.</small></label>
-<label class="wide">Granted scopes (optional)<input id="scopes" placeholder="instagram_business_basic, instagram_business_manage_insights"></label>
+<label class="wide">Bot token from BotFather<input id="telegram-bot-token" type="password" autocomplete="off" placeholder="Paste the bot token from BotFather" required></label>
 <label class="check wide"><input id="approval" type="checkbox" checked> Require approval before AI agents publish for this client</label>
 <div class="wide"><button id="connect-button" type="submit">Encrypt & connect account ↗</button></div></form>
 <p id="connect-msg" class="msg" role="status"></p></div>
