@@ -119,6 +119,16 @@ exports.handler = async event => {
     if (body.status !== undefined) {
       const status = String(body.status);
       if (!["draft", "active", "paused", "completed", "archived"].includes(status)) return json(400, { error: "Unsupported campaign status." });
+      const transitions = {
+        draft: ["active", "archived"],
+        active: ["paused", "completed", "archived"],
+        paused: ["active", "completed", "archived"],
+        completed: ["archived"],
+        archived: []
+      };
+      if (status !== current.status && !transitions[current.status]?.includes(status)) {
+        return json(409, { error: "Campaign cannot move from " + current.status + " to " + status + "." });
+      }
       patch.status = status;
     }
     const startAt = patch.start_at === undefined ? current.start_at : patch.start_at;
