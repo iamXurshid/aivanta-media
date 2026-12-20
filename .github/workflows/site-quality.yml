@@ -6,7 +6,12 @@ on:
       - "admin.html"
       - "admin.js"
       - "netlify/functions/youtube-*.js"
+      - "netlify/functions/meta-oauth-*.js"
+      - "netlify/functions/meta-token-refresh.js"
       - "netlify/functions/instagram-insights.js"
+      - "netlify/functions/meta-oauth-*.js"
+      - "netlify/functions/meta-token-refresh.js"
+      - "supabase/migrations/202612200001_meta_oauth_states.sql"
       - "scripts/test-instagram-insights.js"
       - "scripts/test-youtube-analytics.js"
       - "index.html"
@@ -104,6 +109,9 @@ jobs:
           node --check netlify/functions/marketing-readiness.js
           node --check netlify/functions/marketing-analytics.js
           node --check netlify/functions/instagram-insights.js
+          node --check netlify/functions/meta-oauth-start.js
+          node --check netlify/functions/meta-oauth-callback.js
+          node --check netlify/functions/meta-token-refresh.js
           node scripts/test-instagram-insights.js
           node --check netlify/functions/youtube-analytics.js
           node --check netlify/functions/youtube-oauth-start.js
