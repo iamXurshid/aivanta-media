@@ -51,7 +51,7 @@
    img.src=url;
    let actions=card.querySelector(".free-logo-actions");
    if(!actions){actions=document.createElement("div");actions.className="free-logo-actions review-actions";card.appendChild(actions);}
-   actions.innerHTML='<button type="button" class="download-free-svg" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
+   actions.innerHTML='<button type="button" class="save-free-svg" data-asset-id="'+esc(asset.id)+'">Save to Brand Assets ✓</button><button type="button" class="download-free-svg secondary" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
   }
  }
  function downloadFreeLogo(assetId,format){
@@ -121,6 +121,15 @@
   if(restore){restore.disabled=true;try{const result=await call("PATCH",{client_id:current()?.id,action:"restore_version",version_id:restore.dataset.versionId});await load();$("status").textContent=result.message;}catch(error){$("status").textContent=error.message;restore.disabled=false;}}
  });
  $("assets").addEventListener("click",async e=>{
+  const saveFree=e.target.closest(".save-free-svg");
+  if(saveFree){
+   const assetId=saveFree.dataset.assetId,item=freeLogoCache.get(assetId);
+   if(!item){$("status").textContent="Create the free logo preview first.";return;}
+   saveFree.disabled=true;saveFree.textContent="Saving…";
+   try{const bytes=new TextEncoder().encode(item.svg);let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);const result=await call("PATCH",{action:"save_svg_logo",client_id:current()?.id,asset_id:assetId,svg_base64:btoa(binary)});await load();$("status").textContent=result.message||"SVG saved to Brand Assets.";}
+   catch(error){$("status").textContent=error.message;saveFree.disabled=false;saveFree.textContent="Save to Brand Assets ✓";}
+   return;
+  }
   const free=e.target.closest(".generate-free-logo");
   if(free){const asset=window.__brandOsAssets?.find(x=>x.id===free.dataset.assetId);if(asset){showFreeLogo(asset);$("status").textContent="Free vector logo created on this device. Download SVG or PNG below; no API or credits used.";}return;}
   const downloadSvg=e.target.closest(".download-free-svg");if(downloadSvg){downloadFreeLogo(downloadSvg.dataset.assetId,"svg");return;}
