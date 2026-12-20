@@ -105,6 +105,33 @@
     select.innerHTML = '<option value="">No campaign</option>' + campaigns.map(item =>
       '<option value="' + esc(item.id) + '">' + esc(item.name) + ' · ' + esc(item.status) + '</option>'
     ).join("");
+    renderCampaigns();
+  }
+  function renderCampaigns() {
+    const root = $("campaign-list");
+    if (!campaigns.length) { root.innerHTML = '<p class="empty">No campaigns yet. Create the first campaign above.</p>'; return; }
+    root.innerHTML = campaigns.map(item => {
+      const actions = [];
+      if (item.status === "draft") actions.push('<button data-campaign-status="active" data-campaign-id="' + esc(item.id) + '">Activate</button>');
+      if (item.status === "active") actions.push('<button class="secondary" data-campaign-status="paused" data-campaign-id="' + esc(item.id) + '">Pause</button>');
+      if (item.status === "paused") actions.push('<button data-campaign-status="active" data-campaign-id="' + esc(item.id) + '">Resume</button>');
+      if (["active", "paused"].includes(item.status)) actions.push('<button class="secondary" data-campaign-status="completed" data-campaign-id="' + esc(item.id) + '">Complete</button>');
+      if (item.status === "completed") actions.push('<button class="secondary" data-campaign-status="archived" data-campaign-id="' + esc(item.id) + '">Archive</button>');
+      actions.push('<button class="secondary" data-campaign-use="' + esc(item.id) + '">Use in composer</button>');
+      return '<article class="campaign-card"><div class="campaign-status">' + esc(item.status) + '</div><h3>' + esc(item.name) + '</h3>' +
+        (item.objective ? '<p>' + esc(item.objective) + '</p>' : '') +
+        '<div class="campaign-metrics"><div class="campaign-metric"><b>' + esc(item.post_count) + '</b><small>Posts</small></div>' +
+        '<div class="campaign-metric"><b>' + esc(item.published_destinations) + '</b><small>Published</small></div>' +
+        '<div class="campaign-metric"><b>' + esc(item.queued_destinations) + '</b><small>In queue</small></div>' +
+        '<div class="campaign-metric"><b>' + esc(item.failed_destinations) + '</b><small>Failed / review</small></div></div>' +
+        (item.start_at || item.end_at ? '<p>' + esc(item.start_at ? new Date(item.start_at).toLocaleDateString() : 'No start') + ' – ' + esc(item.end_at ? new Date(item.end_at).toLocaleDateString() : 'No end') + '</p>' : '') +
+        '<div class="campaign-actions">' + actions.join('') + '</div></article>';
+    }).join('');
+  }
+  async function updateCampaignStatus(id, status) {
+    await call("marketing-campaigns", "PATCH", { client_id: $("client").value, campaign_id: id, status });
+    await loadCampaigns();
+    message("campaign-msg", "Campaign status updated.");
   }
   async function generateAiDraft() {
     const client = selectedClient();
@@ -130,16 +157,26 @@
     }
   }
 
-  async function createCampaign() {
+  async function createCampaign(event) {
+    event.preventDefault();
     const client = selectedClient();
     if (!client) throw new Error("Select a client first.");
-    const name = window.prompt("Campaign name");
-    if (!name || name.trim().length < 2) return;
-    const objective = window.prompt("Campaign objective (optional)") || "";
-    const data = await call("marketing-campaigns", "POST", { client_id: client.id, name: name.trim(), objective });
-    await loadCampaigns();
-    if (data.campaign?.id) $("campaign").value = data.campaign.id;
-    message("compose-msg", data.message || "Campaign created.");
+    const button = $("campaign-submit");
+    button.disabled = true;
+    try {
+      const data = await call("marketing-campaigns", "POST", {
+        client_id: client.id,
+        name: $("campaign-name").value.trim(),
+        objective: $("campaign-objective").value.trim(),
+        brief: $("campaign-brief").value.trim(),
+        start_at: $("campaign-start").value || null,
+        end_at: $("campaign-end").value || null
+      });
+      $("campaign-form").reset();
+      await loadCampaigns();
+      if (data.campaign?.id) $("campaign").value = data.campaign.id;
+      message("campaign-msg", data.message || "Campaign created.");
+    } finally { button.disabled = false; }
   }
 
   function renderNewsroom() {
@@ -212,7 +249,24 @@
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
   $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
-  $("create-campaign").addEventListener("click", () => createCampaign().catch(error => message("compose-msg", error.message, true)));
+  $("create-campaign").addEventListener("click", () => {
+    $("campaign-name").focus();
+    $("campaign-form").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  $("campaign-form").addEventListener("submit", event => createCampaign(event).catch(error => message("campaign-msg", error.message, true)));
+  $("campaign-list").addEventListener("click", async event => {
+    const statusButton = event.target.closest("[data-campaign-status]");
+    const useButton = event.target.closest("[data-campaign-use]");
+    if (statusButton) {
+      statusButton.disabled = true;
+      try { await updateCampaignStatus(statusButton.dataset.campaignId, statusButton.dataset.campaignStatus); }
+      catch (error) { message("campaign-msg", error.message, true); statusButton.disabled = false; }
+    } else if (useButton) {
+      $("campaign").value = useButton.dataset.campaignUse;
+      $("title").focus();
+      message("compose-msg", "Campaign selected for the next post.");
+    }
+  });
   $("ai-draft").addEventListener("click", () => generateAiDraft().catch(error => message("compose-msg", error.message, true)));
 
   $("compose-form").addEventListener("submit", async event => {
