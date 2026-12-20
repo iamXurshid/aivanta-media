@@ -99,7 +99,8 @@ async function youtubePublish(job, credentials) {
 async function providerJson(url, options = {}) {
   const response = await fetch(url, { ...options, signal: options.signal || AbortSignal.timeout(30000) });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.error || data.error?.code && data.error.code !== "ok") {
+  const providerError = data.error && (typeof data.error !== "object" || data.error.code !== "ok");
+  if (!response.ok || providerError) {
     const detail = data.error?.message || data.error?.error_user_msg || data.message || "Provider rejected the publication.";
     throw Object.assign(new Error(String(detail).slice(0, 500)), { status: response.status || 422 });
   }
