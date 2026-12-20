@@ -2,7 +2,7 @@
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [];
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [];
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -49,6 +49,28 @@
     posts = data.posts || []; publications = data.publications || []; renderPosts();
   }
 
+  async function loadCampaigns() {
+    const clientId = $("client").value;
+    const select = $("campaign");
+    if (!clientId) { campaigns = []; select.innerHTML = '<option value="">No campaign</option>'; return; }
+    const data = await call("marketing-campaigns", "GET", null, "?client_id=" + encodeURIComponent(clientId));
+    campaigns = data.campaigns || [];
+    select.innerHTML = '<option value="">No campaign</option>' + campaigns.map(item =>
+      '<option value="' + esc(item.id) + '">' + esc(item.name) + ' · ' + esc(item.status) + '</option>'
+    ).join("");
+  }
+  async function createCampaign() {
+    const client = selectedClient();
+    if (!client) throw new Error("Select a client first.");
+    const name = window.prompt("Campaign name");
+    if (!name || name.trim().length < 2) return;
+    const objective = window.prompt("Campaign objective (optional)") || "";
+    const data = await call("marketing-campaigns", "POST", { client_id: client.id, name: name.trim(), objective });
+    await loadCampaigns();
+    if (data.campaign?.id) $("campaign").value = data.campaign.id;
+    message("compose-msg", data.message || "Campaign created.");
+  }
+
   function renderNewsroom() {
     const root = $("newsroom-articles");
     if (!newsroomArticles.length) { root.innerHTML = '<p class="empty">No published stories found.</p>'; return; }
@@ -90,6 +112,7 @@
     clients = data.clients || []; accounts = data.accounts || [];
     $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreClient($("client"),clients,session.user.id);window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session.user.id,$("workspace").value);window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session.user.id,$("workspace").value,$("client").value);
     renderAccounts();
+    await loadCampaigns();
     await loadPosts();
   }
   async function boot() {
@@ -114,8 +137,9 @@
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
+  $("create-campaign").addEventListener("click", () => createCampaign().catch(error => message("compose-msg", error.message, true)));
 
   $("compose-form").addEventListener("submit", async event => {
     event.preventDefault();
@@ -126,7 +150,7 @@
       const localSchedule = $("scheduled-at").value;
       const client = selectedClient();
       const payload = await call("marketing-publisher", "POST", {
-        client_id: client.id, title: $("title").value.trim(), content: $("content").value.trim(),
+        client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(),
         content_type: $("content-type").value, account_ids: accountIds,
         media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [],
         scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null
