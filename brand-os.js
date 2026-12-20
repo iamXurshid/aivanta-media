@@ -25,7 +25,10 @@
     '<div class="asset-heading"><b>'+esc(a.title)+'</b><span class="tag">'+esc(a.status)+'</span></div>'+
     (generated?'<img class="logo-preview" src="'+esc(a.preview_url)+'" alt="'+esc(a.title)+' preview" loading="lazy">':'')+
     '<p>'+esc(a.prompt)+'</p>'+
-    (generated?'<small class="muted">AI image · Review before publishing</small>':
+    (generated?'<div class="asset-review"><small class="muted">'+(a.status==="approved"?"Approved logo":a.status==="rejected"?"Rejected · Can be regenerated":"AI image · Awaiting review")+'</small><div class="review-actions">'+
+      (a.status==="approved"?'<span class="tag">Selected</span>':'<button class="approve-logo" type="button" data-asset-id="'+esc(a.id)+'">Approve logo ✓</button>')+
+      (a.status==="rejected"?'':'<button class="reject-logo secondary" type="button" data-asset-id="'+esc(a.id)+'">Reject</button>')+
+     '</div></div>':
       a.provider==="prompt_only"?'<button class="generate-logo" type="button" data-asset-id="'+esc(a.id)+'">Generate logo image ↗</button>':
       '<small class="muted">Rendering adapter: '+esc(a.provider||"not connected")+'</small>')+
    '</article>';
@@ -60,6 +63,15 @@
   }finally{wrap.remove();}
  }
  $("assets").addEventListener("click",async e=>{
+  const review=e.target.closest(".approve-logo,.reject-logo");
+  if(review){
+   const assetId=review.dataset.assetId,status=review.classList.contains("approve-logo")?"approved":"rejected";
+   review.disabled=true;review.textContent=status==="approved"?"Approving…":"Rejecting…";
+   try{const result=await call("PATCH",{client_id:current()?.id,asset_id:assetId,status});await load();$("status").textContent=result.message;}
+   catch(error){$("status").textContent=error.message;review.disabled=false;review.textContent=status==="approved"?"Approve logo ✓":"Reject";}
+   return;
+  }
+
   const button=e.target.closest(".generate-logo");if(!button)return;
   const assetId=button.dataset.assetId;
   const asset=window.__brandOsAssets?.find(x=>x.id===assetId);
