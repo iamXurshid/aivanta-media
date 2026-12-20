@@ -75,7 +75,7 @@
       });
       const draft = data.draft || {};
       $("title").value = draft.title || $("title").value;
-      $("content").value = [draft.caption, draft.cta, (draft.hashtags || []).map(tag => "#" + tag).join(" ")].filter(Boolean).join("\\n\\n");
+      $("content").value = [draft.caption, draft.cta, (draft.hashtags || []).map(tag => "#" + tag).join(" ")].filter(Boolean).join("\n\n");
       message("compose-msg", (data.message || "AI draft generated.") + " · " + (data.model || "Gemini"));
     } finally {
       button.disabled = false;
