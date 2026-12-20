@@ -15,6 +15,7 @@ global.fetch = async input => {
   if (url.includes("/rest/v1/workspace_members?user_id=")) {
     return new Response(JSON.stringify([{ role: "owner" }]), { status: 200 });
   }
+  if (url.includes("/rest/v1/social_accounts?status=eq.connected")) return new Response(JSON.stringify([{ id: "account-1" }]), { status: 200 });
   if (url.includes("/rest/v1/")) return new Response("[]", { status: 200 });
   throw new Error("Unexpected test fetch: " + url);
 };
@@ -30,9 +31,9 @@ async function invoke() {
   assert.equal(ready.statusCode, 200);
   const report = JSON.parse(ready.body);
   assert.equal(report.ok, true);
-  assert.equal(report.ai_drafts_ready, true);
-  assert.equal(report.publishing_ready, true);
-  assert.equal(report.creative_ready, true);
+  assert.equal(report.ai_drafts_configured, true);
+  assert.equal(report.publishing_storage_ready, true);
+  assert.equal(report.creative_storage_ready, true);
   assert.equal(report.video_pipeline_tables_ready, true);
   assert.deepEqual(report.supported_publishers, ["telegram", "youtube"]);
   assert.ok(report.checks.every(item => item.status === "ok"));
@@ -40,12 +41,12 @@ async function invoke() {
 
   process.env.GEMINI_API_KEY = "";
   const noGemini = JSON.parse((await invoke()).body);
-  assert.equal(noGemini.ai_drafts_ready, false);
-  assert.equal(noGemini.publishing_ready, true);
+  assert.equal(noGemini.ai_drafts_configured, false);
+  assert.equal(noGemini.publishing_storage_ready, true);
 
   process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = "";
   const noEncryption = JSON.parse((await invoke()).body);
-  assert.equal(noEncryption.publishing_ready, false);
+  assert.equal(noEncryption.publishing_storage_ready, false);
 
   process.stdout.write("Marketing readiness diagnostics tests passed.\\n");
 })().catch(error => {
