@@ -99,7 +99,7 @@
   async function loadCampaigns() {
     const clientId = $("client").value;
     const select = $("campaign");
-    if (!clientId) { campaigns = []; select.innerHTML = '<option value="">No campaign</option>'; return; }
+    if (!clientId) { campaigns = []; select.innerHTML = '<option value="">No campaign</option>'; renderCampaigns(); return; }
     const data = await call("marketing-campaigns", "GET", null, "?client_id=" + encodeURIComponent(clientId));
     campaigns = data.campaigns || [];
     select.innerHTML = '<option value="">No campaign</option>' + campaigns.map(item =>
