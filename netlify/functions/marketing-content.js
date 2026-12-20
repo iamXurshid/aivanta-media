@@ -75,6 +75,14 @@ exports.handler = async event => {
       console.warn("Marketing AI draft: saved strategy unavailable:", error.message);
     }
 
+    let calendarItem = null;
+    if (body.calendar_day !== undefined && body.calendar_day !== null && body.calendar_day !== "") {
+      const day = Number(body.calendar_day);
+      if (!Number.isInteger(day) || day < 1 || day > 30) return json(400, { error: "Calendar day must be between 1 and 30." });
+      calendarItem = strategy?.calendar_30_days?.find(item => Number(item.day) === day) || null;
+      if (!calendarItem) return json(400, { error: "No saved strategy calendar entry exists for that day. Generate a 30-day strategy first." });
+    }
+
     const profile = client.brand_profile || {};
     const strategyContext = strategy ? {
       positioning: strategy.positioning,
@@ -101,6 +109,7 @@ exports.handler = async event => {
       }),
       "Saved strategy context:", strategyContext ? JSON.stringify(strategyContext) : "No saved strategy. Use only the brand profile.",
       "Campaign:", campaign ? JSON.stringify({ name: campaign.name, objective: campaign.objective, brief: campaign.brief, status: campaign.status }) : "No campaign selected.",
+      "Selected 30-day calendar entry:", calendarItem ? JSON.stringify(calendarItem) : "No calendar day selected.",
       "Additional user direction:", brief || "Choose a useful topic consistent with the strategy and campaign."
     ].join("\n\n");
 
@@ -160,7 +169,7 @@ exports.handler = async event => {
     }
     if (!draft) return json(lastStatus === 429 ? 429 : 502, { error: "AI draft could not be completed. " + clean(lastError, 180) });
     await audit(user.id, "marketing.ai_draft.generated", "workspace_client", clientId, {
-      campaign_id: campaign?.id || null, content_type: contentType, platforms, model: usedModel
+      campaign_id: campaign?.id || null, calendar_day: calendarItem?.day || null, content_type: contentType, platforms, model: usedModel
     });
     return json(200, { draft, model: usedModel, platforms, message: "AI draft generated. Review and edit it before publishing." });
   } catch (error) {
