@@ -88,7 +88,7 @@
     const workspaceId = $("workspace").value;
     const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
     clients = data.clients || []; accounts = data.accounts || [];
-    $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");
+    $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreClient($("client"),clients,session.user.id);window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session.user.id,$("workspace").value);window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session.user.id,$("workspace").value,$("client").value);
     renderAccounts();
     await loadPosts();
   }
@@ -102,7 +102,7 @@
     if (!workspaces.length) { message("login-msg", "No workspace membership found for this account.", true); return; }
     $("login").hidden = true; $("app").hidden = false;
     $("user-label").textContent = session.user.email || "Marketing workspace";
-    $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");
+    $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
     await loadWorkspace();
   }
 
@@ -113,8 +113,8 @@
     try { await boot(); } catch (error) { message("login-msg", error.message, true); }
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
-  $("workspace").addEventListener("change", () => loadWorkspace().catch(error => message("load-msg", error.message, true)));
-  $("client").addEventListener("change", () => { renderAccounts(); Promise.all([loadPosts(), loadNewsroom()]).catch(error => message("load-msg", error.message, true)); });
+  $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
 
   $("compose-form").addEventListener("submit", async event => {
