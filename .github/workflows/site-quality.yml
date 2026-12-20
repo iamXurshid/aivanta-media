@@ -27,6 +27,7 @@ on:
       - "netlify/functions/brand-*.js"
       - "netlify/functions/creative-studio.js"
       - "netlify/functions/marketing-*.js"
+      - "scripts/test-marketing-analytics.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
@@ -90,9 +91,11 @@ jobs:
           node --check netlify/functions/marketing-campaigns.js
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-readiness.js
+          node --check netlify/functions/marketing-analytics.js
           node scripts/test-marketing-readiness.js
           node scripts/test-marketing-content.js
           node scripts/test-marketing-campaigns.js
+          node scripts/test-marketing-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
       - name: Check marketing homepage and routes
         run: |
