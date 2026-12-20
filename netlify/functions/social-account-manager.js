@@ -84,6 +84,23 @@ exports.handler = async (event) => {
       return json(201,{client:rows[0]});
     }
 
+    if (event.httpMethod === "POST" && body.action === "update_client_ai_mode") {
+      const clientId = String(body.client_id || "");
+      if (typeof body.approval_required !== "boolean") return json(400, { error: "Choose a valid AI control mode." });
+      const client = await clientAccess(clientId, user.id, true);
+      if (!client || client.status !== "active") return json(404, { error: "Client not found or access denied." });
+      const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId), {
+        method: "PATCH",
+        body: JSON.stringify({ approval_required: body.approval_required, updated_at: new Date().toISOString() }),
+        prefer: "return=representation"
+      });
+      if (!rows?.[0]) return json(500, { error: "Could not save the AI control mode." });
+      await audit(user.id, "marketing.client.ai_mode.updated", "workspace_client", clientId, {
+        mode: body.approval_required ? "copilot_approval_required" : "autopilot_permission_gated"
+      });
+      return json(200, { client: { id: rows[0].id, approval_required: rows[0].approval_required } });
+    }
+
     if (event.httpMethod === "POST" && body.action === "verify_account") {
       const accountId = String(body.account_id || "");
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
