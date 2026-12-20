@@ -164,6 +164,35 @@ exports.handler = async (event) => {
           account_url: "https://www.facebook.com/" + data.id,
           avatar_url: data.picture?.data?.url || account.avatar_url
         };
+      } else if (account.platform === "tiktok") {
+        const token = credentials.access_token || credentials.token;
+        if (!token) return json(422, { error: "TikTok connection needs a valid access token." });
+        const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url", { headers:{Authorization:"Bearer "+token} });
+        const data = await response.json().catch(()=>({}));
+        const profile = data.data?.user;
+        if (!response.ok || !profile?.open_id) return json(422,{error:"TikTok account could not be verified."});
+        verified={external_account_id:profile.open_id,account_name:profile.display_name||profile.username||account.account_name,account_handle:profile.username?"@"+profile.username:null,account_url:profile.username?"https://www.tiktok.com/@"+profile.username:null,avatar_url:profile.avatar_url||account.avatar_url};
+      } else if (account.platform === "threads") {
+        const token = credentials.access_token || credentials.token;
+        if (!token) return json(422,{error:"Threads connection needs a valid access token."});
+        const response=await fetch("https://graph.threads.net/v1.0/me?fields=id,username,name,threads_profile_picture_url",{headers:{Authorization:"Bearer "+token}});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||!data.id)return json(422,{error:"Threads account could not be verified."});
+        verified={external_account_id:String(data.id),account_name:data.name||data.username||account.account_name,account_handle:data.username?"@"+data.username:null,account_url:data.username?"https://www.threads.net/@"+data.username:null,avatar_url:data.threads_profile_picture_url||account.avatar_url};
+      } else if (account.platform === "linkedin") {
+        const token=credentials.access_token||credentials.token;
+        if(!token)return json(422,{error:"LinkedIn connection needs a valid access token."});
+        const response=await fetch("https://api.linkedin.com/v2/userinfo",{headers:{Authorization:"Bearer "+token}});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||!data.sub)return json(422,{error:"LinkedIn account could not be verified."});
+        verified={external_account_id:String(data.sub),account_name:data.name||account.account_name,avatar_url:data.picture||account.avatar_url};
+      } else if (account.platform === "x") {
+        const token=credentials.access_token||credentials.token;
+        if(!token)return json(422,{error:"X connection needs a valid access token."});
+        const response=await fetch("https://api.x.com/2/users/me?user.fields=profile_image_url,username,name",{headers:{Authorization:"Bearer "+token}});
+        const data=(await response.json().catch(()=>({}))).data;
+        if(!response.ok||!data?.id)return json(422,{error:"X account could not be verified."});
+        verified={external_account_id:String(data.id),account_name:data.name||data.username||account.account_name,account_handle:data.username?"@"+data.username:null,account_url:data.username?"https://x.com/"+data.username:null,avatar_url:data.profile_image_url||account.avatar_url};
       } else if (account.platform === "youtube") {
         const token = credentials.access_token || credentials.oauth_access_token;
         if (!token) return json(422, { error: "YouTube credentials need a valid OAuth access_token." });
