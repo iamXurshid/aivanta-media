@@ -45,15 +45,19 @@ exports.handler = async event => {
       encryptionReady ? "A 32-byte server-side encryption key is configured." : "AIVANTA_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.", "publishing");
 
     const tableStatus = {};
-    for (const [table, label, group, column = "id"] of TABLES) {
+    const tableResults = await Promise.all(TABLES.map(async ([table, label, group, column = "id"]) => {
       try {
         await rest(table + "?select=" + column + "&limit=1");
-        tableStatus[table] = true;
-        add("table-" + table, label, "ok", "Database table is reachable.", group);
+        return { table, label, group, ok: true };
       } catch (error) {
-        tableStatus[table] = false;
-        add("table-" + table, label, "missing", "Table unavailable. Check the required Supabase migrations. " + String(error.message || "").slice(0, 140), group);
+        return { table, label, group, ok: false, detail: String(error.message || "").slice(0, 140) };
       }
+    }));
+    for (const result of tableResults) {
+      tableStatus[result.table] = result.ok;
+      add("table-" + result.table, result.label, result.ok ? "ok" : "missing",
+        result.ok ? "Database table is reachable." : "Table unavailable. Check the required Supabase migrations. " + result.detail,
+        result.group);
     }
 
     const has = (...names) => names.every(name => tableStatus[name]);
