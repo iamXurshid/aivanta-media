@@ -155,8 +155,8 @@ exports.handler = async event => {
           clientId: saved.client_id, userId: saved.user_id, platform: "facebook",
           externalId: page.id, name: page.name || "Facebook Page",
           handle: null, url: "https://www.facebook.com/" + page.id, scopes: grantedScopes,
-          credentials: { access_token: page.access_token, user_access_token: tokens.access_token, login_type: "facebook_login", page_id: page.id },
-          expiresAt: userExpiresAt
+          credentials: { access_token: page.access_token, user_access_token: tokens.access_token, user_token_expires_at: userExpiresAt, login_type: "facebook_login", page_id: page.id },
+          expiresAt: null
         });
         connectedCount++;
         const ig = page.instagram_business_account;
@@ -167,8 +167,8 @@ exports.handler = async event => {
             handle: ig.username ? "@" + ig.username : null,
             url: ig.username ? "https://www.instagram.com/" + encodeURIComponent(ig.username) + "/" : null,
             avatar: ig.profile_picture_url, scopes: grantedScopes,
-            credentials: { access_token: page.access_token, user_access_token: tokens.access_token, login_type: "facebook_login", instagram_user_id: ig.id, page_id: page.id },
-            expiresAt: userExpiresAt
+            credentials: { access_token: page.access_token, user_access_token: tokens.access_token, user_token_expires_at: userExpiresAt, login_type: "facebook_login", instagram_user_id: ig.id, page_id: page.id },
+            expiresAt: null
           });
           connectedCount++;
         }
