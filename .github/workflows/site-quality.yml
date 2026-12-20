@@ -10,6 +10,8 @@ on:
       - "netlify/functions/meta-oauth-*.js"
       - "netlify/functions/meta-token-refresh.js"
       - "netlify/functions/social-oauth-*.js"
+      - "scripts/test-social-oauth-status.js"
+      - "docs/social-oauth-multi-tenant-architecture.md"
       - "supabase/migrations/202612200002_social_oauth_states.sql"
       - "scripts/test-social-oauth.js"
       - "scripts/test-meta-oauth.js"
@@ -53,6 +55,9 @@ on:
       - "admin.js"
       - "netlify/functions/youtube-*.js"
       - "netlify/functions/meta-oauth-*.js"
+      - "netlify/functions/social-oauth-*.js"
+      - "scripts/test-social-oauth-status.js"
+      - "docs/social-oauth-multi-tenant-architecture.md"
       - "netlify/functions/meta-token-refresh.js"
       - "supabase/migrations/202612200001_meta_oauth_states.sql"
       - "scripts/test-meta-oauth.js"
@@ -122,6 +127,8 @@ jobs:
           node --check netlify/functions/meta-token-refresh.js
           node --check netlify/functions/social-oauth-start.js
           node --check netlify/functions/social-oauth-callback.js
+          node --check netlify/functions/social-oauth-status.js
+          node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
           node scripts/test-meta-oauth.js
           node scripts/test-instagram-insights.js
