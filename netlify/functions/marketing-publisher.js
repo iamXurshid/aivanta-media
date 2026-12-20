@@ -24,7 +24,7 @@ function parseBody(event) {
 
 function safePost(row) {
   return {
-    id: row.id, client_id: row.client_id, title: row.title, content: row.content,
+    id: row.id, client_id: row.client_id, campaign_id: row.campaign_id, title: row.title, content: row.content,
     media: row.media, platform_variants: row.platform_variants, content_type: row.content_type,
     status: row.status, approval_status: row.approval_status, created_at: row.created_at,
     updated_at: row.updated_at
@@ -46,7 +46,7 @@ exports.handler = async (event) => {
       const clientId = String(event.queryStringParameters?.client_id || "");
       if (!clientId || !(await membership(clientId, user.id, false))) return json(404, { error: "Client not found or access denied." });
       const rows = await rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
-        "&select=id,client_id,title,content,media,platform_variants,content_type,status,approval_status,created_at,updated_at&order=created_at.desc&limit=100");
+        "&select=id,client_id,campaign_id,title,content,media,platform_variants,content_type,status,approval_status,created_at,updated_at&order=created_at.desc&limit=100");
       const ids = (rows || []).map(row => row.id);
       let publications = [];
       if (ids.length) publications = await rest("marketing_publications?post_id=in.(" + ids.map(encodeURIComponent).join(",") +
@@ -78,12 +78,18 @@ exports.handler = async (event) => {
         if (mediaUrl.protocol !== "https:" || !mediaUrl.hostname || mediaUrl.username || mediaUrl.password) return json(400, { error: "Media URLs must use public HTTPS addresses." });
         if (!["image", "photo", "video"].includes(String(item.type || ""))) return json(400, { error: "Unsupported media type." });
       }
+      const campaignId = body.campaign_id ? String(body.campaign_id) : null;
+      if (campaignId) {
+        const campaign = await rest("marketing_campaigns?id=eq." + encodeURIComponent(campaignId) +
+          "&client_id=eq." + encodeURIComponent(clientId) + "&select=id&limit=1");
+        if (!campaign?.[0]) return json(400, { error: "Selected campaign does not belong to this client." });
+      }
       const needsApproval = Boolean(access.approval_required);
       const postRows = await rest("marketing_posts", {
         method: "POST",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({
-          client_id: clientId, title, content,
+          client_id: clientId, campaign_id: campaignId, title, content,
           media,
           platform_variants: body.platform_variants && typeof body.platform_variants === "object" ? body.platform_variants : {},
           content_type: contentType,
