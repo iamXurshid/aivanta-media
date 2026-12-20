@@ -59,6 +59,30 @@
       '<option value="' + esc(item.id) + '">' + esc(item.name) + ' · ' + esc(item.status) + '</option>'
     ).join("");
   }
+  async function generateAiDraft() {
+    const client = selectedClient();
+    if (!client) throw new Error("Select a client first.");
+    const button = $("ai-draft");
+    button.disabled = true;
+    const oldLabel = button.textContent;
+    button.textContent = "Generating…";
+    try {
+      const accountIds = [...document.querySelectorAll('input[name="account"]:checked')].map(input => input.value);
+      const data = await call("marketing-content", "POST", {
+        client_id: client.id, campaign_id: $("campaign").value || null,
+        content_type: $("content-type").value, account_ids,
+        brief: $("content").value.trim()
+      });
+      const draft = data.draft || {};
+      $("title").value = draft.title || $("title").value;
+      $("content").value = [draft.caption, draft.cta, (draft.hashtags || []).map(tag => "#" + tag).join(" ")].filter(Boolean).join("\n\n");
+      message("compose-msg", (data.message || "AI draft generated.") + " · " + (data.model || "Gemini"));
+    } finally {
+      button.disabled = false;
+      button.textContent = oldLabel;
+    }
+  }
+
   async function createCampaign() {
     const client = selectedClient();
     if (!client) throw new Error("Select a client first.");
@@ -140,6 +164,7 @@
   $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("create-campaign").addEventListener("click", () => createCampaign().catch(error => message("compose-msg", error.message, true)));
+  $("ai-draft").addEventListener("click", () => generateAiDraft().catch(error => message("compose-msg", error.message, true)));
 
   $("compose-form").addEventListener("submit", async event => {
     event.preventDefault();
