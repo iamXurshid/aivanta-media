@@ -804,6 +804,11 @@
     ["AI image · Review before publishing","AI rasmi · Nashrdan oldin tekshiring","AI-изображение · Проверьте перед публикацией"],
     ["Logo image generated and saved for review.","Logo rasmi yaratildi va tekshirish uchun saqlandi.","Изображение логотипа создано и сохранено для проверки."],
     ["Logo concepts are saved as prompts. Generate logo images here, review the results, and continue refining them in Creative Studio. Downloadable brandbook export is a later milestone.","Logo g‘oyalari prompt sifatida saqlanadi. Shu yerning o‘zida logo rasmlarini yarating, tekshiring va Creative Studio’da takomillashtiring. Brandbook PDF keyingi bosqichda qo‘shiladi.","Концепции логотипов сохраняются как промпты. Создавайте изображения логотипов здесь, проверяйте их и дорабатывайте в Creative Studio. Экспорт брендбука в PDF появится на следующем этапе."],
+    ["Download brandbook PDF ↓","Brandbook PDF yuklab olish ↓","Скачать брендбук PDF ↓"],
+    ["Preparing PDF…","PDF tayyorlanmoqda…","Подготовка PDF…"],
+    ["Building your brandbook…","Brandbook tayyorlanmoqda…","Создаём брендбук…"],
+    ["Brandbook PDF downloaded.","Brandbook PDF yuklab olindi.","Брендбук PDF скачан."],
+    ["Brandbook PDF export failed.","Brandbook PDF eksportida xatolik.","Ошибка экспорта брендбука в PDF."],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
