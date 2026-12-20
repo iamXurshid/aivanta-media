@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 
 const SCOPES = {
-  instagram_login: ["instagram_business_basic", "instagram_business_manage_insights"],
+  instagram_login: ["instagram_business_basic", "instagram_business_manage_insights", "instagram_business_content_publish"],
   facebook_login: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_manage_insights", "instagram_content_publish"]
 };
 
