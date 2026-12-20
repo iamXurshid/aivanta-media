@@ -118,20 +118,20 @@ exports.handler = async event => {
       const token = tokens.access_token;
       const userId = String(tokens.user_id || "");
       if (!userId) throw new Error("Instagram did not return a professional account ID.");
-      const profile = await fetch("https://graph.instagram.com/" + graphVersion() + "/" + encodeURIComponent(userId) +
-        "?fields=id,username,name,account_type,profile_picture_url", {
+      const profile = await fetch("https://graph.instagram.com/" + graphVersion() + "/me?fields=user_id,username,name,account_type,profile_picture_url", {
           headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
         });
       const data = await profile.json().catch(() => ({}));
-      if (!profile.ok || !data.id) throw new Error(data.error?.message || "Could not read the authorized Instagram profile.");
+      const instagramId = String(data.user_id || data.id || userId);
+      if (!profile.ok || !instagramId) throw new Error(data.error?.message || "Could not read the authorized Instagram profile.");
       const expiresAt = tokens.expires_in ? new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString() : null;
       await upsertAccount({
         clientId: saved.client_id, userId: saved.user_id, platform: "instagram",
-        externalId: data.id, name: data.name || data.username || "Instagram",
+        externalId: instagramId, name: data.name || data.username || "Instagram",
         handle: data.username ? "@" + data.username : null,
         url: data.username ? "https://www.instagram.com/" + encodeURIComponent(data.username) + "/" : null,
         avatar: data.profile_picture_url, scopes: Array.isArray(tokens.permissions) ? tokens.permissions : [],
-        credentials: { access_token: token, login_type: "instagram_login", instagram_user_id: data.id },
+        credentials: { access_token: token, login_type: "instagram_login", instagram_user_id: instagramId },
         expiresAt
       });
       await audit(saved.user_id, "meta.oauth.connected", "social_account", data.id, { client_id: saved.client_id, platform: "instagram", provider: saved.provider });
