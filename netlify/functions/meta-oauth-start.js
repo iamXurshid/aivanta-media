@@ -1,0 +1,72 @@
+"use strict";
+const crypto = require("node:crypto");
+const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+
+const SCOPES = {
+  instagram_login: ["instagram_business_basic", "instagram_business_manage_insights"],
+  facebook_login: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_manage_insights", "instagram_content_publish"]
+};
+
+async function clientAccess(clientId, userId) {
+  const clients = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) +
+    "&select=id,workspace_id,status&limit=1");
+  const client = clients?.[0];
+  if (!client || client.status !== "active") return false;
+  const members = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
+  return ["owner", "admin", "editor"].includes(members?.[0]?.role);
+}
+
+exports.handler = async event => {
+  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
+  try {
+    const auth = await authenticate(event);
+    if (auth.error) return auth.error;
+    let body;
+    try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Request body must be valid JSON." }); }
+    const clientId = String(body.client_id || "");
+    const provider = String(body.provider || "");
+    if (!clientId || !Object.hasOwn(SCOPES, provider)) return json(400, { error: "Choose a client and a supported Meta login method." });
+    if (!(await clientAccess(clientId, auth.user.id))) return json(403, { error: "Client editor access is required." });
+
+    const graphVersion = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
+    if (!/^v\d+\.\d+$/.test(graphVersion)) return json(503, { error: "META_GRAPH_API_VERSION must look like v24.0." });
+    const appId = provider === "instagram_login"
+      ? (process.env.META_INSTAGRAM_APP_ID || "")
+      : (process.env.META_APP_ID || "");
+    const redirectUri = process.env.META_OAUTH_REDIRECT_URI || (process.env.URL
+      ? new URL("/.netlify/functions/meta-oauth-callback", process.env.URL).toString() : "");
+    if (!appId || !redirectUri || !(provider === "instagram_login"
+      ? (process.env.META_INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET)
+      : process.env.META_APP_SECRET)) {
+      return json(503, { error: "Meta OAuth is not configured. Set the Meta app ID, app secret and callback URL in Netlify environment variables." });
+    }
+
+    const state = crypto.randomBytes(32).toString("base64url");
+    const stateHash = crypto.createHash("sha256").update(state).digest("hex");
+    await rest("meta_oauth_states", {
+      method: "POST",
+      body: JSON.stringify({
+        state_hash: stateHash, user_id: auth.user.id, client_id: clientId,
+        provider, redirect_uri: redirectUri,
+        expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+      })
+    });
+
+    const url = provider === "instagram_login"
+      ? new URL("https://www.instagram.com/oauth/authorize")
+      : new URL("https://www.facebook.com/" + graphVersion + "/dialog/oauth");
+    url.searchParams.set("client_id", appId);
+    url.searchParams.set("redirect_uri", redirectUri);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("state", state);
+    url.searchParams.set("scope", SCOPES[provider].join(","));
+    if (provider === "instagram_login") url.searchParams.set("enable_fb_login", "0");
+    await audit(auth.user.id, "meta.oauth.started", "workspace_client", clientId, { provider });
+    return json(200, { authorization_url: url.toString() });
+  } catch (error) {
+    console.error("Meta OAuth start failed:", error.message);
+    return json(500, { error: "Could not start Meta account connection." });
+  }
+};
