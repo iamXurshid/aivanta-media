@@ -33,8 +33,9 @@ function clean(value, max = 3000) {
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
-  const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
-  if (!token) return json(401, { error: "Sign in is required." });
+  const auth = await authenticate(event);
+  if (auth.error) return auth.error;
+  const user = auth.user;
   let body;
   try { body = event.body ? JSON.parse(event.body) : {}; }
   catch { return json(400, { error: "Request body must be valid JSON." }); }
@@ -42,9 +43,8 @@ exports.handler = async event => {
   try {
     if (!process.env.GEMINI_API_KEY) return json(503, { error: "GEMINI_API_KEY is not configured on the server." });
     const clientId = clean(body.client_id, 80);
-    const client = await getClient(clientId, (await authenticate(event)).user?.id);
+    const client = await getClient(clientId, user.id);
     if (!client) return json(404, { error: "Client not found or you do not have editor access." });
-    const user = (await authenticate(event)).user;
     const contentType = clean(body.content_type || "post", 20);
     if (!CONTENT_TYPES.has(contentType)) return json(400, { error: "Unsupported content type." });
 
