@@ -3,12 +3,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "index.html"
-      - "i18n.js"
       - "admin.html"
       - "admin.js"
       - "netlify/functions/youtube-*.js"
       - "scripts/test-youtube-analytics.js"
+      - "index.html"
+      - "i18n.js"
       - "brand-strategy.html"
       - "brand-strategy.js"
       - "brand-os.html"
@@ -38,50 +38,12 @@ on:
   push:
     branches: [main]
     paths:
-name: AIVANTA Marketing OS Quality
-on:
-  pull_request:
-    branches: [main]
-    paths:
+      - "admin.html"
+      - "admin.js"
+      - "netlify/functions/youtube-*.js"
+      - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
-      - "admin.html"
-      - "admin.js"
-      - "netlify/functions/youtube-*.js"
-      - "scripts/test-youtube-analytics.js"
-      - "admin.html"
-      - "admin.js"
-      - "netlify/functions/youtube-*.js"
-      - "scripts/test-youtube-analytics.js"
-      - "brand-strategy.html"
-      - "brand-strategy.js"
-      - "brand-os.html"
-      - "brand-os.js"
-      - "creative-studio.html"
-      - "creative-studio.js"
-      - "supabase/migrations/202612180008_video_scene_engine.sql"
-      - "supabase/migrations/202612180009_video_render_queue.sql"
-      - "supabase/migrations/202612180010_video_generation_batches.sql"
-      - "supabase/migrations/202612180012_audio_assets.sql"
-      - "netlify/functions/video-batch-worker.js"
-      - "netlify/functions/_shared/video-shots.js"
-      - "scripts/test-video-shots.js"
-      - "marketing-*.html"
-      - "marketing-*.js"
-      - "agents.html"
-      - "agents.js"
-      - "platform.html"
-      - "netlify.toml"
-      - "netlify/functions/brand-*.js"
-      - "netlify/functions/creative-studio.js"
-      - "netlify/functions/marketing-*.js"
-      - "scripts/test-marketing-analytics.js"
-      - "netlify/functions/sitemap.js"
-      - "netlify/functions/social-account-manager.js"
-      - ".github/workflows/site-quality.yml"
-  push:
-    branches: [main]
-    paths:
       - "brand-strategy.html"
       - "brand-os.html"
       - "brand-os.js"
