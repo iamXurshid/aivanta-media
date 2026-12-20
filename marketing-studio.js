@@ -20,18 +20,17 @@
   function renderReadiness(data) {
     const root = $("readiness-results");
     const checks = data.checks || [];
-    root.innerHTML = '<div class="row"><b>AI drafts: ' + (data.ai_drafts_ready ? 'Ready' : 'Blocked') +
-      '</b><b>Publishing: ' + (data.publishing_ready ? 'Ready' : 'Blocked') +
-      '</b><b>Creative: ' + (data.creative_ready ? 'Ready' : 'Blocked') + '</b></div>' +
+    root.innerHTML = '<div class="row"><b>AI draft config: ' + (data.ai_drafts_configured ? 'Ready' : 'Blocked') +
+      '</b><b>Publishing storage: ' + (data.publishing_storage_ready ? 'Ready' : 'Blocked') +
+      '</b><b>Creative storage: ' + (data.creative_storage_ready ? 'Ready' : 'Blocked') + '</b></div>' +
       '<div class="readiness-list">' + checks.map(item => {
         const status = ["ok", "warning", "missing", "error"].includes(item.status) ? item.status : "error";
         const mark = status === "ok" ? "✓" : status === "warning" ? "!" : "×";
         return '<div class="readiness-item"><span class="readiness-mark ' + status + '">' + mark + '</span><div><b>' +
           esc(item.label) + '</b><small>' + esc(item.detail) + '</small></div></div>';
       }).join("") + '</div><p class="muted">Active publishing: ' + esc((data.supported_publishers || []).join(", ")) +
-      '. Not yet active: ' + esc((data.not_yet_supported_publishers || []).join(", ")) + '.</p>' +
+      '. Not yet active: ' + esc((data.not_yet_supported_publishers || []).join(", ")) + '. Connected accounts found: ' + esc(data.connected_accounts_count || 0) + '.</p>' +
       '<p class="muted">' + (data.limitations || []).map(esc).join(" ") + '</p>';
-  }
   async function runReadiness() {
     const button = $("run-readiness");
     button.disabled = true;
