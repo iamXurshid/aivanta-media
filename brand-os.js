@@ -22,6 +22,45 @@
   '<div class="section"><h3>Voice & visual language</h3><p>'+esc(id.tone_of_voice?.description)+'</p><b>Do</b><ul>'+arr(id.tone_of_voice?.do,x=>'<li>'+esc(x)+'</li>')+'</ul><b>Avoid</b><ul>'+arr(id.tone_of_voice?.avoid,x=>'<li>'+esc(x)+'</li>')+'</ul><p><b>Photography:</b> '+esc(id.visual_language?.photography)+'</p><p><b>Illustration:</b> '+esc(id.visual_language?.illustration)+'</p><p><b>Layout:</b> '+esc(id.visual_language?.layout)+'</p><p><b>Iconography:</b> '+esc(id.visual_language?.iconography)+'</p><p><b>Motion:</b> '+esc(id.visual_language?.motion)+'</p></div>'+
   '<div class="section"><h3>Brandbook outline</h3><ol>'+arr(id.brandbook_outline,x=>'<li>'+esc(x)+'</li>')+'</ol><h3>Rebrand migration plan</h3><ol>'+arr(id.rebrand_migration,x=>'<li>'+esc(x)+'</li>')+'</ol><h3>Assumptions</h3><ul>'+arr(id.assumptions,x=>'<li>'+esc(x)+'</li>')+'</ul></div>';
  }
+ const freeLogoCache=new Map();
+ function makeFreeLogoSvg(asset){
+  const identity=window.__brandOsIdentity||{};
+  const name=String(identity.brand_name||current()?.brand_profile?.business_name||"Brand").trim();
+  const words=name.split(/\s+/).filter(Boolean);
+  const initials=(words.length>1?words.slice(0,2).map(w=>w[0]):[...name].slice(0,2)).join("").toUpperCase().replace(/[^A-Z0-9]/g,"")||"B";
+  const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(x=>String(x.hex||"").trim()).filter(x=>/^#[0-9a-f]{6}$/i.test(x)): [];
+  const primary=palette[0]||"#2457D6",accent=palette[1]||"#19B7A5",ink="#14213D";
+  const variant=(asset.title||"").toLowerCase();
+  const shape=variant.includes("monogram")?"monogram":variant.includes("icon")?"icon":"mark";
+  const safeName=name.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const symbol=shape==="monogram"
+   ?'<rect x="92" y="55" width="176" height="150" rx="42" fill="'+primary+'"/><text x="180" y="151" text-anchor="middle" font-family="Arial,sans-serif" font-size="66" font-weight="800" fill="#fff">'+initials+'</text>'
+   :shape==="icon"
+   ?'<circle cx="180" cy="126" r="82" fill="'+primary+'"/><path d="M132 158V98l48 36 48-36v60" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180" cy="80" r="9" fill="'+accent+'"/>'
+   :'<path d="M180 42 270 92v88l-90 50-90-50V92z" fill="'+primary+'"/><path d="m132 165 37-39 26 24 38-48" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M233 102h-38m38 0v38" fill="none" stroke="'+accent+'" stroke-width="10" stroke-linecap="round"/>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 360 240" role="img" aria-label="'+safeName+' logo"><rect width="360" height="240" rx="22" fill="#fff"/>'+symbol+'<text x="180" y="222" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="1" fill="'+ink+'">'+safeName+'</text></svg>';
+ }
+ function showFreeLogo(asset){
+  const svg=makeFreeLogoSvg(asset),blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"}),url=URL.createObjectURL(blob);
+  const old=freeLogoCache.get(asset.id);if(old)URL.revokeObjectURL(old.url);
+  freeLogoCache.set(asset.id,{svg,url});
+  const card=Array.from($("assets").querySelectorAll(".prompt-card")).find(el=>el.querySelector('[data-asset-id="'+asset.id+'"]'));
+  if(card){
+   let img=card.querySelector(".free-logo-preview");
+   if(!img){img=document.createElement("img");img.className="logo-preview free-logo-preview";img.alt=asset.title+" free SVG logo preview";card.insertBefore(img,card.querySelector("p"));}
+   img.src=url;
+   let actions=card.querySelector(".free-logo-actions");
+   if(!actions){actions=document.createElement("div");actions.className="free-logo-actions review-actions";card.appendChild(actions);}
+   actions.innerHTML='<button type="button" class="download-free-svg" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
+  }
+ }
+ function downloadFreeLogo(assetId,format){
+  const item=freeLogoCache.get(assetId);if(!item)return;
+  const asset=window.__brandOsAssets?.find(a=>a.id===assetId);const base=String(asset?.title||"brand-logo").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"brand-logo";
+  if(format==="svg"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([item.svg],{type:"image/svg+xml;charset=utf-8"}));a.download=base+".svg";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);return;}
+  const image=new Image(),url=URL.createObjectURL(new Blob([item.svg],{type:"image/svg+xml;charset=utf-8"}));
+  image.onload=()=>{const canvas=document.createElement("canvas");canvas.width=1440;canvas.height=960;const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>{if(blob){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=base+".png";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}URL.revokeObjectURL(url);},"image/png");};image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
+ }
  function renderAssets(assets){
   window.__brandOsAssets=assets||[];
   $("assets").innerHTML=assets?.length?assets.map(a=>{
@@ -34,8 +73,8 @@
       (a.status==="approved"?'<span class="tag">Selected</span>':'<button class="approve-logo" type="button" data-asset-id="'+esc(a.id)+'">Approve logo ✓</button>')+
       (a.status==="rejected"?'':'<button class="reject-logo secondary" type="button" data-asset-id="'+esc(a.id)+'">Reject</button>')+
      '</div></div>':
-      a.provider==="prompt_only"?'<button class="generate-logo" type="button" data-asset-id="'+esc(a.id)+'">Generate logo image ↗</button>':
-      '<small class="muted">Rendering adapter: '+esc(a.provider||"not connected")+'</small>')+
+      '<button class="generate-free-logo" type="button" data-asset-id="'+esc(a.id)+'">Create free vector logo ✦</button>'+
+      (a.provider==="prompt_only"?'<button class="generate-logo" type="button" data-asset-id="'+esc(a.id)+'">Try AI image generation ↗</button>':''))+
    '</article>';
   }).join(""):'<p class="empty">No asset briefs yet.</p>';
  }
@@ -82,6 +121,11 @@
   if(restore){restore.disabled=true;try{const result=await call("PATCH",{client_id:current()?.id,action:"restore_version",version_id:restore.dataset.versionId});await load();$("status").textContent=result.message;}catch(error){$("status").textContent=error.message;restore.disabled=false;}}
  });
  $("assets").addEventListener("click",async e=>{
+  const free=e.target.closest(".generate-free-logo");
+  if(free){const asset=window.__brandOsAssets?.find(x=>x.id===free.dataset.assetId);if(asset){showFreeLogo(asset);$("status").textContent="Free vector logo created on this device. Download SVG or PNG below; no API or credits used.";}return;}
+  const downloadSvg=e.target.closest(".download-free-svg");if(downloadSvg){downloadFreeLogo(downloadSvg.dataset.assetId,"svg");return;}
+  const downloadPng=e.target.closest(".download-free-png");if(downloadPng){downloadFreeLogo(downloadPng.dataset.assetId,"png");return;}
+
   const review=e.target.closest(".approve-logo,.reject-logo");
   if(review){
    const assetId=review.dataset.assetId,status=review.classList.contains("approve-logo")?"approved":"rejected";
