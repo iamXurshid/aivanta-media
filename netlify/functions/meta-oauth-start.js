@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 
 const SCOPES = {
-  instagram_login: ["instagram_business_basic", "instagram_business_manage_insights", "instagram_business_content_publish"],
+  instagram_login: ["instagram_business_basic", "instagram_business_manage_insights", "instagram_business_content_publishing"],
   facebook_login: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_manage_insights", "instagram_content_publish"]
 };
 
@@ -30,8 +30,8 @@ exports.handler = async event => {
     if (!clientId || !Object.hasOwn(SCOPES, provider)) return json(400, { error: "Choose a client and a supported Meta login method." });
     if (!(await clientAccess(clientId, auth.user.id))) return json(403, { error: "Client editor access is required." });
 
-    const graphVersion = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
-    if (!/^v\d+\.\d+$/.test(graphVersion)) return json(503, { error: "META_GRAPH_API_VERSION must look like v24.0." });
+    const graphVersion = String(process.env.META_GRAPH_API_VERSION || "v27.0").replace(/^v?/, "v");
+    if (!/^v\d+\.\d+$/.test(graphVersion)) return json(503, { error: "META_GRAPH_API_VERSION must look like v27.0." });
     const appId = provider === "instagram_login"
       ? (process.env.META_INSTAGRAM_APP_ID || "")
       : (process.env.META_APP_ID || "");
