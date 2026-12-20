@@ -1,0 +1,41 @@
+"use strict";
+const assert = require("node:assert/strict");
+process.env.SUPABASE_URL = "https://supabase.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
+process.env.GEMINI_API_KEY = "gemini-test";
+let prompt = "";
+global.fetch = async (input, options = {}) => {
+  const url = String(input);
+  if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
+  if (url.includes("/rest/v1/workspace_clients")) return new Response(JSON.stringify([{ id: "client-1", workspace_id: "workspace-1", name: "Test brand", status: "active", brand_profile: { business_name: "Test brand", industry: "Education", target_audience: "Young adults", language: "Uzbek" } }]), { status: 200 });
+  if (url.includes("/rest/v1/workspace_members")) return new Response(JSON.stringify([{ role: "viewer" }]), { status: 200 });
+  if (url.includes("/rest/v1/marketing_strategies")) return new Response(JSON.stringify([{ version: 2, strategy: { positioning: "Practical English", content_pillars: [{ name: "Learning tips" }], calendar_30_days: [{ day: 1, topic: "Vocabulary" }] }]), { status: 200 });
+  if (url.includes("/rest/v1/marketing_campaigns")) return new Response(JSON.stringify([{ id: "c1", name: "Intake", status: "active", objective: "Enquiries" }]), { status: 200 });
+  if (url.includes("/rest/v1/marketing_posts")) return new Response(JSON.stringify([{ id: "p1", title: "Speaking tips", status: "published", created_at: "2026-12-20T10:00:00Z" }]), { status: 200 });
+  if (url.includes("/rest/v1/marketing_publications")) return new Response(JSON.stringify([{ post_id: "p1", platform: "telegram", status: "failed", last_error_message: "Provider timeout" }]), { status: 200 });
+  if (url.includes("generativelanguage.googleapis.com")) {
+    prompt = JSON.parse(options.body).contents[0].parts[0].text;
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({
+      executive_summary: "Publishing needs attention.", health: "attention",
+      priorities: [{ title: "Review failed delivery", reason: "One failed item.", action: "Check the destination before retrying.", effort: "Low", impact: "High", composer_brief: "" },
+        { title: "Plan next reel", reason: "Use strategy pillar.", action: "Draft a practical reel.", effort: "Medium", impact: "High", composer_brief: "Create a reel with three speaking tips." },
+        { title: "Review calendar", reason: "Maintain cadence.", action: "Select the next calendar item.", effort: "Low", impact: "Medium", composer_brief: "" }],
+      missing_information: ["Audience performance analytics"], next_7_days: ["Review failed delivery", "Prepare a reel", "Check the calendar"]
+    }) }] } }] }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/audit_events")) return new Response("[]", { status: 201 });
+  throw new Error("Unexpected request: " + url);
+};
+const { handler } = require("../netlify/functions/marketing-copilot");
+(async () => {
+  const response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer test" }, body: JSON.stringify({ client_id: "client-1" }) });
+  assert.equal(response.statusCode, 200, response.body);
+  const body = JSON.parse(response.body);
+  assert.equal(body.analysis.health, "attention");
+  assert.equal(body.analysis.priorities.length, 3);
+  assert.match(prompt, /Test brand/);
+  assert.match(prompt, /Provider timeout/);
+  const invalid = await handler({ httpMethod: "POST", headers: { authorization: "Bearer test" }, body: "{}" });
+  assert.equal(invalid.statusCode, 400);
+  process.stdout.write("Marketing Copilot tests passed.\\n");
+})().catch(error => { console.error(error); process.exitCode = 1; });
