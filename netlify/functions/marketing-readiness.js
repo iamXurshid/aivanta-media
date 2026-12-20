@@ -61,22 +61,26 @@ exports.handler = async event => {
     }
 
     const has = (...names) => names.every(name => tableStatus[name]);
-    const aiDraftsConfigured = geminiReady && has("workspace_clients", "workspace_members", "marketing_strategies");
-    const publishingStorageReady = encryptionReady && has("workspace_clients", "workspace_members", "social_accounts", "marketing_posts", "marketing_publications", "marketing_publication_attempts");
+    const aiDraftsConfigured = geminiReady && has("workspaces", "workspace_clients", "workspace_members", "marketing_strategies");
+    const publishingStorageReady = encryptionReady && has("workspaces", "workspace_clients", "workspace_members", "social_accounts", "marketing_posts", "marketing_publications", "marketing_publication_attempts");
     const creativeStorageReady = geminiReady && has("brand_identity_versions", "brand_assets", "creative_generation_jobs");
     const videoReady = has("video_generation_batches", "brand_assets", "creative_generation_jobs");
-    let connectedAccountsCount = 0;
+    let connectedAccountsCount = 0, supportedConnectedAccountsCount = 0;
     if (tableStatus.social_accounts) {
       try {
-        const accounts = await rest("social_accounts?status=eq.connected&select=id&limit=100");
+        const accounts = await rest("social_accounts?status=eq.connected&select=id,platform&limit=100");
         connectedAccountsCount = (accounts || []).length;
-        add("connected-accounts", "Connected social accounts", connectedAccountsCount ? "ok" : "warning",
-          connectedAccountsCount ? connectedAccountsCount + " connected account(s) found; provider tokens have not been tested." : "No connected accounts. Connect Telegram or YouTube before attempting a live post.", "publishing");
+        supportedConnectedAccountsCount = (accounts || []).filter(account => ["telegram", "youtube"].includes(account.platform)).length;
+        add("connected-accounts", "Supported connected social accounts", supportedConnectedAccountsCount ? "ok" : "warning",
+          supportedConnectedAccountsCount
+            ? supportedConnectedAccountsCount + " Telegram/YouTube account(s) found; provider tokens have not been tested."
+            : "No connected Telegram or YouTube account. Connect one before attempting a live post.",
+          "publishing");
       } catch (error) {
-        add("connected-accounts", "Connected social accounts", "warning", "Could not count connected accounts: " + String(error.message || "").slice(0, 120), "publishing");
+        add("connected-accounts", "Supported connected social accounts", "warning", "Could not count connected accounts: " + String(error.message || "").slice(0, 120), "publishing");
       }
     }
-    const overallReady = aiDraftsConfigured && publishingStorageReady && creativeStorageReady && videoReady;
+    const overallReady = aiDraftsConfigured && publishingStorageReady && creativeStorageReady && videoReady && supportedConnectedAccountsCount > 0;
 
     return json(200, {
       ok: overallReady,
@@ -86,6 +90,7 @@ exports.handler = async event => {
       creative_storage_ready: creativeStorageReady,
       video_pipeline_tables_ready: videoReady,
       connected_accounts_count: connectedAccountsCount,
+      supported_connected_accounts_count: supportedConnectedAccountsCount,
       live_publication_verified: false,
       checks,
       supported_publishers: ["telegram", "youtube"],
