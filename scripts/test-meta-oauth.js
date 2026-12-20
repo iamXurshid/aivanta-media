@@ -24,6 +24,7 @@ assert.match(start, /10 \* 60 \* 1000/);
 assert.match(start, /owner.*admin.*editor/);
 assert.match(start, /instagram_business_basic/);
 assert.match(start, /instagram_business_manage_insights/);
+assert.match(start, /instagram_business_content_publish/);
 assert.match(start, /pages_show_list/);
 assert.match(start, /instagram_manage_insights/);
 assert.match(start, /meta_oauth_states/);
