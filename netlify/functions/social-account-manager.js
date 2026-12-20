@@ -124,7 +124,7 @@ exports.handler = async (event) => {
         if (!host) return json(422, { error: "Set credentials.login_type to instagram_login or facebook_login." });
         const instagramUserId = String(credentials.instagram_user_id || credentials.ig_user_id || account.external_account_id || "");
         const version = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
-        if (!instagramUserId || !/^v\\d+\\.\\d+$/.test(version)) return json(422, { error: "A valid Instagram professional account ID and Meta Graph API version are required." });
+        if (!instagramUserId || !/^v\d+\.\d+$/.test(version)) return json(422, { error: "A valid Instagram professional account ID and Meta Graph API version are required." });
         const response = await fetch("https://" + host + "/" + version + "/" + encodeURIComponent(instagramUserId) + "?fields=id,username,name,account_type,profile_picture_url", {
           headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
         });
