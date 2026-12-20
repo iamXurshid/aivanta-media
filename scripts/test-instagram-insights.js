@@ -8,7 +8,7 @@ process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base
 const { dateWindow, normalizeMetric, handler } = require("../netlify/functions/instagram-insights");
 
 const window = dateWindow(7, new Date("2026-12-20T12:00:00Z"));
-assert.equal(window.since, "2026-12-11");
+assert.equal(window.since, "2026-12-12");
 assert.equal(window.until, "2026-12-18");
 const views = normalizeMetric("views", { data: [{ name: "views", period: "day", values: [{ end_time: "2026-12-17", value: 12 }, { end_time: "2026-12-18", value: 8 }] }] });
 assert.equal(views.period_total, 20);
