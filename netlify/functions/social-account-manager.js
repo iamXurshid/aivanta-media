@@ -91,7 +91,7 @@ exports.handler = async (event) => {
       if (!client || client.status !== "active") return json(404, { error: "Client not found or access denied." });
       const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId), {
         method: "PATCH",
-        body: JSON.stringify({ approval_required: body.approval_required, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ approval_required: body.approval_required }),
         prefer: "return=representation"
       });
       if (!rows?.[0]) return json(500, { error: "Could not save the AI control mode." });
