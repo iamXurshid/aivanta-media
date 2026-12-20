@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+process.env.SUPABASE_URL = "https://supabase.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 const { summarizeAnalytics, buildInsights, handler } = require("../netlify/functions/marketing-analytics");
 
 const now = new Date("2026-12-20T12:00:00.000Z");
@@ -32,8 +34,6 @@ assert.equal(result.by_day.find(row => row.date === "2026-12-20").destinations_p
 assert.match(result.limitations[0], /not audience performance/i);
 assert.equal(buildInsights({ postCounts: { in_review: 0 }, deliveryCounts: { failed: 2, review_required: 1, awaiting_approval: 0, published: 0 }, totalDestinations: 3, postsCount: 1 }).length, 2);
 
-process.env.SUPABASE_URL = "https://supabase.test";
-process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 global.fetch = async (input) => {
   const url = String(input);
   if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
