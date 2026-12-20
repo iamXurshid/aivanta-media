@@ -171,7 +171,7 @@ async function linkedinPublish(job, credentials) {
   if (!/^\d{6}$/.test(version)) throw Object.assign(new Error("Set LINKEDIN_API_VERSION to a currently supported YYYYMM API version before enabling LinkedIn publishing."), { status: 503 });
   const text = publicationText(job);
   if (!text) throw Object.assign(new Error("LinkedIn post text is required."), { status: 422 });
-  const data = await providerJson("https://api.linkedin.com/rest/posts", {
+  const response = await fetch("https://api.linkedin.com/rest/posts", {
     method: "POST",
     headers: bearerHeaders(token, { "Content-Type": "application/json", "LinkedIn-Version": version, "X-Restli-Protocol-Version": "2.0.0" }),
     body: JSON.stringify({
@@ -181,9 +181,14 @@ async function linkedinPublish(job, credentials) {
       distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false
-    })
+    }),
+    signal: AbortSignal.timeout(30000)
   });
-  const id = data.id || "";
+  const responseText = await response.text();
+  let data = {};
+  try { data = responseText ? JSON.parse(responseText) : {}; } catch {}
+  if (!response.ok) throw Object.assign(new Error(data.message || data.error || "LinkedIn rejected the publication."), { status: response.status });
+  const id = data.id || response.headers.get("x-restli-id") || "";
   if (!id) throw new Error("LinkedIn accepted the request without returning a post ID. Reconcile before retrying.");
   return { external_post_id: String(id), permalink: "https://www.linkedin.com/feed/update/" + encodeURIComponent(id) };
 }
