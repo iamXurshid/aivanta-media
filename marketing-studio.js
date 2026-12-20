@@ -113,8 +113,8 @@
     try { await boot(); } catch (error) { message("login-msg", error.message, true); }
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
-  $("workspace").addEventListener("change", () => loadWorkspace().catch(error => message("load-msg", error.message, true)));
-  $("client").addEventListener("change", () => { renderAccounts(); Promise.all([loadPosts(), loadNewsroom()]).catch(error => message("load-msg", error.message, true)); });
+  $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
 
   $("compose-form").addEventListener("submit", async event => {
