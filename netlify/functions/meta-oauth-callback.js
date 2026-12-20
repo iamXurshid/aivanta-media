@@ -91,7 +91,8 @@ async function upsertAccount({ clientId, userId, platform, externalId, name, han
 }
 exports.handler = async event => {
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
-  const params = new URLSearchParams(event.rawQuery || "");
+  const query = event.rawQuery || new URLSearchParams(event.queryStringParameters || {}).toString();
+  const params = new URLSearchParams(query);
   const baseUrl = process.env.URL || "https://aivanta-media.netlify.app";
   const resultUrl = new URL("/marketing-connections.html", baseUrl);
   const errorParam = params.get("error");
