@@ -21,3 +21,134 @@ assert.ok(worker.includes('status: "awaiting_approval"') && worker.includes("CLI
 assert.ok(worker.includes("await holdForApproval(job)") && worker.indexOf("await holdForApproval(job)") < worker.indexOf("await deliver(job)"), "approval policy must be enforced before provider delivery");
 
 console.log("Multi-platform publishing adapter contract tests passed.");
+
+// Behavior tests: execute the real publish worker handler with mocked Supabase & provider HTTP
+async function runWorkerApprovalBehaviorTests() {
+  const crypto = require("node:crypto");
+  const key = crypto.randomBytes(32);
+  const encrypt = (value) => {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+    return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+  };
+
+  process.env.SUPABASE_URL = "https://supabase.test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
+  process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = key.toString("base64");
+
+  const originalFetch = global.fetch;
+  const makeResponse = (body, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: () => "application/json" },
+    text: async () => JSON.stringify(body),
+    json: async () => body
+  });
+
+  const baseJob = {
+    publication_id: "pub-1",
+    client_id: "client-1",
+    post_id: "post-1",
+    social_account_id: "acct-1",
+    platform: "telegram",
+    attempt_number: 1,
+    lease_token: "lease-1",
+    content: "Approved launch post",
+    title: "Launch",
+    content_type: "post",
+    platform_variant: {},
+    media: [],
+    external_account_id: "@aivanta_test",
+    account_name: "Aivanta Test",
+    credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
+  };
+
+  async function runScenario({ client, post }) {
+    const calls = [];
+    global.fetch = async (url, options = {}) => {
+      const target = String(url);
+      const method = options.method || "GET";
+      const body = options.body ? (() => { try { return JSON.parse(options.body); } catch { return options.body; } })() : null;
+      calls.push({ url: target, method, body });
+
+      if (target.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) {
+        return makeResponse([baseJob]);
+      }
+      if (target.includes("/rest/v1/workspace_clients?")) {
+        return makeResponse([client]);
+      }
+      if (target.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) {
+        return makeResponse([post]);
+      }
+      if (target.includes("/rest/v1/social_accounts?")) {
+        return makeResponse([{ id: "acct-1", client_id: "client-1", platform: "telegram", status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
+      }
+      if (target.startsWith("https://api.telegram.org/bot")) {
+        return makeResponse({ ok: true, result: { message_id: 9876 } });
+      }
+      if (target.includes("/rest/v1/marketing_publications?post_id=eq.post-1&status=not.eq.published")) {
+        return makeResponse([]);
+      }
+      if (target.includes("/rest/v1/")) {
+        return makeResponse([]);
+      }
+      throw new Error("Unexpected fetch: " + method + " " + target);
+    };
+
+    delete require.cache[require.resolve("../netlify/functions/marketing-publish-worker.js")];
+    delete require.cache[require.resolve("../netlify/functions/_shared/aivanta.js")];
+    const publishWorker = require("../netlify/functions/marketing-publish-worker.js");
+    const response = await publishWorker.handler();
+    return { response, body: JSON.parse(response.body), calls };
+  }
+
+  try {
+    // 1. Copilot mode + already approved post MUST publish, not reset to awaiting_approval
+    const approvedRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: true },
+      post: { id: "post-1", status: "approved", approval_status: "approved", approved_at: "2026-12-20T10:00:00Z" }
+    });
+    assert.equal(approvedRun.response.statusCode, 200);
+    assert.equal(approvedRun.body.results[0].status, "published", "approved post in Copilot mode must publish");
+    assert.ok(approvedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must be called for approved post");
+    assert.ok(!approvedRun.calls.some(c => c.body?.status === "awaiting_approval"), "approved post must not be reset to awaiting_approval");
+
+    // 2. Copilot mode + post queued under Autopilot (approval_status = not_required) MUST be held for approval
+    const heldRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: true },
+      post: { id: "post-1", status: "scheduled", approval_status: "not_required", approved_at: null }
+    });
+    assert.equal(heldRun.response.statusCode, 200);
+    assert.equal(heldRun.body.results[0].status, "awaiting_approval", "unapproved post after switching to Copilot must be held");
+    assert.ok(!heldRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must not be called when held for approval");
+    const pubHoldPatch = heldRun.calls.find(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1"));
+    assert.equal(pubHoldPatch?.body?.status, "awaiting_approval");
+    assert.equal(pubHoldPatch?.body?.last_error_code, "CLIENT_APPROVAL_REQUIRED");
+    const postHoldPatch = heldRun.calls.find(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1"));
+    assert.equal(postHoldPatch?.body?.approval_status, "pending");
+
+    // 3. Autopilot mode + not_required post MUST publish
+    const autopilotRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null }
+    });
+    assert.equal(autopilotRun.response.statusCode, 200);
+    assert.equal(autopilotRun.body.results[0].status, "published", "Autopilot post with not_required must publish");
+
+    // 4. Rejected post MUST fail and never call provider
+    const rejectedRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: true },
+      post: { id: "post-1", status: "rejected", approval_status: "rejected", approved_at: null }
+    });
+    assert.equal(rejectedRun.response.statusCode, 200);
+    assert.equal(rejectedRun.body.results[0].status, "failed", "rejected post must fail");
+    assert.ok(!rejectedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must not be called for rejected post");
+  } finally {
+    global.fetch = originalFetch;
+  }
+}
+
+runWorkerApprovalBehaviorTests()
+  .then(() => console.log("Multi-platform publishing approval behavior tests passed."))
+  .catch((error) => { console.error(error); process.exit(1); });
