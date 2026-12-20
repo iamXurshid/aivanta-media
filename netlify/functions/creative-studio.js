@@ -35,20 +35,52 @@ async function signedUrl(path){
  const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.message||"Could not create a private media link.");
  return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
 }
+async function generateOpenAIImage(prompt){
+ if(!process.env.OPENAI_API_KEY)throw Object.assign(new Error("OpenAI image fallback is not configured. Add OPENAI_API_KEY to Netlify environment variables."),{status:503});
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),180000);
+ try{
+  const r=await fetch("https://api.openai.com/v1/images/generations",{
+   method:"POST",signal:controller.signal,
+   headers:{Authorization:"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},
+   body:JSON.stringify({model:process.env.AIVANTA_OPENAI_IMAGE_MODEL||"gpt-image-1",prompt,size:"1024x1024",quality:"high"})
+  });
+  const payload=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(payload.error?.message||"OpenAI image generation failed."),{status:r.status});
+  const encoded=payload.data?.[0]?.b64_json;
+  if(!encoded)throw new Error("OpenAI returned no image data.");
+  return {bytes:Buffer.from(encoded,"base64"),mime:"image/png",provider:"openai",model:process.env.AIVANTA_OPENAI_IMAGE_MODEL||"gpt-image-1"};
+ }finally{clearTimeout(timer)}
+}
+async function generateGeminiImage(prompt){
+ const payload=await gemini(IMAGE_MODEL,[{text:prompt}],{responseModalities:["IMAGE","TEXT"]},180000);
+ const parts=payload.candidates?.[0]?.content?.parts||[];
+ const imagePart=parts.find(x=>x.inlineData?.data||x.inline_data?.data);
+ if(!imagePart)throw new Error("Gemini image model returned no image.");
+ const inline=imagePart.inlineData||imagePart.inline_data;
+ return {bytes:Buffer.from(inline.data,"base64"),mime:inline.mimeType||inline.mime_type||"image/png",provider:"gemini",model:IMAGE_MODEL};
+}
 async function saveImage(clientId,userId,prompt,title,assetType){
- const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:"gemini",metadata:{generation_model:IMAGE_MODEL}})});
+ const primary=String(process.env.AIVANTA_IMAGE_PROVIDER||"gemini").toLowerCase()==="openai"?"openai":"gemini";
+ const initialProvider=primary==="openai"?"openai":"gemini";
+ const initialModel=primary==="openai"?(process.env.AIVANTA_OPENAI_IMAGE_MODEL||"gpt-image-1"):IMAGE_MODEL;
+ const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:initialProvider,metadata:{generation_model:initialModel,provider_fallback:true}})});
  const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the creative asset record.");
- const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:"gemini",model:IMAGE_MODEL,request:{prompt,title,asset_type:assetType},created_by:userId,started_at:new Date().toISOString()})});
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:initialProvider,model:initialModel,request:{prompt,title,asset_type:assetType,provider_fallback:true},created_by:userId,started_at:new Date().toISOString()})});
  const job=jobs?.[0];
  try{
-  const payload=await gemini(IMAGE_MODEL,[{text:prompt}],{responseModalities:["IMAGE","TEXT"]},180000);
-  const parts=payload.candidates?.[0]?.content?.parts||[];
-  const imagePart=parts.find(x=>x.inlineData?.data||x.inline_data?.data);
-  if(!imagePart)throw new Error("The image model returned no image. Check model availability and try again.");
-  const inline=imagePart.inlineData||imagePart.inline_data;
-  const mime=inline.mimeType||inline.mime_type||"image/png";
+  let generated,primaryError=null;
+  try{generated=primary==="openai"?await generateOpenAIImage(prompt):await generateGeminiImage(prompt);}
+  catch(error){
+   primaryError=error;
+   const fallback=primary==="openai"?"gemini":"openai";
+   try{generated=fallback==="openai"?await generateOpenAIImage(prompt):await generateGeminiImage(prompt);}
+   catch(fallbackError){
+    const primaryMessage=clean(primaryError.message,350),fallbackMessage=clean(fallbackError.message,350);
+    throw Object.assign(new Error("Image generation failed. "+primary+" provider: "+primaryMessage+" Fallback "+fallback+" provider: "+fallbackMessage),{status:fallbackError.status||primaryError.status||502});
+   }
+  }
+  const {bytes,mime,provider,model}=generated;
   if(!["image/png","image/jpeg","image/webp"].includes(mime))throw new Error("The image provider returned an unsupported file type.");
-  const bytes=Buffer.from(inline.data,"base64");
   if(!bytes.length||bytes.length>12*1024*1024)throw new Error("Generated image exceeds the 12 MB storage limit.");
   const ext=mime==="image/jpeg"?"jpg":mime==="image/webp"?"webp":"png";
   const path=clientId+"/"+crypto.randomUUID()+"."+ext;
@@ -57,13 +89,13 @@ async function saveImage(clientId,userId,prompt,title,assetType){
    body:bytes
   });
   const up=await upload.json().catch(()=>({}));if(!upload.ok)throw new Error(up.message||"Could not store generated image.");
-  await dbPatch("brand_assets",asset.id,{status:"review",storage_path:path,provider:"gemini",metadata:{mime_type:mime,size_bytes:bytes.length,generation_model:IMAGE_MODEL,review_required:true}});
-  await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{storage_path:path,mime_type:mime,size_bytes:bytes.length},completed_at:new Date().toISOString()});
-  await audit(userId,"creative.image.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,model:IMAGE_MODEL});
-  return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,preview_url:await signedUrl(path)},job_id:job.id,message:"Image generated and saved privately. Review it before use."};
+  await dbPatch("brand_assets",asset.id,{status:"review",storage_path:path,provider,metadata:{mime_type:mime,size_bytes:bytes.length,generation_model:model,review_required:true,provider_fallback:true}});
+  await dbPatch("creative_generation_jobs",job.id,{status:"completed",provider,model,result:{storage_path:path,mime_type:mime,size_bytes:bytes.length,provider},completed_at:new Date().toISOString()});
+  await audit(userId,"creative.image.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider,model,fallback_used:provider!==primary});
+  return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,provider,preview_url:await signedUrl(path)},job_id:job.id,provider,fallback_used:provider!==primary,message:"Image generated and saved privately with "+provider+". Review it before use."};
  }catch(error){
-  await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{generation_model:IMAGE_MODEL,error:clean(error.message,500)}});
-  if(job)await dbPatch("creative_generation_jobs",job.id,{status:"failed",error_message:clean(error.message,500),completed_at:new Date().toISOString()});
+  await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{generation_model:initialModel,error:clean(error.message,900),provider_fallback:true}});
+  if(job)await dbPatch("creative_generation_jobs",job.id,{status:"failed",error_message:clean(error.message,900),completed_at:new Date().toISOString()});
   throw error;
  }
 }
