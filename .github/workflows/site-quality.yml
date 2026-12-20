@@ -8,6 +8,7 @@ on:
       - "netlify/functions/youtube-*.js"
       - "netlify/functions/meta-oauth-*.js"
       - "netlify/functions/meta-token-refresh.js"
+      - "scripts/test-meta-oauth.js"
       - "netlify/functions/instagram-insights.js"
       - "netlify/functions/meta-oauth-*.js"
       - "netlify/functions/meta-token-refresh.js"
@@ -112,6 +113,7 @@ jobs:
           node --check netlify/functions/meta-oauth-start.js
           node --check netlify/functions/meta-oauth-callback.js
           node --check netlify/functions/meta-token-refresh.js
+          node scripts/test-meta-oauth.js
           node scripts/test-instagram-insights.js
           node --check netlify/functions/youtube-analytics.js
           node --check netlify/functions/youtube-oauth-start.js
