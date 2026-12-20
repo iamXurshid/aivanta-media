@@ -21,3 +21,4 @@ nav{display:flex;gap:28px;color:#c4c1d3;font-size:14px}nav a:hover{color:#fff}
 footer{border-top:1px solid #ffffff12;padding:25px 0;color:#77768c;font-size:12px;display:flex;justify-content:space-between;gap:10px}
 footer a:hover,.legal-links a:hover{color:#fff}
 @media(max-width:620px){header{height:70px}.legal{padding:44px 0 56px}.legal h1{letter-spacing:-2px}footer{flex-direction:column}}
+@media(max-width:620px){.legal h1{font-size:clamp(26px,8.2vw,36px)}}
