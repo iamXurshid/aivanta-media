@@ -26,6 +26,8 @@ exports.handler = async event => {
 
     const encryptionKeyReady = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64").length === 32;
     const databaseReady = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const oauthBase = process.env.URL || process.env.DEPLOY_PRIME_URL || "https://aivanta-media.netlify.app";
+    const genericCallbackUri = new URL("/.netlify/functions/social-oauth-callback", oauthBase).toString();
     const genericCallbackReady = Boolean(process.env.URL || process.env.DEPLOY_PRIME_URL);
     const metaCallbackReady = Boolean(process.env.META_OAUTH_REDIRECT_URI || process.env.URL);
     const providers = Object.fromEntries(Object.entries(PROVIDERS).map(([name, check]) => {
@@ -39,6 +41,7 @@ exports.handler = async event => {
     }));
     return json(200, {
       providers,
+      callback_uris: { generic: genericCallbackUri, meta: process.env.META_OAUTH_REDIRECT_URI || (process.env.URL ? new URL("/.netlify/functions/meta-oauth-callback", process.env.URL).toString() : null) },
       shared: { encryption_key_configured: encryptionKeyReady, database_configured: databaseReady },
       note: "These are AIVANTA developer-app settings. Each customer's social account is connected separately through OAuth consent."
     });
