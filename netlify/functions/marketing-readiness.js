@@ -57,24 +57,37 @@ exports.handler = async event => {
     }
 
     const has = (...names) => names.every(name => tableStatus[name]);
-    const aiDraftsReady = geminiReady && has("workspace_clients", "workspace_members", "marketing_strategies");
-    const publishingReady = encryptionReady && has("workspace_clients", "workspace_members", "social_accounts", "marketing_posts", "marketing_publications", "marketing_publication_attempts");
-    const creativeReady = geminiReady && has("brand_identity_versions", "brand_assets", "creative_generation_jobs");
+    const aiDraftsConfigured = geminiReady && has("workspace_clients", "workspace_members", "marketing_strategies");
+    const publishingStorageReady = encryptionReady && has("workspace_clients", "workspace_members", "social_accounts", "marketing_posts", "marketing_publications", "marketing_publication_attempts");
+    const creativeStorageReady = geminiReady && has("brand_identity_versions", "brand_assets", "creative_generation_jobs");
     const videoReady = has("video_generation_batches", "brand_assets", "creative_generation_jobs");
-    const overallReady = aiDraftsReady && publishingReady && creativeReady;
+    let connectedAccountsCount = 0;
+    if (tableStatus.social_accounts) {
+      try {
+        const accounts = await rest("social_accounts?status=eq.connected&select=id&limit=100");
+        connectedAccountsCount = (accounts || []).length;
+        add("connected-accounts", "Connected social accounts", connectedAccountsCount ? "ok" : "warning",
+          connectedAccountsCount ? connectedAccountsCount + " connected account(s) found; provider tokens have not been tested." : "No connected accounts. Connect Telegram or YouTube before attempting a live post.", "publishing");
+      } catch (error) {
+        add("connected-accounts", "Connected social accounts", "warning", "Could not count connected accounts: " + String(error.message || "").slice(0, 120), "publishing");
+      }
+    }
+    const overallReady = aiDraftsConfigured && publishingStorageReady && creativeStorageReady && videoReady;
 
     return json(200, {
       ok: overallReady,
       status: overallReady ? "ready" : "needs_attention",
-      ai_drafts_ready: aiDraftsReady,
-      publishing_ready: publishingReady,
-      creative_ready: creativeReady,
+      ai_drafts_configured: aiDraftsConfigured,
+      publishing_storage_ready: publishingStorageReady,
+      creative_storage_ready: creativeStorageReady,
       video_pipeline_tables_ready: videoReady,
+      connected_accounts_count: connectedAccountsCount,
+      live_publication_verified: false,
       checks,
       supported_publishers: ["telegram", "youtube"],
       not_yet_supported_publishers: ["instagram", "facebook", "threads", "tiktok", "linkedin", "x"],
       limitations: [
-        "This diagnostic checks configuration presence and database table reachability, not provider quotas, OAuth scopes or live publication.",
+        "This diagnostic checks configuration presence and database table reachability, not provider quotas, OAuth scopes, token validity or live publication.",
         "Only Telegram and YouTube have active Marketing OS publishing adapters."
       ]
     });
