@@ -58,6 +58,26 @@ exports.handler = async (event) => {
       const clientId = String(body.client_id || "");
       const access = await membership(clientId, user.id, true);
       if (!access) return json(404, { error: "Client not found or you do not have editor access." });
+
+      if (body.intent === "draft") {
+        const title = String(body.title || "").trim().slice(0, 180);
+        const content = String(body.content || "").trim();
+        const contentType = String(body.content_type || "post");
+        if (!content || content.length > 10000) return json(400, { error: "Draft content is required and must be under 10,000 characters." });
+        if (!["post", "story", "reel", "short", "video", "carousel", "article"].includes(contentType)) return json(400, { error: "Unsupported content type." });
+        const campaignId = body.campaign_id ? String(body.campaign_id) : null;
+        if (campaignId) {
+          const campaign = await rest("marketing_campaigns?id=eq." + encodeURIComponent(campaignId) + "&client_id=eq." + encodeURIComponent(clientId) + "&select=id&limit=1");
+          if (!campaign?.[0]) return json(400, { error: "Selected campaign does not belong to this client." });
+        }
+        const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+        const rows = await rest("marketing_posts", { method: "POST", headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ client_id: clientId, campaign_id: campaignId, title, content, media, content_type: contentType, status: "draft", approval_status: "pending", created_by: user.id }) });
+        const saved = rows?.[0];
+        if (!saved) throw new Error("Draft could not be saved.");
+        await audit(user.id, "marketing.draft.created", "marketing_post", saved.id, { client_id: clientId });
+        return json(201, { post: safePost(saved), publications: [], message: "Draft saved. Nothing has been queued or published." });
+      }
       const title = String(body.title || "").trim().slice(0, 180);
       const content = String(body.content || "").trim();
       const contentType = String(body.content_type || "post");
@@ -119,6 +139,46 @@ exports.handler = async (event) => {
 
     const action = String(body.action || "");
     const postId = String(body.post_id || "");
+
+    if (["update_draft", "delete_draft", "submit_draft"].includes(action)) {
+      const rows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&select=id,client_id,status,approval_status&limit=1");
+      const draft = rows?.[0];
+      const access = draft && await membership(draft.client_id, user.id, true);
+      if (!draft || !access || draft.status !== "draft" || draft.approval_status !== "pending") return json(404, { error: "Editable draft not found." });
+      if (action === "delete_draft") {
+        await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "DELETE", prefer: "return=minimal" });
+        await audit(user.id, "marketing.draft.deleted", "marketing_post", postId, { client_id: draft.client_id });
+        return json(200, { ok: true, action });
+      }
+      const title = String(body.title || "").trim().slice(0, 180);
+      const content = String(body.content || "").trim();
+      const contentType = String(body.content_type || "post");
+      if (!content || content.length > 10000) return json(400, { error: "Draft content is required and must be under 10,000 characters." });
+      if (!["post", "story", "reel", "short", "video", "carousel", "article"].includes(contentType)) return json(400, { error: "Unsupported content type." });
+      const campaignId = body.campaign_id ? String(body.campaign_id) : null;
+      if (campaignId) {
+        const campaign = await rest("marketing_campaigns?id=eq." + encodeURIComponent(campaignId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&select=id&limit=1");
+        if (!campaign?.[0]) return json(400, { error: "Selected campaign does not belong to this client." });
+      }
+      const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+      if (action === "update_draft") {
+        await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
+        await audit(user.id, "marketing.draft.updated", "marketing_post", postId, { client_id: draft.client_id });
+        return json(200, { ok: true, action, message: "Draft updated." });
+      }
+      const accountIds = Array.isArray(body.account_ids) ? [...new Set(body.account_ids.map(String))].slice(0, 10) : [];
+      if (!accountIds.length) return json(400, { error: "Select at least one connected account before submitting this draft." });
+      const accounts = await rest("social_accounts?id=in.(" + accountIds.map(encodeURIComponent).join(",") + ")&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.connected&select=id,platform");
+      if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
+      const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
+      if (body.scheduled_at && (!scheduledAt || Number.isNaN(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now())) return json(400, { error: "Schedule time must be in the future." });
+      const needsApproval = Boolean(access.approval_required);
+      await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, status: needsApproval ? "in_review" : (scheduledAt ? "scheduled" : "approved"), approval_status: needsApproval ? "pending" : "not_required", updated_at: new Date().toISOString() }), prefer: "return=minimal" });
+      const publications = accounts.map(account => ({ client_id: draft.client_id, post_id: postId, social_account_id: account.id, platform: account.platform, scheduled_at: scheduledAt?.toISOString() || null, status: needsApproval ? "awaiting_approval" : "queued", idempotency_key: postId + ":" + account.id, created_by: user.id }));
+      const created = await rest("marketing_publications", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publications) });
+      await audit(user.id, "marketing.draft.submitted", "marketing_post", postId, { client_id: draft.client_id, destination_count: accounts.length, approval_required: needsApproval });
+      return json(200, { ok: true, action, publications: created, message: needsApproval ? "Draft submitted for approval. It will not publish until approved." : "Draft submitted to the selected channels." });
+    }
     if (action === "retry") {
       const publicationId = String(body.publication_id || "");
       if (!publicationId) return json(400, { error: "publication_id is required." });
