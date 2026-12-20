@@ -1,6 +1,7 @@
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 
 function errorResult(error) {
   const status = Number(error?.status || 0);
@@ -310,9 +311,7 @@ async function tiktokPublish(job, credentials) {
 }
 
 async function deliver(job) {
-  let credentials;
-  try { credentials = decryptCredentialBundle(job.credentials_ciphertext); }
-  catch { throw Object.assign(new Error("Stored credentials could not be decrypted. Check the server encryption key and reconnect the account if needed."), { status: 422 }); }
+  const credentials = await ensureFreshAccountCredentials(job);
   if (job.platform === "telegram") return telegramPublish(job, credentials);
   if (job.platform === "youtube") return youtubePublish(job, credentials);
   if (job.platform === "x") return xPublish(job, credentials);

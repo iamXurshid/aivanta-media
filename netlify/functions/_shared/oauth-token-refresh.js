@@ -1,0 +1,258 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const { rest, decryptCredentialBundle } = require("./aivanta");
+
+const DEFAULT_REFRESH_BUFFER_MS = 10 * 60 * 1000;
+
+function encryptionKey() {
+  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw new Error("Token encryption key is not configured.");
+  return key;
+}
+
+function encryptCredentialBundle(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+}
+
+function isTokenExpiringSoon(tokenExpiresAt, bufferMs = DEFAULT_REFRESH_BUFFER_MS) {
+  if (!tokenExpiresAt) return false;
+  const expiryMs = new Date(tokenExpiresAt).getTime();
+  if (Number.isNaN(expiryMs)) return false;
+  return expiryMs <= Date.now() + bufferMs;
+}
+
+function isTokenExpired(tokenExpiresAt) {
+  if (!tokenExpiresAt) return false;
+  const expiryMs = new Date(tokenExpiresAt).getTime();
+  if (Number.isNaN(expiryMs)) return false;
+  return expiryMs <= Date.now();
+}
+
+function isPermanentRefreshError(error) {
+  if (!error) return false;
+  if (error.reauthorize) return true;
+  const code = String(error.code || "").toLowerCase();
+  if (["invalid_grant", "invalid_token", "expired_token", "unauthorized_client"].includes(code)) return true;
+  return false;
+}
+
+async function postForm(url, values, headers = {}) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
+    body: new URLSearchParams(values),
+    signal: AbortSignal.timeout(25000)
+  });
+  const data = await response.json().catch(() => ({}));
+  const errCode = data?.error?.code || (typeof data?.error === "string" ? data.error : null) || data?.data?.error;
+  if (!response.ok || (errCode && errCode !== "ok")) {
+    const error = new Error(String(data?.error_description || data?.error?.message || errCode || "Provider token refresh failed."));
+    error.status = response.status;
+    error.code = errCode || null;
+    if (response.status === 401 || ["invalid_grant", "invalid_token", "expired_token"].includes(String(errCode || "").toLowerCase())) {
+      error.reauthorize = true;
+    }
+    throw error;
+  }
+  return data;
+}
+
+async function refreshSocialAccountToken(account) {
+  const bundle = decryptCredentialBundle(account.access_token_ciphertext);
+  const savedRefresh = account.refresh_token_ciphertext ? decryptCredentialBundle(account.refresh_token_ciphertext) : null;
+  const refreshToken = savedRefresh?.refresh_token || bundle.refresh_token || null;
+  const provider = account.platform;
+
+  if (account.refresh_expires_at && isTokenExpired(account.refresh_expires_at)) {
+    throw Object.assign(new Error("Refresh token has expired; reauthorization is required."), { reauthorize: true });
+  }
+
+  let next;
+  if (provider === "youtube") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    if (!process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) {
+      throw new Error("YouTube OAuth app is not configured.");
+    }
+    next = await postForm("https://oauth2.googleapis.com/token", {
+      client_id: process.env.YOUTUBE_CLIENT_ID,
+      client_secret: process.env.YOUTUBE_CLIENT_SECRET,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token"
+    });
+  } else if (provider === "tiktok") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
+      throw new Error("TikTok OAuth app is not configured.");
+    }
+    const raw = await postForm("https://open.tiktokapis.com/v2/oauth/token/", {
+      client_key: process.env.TIKTOK_CLIENT_KEY,
+      client_secret: process.env.TIKTOK_CLIENT_SECRET,
+      grant_type: "refresh_token",
+      refresh_token: refreshToken
+    });
+    next = raw?.data || raw;
+  } else if (provider === "x") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    const id = process.env.X_CLIENT_ID;
+    const secret = process.env.X_CLIENT_SECRET || "";
+    if (!id) throw new Error("X OAuth app is not configured.");
+    const headers = secret ? { Authorization: "Basic " + Buffer.from(id + ":" + secret).toString("base64") } : {};
+    next = await postForm(
+      "https://api.x.com/2/oauth2/token",
+      { grant_type: "refresh_token", refresh_token: refreshToken, ...(!secret ? { client_id: id } : {}) },
+      headers
+    );
+  } else if (provider === "linkedin") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    if (!process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
+      throw new Error("LinkedIn OAuth app is not configured.");
+    }
+    next = await postForm("https://www.linkedin.com/oauth/v2/accessToken", {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: process.env.LINKEDIN_CLIENT_ID,
+      client_secret: process.env.LINKEDIN_CLIENT_SECRET
+    });
+  } else if (provider === "threads") {
+    if (!bundle.access_token) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    const url = new URL("https://graph.threads.net/refresh_access_token");
+    url.searchParams.set("grant_type", "th_refresh_token");
+    url.searchParams.set("access_token", bundle.access_token);
+    const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      const error = new Error(String(data?.error?.message || "Threads token refresh failed."));
+      error.status = response.status;
+      if (response.status === 400 || response.status === 401) error.reauthorize = true;
+      throw error;
+    }
+    next = data;
+  } else if (provider === "instagram" && String(bundle.login_type || "").toLowerCase() === "instagram_login") {
+    if (!bundle.access_token) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    const url = new URL("https://graph.instagram.com/refresh_access_token");
+    url.searchParams.set("grant_type", "ig_refresh_token");
+    url.searchParams.set("access_token", bundle.access_token);
+    const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      const error = new Error(String(data?.error?.message || "Instagram token refresh failed."));
+      error.status = response.status;
+      if (response.status === 400 || response.status === 401) error.reauthorize = true;
+      throw error;
+    }
+    next = data;
+  } else {
+    throw Object.assign(new Error("Provider token refresh is not supported; reauthorization is required."), { reauthorize: true });
+  }
+
+  if (!next?.access_token) throw new Error("Provider did not return a new access token.");
+  const expiresIn = Number(next.expires_in || 0);
+  if (!expiresIn) throw new Error("Provider did not return token expiry.");
+
+  const updatedBundle = {
+    ...bundle,
+    access_token: next.access_token,
+    token_type: next.token_type || bundle.token_type || "Bearer",
+    scope: next.scope || bundle.scope || ""
+  };
+  const nowIso = new Date().toISOString();
+  const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+  const patch = {
+    access_token_ciphertext: encryptCredentialBundle(updatedBundle),
+    token_expires_at: tokenExpiresAt,
+    status: "connected",
+    last_error_code: null,
+    updated_at: nowIso
+  };
+  if (next.refresh_token) {
+    patch.refresh_token_ciphertext = encryptCredentialBundle({ refresh_token: next.refresh_token });
+  }
+  if (next.refresh_expires_in) {
+    patch.refresh_expires_at = new Date(Date.now() + Number(next.refresh_expires_in) * 1000).toISOString();
+  }
+
+  const filter = "id=eq." + encodeURIComponent(account.id) +
+    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "");
+  await rest("social_accounts?" + filter, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+    prefer: "return=minimal"
+  });
+
+  return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
+}
+
+async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUFFER_MS) {
+  let account = null;
+  if (job.social_account_id && job.client_id) {
+    const rows = await rest(
+      "social_accounts?id=eq." + encodeURIComponent(job.social_account_id) +
+      "&client_id=eq." + encodeURIComponent(job.client_id) +
+      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1"
+    );
+    account = rows?.[0] || null;
+    if (!account || account.status !== "connected") {
+      throw Object.assign(new Error("Social account is not connected. Reconnect the account before publishing."), { status: 401 });
+    }
+  }
+
+  const ciphertext = account?.access_token_ciphertext || job.credentials_ciphertext;
+  let credentials;
+  try {
+    credentials = decryptCredentialBundle(ciphertext);
+  } catch {
+    throw Object.assign(new Error("Stored credentials could not be decrypted. Check the server encryption key and reconnect the account if needed."), { status: 422 });
+  }
+
+  if (!account || account.auth_method !== "oauth" || !isTokenExpiringSoon(account.token_expires_at, bufferMs)) {
+    return credentials;
+  }
+
+  try {
+    const refreshed = await refreshSocialAccountToken(account);
+    return refreshed.credentials;
+  } catch (error) {
+    const nowIso = new Date().toISOString();
+    const filter = "id=eq." + encodeURIComponent(account.id) + "&client_id=eq." + encodeURIComponent(account.client_id);
+    if (isPermanentRefreshError(error)) {
+      await rest("social_accounts?" + filter, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "reauthorization_required",
+          last_error_code: "OAUTH_REAUTH_REQUIRED",
+          updated_at: nowIso
+        }),
+        prefer: "return=minimal"
+      }).catch(() => {});
+      throw Object.assign(new Error("OAuth token expired and could not be refreshed. Reconnect the account."), { status: 401 });
+    }
+
+    await rest("social_accounts?" + filter, {
+      method: "PATCH",
+      body: JSON.stringify({
+        last_error_code: "OAUTH_REFRESH_TEMPORARY_FAILURE",
+        updated_at: nowIso
+      }),
+      prefer: "return=minimal"
+    }).catch(() => {});
+
+    if (!isTokenExpired(account.token_expires_at)) {
+      return credentials;
+    }
+    throw Object.assign(new Error("OAuth token refresh temporarily failed before publishing. Retry once the provider recovers."), { status: 424 });
+  }
+}
+
+module.exports = {
+  DEFAULT_REFRESH_BUFFER_MS,
+  encryptCredentialBundle,
+  isTokenExpiringSoon,
+  isTokenExpired,
+  isPermanentRefreshError,
+  refreshSocialAccountToken,
+  ensureFreshAccountCredentials
+};
