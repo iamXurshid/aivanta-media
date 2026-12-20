@@ -1,6 +1,8 @@
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
+const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
 
 function errorResult(error) {
   const status = Number(error?.status || 0);
@@ -310,9 +312,7 @@ async function tiktokPublish(job, credentials) {
 }
 
 async function deliver(job) {
-  let credentials;
-  try { credentials = decryptCredentialBundle(job.credentials_ciphertext); }
-  catch { throw Object.assign(new Error("Stored credentials could not be decrypted. Check the server encryption key and reconnect the account if needed."), { status: 422 }); }
+  const credentials = await ensureFreshAccountCredentials(job);
   if (job.platform === "telegram") return telegramPublish(job, credentials);
   if (job.platform === "youtube") return youtubePublish(job, credentials);
   if (job.platform === "x") return xPublish(job, credentials);
@@ -325,13 +325,26 @@ async function deliver(job) {
 }
 
 async function clientPolicy(job) {
-  const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(job.client_id) +
-    "&select=id,status,approval_required&limit=1");
-  const client = rows?.[0];
+  const [clientRows, postRows] = await Promise.all([
+    rest("workspace_clients?id=eq." + encodeURIComponent(job.client_id) +
+      "&select=id,status,approval_required&limit=1"),
+    rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id) +
+      "&client_id=eq." + encodeURIComponent(job.client_id) +
+      "&select=id,status,approval_status,approved_at&limit=1")
+  ]);
+  const client = clientRows?.[0];
   if (!client || client.status !== "active") {
     throw Object.assign(new Error("Client is inactive or unavailable; publication was not sent."), { status: 409 });
   }
-  return { approval_required: Boolean(client.approval_required) };
+  const post = postRows?.[0];
+  if (!post || ["rejected", "archived"].includes(post.status) || post.approval_status === "rejected") {
+    throw Object.assign(new Error("Post is rejected, archived, or unavailable; publication was not sent."), { status: 409 });
+  }
+  return {
+    approval_required: Boolean(client.approval_required),
+    approval_status: post.approval_status,
+    post_approved: post.approval_status === "approved"
+  };
 }
 
 async function holdForApproval(job) {
@@ -414,11 +427,16 @@ exports.handler = async () => {
     for (const job of jobs || []) {
       try {
         const policy = await clientPolicy(job);
-        if (policy.approval_required) {
+        const requiresHold = policy.approval_required
+          ? !policy.post_approved
+          : !["approved", "not_required"].includes(policy.approval_status);
+        if (requiresHold) {
           await holdForApproval(job);
           results.push({ publication_id: job.publication_id, status: "awaiting_approval", platform: job.platform });
           continue;
         }
+        // Creative Studio references become fresh signed URLs only now, at delivery time.
+        job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
         const delivery = await deliver(job);
         await finish(job, { outcome: "published", ...delivery });
         results.push({ publication_id: job.publication_id, status: "published", platform: job.platform });

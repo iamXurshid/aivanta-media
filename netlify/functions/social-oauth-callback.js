@@ -16,7 +16,7 @@ async function tokenFor(p,code,s){
  }[p];if(!cfg?.[0]||(!cfg[1]&&p!=="x"))throw Error("Provider app missing");
  const common={code,redirect_uri:s.redirect_uri,grant_type:"authorization_code"};
  if(p==="youtube")return form("https://oauth2.googleapis.com/token",{...common,client_id:cfg[0],client_secret:cfg[1]});
- if(p==="tiktok")return (await form("https://open.tiktokapis.com/v2/oauth/token/",{...common,client_key:cfg[0],client_secret:cfg[1]})).data;
+ if(p==="tiktok"){const d=await form("https://open.tiktokapis.com/v2/oauth/token/",{...common,client_key:cfg[0],client_secret:cfg[1]});return d?.data||d;}
  if(p==="linkedin")return form("https://www.linkedin.com/oauth/v2/accessToken",{...common,client_id:cfg[0],client_secret:cfg[1]});
  if(p==="x"){const values={...common,code_verifier:s.code_verifier};if(!cfg[1])values.client_id=cfg[0];return form("https://api.x.com/2/oauth2/token",values,cfg[1]?"Basic "+Buffer.from(cfg[0]+":"+cfg[1]).toString("base64"):null);}
  const short=await form("https://graph.threads.net/oauth/access_token",{...common,client_id:cfg[0],client_secret:cfg[1]});
@@ -41,7 +41,7 @@ exports.handler=async e=>{
   const consumed=await rest("social_oauth_states?state_hash=eq."+hash+"&used_at=is.null",{method:"PATCH",body:JSON.stringify({used_at:new Date().toISOString()})});if(!consumed?.length)return redirect("expired");
   const c=(await rest("workspace_clients?id=eq."+encodeURIComponent(s.client_id)+"&select=id,workspace_id,status&limit=1"))?.[0];if(!c||c.status!=="active")throw Error("Client inactive");
   const m=(await rest("workspace_members?workspace_id=eq."+encodeURIComponent(c.workspace_id)+"&user_id=eq."+encodeURIComponent(s.user_id)+"&select=role&limit=1"))?.[0];if(!["owner","admin","editor"].includes(m?.role))throw Error("Membership changed");
-  const t=await tokenFor(s.provider,code,s),a=await profile(s.provider,t.access_token),expires=t.expires_in?new Date(Date.now()+Number(t.expires_in)*1000).toISOString():null;
+  const t=await tokenFor(s.provider,code,s);if(!t?.access_token)throw Error("OAuth token missing");const a=await profile(s.provider,t.access_token),expires=t.expires_in?new Date(Date.now()+Number(t.expires_in)*1000).toISOString():null;
   const bundle={access_token:t.access_token,token_type:t.token_type||"Bearer",provider:s.provider,scope:t.scope||"",open_id:t.open_id||null};
   const saved=await rest("social_accounts?on_conflict=client_id,platform,external_account_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({client_id:s.client_id,platform:s.provider,external_account_id:String(a.id),account_name:String(a.name||s.provider).slice(0,160),account_handle:a.handle||null,account_url:a.url||null,avatar_url:a.avatar||null,scopes:String(t.scope||"").split(/[ ,]+/).filter(Boolean),access_token_ciphertext:encrypt(bundle),refresh_token_ciphertext:t.refresh_token?encrypt({refresh_token:t.refresh_token}):null,token_expires_at:expires,refresh_expires_at:t.refresh_expires_in?new Date(Date.now()+Number(t.refresh_expires_in)*1000).toISOString():null,auth_method:"oauth",credential_format:"oauth_bundle",credential_label:"Secure sign-in",status:"connected",connected_by:s.user_id,connected_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
   if(!saved?.[0])throw Error("Account save failed");await audit(s.user_id,"marketing.social_account.connected","social_account",saved[0].id,{client_id:s.client_id,platform:s.provider,auth_method:"oauth"});return redirect("connected");
