@@ -2,7 +2,7 @@
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [];
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null;
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -66,6 +66,7 @@
         (item.permalink ? '<br><a href="' + esc(item.permalink) + '" target="_blank" rel="noopener">Open published post ↗</a>' : '') +
         (item.status === "failed" ? '<br><button class="secondary" data-action="retry" data-id="' + esc(item.id) + '">Retry delivery</button>' : '') +
         '</small></div></div>').join("");
+      const draftActions = post.status === "draft" ? '<button data-draft-edit="' + esc(post.id) + '">Edit draft</button><button class="danger" data-draft-delete="' + esc(post.id) + '">Delete</button>' : "";
       const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
       return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
@@ -388,6 +389,39 @@
     }
   });
   $("ai-draft").addEventListener("click", () => generateAiDraft().catch(error => message("compose-msg", error.message, true)));
+  $("save-draft").addEventListener("click", async () => {
+    const button = $("save-draft"); button.disabled = true;
+    try {
+      const client = selectedClient(); if (!client) throw new Error("Select a client first.");
+      const payload = { client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value,
+        media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [] };
+      if (editingDraftId) await call("marketing-publisher", "PATCH", { ...payload, action: "update_draft", post_id: editingDraftId });
+      else await call("marketing-publisher", "POST", { ...payload, intent: "draft" });
+      editingDraftId = null; $("publish-button").textContent = "Create and queue";
+      $("title").value = ""; $("content").value = ""; $("media-url").value = ""; $("media-mime").value = "";
+      message("compose-msg", "Draft saved. No channel delivery was created."); await loadPosts();
+    } catch (error) { message("compose-msg", error.message, true); }
+    finally { button.disabled = false; }
+  });
+  $("posts").addEventListener("click", async event => {
+    const edit = event.target.closest("[data-draft-edit]");
+    const remove = event.target.closest("[data-draft-delete]");
+    if (edit) {
+      const post = posts.find(item => item.id === edit.dataset.draftEdit); if (!post) return;
+      editingDraftId = post.id; $("title").value = post.title || ""; $("content").value = post.content || "";
+      $("content-type").value = post.content_type || "post"; $("campaign").value = post.campaign_id || "";
+      $("publish-button").textContent = "Submit draft to channels";
+      message("compose-msg", "Editing saved draft. Save changes or select channels and submit for approval.");
+      $("compose-form").scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (remove) {
+      if (!confirm("Delete this draft?")) return;
+      remove.disabled = true;
+      try { await call("marketing-publisher", "PATCH", { action: "delete_draft", post_id: remove.dataset.draftDelete }); await loadPosts(); }
+      catch (error) { message("load-msg", error.message, true); }
+      finally { remove.disabled = false; }
+    }
+  });
+
 
   $("compose-form").addEventListener("submit", async event => {
     event.preventDefault();
@@ -397,14 +431,13 @@
       if (!accountIds.length) throw new Error("Select at least one connected account.");
       const localSchedule = $("scheduled-at").value;
       const client = selectedClient();
-      const payload = await call("marketing-publisher", "POST", {
-        client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(),
-        content_type: $("content-type").value, account_ids: accountIds,
-        media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [],
-        scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null
-      });
+      const payload = editingDraftId
+        ? await call("marketing-publisher", "PATCH", { action: "submit_draft", post_id: editingDraftId, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, campaign_id: $("campaign").value || null, account_ids: accountIds,
+            media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [], scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null })
+        : await call("marketing-publisher", "POST", { client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, account_ids: accountIds,
+            media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [], scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null });
       message("compose-msg", payload.message || "Post created.");
-      $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; $("media-url").value = ""; $("media-mime").value = "";
+      editingDraftId = null; $("publish-button").textContent = "Create and queue"; $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; $("media-url").value = ""; $("media-mime").value = "";
       document.querySelectorAll('input[name="account"]').forEach(input => input.checked = false);
       await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
