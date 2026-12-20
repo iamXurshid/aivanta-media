@@ -3,8 +3,9 @@
 const { json, rest, authenticate, envReady } = require("./_shared/aivanta");
 
 const TABLES = [
-  ["workspace_clients", "Client workspaces", "core"],
-  ["workspace_members", "Workspace memberships", "core"],
+  ["workspaces", "Agency workspaces", "core", "id"],
+  ["workspace_clients", "Client workspaces", "core", "id"],
+  ["workspace_members", "Workspace memberships", "core", "workspace_id"],
   ["marketing_campaigns", "Marketing campaigns", "marketing"],
   ["marketing_strategies", "Saved AI strategies", "marketing"],
   ["social_accounts", "Connected social accounts", "publishing"],
@@ -44,9 +45,9 @@ exports.handler = async event => {
       encryptionReady ? "A 32-byte server-side encryption key is configured." : "AIVANTA_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.", "publishing");
 
     const tableStatus = {};
-    for (const [table, label, group] of TABLES) {
+    for (const [table, label, group, column = "id"] of TABLES) {
       try {
-        await rest(table + "?select=id&limit=1");
+        await rest(table + "?select=" + column + "&limit=1");
         tableStatus[table] = true;
         add("table-" + table, label, "ok", "Database table is reachable.", group);
       } catch (error) {
