@@ -60,11 +60,19 @@
    '<section class="book-section"><h2>06 · Visual language</h2><h3>Photography</h3>'+para(identity.visual_language?.photography)+'<h3>Illustration</h3>'+para(identity.visual_language?.illustration)+'<h3>Layout</h3>'+para(identity.visual_language?.layout)+'<h3>Iconography</h3>'+para(identity.visual_language?.iconography)+'<h3>Motion</h3>'+para(identity.visual_language?.motion)+'</section>'+
    (logos?'<section class="book-section"><h2>07 · Generated logo concepts</h2>'+logos+'</section>':'')+
    '<section class="book-section"><h2>Brand applications</h2>'+list((identity.brand_applications||[]).map(x=>x.asset+": "+x.direction))+'<h2>Rebrand migration plan</h2>'+list(identity.rebrand_migration)+'<h2>Assumptions</h2>'+list(identity.assumptions)+'</section></article>';
-  const wrap=document.createElement("div");wrap.innerHTML=html;document.body.appendChild(wrap);
+  const wrap=document.createElement("div");wrap.innerHTML=html;
+  // iOS Safari html2canvas cannot reliably rasterize content positioned far outside the viewport.
+  // Keep the export surface in the visible layout while the PDF is being built.
+  Object.assign(wrap.style,{position:"fixed",inset:"0",zIndex:"2147483647",overflow:"auto",background:"#fff",padding:"12px",boxSizing:"border-box"});
+  const exportNode=wrap.firstElementChild;
+  Object.assign(exportNode.style,{position:"relative",left:"auto",top:"auto",zIndex:"auto",width:"794px",maxWidth:"none",margin:"0 auto",boxSizing:"border-box"});
+  document.body.appendChild(wrap);
   try{
    if(!window.html2pdf){await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.onload=resolve;script.onerror=()=>reject(new Error("PDF library could not be loaded."));document.head.appendChild(script);});}
    await Promise.all(Array.from(wrap.querySelectorAll("img")).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));
-   await window.html2pdf().set({margin:[10,10,12,10],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:794},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:[".book-swatch"]}}).from(wrap.firstElementChild).save();
+   if(document.fonts?.ready)await document.fonts.ready;
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   await window.html2pdf().set({margin:[8,8,10,8],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.94},html2canvas:{scale:1.5,useCORS:true,allowTaint:false,backgroundColor:"#ffffff",windowWidth:794,scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},pagebreak:{mode:["css","legacy"],avoid:[".book-swatch"]}}).from(exportNode).save();
   }finally{wrap.remove();}
  }
  $("version-history").addEventListener("click",async e=>{
@@ -88,21 +96,22 @@
   const asset=window.__brandOsAssets?.find(x=>x.id===assetId);
   if(!asset)return;
   button.disabled=true;button.textContent="Generating logo…";
-  try{
-   const response=await fetch("/.netlify/functions/creative-studio",{
-    method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
-    body:JSON.stringify({action:"generate_image",client_id:current()?.id,prompt:asset.prompt+"\\n\\nCreate a polished, original brand logo concept. Keep the composition clean, scalable and professionally art-directed. Do not imitate existing trademarks.",title:asset.title,asset_type:"logo"})
-   });
-   const raw=await response.text();let payload={};try{payload=raw?JSON.parse(raw):{}}catch{}
-   if(!response.ok)throw new Error(payload.error||"Logo generation failed (HTTP "+response.status+").");
-   await load();
-   $("status").textContent=payload.message||"Logo image generated and saved for review.";
-  }catch(error){$("status").textContent=error.message;button.disabled=false;button.textContent="Try logo generation again";}
+  try{const payload=await generateLogoImage(asset);await load();$("status").textContent=payload.message||"Logo image generated and saved for review.";}
+  catch(error){$("status").textContent=error.message;button.disabled=false;button.textContent="Try logo generation again";}
  });
+ async function generateLogoImage(asset){
+  const response=await fetch("/.netlify/functions/creative-studio",{
+   method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
+   body:JSON.stringify({action:"generate_image",client_id:current()?.id,prompt:asset.prompt+"\\n\\nCreate a polished, original brand logo concept. Keep the composition clean, scalable and professionally art-directed. Do not imitate existing trademarks. Output a clean logo presentation on a plain light background, centered with generous whitespace.",title:asset.title,asset_type:"logo"})
+  });
+  const raw=await response.text();let payload={};try{payload=raw?JSON.parse(raw):{}}catch{}
+  if(!response.ok)throw new Error(payload.error||"Logo generation failed (HTTP "+response.status+").");
+  return payload;
+ }
  document.addEventListener("click",async e=>{if(e.target?.id!=="export-brandbook")return;const button=e.target;button.disabled=true;button.textContent="Preparing PDF…";$("status").textContent="Building your brandbook…";try{await exportBrandbook();$("status").textContent="Brandbook PDF downloaded.";}catch(error){$("status").textContent=error.message;}finally{button.disabled=false;button.textContent="Download brandbook PDF ↓";}});
  $("logout").addEventListener("click",async()=>{await db.auth.signOut();location.reload()});
  $("workspace").addEventListener("change",async()=>{try{await loadWorkspaceClients($("workspace").value);await load()}catch(e){$("status").textContent=e.message}});
  $("client").addEventListener("change",()=>load().catch(e=>$("status").textContent=e.message));
- $("generate").addEventListener("click",async()=>{const c=current();if(!c){$("status").textContent="Create a client in Brand Strategy first.";return;}const b=$("generate");b.disabled=true;$("status").textContent="Creating your visual identity…";try{const p=await call("POST",{client_id:c.id});renderIdentity({...p.identity_version.identity,version:p.identity_version.version});$("status").textContent=p.message;await load()}catch(e){$("status").textContent=e.message}finally{b.disabled=false}});
+ $("generate").addEventListener("click",async()=>{const c=current();if(!c){$("status").textContent="Create a client in Brand Strategy first.";return;}const b=$("generate");b.disabled=true;$("status").textContent="Creating your visual identity…";try{const p=await call("POST",{client_id:c.id});renderIdentity({...p.identity_version.identity,version:p.identity_version.version});$("status").textContent=p.message;await load();const firstLogo=(window.__brandOsAssets||[]).find(a=>["logo","logo_variant"].includes(a.asset_type)&&!a.preview_url&&a.status==="brief");if(firstLogo){$("status").textContent="Brand identity saved. Generating the primary logo…";try{const logo=await generateLogoImage(firstLogo);await load();$("status").textContent="Brand identity and primary logo generated. Logo is ready for review.";}catch(logoError){$("status").textContent="Brand identity saved, but logo generation failed: "+logoError.message+" You can retry from Brand Assets.";}}}catch(e){$("status").textContent=e.message}finally{b.disabled=false}});
  boot().catch(e=>$("login-msg").textContent=e.message);
 })();
