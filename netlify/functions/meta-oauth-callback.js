@@ -139,10 +139,10 @@ exports.handler = async event => {
       const expiresAt = tokens.expires_in ? new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString() : null;
       await upsertAccount({
         clientId: saved.client_id, userId: saved.user_id, platform: "instagram",
-        externalId: instagramId, name: data.name || data.username || "Instagram",
+        externalId: instagramId, name: data.username || "Instagram",
         handle: data.username ? "@" + data.username : null,
         url: data.username ? "https://www.instagram.com/" + encodeURIComponent(data.username) + "/" : null,
-        avatar: data.profile_picture_url, scopes: Array.isArray(tokens.permissions) ? tokens.permissions : [],
+        avatar: null, scopes: Array.isArray(tokens.permissions) ? tokens.permissions : [],
         credentials: { access_token: token, login_type: "instagram_login", instagram_user_id: instagramId },
         expiresAt
       });
