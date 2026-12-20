@@ -214,6 +214,53 @@
     } catch (error) { message("newsroom-msg", error.message, true); button.disabled = false; }
   });
 
+  function renderAnalytics(data) {
+    const m = data.metrics || {};
+    const fmt = value => Number(value || 0).toLocaleString();
+    const kpis = [
+      ["Posts created", m.posts_created], ["Published destinations", m.destinations_published],
+      ["Queued destinations", m.destinations_queued], ["Failed deliveries", m.destinations_failed],
+      ["Needs review", m.destinations_needing_review], ["Delivery completion", (m.delivery_completion_rate || 0) + "%"],
+      ["Drafts", m.drafts], ["Awaiting approval", m.awaiting_approval]
+    ];
+    $("analytics-kpis").innerHTML = kpis.map(([label, value]) => '<article class="analytics-kpi"><small>' + esc(label) + '</small><b>' + esc(fmt(value)) + '</b></article>').join("");
+    const daily = data.by_day || [];
+    const maxPosts = Math.max(1, ...daily.map(row => Number(row.posts_created || 0)), ...daily.map(row => Number(row.destinations_published || 0)));
+    $("analytics-daily").innerHTML = daily.some(row => row.posts_created || row.destinations_published)
+      ? daily.map(row => {
+        const label = new Date(row.date + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+        const total = Number(row.posts_created || 0) + Number(row.destinations_published || 0);
+        return '<div class="analytics-day"><span>' + esc(label) + '</span><div class="analytics-track"><div class="analytics-fill" style="width:' + Math.max(3, Math.round(total / (maxPosts * 2) * 100)) + '%"></div></div><b>' + esc(row.posts_created || 0) + ' / ' + esc(row.destinations_published || 0) + '</b></div>';
+      }).join("") + '<p class="analytics-note">Bars combine post creation and published destinations. Labels show posts / published destinations.</p>'
+      : '<p class="analytics-empty">No publishing activity recorded in this period.</p>';
+    $("analytics-insights").innerHTML = (data.insights || []).map(item => '<article class="analytics-insight"><b class="' + (item.type === "warning" ? "analytics-warning" : item.type === "success" ? "analytics-success" : "") + '">' + esc(item.title) + '</b><p>' + esc(item.detail) + '</p></article>').join("") || '<p class="analytics-empty">No optimization signals available.</p>';
+    const platforms = data.by_platform || [];
+    const maxPlatform = Math.max(1, ...platforms.map(row => row.total));
+    $("analytics-platforms").innerHTML = platforms.length ? platforms.map(row =>
+      '<div class="analytics-row"><b>' + esc(row.platform.toUpperCase()) + '</b><div class="analytics-track"><div class="analytics-fill" style="width:' + Math.round(row.total / maxPlatform * 100) + '%"></div></div><span>' + esc(fmt(row.published)) + ' / ' + esc(fmt(row.total)) + '</span></div>' +
+      '<p class="analytics-note">' + esc(fmt(row.failed)) + ' failed · ' + esc(fmt(row.needs_review)) + ' need review · ' + esc(fmt(row.queued)) + ' queued</p>'
+    ).join("") : '<p class="analytics-empty">No destination records for this period.</p>';
+    const campaigns = data.top_campaigns || [];
+    $("analytics-campaigns").innerHTML = campaigns.length ? campaigns.map(row =>
+      '<div class="analytics-row"><b>' + esc(row.name) + '</b><div class="analytics-track"><div class="analytics-fill" style="width:' + Math.round(row.published_destinations / Math.max(1, ...campaigns.map(item => item.published_destinations)) * 100) + '%"></div></div><span>' + esc(fmt(row.published_destinations)) + ' live</span></div><p class="analytics-note">' + esc(fmt(row.posts)) + ' posts · ' + esc(fmt(row.total_destinations)) + ' destinations</p>'
+    ).join("") : '<p class="analytics-empty">No campaign-linked posts in this period.</p>';
+    const notes = data.limitations || [];
+    $("analytics-limitations").textContent = notes.join(" ");
+    if (data.truncated) $("analytics-limitations").textContent += " Results reached the 1,000-row safety limit; narrow the reporting period for a complete view.";
+  }
+  async function loadAnalytics() {
+    const clientId = $("client").value;
+    if (!clientId) { $("analytics-kpis").innerHTML = '<p class="analytics-empty">Choose a client to load analytics.</p>'; return; }
+    const button = $("analytics-refresh");
+    button.disabled = true;
+    try {
+      const days = $("analytics-days").value;
+      const data = await call("marketing-analytics", "GET", null, "?client_id=" + encodeURIComponent(clientId) + "&days=" + encodeURIComponent(days));
+      renderAnalytics(data);
+      message("analytics-message", "Updated " + new Date(data.generated_at).toLocaleString() + " · " + days + "-day window.");
+    } finally { button.disabled = false; }
+  }
+
   async function loadWorkspace() {
     const workspaceId = $("workspace").value;
     const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
@@ -222,7 +269,7 @@
     renderAccounts();
     await loadCampaigns();
     await loadStrategyCalendar();
-    await loadPosts();
+    await Promise.all([loadPosts(), loadAnalytics()]);
   }
   async function boot() {
     const { data, error } = await db.auth.getSession();
@@ -247,8 +294,10 @@
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
+  $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
+  $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("create-campaign").addEventListener("click", () => {
     $("campaign-name").focus();
     $("campaign-form").scrollIntoView({ behavior: "smooth", block: "center" });
