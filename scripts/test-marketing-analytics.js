@@ -37,7 +37,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 global.fetch = async (input) => {
   const url = String(input);
   if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
-  if (url.includes("/rest/v1/workspace_clients")) return new Response(JSON.stringify([{ id: "client-1", workspace_id: "workspace-1", status: "active" }]), { status: 200 });
+  if (url.includes("/rest/v1/workspace_clients")) return new Response(JSON.stringify(url.includes("id=eq.client-1") ? [{ id: "client-1", workspace_id: "workspace-1", status: "active" }] : []), { status: 200 });
   if (url.includes("/rest/v1/workspace_members")) return new Response(JSON.stringify([{ role: "viewer" }]), { status: 200 });
   if (url.includes("/rest/v1/marketing_posts")) return new Response(JSON.stringify(posts), { status: 200 });
   if (url.includes("/rest/v1/marketing_publications")) return new Response(JSON.stringify(publications), { status: 200 });
