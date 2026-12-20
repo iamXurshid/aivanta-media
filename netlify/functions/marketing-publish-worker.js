@@ -144,13 +144,13 @@ async function threadsPublish(job, credentials) {
   if (!media && !text) throw Object.assign(new Error("Threads text or media is required."), { status: 422 });
   if (media && !text && media.type !== "video") payload.text = "";
   const created = await providerJson("https://graph.threads.net/v1.0/" + encodeURIComponent(userId) + "/threads", {
-    method: "POST", headers: bearerHeaders(token, { "Content-Type": "application/json" }), body: JSON.stringify(payload)
+    method: "POST", headers: bearerHeaders(token), body: new URLSearchParams(payload)
   });
   const creationId = created.id;
   if (!creationId) throw new Error("Threads did not return a media container ID.");
   const published = await providerJson("https://graph.threads.net/v1.0/" + encodeURIComponent(userId) + "/threads_publish", {
-    method: "POST", headers: bearerHeaders(token, { "Content-Type": "application/json" }),
-    body: JSON.stringify({ creation_id: creationId })
+    method: "POST", headers: bearerHeaders(token),
+    body: new URLSearchParams({ creation_id: creationId })
   });
   if (!published.id) throw new Error("Threads publish response did not include a post ID.");
   let permalink = null;
@@ -212,7 +212,7 @@ async function facebookPublish(job, credentials) {
     payload = { message: text };
   }
   const data = await providerJson("https://graph.facebook.com/" + version + "/" + encodeURIComponent(pageId) + "/" + endpoint, {
-    method: "POST", headers: bearerHeaders(token, { "Content-Type": "application/json" }), body: JSON.stringify(payload)
+    method: "POST", headers: bearerHeaders(token), body: new URLSearchParams(payload)
   });
   const id = data.post_id || data.id;
   if (!id) throw new Error("Facebook accepted the request without returning a post ID. Reconcile before retrying.");
@@ -237,7 +237,7 @@ async function instagramPublish(job, credentials) {
     ? { media_type: isReel ? "REELS" : "VIDEO", video_url: media.url, caption: text }
     : { image_url: media.url, caption: text };
   const created = await providerJson("https://" + host + "/" + version + "/" + encodeURIComponent(accountId) + "/media", {
-    method: "POST", headers: bearerHeaders(token, { "Content-Type": "application/json" }), body: JSON.stringify(payload)
+    method: "POST", headers: bearerHeaders(token), body: new URLSearchParams(payload)
   });
   if (!created.id) throw new Error("Instagram did not return a media container ID.");
   if (isVideo) {
@@ -251,7 +251,7 @@ async function instagramPublish(job, credentials) {
     if (!ready) throw Object.assign(new Error("Instagram video is still processing. Reconcile the container before retrying."), { status: 502 });
   }
   const published = await providerJson("https://" + host + "/" + version + "/" + encodeURIComponent(accountId) + "/media_publish", {
-    method: "POST", headers: bearerHeaders(token, { "Content-Type": "application/json" }), body: JSON.stringify({ creation_id: created.id })
+    method: "POST", headers: bearerHeaders(token), body: new URLSearchParams({ creation_id: created.id })
   });
   if (!published.id) throw new Error("Instagram publish response did not include a media ID.");
   let permalink = null;
