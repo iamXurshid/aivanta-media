@@ -8,20 +8,12 @@ for (const adapter of ["telegramPublish", "youtubePublish", "instagramPublish", 
   assert.match(worker, new RegExp("async function " + adapter + "\\("), "missing adapter " + adapter);
 }
 for (const platform of ["instagram", "facebook", "threads", "tiktok", "linkedin", "x", "youtube", "telegram"]) {
-  assert.match(worker, new RegExp('job\\.platform === "' + platform + '"'), "missing worker dispatch for " + platform);
+  assert.ok(worker.includes('job.platform === "' + platform + '"'), "missing worker dispatch for " + platform);
 }
-assert.match(worker, /threads_publish/);
-assert.match(worker, /media_publish/);
-assert.match(worker, /post\\/publish\\/video\\/init/);
-assert.match(worker, /post\\/publish\\/status\\/fetch/);
-assert.match(worker, /api\\.x\\.com\\/2\\/tweets/);
-assert.match(worker, /api\\.linkedin\\.com\\/rest\\/posts/);
-assert.match(worker, /AIVANTA_MEDIA_HOSTS/);
-assert.match(worker, /tiktok_privacy_level/);
-assert.match(worker, /LINKEDIN_API_VERSION/);
-assert.match(worker, /review_required/);
-assert.match(queue, /approval_status in \\('approved','not_required'\\)/);
-assert.match(publisher, /approval_required/);
-assert.match(publisher, /awaiting_approval/);
-assert.match(worker, /Reconcile before retrying/);
+for (const contract of ["threads_publish", "media_publish", "/post/publish/video/init/", "/post/publish/status/fetch/", "https://api.x.com/2/tweets", "https://api.linkedin.com/rest/posts", "AIVANTA_MEDIA_HOSTS", "tiktok_privacy_level", "LINKEDIN_API_VERSION", "review_required"]) {
+  assert.ok(worker.includes(contract), "missing publishing contract: " + contract);
+}
+assert.ok(queue.includes("mp.approval_status in ('approved','not_required')"), "queue must preserve approval gates");
+assert.ok(publisher.includes("approval_required") && publisher.includes("awaiting_approval"), "publisher must preserve approval gates");
+assert.ok(worker.includes("Reconcile before retrying"), "ambiguous deliveries must not be blindly retried");
 console.log("Multi-platform publishing adapter contract tests passed.");
