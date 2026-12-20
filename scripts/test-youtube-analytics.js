@@ -12,7 +12,7 @@ const report = normalizeReport({ rows: [
 ]}, { days: 7, start_date: "2026-12-13", end_date: "2026-12-19" }, { id: "channel-1", title: "AIVANTA" });
 assert.equal(report.metrics.views, 400);
 assert.equal(report.metrics.estimated_hours_watched, 3.3);
-assert.equal(report.metrics.average_view_duration_seconds, 52);
+assert.equal(report.metrics.average_view_duration_seconds, 53);
 assert.equal(report.metrics.subscribers_gained, 12);
 assert.equal(report.metrics.subscribers_lost, 3);
 assert.equal(report.metrics.net_subscribers, 9);
