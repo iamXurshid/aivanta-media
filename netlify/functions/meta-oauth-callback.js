@@ -62,6 +62,15 @@ async function exchangeInstagramCode(code, redirectUri) {
   if (!longResponse.ok || !longToken.access_token) throw new Error("Instagram long-lived token exchange failed.");
   return { ...longToken, user_id: shortToken.user_id || longToken.user_id };
 }
+async function assertClientAccess(clientId, userId) {
+  const clients = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) +
+    "&select=id,workspace_id,status&limit=1");
+  const client = clients?.[0];
+  if (!client || client.status !== "active") throw new Error("The selected client is no longer active.");
+  const members = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
+  if (!["owner", "admin", "editor"].includes(members?.[0]?.role)) throw new Error("Your access to this client changed during Meta authorization.");
+}
 async function upsertAccount({ clientId, userId, platform, externalId, name, handle, url, avatar, scopes, credentials, expiresAt }) {
   const rows = await rest("social_accounts?on_conflict=client_id,platform,external_account_id", {
     method: "POST",
@@ -113,12 +122,14 @@ exports.handler = async event => {
       return redirect(resultUrl.toString());
     }
 
+    await assertClientAccess(saved.client_id, saved.user_id);
+
     if (saved.provider === "instagram_login") {
       const tokens = await exchangeInstagramCode(code, saved.redirect_uri);
       const token = tokens.access_token;
       const userId = String(tokens.user_id || "");
       if (!userId) throw new Error("Instagram did not return a professional account ID.");
-      const profile = await fetch("https://graph.instagram.com/" + graphVersion() + "/me?fields=user_id,username,name,account_type,profile_picture_url", {
+      const profile = await fetch("https://graph.instagram.com/" + graphVersion() + "/me?fields=user_id,username", {
           headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
         });
       const data = await profile.json().catch(() => ({}));
@@ -134,7 +145,7 @@ exports.handler = async event => {
         credentials: { access_token: token, login_type: "instagram_login", instagram_user_id: instagramId },
         expiresAt
       });
-      await audit(saved.user_id, "meta.oauth.connected", "social_account", data.id, { client_id: saved.client_id, platform: "instagram", provider: saved.provider });
+      await audit(saved.user_id, "meta.oauth.connected", "social_account", instagramId, { client_id: saved.client_id, platform: "instagram", provider: saved.provider });
       resultUrl.searchParams.set("meta", "connected");
       resultUrl.searchParams.set("provider", "instagram");
     } else {
