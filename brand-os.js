@@ -85,7 +85,7 @@
  async function exportBrandbook(){
   const identity=window.__brandOsIdentity;
   if(!identity)throw new Error("Generate and save a brand identity first.");
-  const selected=window.__brandOsSelectedVersion;const assets=(window.__brandOsAssets||[]).filter(a=>a.preview_url&&(!selected||a.identity_version_id===selected.id));
+  const selected=window.__brandOsSelectedVersion;const assets=(window.__brandOsAssets||[]).filter(a=>(a.preview_url||freeLogoCache.has(a.id))&&(!selected||a.identity_version_id===selected.id)).map(a=>freeLogoCache.has(a.id)?{...a,preview_url:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(freeLogoCache.get(a.id).svg)}:a);
   const list=(items)=>Array.isArray(items)&&items.length?'<ul>'+items.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>':'<p>—</p>';
   const para=(value)=>value?'<p>'+esc(value)+'</p>':'';
   const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(c=>'<div class="book-swatch"><i style="background:'+esc(c.hex)+'"></i><span><b>'+esc(c.name)+'</b><br>'+esc(c.hex)+' · '+esc(c.role)+'<br>'+esc(c.usage)+'</span></div>').join(""):'';
