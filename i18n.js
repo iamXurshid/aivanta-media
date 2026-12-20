@@ -809,6 +809,16 @@
     ["Building your brandbook…","Brandbook tayyorlanmoqda…","Создаём брендбук…"],
     ["Brandbook PDF downloaded.","Brandbook PDF yuklab olindi.","Брендбук PDF скачан."],
     ["Brandbook PDF export failed.","Brandbook PDF eksportida xatolik.","Ошибка экспорта брендбука в PDF."],
+    ["Approve logo ✓","Logoni tasdiqlash ✓","Утвердить логотип ✓"],
+    ["Approving…","Tasdiqlanmoqda…","Утверждение…"],
+    ["Reject","Rad etish","Отклонить"],
+    ["Rejecting…","Rad etilmoqda…","Отклонение…"],
+    ["Approved logo","Tasdiqlangan logo","Утверждённый логотип"],
+    ["Rejected · Can be regenerated","Rad etildi · Qayta yaratish mumkin","Отклонён · Можно создать заново"],
+    ["AI image · Awaiting review","AI rasmi · Tasdiq kutilmoqda","AI-изображение · Ожидает проверки"],
+    ["Logo approved.","Logo tasdiqlandi.","Логотип утверждён."],
+    ["Logo rejected.","Logo rad etildi.","Логотип отклонён."],
+    ["Selected","Tanlangan","Выбран"],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
