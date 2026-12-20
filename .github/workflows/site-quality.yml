@@ -5,7 +5,7 @@ on:
     paths:
       - "admin.html"
       - "admin.js"
-      - "netlify/functions/youtube-*.js"
+      - "netlify/functions/youtube-*.js"\n      - "netlify/functions/instagram-insights.js"\n      - "scripts/test-instagram-insights.js"
       - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
@@ -101,7 +101,7 @@ jobs:
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-readiness.js
           node --check netlify/functions/marketing-analytics.js
-          node --check netlify/functions/youtube-analytics.js
+          node --check netlify/functions/instagram-insights.js\n          node scripts/test-instagram-insights.js\n          node --check netlify/functions/youtube-analytics.js
           node --check netlify/functions/youtube-oauth-start.js
           node --check netlify/functions/youtube-oauth-callback.js
           node scripts/test-marketing-readiness.js
