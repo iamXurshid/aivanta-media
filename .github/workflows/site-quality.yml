@@ -143,6 +143,8 @@ jobs:
           node scripts/test-marketing-content.js
           node scripts/test-marketing-campaigns.js
           node scripts/test-marketing-analytics.js
+          node --check netlify/functions/marketing-copilot.js
+          node scripts/test-marketing-copilot.js
           node scripts/test-youtube-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
           node scripts/test-multi-platform-publishing.js
