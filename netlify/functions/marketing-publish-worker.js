@@ -1,6 +1,7 @@
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
 
 function errorResult(error) {
   const status = Number(error?.status || 0);
@@ -419,6 +420,8 @@ exports.handler = async () => {
           results.push({ publication_id: job.publication_id, status: "awaiting_approval", platform: job.platform });
           continue;
         }
+        // Creative Studio references become fresh signed URLs only now, at delivery time.
+        job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
         const delivery = await deliver(job);
         await finish(job, { outcome: "published", ...delivery });
         results.push({ publication_id: job.publication_id, status: "published", platform: job.platform });

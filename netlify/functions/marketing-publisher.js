@@ -1,6 +1,7 @@
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
 
 function bearer(event) {
   return event.headers?.authorization || event.headers?.Authorization || "";
@@ -31,6 +32,39 @@ function safePost(row) {
   };
 }
 
+// Adds short-lived preview links for Creative Studio media attached to this client's posts.
+function safePreviewPath(clientId, path) {
+  const value = String(path || "");
+  return Boolean(value) && !value.includes("..") && !value.startsWith("/") && value.startsWith(clientId + "/");
+}
+
+async function withCreativePreviews(clientId, posts) {
+  const ids = [...new Set(posts.flatMap(post => (Array.isArray(post.media) ? post.media : [])
+    .filter(isCreativeMediaRef).map(item => String(item.asset_id || "").toLowerCase()))
+    .filter(id => /^[0-9a-f-]{36}$/.test(id)))].slice(0, 100);
+  if (!ids.length) return posts;
+  let assets = [];
+  try {
+    assets = await rest("brand_assets?client_id=eq." + encodeURIComponent(clientId) + "&id=in.(" + ids.map(encodeURIComponent).join(",") +
+      ")&select=id,client_id,status,storage_path,title&limit=100") || [];
+  } catch { return posts; }
+  const byId = new Map(assets.filter(a => a.client_id === clientId).map(a => [a.id, a]));
+  const previews = new Map();
+  await Promise.all([...byId.values()].map(async asset => {
+    if (safePreviewPath(clientId, asset.storage_path)) {
+      previews.set(asset.id, await signedAssetUrl(asset.storage_path, 3600).catch(() => null));
+    }
+  }));
+  return posts.map(post => ({
+    ...post,
+    media: Array.isArray(post.media) ? post.media.map(item => {
+      if (!isCreativeMediaRef(item)) return item;
+      const asset = byId.get(String(item.asset_id || "").toLowerCase());
+      return { ...item, preview_url: asset ? previews.get(asset.id) || null : null, asset_status: asset ? asset.status : "missing" };
+    }) : post.media
+  }));
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (!["GET", "POST", "PATCH"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
@@ -51,7 +85,8 @@ exports.handler = async (event) => {
       let publications = [];
       if (ids.length) publications = await rest("marketing_publications?post_id=in.(" + ids.map(encodeURIComponent).join(",") +
         ")&select=id,post_id,social_account_id,platform,scheduled_at,status,external_post_id,permalink,published_at,last_error_code,last_error_message&order=created_at.desc");
-      return json(200, { posts: (rows || []).map(row => safePost(row)), publications });
+      const posts = await withCreativePreviews(clientId, (rows || []).map(row => safePost(row)));
+      return json(200, { posts, publications });
     }
 
     if (event.httpMethod === "POST") {
@@ -70,7 +105,7 @@ exports.handler = async (event) => {
           const campaign = await rest("marketing_campaigns?id=eq." + encodeURIComponent(campaignId) + "&client_id=eq." + encodeURIComponent(clientId) + "&select=id&limit=1");
           if (!campaign?.[0]) return json(400, { error: "Selected campaign does not belong to this client." });
         }
-        const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+        const media = await normalizePostMedia(clientId, body.media);
         const rows = await rest("marketing_posts", { method: "POST", headers: { Prefer: "return=representation" },
           body: JSON.stringify({ client_id: clientId, campaign_id: campaignId, title, content, media, content_type: contentType, status: "draft", approval_status: "pending", created_by: user.id }) });
         const saved = rows?.[0];
@@ -91,8 +126,9 @@ exports.handler = async (event) => {
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
       if (body.scheduled_at && (!scheduledAt || Number.isNaN(scheduledAt.getTime()))) return json(400, { error: "Invalid schedule date." });
       if (scheduledAt && scheduledAt.getTime() <= Date.now()) return json(400, { error: "Schedule time must be in the future." });
-      const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+      const media = await normalizePostMedia(clientId, body.media);
       for (const item of media) {
+        if (isCreativeMediaRef(item)) continue;
         let mediaUrl;
         try { mediaUrl = new URL(String(item?.url || "")); } catch { return json(400, { error: "Each media item needs a valid public HTTPS URL." }); }
         if (mediaUrl.protocol !== "https:" || !mediaUrl.hostname || mediaUrl.username || mediaUrl.password) return json(400, { error: "Media URLs must use public HTTPS addresses." });
@@ -160,7 +196,7 @@ exports.handler = async (event) => {
         const campaign = await rest("marketing_campaigns?id=eq." + encodeURIComponent(campaignId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&select=id&limit=1");
         if (!campaign?.[0]) return json(400, { error: "Selected campaign does not belong to this client." });
       }
-      const media = Array.isArray(body.media) ? body.media.slice(0, 10) : [];
+      const media = await normalizePostMedia(draft.client_id, body.media);
       if (action === "update_draft") {
         await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
         await audit(user.id, "marketing.draft.updated", "marketing_post", postId, { client_id: draft.client_id });

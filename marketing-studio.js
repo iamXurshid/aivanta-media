@@ -2,7 +2,7 @@
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null;
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [];
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -48,6 +48,89 @@
   }
 
   function selectedClient() { return clients.find(client => client.id === $("client").value); }
+  function assetMediaKind(asset) {
+    const meta = asset.metadata || {};
+    const mime = String(meta.mime_type || meta.media_type || "").toLowerCase();
+    const path = String(asset.storage_path || "").toLowerCase();
+    if (mime === "video/mp4" || path.endsWith(".mp4")) return "video";
+    if (["image/png", "image/jpeg", "image/webp"].includes(mime) || /\.(png|jpe?g|webp)$/.test(path)) return "image";
+    return null;
+  }
+  function renderCreativeAssets() {
+    const select = $("creative-asset");
+    const previous = select.value;
+    select.innerHTML = '<option value="">No Creative Studio asset selected</option>' + creativeAssets.map(asset =>
+      '<option value="' + esc(asset.id) + '">' + esc(asset.title || "Untitled asset") + ' · ' + esc(assetMediaKind(asset) === "video" ? "Video" : "Image") + '</option>').join("");
+    if (creativeAssets.some(asset => asset.id === previous)) select.value = previous;
+    $("creative-asset-msg").textContent = creativeAssets.length
+      ? "Approved Creative Studio images and MP4 videos for this client. A selected asset replaces the public media URL."
+      : "No approved Creative Studio images or videos for this client yet. You can still paste a public media URL.";
+    renderCreativePreview();
+  }
+  function renderCreativePreview() {
+    const box = $("creative-asset-preview");
+    const asset = creativeAssets.find(item => item.id === $("creative-asset").value);
+    if (!asset) { box.hidden = true; box.innerHTML = ""; return; }
+    const url = asset.preview_url && /^https:\/\//i.test(asset.preview_url) ? asset.preview_url : "";
+    box.hidden = false;
+    box.innerHTML = '<div class="creative-preview">' + (url
+      ? (assetMediaKind(asset) === "video" ? '<video src="' + esc(url) + '" controls muted playsinline preload="metadata"></video>' : '<img src="' + esc(url) + '" alt="">')
+      : "") + '<span>' + esc(asset.title || "Creative Studio asset") + '</span></div>';
+  }
+  async function loadCreativeAssets() {
+    const clientId = $("client").value;
+    creativeAssets = [];
+    if (clientId) {
+      try {
+        const data = await call("creative-studio", "GET", null, "?client_id=" + encodeURIComponent(clientId));
+        if ($("client").value !== clientId) return;
+        creativeAssets = (data.assets || []).filter(asset => asset.status === "approved" && asset.storage_path && assetMediaKind(asset));
+      } catch { creativeAssets = []; }
+    }
+    renderCreativeAssets();
+  }
+  function composerMedia() {
+    const assetId = $("creative-asset").value;
+    if (assetId) return [{ asset_id: assetId, source: "creative_studio" }];
+    return $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [];
+  }
+  function resetComposerMedia() {
+    $("media-url").value = ""; $("media-mime").value = ""; $("creative-asset").value = ""; renderCreativePreview();
+  }
+  function restoreComposerMedia(post) {
+    resetComposerMedia();
+    const media = Array.isArray(post.media) ? post.media : [];
+    const attached = media.find(item => item && (item.asset_id || item.source === "creative_studio"));
+    if (attached) {
+      const id = String(attached.asset_id || "");
+      if (!creativeAssets.some(asset => asset.id === id)) {
+        $("creative-asset").insertAdjacentHTML("beforeend", '<option value="' + esc(id) + '">' + esc(attached.title || "Attached Creative Studio asset") + ' (no longer approved)</option>');
+      }
+      $("creative-asset").value = id;
+      renderCreativePreview();
+      return;
+    }
+    const manual = media.find(item => item && item.url);
+    if (manual) {
+      $("media-url").value = manual.url;
+      if (["image", "photo", "video"].includes(manual.type)) $("media-type").value = manual.type;
+      $("media-mime").value = manual.mime_type || "";
+    }
+  }
+  function postMediaSummary(post) {
+    const media = Array.isArray(post.media) ? post.media : [];
+    return media.map(item => {
+      if (!item) return "";
+      if (item.asset_id || item.source === "creative_studio") {
+        const preview = item.preview_url && /^https:\/\//i.test(item.preview_url) ? item.preview_url : "";
+        const warn = item.asset_status && item.asset_status !== "approved" ? " · asset is " + esc(item.asset_status) : "";
+        return '<div class="post-media">Creative Studio: ' + esc(item.title || "attached asset") + warn + (preview
+          ? (item.type === "video" ? '<video src="' + esc(preview) + '" controls muted playsinline preload="metadata"></video>' : '<img src="' + esc(preview) + '" alt="" loading="lazy">') : "") + '</div>';
+      }
+      if (item.url) return '<div class="post-media">Media URL: ' + esc(item.url) + '</div>';
+      return "";
+    }).join("");
+  }
   function renderAccounts() {
     const clientId = $("client").value;
     const list = accounts.filter(account => account.client_id === clientId && account.status === "connected");
@@ -70,7 +153,7 @@
       const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
       return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
-        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p><div class="accounts">' + cards + '</div><div class="post-actions">' + approve + cancel + '</div></article>';
+        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + approve + cancel + '</div></article>';
     }).join("");
   }
   async function loadPosts() {
@@ -335,7 +418,7 @@
     renderAccounts();
     await loadCampaigns();
     await loadStrategyCalendar();
-    await Promise.all([loadPosts(), loadAnalytics()]);
+    await Promise.all([loadPosts(), loadAnalytics(), loadCreativeAssets()]);
   }
   async function boot() {
     const { data, error } = await db.auth.getSession();
@@ -360,7 +443,7 @@
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadCreativeAssets()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
@@ -394,15 +477,16 @@
     try {
       const client = selectedClient(); if (!client) throw new Error("Select a client first.");
       const payload = { client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value,
-        media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [] };
+        media: composerMedia() };
       if (editingDraftId) await call("marketing-publisher", "PATCH", { ...payload, action: "update_draft", post_id: editingDraftId });
       else await call("marketing-publisher", "POST", { ...payload, intent: "draft" });
       editingDraftId = null; $("publish-button").textContent = "Create and queue";
-      $("title").value = ""; $("content").value = ""; $("media-url").value = ""; $("media-mime").value = "";
+      $("title").value = ""; $("content").value = ""; resetComposerMedia();
       message("compose-msg", "Draft saved. No channel delivery was created."); await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
     finally { button.disabled = false; }
   });
+  $("creative-asset").addEventListener("change", renderCreativePreview);
   $("posts").addEventListener("click", async event => {
     const edit = event.target.closest("[data-draft-edit]");
     const remove = event.target.closest("[data-draft-delete]");
@@ -410,6 +494,7 @@
       const post = posts.find(item => item.id === edit.dataset.draftEdit); if (!post) return;
       editingDraftId = post.id; $("title").value = post.title || ""; $("content").value = post.content || "";
       $("content-type").value = post.content_type || "post"; $("campaign").value = post.campaign_id || "";
+      restoreComposerMedia(post);
       $("publish-button").textContent = "Submit draft to channels";
       message("compose-msg", "Editing saved draft. Save changes or select channels and submit for approval.");
       $("compose-form").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -433,11 +518,11 @@
       const client = selectedClient();
       const payload = editingDraftId
         ? await call("marketing-publisher", "PATCH", { action: "submit_draft", post_id: editingDraftId, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, campaign_id: $("campaign").value || null, account_ids: accountIds,
-            media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [], scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null })
+            media: composerMedia(), scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null })
         : await call("marketing-publisher", "POST", { client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, account_ids: accountIds,
-            media: $("media-url").value.trim() ? [{ url: $("media-url").value.trim(), type: $("media-type").value, mime_type: $("media-mime").value.trim() || null }] : [], scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null });
+            media: composerMedia(), scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null });
       message("compose-msg", payload.message || "Post created.");
-      editingDraftId = null; $("publish-button").textContent = "Create and queue"; $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; $("media-url").value = ""; $("media-mime").value = "";
+      editingDraftId = null; $("publish-button").textContent = "Create and queue"; $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; resetComposerMedia();
       document.querySelectorAll('input[name="account"]').forEach(input => input.checked = false);
       await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
