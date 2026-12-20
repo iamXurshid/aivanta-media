@@ -1,0 +1,157 @@
+"use strict";
+
+const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+
+function clean(value, max = 500) {
+  return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
+}
+function parseJson(raw) {
+  const value = String(raw || "").trim().replace(/^\uFEFF/, "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+  try { return JSON.parse(value); } catch {}
+  const start = value.indexOf("{"), end = value.lastIndexOf("}");
+  if (start >= 0 && end > start) return JSON.parse(value.slice(start, end + 1));
+  throw new Error("AI returned invalid JSON.");
+}
+async function getClient(clientId, userId) {
+  const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) +
+    "&select=id,workspace_id,name,brand_profile,status&limit=1");
+  const client = rows?.[0];
+  if (!client || client.status !== "active") return null;
+  const members = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
+  return members?.[0]?.role ? client : null;
+}
+function compactStrategy(strategy) {
+  if (!strategy) return null;
+  return {
+    positioning: strategy.positioning,
+    value_proposition: strategy.value_proposition,
+    pillars: (strategy.content_pillars || []).slice(0, 5),
+    channels: (strategy.channel_strategy || []).slice(0, 8),
+    next_calendar_entries: (strategy.calendar_30_days || []).slice(0, 7),
+    first_week_actions: (strategy.first_week_actions || []).slice(0, 7)
+  };
+}
+exports.handler = async event => {
+  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
+  const auth = await authenticate(event);
+  if (auth.error) return auth.error;
+  let body;
+  try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Request body must be valid JSON." }); }
+  const clientId = clean(body.client_id, 80);
+  if (!clientId) return json(400, { error: "client_id is required." });
+  if (!process.env.GEMINI_API_KEY) return json(503, { error: "GEMINI_API_KEY is not configured on the server." });
+
+  try {
+    const client = await getClient(clientId, auth.user.id);
+    if (!client) return json(404, { error: "Client not found or access denied." });
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const [strategyRows, campaignRows, posts, publications] = await Promise.all([
+      rest("marketing_strategies?client_id=eq." + encodeURIComponent(clientId) + "&select=version,strategy&order=version.desc&limit=1"),
+      rest("marketing_campaigns?client_id=eq." + encodeURIComponent(clientId) + "&select=id,name,objective,brief,status,start_at,end_at&order=created_at.desc&limit=12"),
+      rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=id,campaign_id,title,content_type,status,approval_status,created_at&order=created_at.desc&limit=60"),
+      rest("marketing_publications?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=post_id,platform,status,created_at,published_at,last_error_message&order=created_at.desc&limit=120")
+    ]);
+    const strategy = compactStrategy(strategyRows?.[0]?.strategy);
+    const counts = Object.create(null);
+    for (const item of publications || []) counts[item.status] = (counts[item.status] || 0) + 1;
+    const snapshot = {
+      brand: {
+        name: client.brand_profile?.business_name || client.name,
+        industry: client.brand_profile?.industry || "",
+        description: client.brand_profile?.description || "",
+        audience: client.brand_profile?.target_audience || "",
+        goals: client.brand_profile?.marketing_goals || "",
+        channels: client.brand_profile?.primary_channels || [],
+        voice: client.brand_profile?.brand_voice || "",
+        language: client.brand_profile?.language || "Uzbek",
+        budget: client.brand_profile?.monthly_budget || ""
+      },
+      strategy,
+      campaigns: (campaignRows || []).map(({ id, name, objective, brief, status, start_at, end_at }) => ({ id, name, objective, brief, status, start_at, end_at })),
+      last_30_days: {
+        posts_created: (posts || []).length,
+        posts: (posts || []).slice(0, 25).map(({ title, content_type, status, approval_status, created_at, campaign_id }) => ({ title, content_type, status, approval_status, created_at, campaign_id })),
+        delivery_status_counts: counts,
+        recent_failures: (publications || []).filter(x => x.status === "failed" || x.status === "review_required").slice(0, 8).map(({ platform, status, last_error_message }) => ({ platform, status, issue: clean(last_error_message, 180) }))
+      }
+    };
+    const prompt = [
+      "You are AIVANTA, a practical senior marketing director and operations copilot.",
+      "Analyze ONLY the supplied client data. Never invent audience metrics, market facts, results, prices, budget, competitors or capabilities. Delivery counts are operational data, not reach or engagement.",
+      "Return only JSON: executive_summary (string), health (one of healthy|attention|blocked), priorities (array of 3 to 5 objects with title, reason, action, effort, impact, composer_brief), missing_information (array of strings), next_7_days (array of 3 to 5 strings).",
+      "Priorities must be specific, ordered, feasible and tied to the supplied evidence. composer_brief must be a concise content brief usable in a social post composer, or empty when the action is not a content task. Effort must be Low, Medium or High. Impact must be High, Medium or Low.",
+      "If no saved strategy exists, make creating a strategy the first priority. If failures or uncertain deliveries exist, prioritize checking them before retrying. Never recommend automatic publishing or bypassing approval. Write all human-readable values in " + clean(snapshot.brand.language, 40) + ".",
+      "CLIENT SNAPSHOT:", JSON.stringify(snapshot)
+    ].join("\n\n");
+
+    let result = null, model = null, lastError = "Provider temporarily unavailable.";
+    for (const candidate of MODELS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 18000);
+      let response;
+      try {
+        response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidate) +
+          ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
+          method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.25, maxOutputTokens: 1400, responseMimeType: "application/json",
+              responseSchema: { type: "OBJECT", properties: {
+                executive_summary: { type: "STRING" }, health: { type: "STRING", enum: ["healthy", "attention", "blocked"] },
+                priorities: { type: "ARRAY", items: { type: "OBJECT", properties: {
+                  title: { type: "STRING" }, reason: { type: "STRING" }, action: { type: "STRING" },
+                  effort: { type: "STRING" }, impact: { type: "STRING" }, composer_brief: { type: "STRING" }
+                }, required: ["title", "reason", "action", "effort", "impact", "composer_brief"] } },
+                missing_information: { type: "ARRAY", items: { type: "STRING" } },
+                next_7_days: { type: "ARRAY", items: { type: "STRING" } }
+              }, required: ["executive_summary", "health", "priorities", "missing_information", "next_7_days"] }
+            }
+          })
+        });
+      } catch (error) {
+        lastError = controller.signal.aborted ? "AI request timed out." : clean(error.message, 180);
+        clearTimeout(timer);
+        continue;
+      }
+      clearTimeout(timer);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        lastError = payload.error?.message || ("HTTP " + response.status);
+        if (response.status === 404 || (response.status === 400 && /model|not found|not available/i.test(lastError))) continue;
+        if ([408, 429, 500, 502, 503, 504].includes(response.status)) continue;
+        return json(502, { error: "AI provider error: " + clean(lastError, 180) });
+      }
+      try {
+        const raw = (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("");
+        const parsed = parseJson(raw);
+        if (!parsed.executive_summary || !["healthy", "attention", "blocked"].includes(parsed.health) ||
+          !Array.isArray(parsed.priorities) || parsed.priorities.length < 3 ||
+          !Array.isArray(parsed.missing_information) || !Array.isArray(parsed.next_7_days)) throw new Error("AI copilot response is incomplete.");
+        parsed.priorities = parsed.priorities.slice(0, 5).map(item => ({
+          title: clean(item.title, 120), reason: clean(item.reason, 360), action: clean(item.action, 500),
+          effort: ["Low", "Medium", "High"].includes(item.effort) ? item.effort : "Medium",
+          impact: ["Low", "Medium", "High"].includes(item.impact) ? item.impact : "Medium",
+          composer_brief: clean(item.composer_brief, 700)
+        }));
+        parsed.executive_summary = clean(parsed.executive_summary, 1000);
+        parsed.missing_information = parsed.missing_information.slice(0, 8).map(x => clean(x, 220));
+        parsed.next_7_days = parsed.next_7_days.slice(0, 7).map(x => clean(x, 240));
+        result = parsed; model = candidate; break;
+      } catch (error) { lastError = clean(error.message, 180); }
+    }
+    if (!result) return json(502, { error: "AI Copilot could not complete the analysis. " + lastError });
+    await audit(auth.user.id, "marketing.copilot.analysis_generated", "workspace_client", clientId, {
+      model, strategy_version: strategyRows?.[0]?.version || null, posts_analyzed: (posts || []).length,
+      destinations_analyzed: (publications || []).length
+    });
+    return json(200, { analysis: result, model, generated_at: new Date().toISOString(),
+      data_scope: "client brand profile, saved strategy, campaigns and 30-day publishing records",
+      limitation: "This analysis does not include audience reach, impressions, views, engagement or conversions unless provider analytics are connected." });
+  } catch (error) {
+    console.error("Marketing Copilot failed:", error.message);
+    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? clean(error.message, 200) : "Marketing Copilot analysis failed." });
+  }
+};
