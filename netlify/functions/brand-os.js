@@ -10,6 +10,15 @@ async function getClient(clientId,userId,write=false){
  const c=rows?.[0]; return c&&await membership(c.workspace_id,userId,write)?c:null;
 }
 function clean(value,max=1800){return String(value??"").trim().slice(0,max);}
+async function signedUrl(path){
+ const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/aivanta-creative-assets/"+path,{
+  method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json"},
+  body:JSON.stringify({expiresIn:3600})
+ });
+ const p=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(p.message||"Could not create a private logo preview link.");
+ return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
+}
 function schema(){
  return {type:"OBJECT",properties:{
   brand_name:{type:"STRING"},brand_essence:{type:"STRING"},positioning_statement:{type:"STRING"},
@@ -36,9 +45,13 @@ exports.handler=async event=>{
    const client=await getClient(clientId,user.id);if(!client)return json(403,{error:"Client access denied."});
    const [identities,assets]=await Promise.all([
     rest("brand_identity_versions?client_id=eq."+encodeURIComponent(clientId)+"&select=id,version,identity,status,created_at&order=version.desc&limit=10"),
-    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,public_url,provider,metadata,created_at&order=created_at.desc&limit=50")
+    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,public_url,storage_path,provider,metadata,created_at&order=created_at.desc&limit=50")
    ]);
-   return json(200,{identities:identities||[],assets:assets||[]});
+   const visibleAssets=await Promise.all((assets||[]).map(async asset=>({
+    ...asset,
+    preview_url:asset.storage_path?await signedUrl(asset.storage_path).catch(()=>null):null
+   })));
+   return json(200,{identities:identities||[],assets:visibleAssets});
   }
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
   const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
