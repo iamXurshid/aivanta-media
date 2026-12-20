@@ -2,7 +2,7 @@
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [];
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [];
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -49,6 +49,23 @@
     posts = data.posts || []; publications = data.publications || []; renderPosts();
   }
 
+  async function loadStrategyCalendar() {
+    const clientId = $("client").value;
+    const select = $("calendar-day");
+    if (!clientId) { strategyCalendar = []; select.innerHTML = '<option value="">No calendar day selected</option>'; return; }
+    try {
+      const data = await call("brand-strategy", "GET", null, "?client_id=" + encodeURIComponent(clientId));
+      strategyCalendar = data.strategy?.strategy?.calendar_30_days || [];
+      select.innerHTML = '<option value="">No calendar day selected</option>' + strategyCalendar.map(item =>
+        '<option value="' + esc(item.day) + '">Day ' + esc(item.day) + ' · ' + esc(item.topic || item.format || "Content idea") + '</option>'
+      ).join("");
+    } catch (error) {
+      strategyCalendar = [];
+      select.innerHTML = '<option value="">Strategy calendar unavailable</option>';
+      message("load-msg", "Strategy calendar could not be loaded: " + error.message, true);
+    }
+  }
+
   async function loadCampaigns() {
     const clientId = $("client").value;
     const select = $("campaign");
@@ -70,7 +87,7 @@
       const accountIds = [...document.querySelectorAll('input[name="account"]:checked')].map(input => input.value);
       const data = await call("marketing-content", "POST", {
         client_id: client.id, campaign_id: $("campaign").value || null,
-        content_type: $("content-type").value, account_ids,
+        content_type: $("content-type").value, account_ids, calendar_day: $("calendar-day").value || null,
         brief: $("content").value.trim()
       });
       const draft = data.draft || {};
@@ -137,6 +154,7 @@
     $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreClient($("client"),clients,session.user.id);window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session.user.id,$("workspace").value);window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session.user.id,$("workspace").value,$("client").value);
     renderAccounts();
     await loadCampaigns();
+    await loadStrategyCalendar();
     await loadPosts();
   }
   async function boot() {
@@ -161,7 +179,7 @@
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("create-campaign").addEventListener("click", () => createCampaign().catch(error => message("compose-msg", error.message, true)));
   $("ai-draft").addEventListener("click", () => generateAiDraft().catch(error => message("compose-msg", error.message, true)));
