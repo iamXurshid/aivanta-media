@@ -25,11 +25,15 @@ function dateValue(value, label) {
   return date.toISOString();
 }
 
-function safeCampaign(row) {
+function safeCampaign(row, stats = {}) {
   return {
     id: row.id, client_id: row.client_id, name: row.name, objective: row.objective,
     brief: row.brief, start_at: row.start_at, end_at: row.end_at,
-    status: row.status, created_at: row.created_at, updated_at: row.updated_at
+    status: row.status, created_at: row.created_at, updated_at: row.updated_at,
+    post_count: stats.post_count || 0,
+    published_destinations: stats.published_destinations || 0,
+    queued_destinations: stats.queued_destinations || 0,
+    failed_destinations: stats.failed_destinations || 0
   };
 }
 
@@ -47,7 +51,31 @@ exports.handler = async event => {
       if (!clientId || !(await membership(clientId, auth.user.id, false))) return json(404, { error: "Client not found or access denied." });
       const rows = await rest("marketing_campaigns?client_id=eq." + encodeURIComponent(clientId) +
         "&select=id,client_id,name,objective,brief,start_at,end_at,status,created_at,updated_at&order=created_at.desc&limit=100");
-      return json(200, { campaigns: (rows || []).map(safeCampaign) });
+      const posts = await rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
+        "&select=id,campaign_id&limit=1000");
+      const postIds = (posts || []).map(post => post.id);
+      const publications = postIds.length
+        ? await rest("marketing_publications?client_id=eq." + encodeURIComponent(clientId) +
+          "&post_id=in.(" + postIds.map(encodeURIComponent).join(",") + ")&select=post_id,status&limit=2000")
+        : [];
+      const postCampaign = new Map((posts || []).filter(post => post.campaign_id).map(post => [post.id, post.campaign_id]));
+      const stats = Object.create(null);
+      for (const post of posts || []) {
+        if (!post.campaign_id) continue;
+        const item = stats[post.campaign_id] || (stats[post.campaign_id] = {
+          post_count: 0, published_destinations: 0, queued_destinations: 0, failed_destinations: 0
+        });
+        item.post_count += 1;
+      }
+      for (const publication of publications || []) {
+        const campaignId = postCampaign.get(publication.post_id);
+        if (!campaignId) continue;
+        const item = stats[campaignId];
+        if (publication.status === "published") item.published_destinations += 1;
+        else if (["queued", "awaiting_approval", "publishing"].includes(publication.status)) item.queued_destinations += 1;
+        else if (["failed", "review_required"].includes(publication.status)) item.failed_destinations += 1;
+      }
+      return json(200, { campaigns: (rows || []).map(row => safeCampaign(row, stats[row.id])) });
     }
 
     const clientId = String(body.client_id || "");
