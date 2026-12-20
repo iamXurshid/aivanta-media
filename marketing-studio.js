@@ -272,13 +272,42 @@
         '<article class="copilot-priority"><div class="copilot-meta">PRIORITY ' + (index + 1) + ' · ' + esc(item.impact) + ' IMPACT</div>' +
         '<h3>' + esc(item.title) + '</h3><p><b>Why:</b> ' + esc(item.reason) + '</p><p><b>Action:</b> ' + esc(item.action) + '</p>' +
         '<p>Effort: ' + esc(item.effort) + '</p>' +
-        (item.composer_brief ? '<button class="secondary" data-copilot-brief="' + esc(item.composer_brief) + '">Use brief in composer</button>' : '') +
+        (item.composer_brief ? '<button class="secondary" data-copilot-generate="' + esc(item.composer_brief) + '">Generate AI draft</button>' : '') +
         '</article>'
       ).join("") + '</div>' +
       '<div class="copilot-columns"><div><b>Next 7 days</b><ol>' + (analysis.next_7_days || []).map(item => '<li>' + esc(item) + '</li>').join("") + '</ol></div>' +
       '<div><b>Missing information</b><ul>' + (analysis.missing_information || []).map(item => '<li>' + esc(item) + '</li>').join("") + '</ul></div></div>' +
       '<p class="analytics-note">' + esc(data.limitation || "") + '</p>';
   }
+  async function generateCopilotDraft(brief, button) {
+    const client = selectedClient();
+    if (!client) throw new Error("Select a client first.");
+    button.disabled = true;
+    const oldLabel = button.textContent;
+    button.textContent = "Generating draft…";
+    message("copilot-message", "Creating a draft from the selected AI recommendation…");
+    try {
+      const accountIds = [...document.querySelectorAll('input[name="account"]:checked')].map(input => input.value);
+      const data = await call("marketing-content", "POST", {
+        client_id: client.id,
+        campaign_id: $("campaign").value || null,
+        content_type: $("content-type").value || "post",
+        account_ids,
+        brief
+      });
+      const draft = data.draft || {};
+      $("title").value = draft.title || "";
+      $("content").value = [draft.caption, draft.cta, (draft.hashtags || []).map(tag => "#" + String(tag).replace(/^#/, "")).join(" ")].filter(Boolean).join("\\n\\n");
+      message("compose-msg", "AI draft generated from the Copilot recommendation. Review and edit it, then save as a draft or submit for approval.");
+      $("compose-form").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("title").focus();
+      message("copilot-message", "Draft generated. Nothing has been published or scheduled.");
+    } finally {
+      button.disabled = false;
+      button.textContent = oldLabel;
+    }
+  }
+
   async function runCopilot() {
     const client = selectedClient();
     if (!client) throw new Error("Select a client first.");
@@ -336,12 +365,9 @@
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("copilot-run").addEventListener("click", () => runCopilot().catch(error => message("copilot-message", error.message, true)));
   $("copilot-result").addEventListener("click", event => {
-    const button = event.target.closest("[data-copilot-brief]");
+    const button = event.target.closest("[data-copilot-generate]");
     if (!button) return;
-    $("content").value = button.dataset.copilotBrief || "";
-    $("content").focus();
-    message("compose-msg", "AI recommendation brief added to the composer. Review and edit before submitting.");
-    $("compose-form").scrollIntoView({ behavior: "smooth", block: "center" });
+    generateCopilotDraft(button.dataset.copilotGenerate || "", button).catch(error => message("copilot-message", error.message, true));
   });
   $("create-campaign").addEventListener("click", () => {
     $("campaign-name").focus();
