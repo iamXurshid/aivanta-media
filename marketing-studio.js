@@ -53,11 +53,17 @@
     const clientId = $("client").value;
     const select = $("calendar-day");
     if (!clientId) { strategyCalendar = []; select.innerHTML = '<option value="">No calendar day selected</option>'; return; }
-    const data = await call("brand-strategy", "GET", null, "?client_id=" + encodeURIComponent(clientId));
-    strategyCalendar = data.strategy?.strategy?.calendar_30_days || [];
-    select.innerHTML = '<option value="">No calendar day selected</option>' + strategyCalendar.map(item =>
-      '<option value="' + esc(item.day) + '">Day ' + esc(item.day) + ' · ' + esc(item.topic || item.format || "Content idea") + '</option>'
-    ).join("");
+    try {
+      const data = await call("brand-strategy", "GET", null, "?client_id=" + encodeURIComponent(clientId));
+      strategyCalendar = data.strategy?.strategy?.calendar_30_days || [];
+      select.innerHTML = '<option value="">No calendar day selected</option>' + strategyCalendar.map(item =>
+        '<option value="' + esc(item.day) + '">Day ' + esc(item.day) + ' · ' + esc(item.topic || item.format || "Content idea") + '</option>'
+      ).join("");
+    } catch (error) {
+      strategyCalendar = [];
+      select.innerHTML = '<option value="">Strategy calendar unavailable</option>';
+      message("load-msg", "Strategy calendar could not be loaded: " + error.message, true);
+    }
   }
 
   async function loadCampaigns() {
