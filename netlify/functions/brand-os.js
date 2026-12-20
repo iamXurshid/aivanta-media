@@ -36,7 +36,7 @@ function schema(){
 }
 exports.handler=async event=>{
  if(event.httpMethod==="OPTIONS")return json(200,{ok:true});
- if(!["GET","POST"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
+ if(!["GET","POST","PATCH"].includes(event.httpMethod))return json(405,{error:"Method not allowed."});
  try{
   const auth=await authenticate(event);if(auth.error)return auth.error;const user=auth.user;
   if(event.httpMethod==="GET"){
@@ -56,6 +56,23 @@ exports.handler=async event=>{
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
   const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
   const client=await getClient(clientId,user.id,true);if(!client)return json(403,{error:"Client access denied. Editor role or higher is required."});
+  if(event.httpMethod==="PATCH"){
+   const assetId=String(body.asset_id||"");
+   const nextStatus=String(body.status||"");
+   if(!assetId||!["approved","rejected"].includes(nextStatus))return json(400,{error:"asset_id and a valid review status are required."});
+   const rows=await rest("brand_assets?id=eq."+encodeURIComponent(assetId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,status,identity_version_id,asset_type&limit=1");
+   const asset=rows?.[0];if(!asset)return json(404,{error:"Logo asset not found for this client."});
+   if(!["logo","logo_variant"].includes(asset.asset_type))return json(422,{error:"Only logo assets can be reviewed here."});
+   if(nextStatus==="approved"){
+    await rest("brand_assets?id=eq."+encodeURIComponent(assetId)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify({status:"approved",updated_at:new Date().toISOString()})});
+    await rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&asset_type=in.(logo,logo_variant)&status=eq.approved&id=neq."+encodeURIComponent(assetId),{method:"PATCH",body:JSON.stringify({status:"review",updated_at:new Date().toISOString()})});
+    if(asset.identity_version_id)await rest("brand_identity_versions?id=eq."+encodeURIComponent(asset.identity_version_id)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify({status:"approved",approved_by:user.id,approved_at:new Date().toISOString()})});
+   }else{
+    await rest("brand_assets?id=eq."+encodeURIComponent(assetId)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify({status:"rejected",updated_at:new Date().toISOString()})});
+   }
+   await audit(user.id,"marketing.brand_logo."+nextStatus,"brand_asset",assetId,{client_id:clientId,identity_version_id:asset.identity_version_id});
+   return json(200,{ok:true,status:nextStatus,message:nextStatus==="approved"?"Logo approved.":"Logo rejected."});
+  }
   const profile=client.brand_profile||{};
   if(!profile.business_name||!profile.industry||!profile.description||!profile.target_audience)
    return json(422,{error:"Complete and save the required brand profile in Brand Strategy before generating a visual identity."});
