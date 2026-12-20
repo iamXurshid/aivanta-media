@@ -50,8 +50,8 @@ assert.match(refresh, /refresh_access_token/);
 assert.match(refresh, /reauthorization_required/);
 assert.match(refresh, /access_token_ciphertext/);
 
-assert.match(connections, /id="meta-connect-instagram"/);
-assert.match(connections, /id="meta-connect-facebook"/);
+assert.match(connections, /data-meta-provider="instagram_login"/);
+assert.match(connections, /data-meta-provider="facebook_login"/);
 assert.match(browser, /meta-oauth-start/);
 assert.match(browser, /authorization_url/);
 assert.match(accountManager, /account\.platform === "facebook"/);
