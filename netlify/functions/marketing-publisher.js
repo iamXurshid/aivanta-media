@@ -173,9 +173,60 @@ exports.handler = async (event) => {
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
       if (body.scheduled_at && (!scheduledAt || Number.isNaN(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now())) return json(400, { error: "Schedule time must be in the future." });
       const needsApproval = Boolean(access.approval_required);
-      await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, status: needsApproval ? "in_review" : (scheduledAt ? "scheduled" : "approved"), approval_status: needsApproval ? "pending" : "not_required", updated_at: new Date().toISOString() }), prefer: "return=minimal" });
-      const publications = accounts.map(account => ({ client_id: draft.client_id, post_id: postId, social_account_id: account.id, platform: account.platform, scheduled_at: scheduledAt?.toISOString() || null, status: needsApproval ? "awaiting_approval" : "queued", idempotency_key: postId + ":" + account.id, created_by: user.id }));
-      const created = await rest("marketing_publications", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publications) });
+      let created;
+      try {
+        const submitted = await rest("rpc/aivanta_submit_marketing_draft", {
+          method: "POST",
+          body: JSON.stringify({
+            p_post_id: postId,
+            p_client_id: draft.client_id,
+            p_user_id: user.id,
+            p_title: title,
+            p_content: content,
+            p_content_type: contentType,
+            p_campaign_id: campaignId,
+            p_media: media,
+            p_account_ids: accountIds,
+            p_scheduled_at: scheduledAt?.toISOString() || null,
+            p_needs_approval: needsApproval
+          })
+        });
+        created = Array.isArray(submitted?.publications) ? submitted.publications : [];
+      } catch (rpcError) {
+        if (rpcError.status !== 404) throw rpcError;
+        // Safe fallback when migration 202612200003 has not been applied yet:
+        // create publications while post is still a pending draft (unclaimable by worker),
+        // then transition the post and roll back publications if the transition fails.
+        const publications = accounts.map(account => ({
+          client_id: draft.client_id, post_id: postId, social_account_id: account.id,
+          platform: account.platform, scheduled_at: scheduledAt?.toISOString() || null,
+          status: needsApproval ? "awaiting_approval" : "queued",
+          idempotency_key: postId + ":" + account.id, created_by: user.id
+        }));
+        created = await rest("marketing_publications", {
+          method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publications)
+        });
+        try {
+          await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft", {
+            method: "PATCH",
+            body: JSON.stringify({
+              title, content, content_type: contentType, campaign_id: campaignId, media,
+              status: needsApproval ? "in_review" : (scheduledAt ? "scheduled" : "approved"),
+              approval_status: needsApproval ? "pending" : "not_required",
+              updated_at: new Date().toISOString()
+            }),
+            prefer: "return=minimal"
+          });
+        } catch (patchError) {
+          const createdIds = (created || []).map(row => row?.id).filter(Boolean);
+          if (createdIds.length) {
+            await rest("marketing_publications?id=in.(" + createdIds.map(encodeURIComponent).join(",") + ")&post_id=eq." + encodeURIComponent(postId), {
+              method: "DELETE", prefer: "return=minimal"
+            }).catch(() => {});
+          }
+          throw patchError;
+        }
+      }
       await audit(user.id, "marketing.draft.submitted", "marketing_post", postId, { client_id: draft.client_id, destination_count: accounts.length, approval_required: needsApproval });
       return json(200, { ok: true, action, publications: created, message: needsApproval ? "Draft submitted for approval. It will not publish until approved." : "Draft submitted to the selected channels." });
     }
