@@ -5,9 +5,10 @@
  async function call(method,body,query=""){const r=await fetch("/.netlify/functions/brand-os"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const raw=await r.text();let p={};try{p=raw?JSON.parse(raw):{}}catch{}if(!r.ok){const message=p.error||p.message||("Brand OS request failed (HTTP "+r.status+"). "+raw.slice(0,220));throw new Error(message)}return p;}
  function current(){return clients.find(c=>c.id===$("client").value);}
  function renderIdentity(id){
+  window.__brandOsIdentity=id||null;
   if(!id){$("identity").innerHTML='<p class="empty">No identity created yet.</p>';return;}
   const arr=(a,fn)=>Array.isArray(a)?a.map(fn).join(""):"";
-  $("identity").innerHTML='<div class="version-row"><h2>'+esc(id.brand_name)+'</h2><span class="tag">Version '+esc(id.version||"")+'</span></div>'+
+  $("identity").innerHTML='<div class="version-row"><h2>'+esc(id.brand_name)+'</h2><span class="tag">Version '+esc(id.version||"")+'</span></div><div class="brandbook-action"><button id="export-brandbook" type="button">Download brandbook PDF ↓</button></div>'+
   '<div class="section"><h3>Brand essence</h3><p>'+esc(id.brand_essence)+'</p><b>Positioning</b><p>'+esc(id.positioning_statement)+'</p><b>Mission</b><p>'+esc(id.mission)+'</p><b>Vision</b><p>'+esc(id.vision)+'</p></div>'+
   '<div class="section"><h3>Values & personality</h3>'+arr(id.values,x=>'<span class="tag">'+esc(x)+'</span>')+arr(id.personality,x=>'<span class="tag">'+esc(x)+'</span>')+'</div>'+
   '<div class="section"><h3>Color palette</h3><div class="palette">'+arr(id.color_palette,c=>'<div class="swatch"><div class="swatch-color" style="background:'+esc(c.hex)+'"></div><div><b>'+esc(c.name)+'</b><small>'+esc(c.hex)+' · '+esc(c.role)+'</small><small>'+esc(c.usage)+'</small></div></div>')+'</div></div>'+
@@ -30,10 +31,34 @@
    '</article>';
   }).join(""):'<p class="empty">No asset briefs yet.</p>';
  }
- async function load(){const c=current();if(!c){renderIdentity(null);renderAssets([]);return;}const p=await call("GET",null,"?client_id="+encodeURIComponent(c.id));const latest=p.identities?.[0];renderIdentity(latest?{...latest.identity,version:latest.version}:null);renderAssets(p.assets||[]);}
+ async function load(){const c=current();if(!c){renderIdentity(null);renderAssets([]);return;}const p=await call("GET",null,"?client_id="+encodeURIComponent(c.id));const latest=p.identities?.[0];renderIdentity(latest?{...latest.identity,version:latest.version}:null);window.__brandOsAssets=p.assets||[];renderAssets(p.assets||[]);}
  async function loadWorkspaceClients(preferredId){let selected=preferredId||workspaces[0]?.id||"",found=[];const ordered=[...workspaces].sort((a,b)=>a.id===selected?-1:b.id===selected?1:0);for(const w of ordered){const response=await fetch("/.netlify/functions/brand-strategy?workspace_id="+encodeURIComponent(w.id),{headers:{Authorization:"Bearer "+session.access_token}});const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||"Could not load brands (HTTP "+response.status+").");const rows=Array.isArray(payload.clients)?payload.clients:[];if(rows.length){selected=w.id;found=rows;break;}}if(selected)$("workspace").value=selected;clients=found;$("client").innerHTML=clients.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.brand_profile?.business_name||x.name)+'</option>').join("");}
  async function boot(){const {data,error}=await db.auth.getSession();if(error||!data.session){$("login").hidden=false;$("app").hidden=true;return;}session=data.session;const {data:m,error:e}=await db.from("workspace_members").select("workspace_id,workspaces(id,name)").eq("user_id",session.user.id);if(e)throw e;workspaces=(m||[]).map(x=>x.workspaces).filter(Boolean);if(!workspaces.length){const {data:created,error:createError}=await db.rpc("aivanta_create_personal_workspace",{workspace_name:"My Agency"});if(createError)throw new Error("Could not create your workspace: "+createError.message);const {data:refreshed,error:refreshError}=await db.from("workspace_members").select("workspace_id,workspaces(id,name)").eq("user_id",session.user.id);if(refreshError)throw refreshError;workspaces=(refreshed||[]).map(x=>x.workspaces).filter(Boolean);if(!workspaces.length)throw new Error("Workspace creation completed but membership could not be loaded. Refresh and try again.");}$("workspace").innerHTML=workspaces.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+'</option>').join("");$("login").hidden=true;$("app").hidden=false;await loadWorkspaceClients(workspaces[0].id);await load();}
  $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-msg").textContent="Signing in…";const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("login-msg").textContent=error.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}});
+ async function exportBrandbook(){
+  const identity=window.__brandOsIdentity;
+  if(!identity)throw new Error("Generate and save a brand identity first.");
+  const assets=(window.__brandOsAssets||[]).filter(a=>a.preview_url);
+  const list=(items)=>Array.isArray(items)&&items.length?'<ul>'+items.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>':'<p>—</p>';
+  const para=(value)=>value?'<p>'+esc(value)+'</p>':'';
+  const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(c=>'<div class="book-swatch"><i style="background:'+esc(c.hex)+'"></i><span><b>'+esc(c.name)+'</b><br>'+esc(c.hex)+' · '+esc(c.role)+'<br>'+esc(c.usage)+'</span></div>').join(""):'';
+  const logos=assets.map(a=>'<div class="book-section"><h3>'+esc(a.title)+'</h3><img class="book-logo" crossorigin="anonymous" src="'+esc(a.preview_url)+'" alt="'+esc(a.title)+'"><p>'+esc(a.prompt)+'</p></div>').join("");
+  const html='<article class="brandbook-export"><section class="book-cover"><div><div class="mark">AIVANTA · BRAND SYSTEM</div><h1>'+esc(identity.brand_name||"Brand identity")+'</h1><p style="font-size:20px">'+esc(identity.brand_essence||"")+'</p></div><div><p>Brand identity guidelines</p><p>Version '+esc(identity.version||"1")+' · '+new Date().toLocaleDateString()+'</p></div></section>'+
+   '<section class="book-section"><h2>01 · Brand foundation</h2><h3>Positioning</h3>'+para(identity.positioning_statement)+'<h3>Mission</h3>'+para(identity.mission)+'<h3>Vision</h3>'+para(identity.vision)+'<h3>Values</h3>'+list(identity.values)+'<h3>Personality</h3>'+list(identity.personality)+'</section>'+
+   '<section class="book-section"><h2>02 · Color system</h2><div class="book-palette">'+palette+'</div></section>'+
+   '<section class="book-section"><h2>03 · Typography</h2><h3>Headings</h3>'+para(identity.typography?.heading_style)+'<h3>Body</h3>'+para(identity.typography?.body_style)+'<h3>Accent</h3>'+para(identity.typography?.accent_style)+para(identity.typography?.font_pairing_rationale)+'</section>'+
+   '<section class="book-section"><h2>04 · Logo system</h2>'+para(identity.logo_system?.concept)+'<h3>Symbol</h3>'+para(identity.logo_system?.symbol_direction)+'<h3>Wordmark</h3>'+para(identity.logo_system?.wordmark_direction)+'<h3>Lockups</h3>'+list(identity.logo_system?.lockups)+'<h3>Clear space</h3>'+para(identity.logo_system?.clear_space)+'<h3>Do not</h3>'+list(identity.logo_system?.avoid)+'</section>'+
+   '<section class="book-section"><h2>05 · Voice & personality</h2>'+para(identity.tone_of_voice?.description)+'<h3>Use</h3>'+list(identity.tone_of_voice?.do)+'<h3>Avoid</h3>'+list(identity.tone_of_voice?.avoid)+'</section>'+
+   '<section class="book-section"><h2>06 · Visual language</h2><h3>Photography</h3>'+para(identity.visual_language?.photography)+'<h3>Illustration</h3>'+para(identity.visual_language?.illustration)+'<h3>Layout</h3>'+para(identity.visual_language?.layout)+'<h3>Iconography</h3>'+para(identity.visual_language?.iconography)+'<h3>Motion</h3>'+para(identity.visual_language?.motion)+'</section>'+
+   (logos?'<section class="book-section"><h2>07 · Generated logo concepts</h2>'+logos+'</section>':'')+
+   '<section class="book-section"><h2>Brand applications</h2>'+list((identity.brand_applications||[]).map(x=>x.asset+": "+x.direction))+'<h2>Rebrand migration plan</h2>'+list(identity.rebrand_migration)+'<h2>Assumptions</h2>'+list(identity.assumptions)+'</section></article>';
+  const wrap=document.createElement("div");wrap.innerHTML=html;document.body.appendChild(wrap);
+  try{
+   if(!window.html2pdf){await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.onload=resolve;script.onerror=()=>reject(new Error("PDF library could not be loaded."));document.head.appendChild(script);});}
+   await Promise.all(Array.from(wrap.querySelectorAll("img")).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));
+   await window.html2pdf().set({margin:[10,10,12,10],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:794},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:[".book-swatch"]}}).from(wrap.firstElementChild).save();
+  }finally{wrap.remove();}
+ }
  $("assets").addEventListener("click",async e=>{
   const button=e.target.closest(".generate-logo");if(!button)return;
   const assetId=button.dataset.assetId;
@@ -51,6 +76,7 @@
    $("status").textContent=payload.message||"Logo image generated and saved for review.";
   }catch(error){$("status").textContent=error.message;button.disabled=false;button.textContent="Try logo generation again";}
  });
+ document.addEventListener("click",async e=>{if(e.target?.id!=="export-brandbook")return;const button=e.target;button.disabled=true;button.textContent="Preparing PDF…";$("status").textContent="Building your brandbook…";try{await exportBrandbook();$("status").textContent="Brandbook PDF downloaded.";}catch(error){$("status").textContent=error.message;}finally{button.disabled=false;button.textContent="Download brandbook PDF ↓";}});
  $("logout").addEventListener("click",async()=>{await db.auth.signOut();location.reload()});
  $("workspace").addEventListener("change",async()=>{try{await loadWorkspaceClients($("workspace").value);await load()}catch(e){$("status").textContent=e.message}});
  $("client").addEventListener("change",()=>load().catch(e=>$("status").textContent=e.message));
