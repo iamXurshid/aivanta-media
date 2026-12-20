@@ -15,7 +15,7 @@ global.fetch = async input => {
   if (url.includes("/rest/v1/workspace_members?user_id=")) {
     return new Response(JSON.stringify([{ role: "owner" }]), { status: 200 });
   }
-  if (url.includes("/rest/v1/social_accounts?status=eq.connected")) return new Response(JSON.stringify([{ id: "account-1" }]), { status: 200 });
+  if (url.includes("/rest/v1/social_accounts?status=eq.connected")) return new Response(JSON.stringify([{ id: "account-1", platform: "telegram" }]), { status: 200 });
   if (url.includes("/rest/v1/")) return new Response("[]", { status: 200 });
   throw new Error("Unexpected test fetch: " + url);
 };
@@ -35,6 +35,7 @@ async function invoke() {
   assert.equal(report.publishing_storage_ready, true);
   assert.equal(report.creative_storage_ready, true);
   assert.equal(report.video_pipeline_tables_ready, true);
+  assert.equal(report.supported_connected_accounts_count, 1);
   assert.deepEqual(report.supported_publishers, ["telegram", "youtube"]);
   assert.ok(report.checks.every(item => item.status === "ok"));
   assert.equal(ready.body.includes("service-role-test"), false);
