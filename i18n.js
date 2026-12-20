@@ -537,7 +537,7 @@
     ["Create article","Maqola yaratish","Создать статью"],
     ["Content library","Kontent kutubxonasi","Библиотека контента"],
     ["Search creators or posts","Ijodkorlar yoki postlarni qidirish","Поиск авторов или публикаций"],
-    ["View website ↗","Saytni ko‘rish ↗","Открыть сайт ↗"]
+    ["View website ↗","Saytni ko‘rish ↗","Открыть сайт ↗"],
 
     ["This story was already imported.","Bu maqola avval import qilingan.","Эта статья уже импортирована."],
     ["Imported as a draft. Review and adapt it in Recent posts before approval.","Qoralama sifatida import qilindi. Tasdiqlashdan oldin So‘nggi postlarda ko‘rib chiqing va moslang.","Импортировано как черновик. Проверьте и адаптируйте его в последних публикациях перед утверждением."],
@@ -819,6 +819,9 @@
     ["Logo approved.","Logo tasdiqlandi.","Логотип утверждён."],
     ["Logo rejected.","Logo rad etildi.","Логотип отклонён."],
     ["Selected","Tanlangan","Выбран"],
+    ["Terms","Shartlar","Условия"],
+    ["Terms of Service","Foydalanish shartlari","Условия использования"],
+    ["Privacy Policy","Maxfiylik siyosati","Политика конфиденциальности"],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
