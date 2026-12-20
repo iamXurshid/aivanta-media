@@ -56,6 +56,18 @@ exports.handler=async event=>{
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
   const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
   const client=await getClient(clientId,user.id,true);if(!client)return json(403,{error:"Client access denied. Editor role or higher is required."});
+  if(event.httpMethod==="PATCH" && body.action==="restore_version"){
+   const sourceId=String(body.version_id||"");
+   if(!sourceId)return json(400,{error:"version_id is required."});
+   const sourceRows=await rest("brand_identity_versions?id=eq."+encodeURIComponent(sourceId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,version,identity,input_snapshot&limit=1");
+   const source=sourceRows?.[0];if(!source)return json(404,{error:"Brand version not found for this client."});
+   const latest=await rest("brand_identity_versions?client_id=eq."+encodeURIComponent(clientId)+"&select=version&order=version.desc&limit=1");
+   const nextVersion=Number(latest?.[0]?.version||0)+1;
+   const restored=await rest("brand_identity_versions",{method:"POST",body:JSON.stringify({client_id:clientId,version:nextVersion,identity:source.identity,input_snapshot:source.input_snapshot||{},status:"draft",created_by:user.id})});
+   const row=restored?.[0];if(!row)return json(500,{error:"Could not restore this brand version."});
+   await audit(user.id,"marketing.brand_identity.restored","brand_identity_version",row.id,{client_id:clientId,source_version:source.version,version:nextVersion});
+   return json(201,{ok:true,identity_version:row,message:"Restored as a new draft version. Previous versions were preserved."});
+  }
   if(event.httpMethod==="PATCH"){
    const assetId=String(body.asset_id||"");
    const nextStatus=String(body.status||"");

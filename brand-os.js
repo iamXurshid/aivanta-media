@@ -4,6 +4,11 @@
  let session=null,workspaces=[],clients=[];
  async function call(method,body,query=""){const r=await fetch("/.netlify/functions/brand-os"+query,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:body?JSON.stringify(body):undefined});const raw=await r.text();let p={};try{p=raw?JSON.parse(raw):{}}catch{}if(!r.ok){const message=p.error||p.message||("Brand OS request failed (HTTP "+r.status+"). "+raw.slice(0,220));throw new Error(message)}return p;}
  function current(){return clients.find(c=>c.id===$("client").value);}
+ let versions=[];
+ function renderHistory(rows){
+  versions=rows||[];const root=$("version-history");if(!root)return;
+  root.innerHTML=versions.length?versions.map(v=>'<article class="history-item"><div><b>Version '+esc(v.version)+'</b><span class="tag">'+esc(v.status)+'</span><small>'+esc(new Date(v.created_at).toLocaleString())+'</small></div><div class="history-actions"><button type="button" class="view-version secondary" data-version-id="'+esc(v.id)+'">View</button><button type="button" class="restore-version" data-version-id="'+esc(v.id)+'">Restore</button></div></article>').join(""):'<p class="empty">No saved versions yet.</p>';
+ }
  function renderIdentity(id){
   window.__brandOsIdentity=id||null;
   if(!id){$("identity").innerHTML='<p class="empty">No identity created yet.</p>';return;}
@@ -34,14 +39,14 @@
    '</article>';
   }).join(""):'<p class="empty">No asset briefs yet.</p>';
  }
- async function load(){const c=current();if(!c){renderIdentity(null);renderAssets([]);return;}const p=await call("GET",null,"?client_id="+encodeURIComponent(c.id));const latest=p.identities?.[0];renderIdentity(latest?{...latest.identity,version:latest.version}:null);window.__brandOsAssets=p.assets||[];renderAssets(p.assets||[]);}
+ async function load(){const c=current();if(!c){renderIdentity(null);renderAssets([]);renderHistory([]);return;}const p=await call("GET",null,"?client_id="+encodeURIComponent(c.id));renderHistory(p.identities||[]);const latest=p.identities?.[0];window.__brandOsSelectedVersion=latest||null;renderIdentity(latest?{...latest.identity,version:latest.version}:null);window.__brandOsAssets=p.assets||[];renderAssets(p.assets||[]);}
  async function loadWorkspaceClients(preferredId){let selected=preferredId||workspaces[0]?.id||"",found=[];const ordered=[...workspaces].sort((a,b)=>a.id===selected?-1:b.id===selected?1:0);for(const w of ordered){const response=await fetch("/.netlify/functions/brand-strategy?workspace_id="+encodeURIComponent(w.id),{headers:{Authorization:"Bearer "+session.access_token}});const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.error||"Could not load brands (HTTP "+response.status+").");const rows=Array.isArray(payload.clients)?payload.clients:[];if(rows.length){selected=w.id;found=rows;break;}}if(selected)$("workspace").value=selected;clients=found;$("client").innerHTML=clients.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.brand_profile?.business_name||x.name)+'</option>').join("");}
  async function boot(){const {data,error}=await db.auth.getSession();if(error||!data.session){$("login").hidden=false;$("app").hidden=true;return;}session=data.session;const {data:m,error:e}=await db.from("workspace_members").select("workspace_id,workspaces(id,name)").eq("user_id",session.user.id);if(e)throw e;workspaces=(m||[]).map(x=>x.workspaces).filter(Boolean);if(!workspaces.length){const {data:created,error:createError}=await db.rpc("aivanta_create_personal_workspace",{workspace_name:"My Agency"});if(createError)throw new Error("Could not create your workspace: "+createError.message);const {data:refreshed,error:refreshError}=await db.from("workspace_members").select("workspace_id,workspaces(id,name)").eq("user_id",session.user.id);if(refreshError)throw refreshError;workspaces=(refreshed||[]).map(x=>x.workspaces).filter(Boolean);if(!workspaces.length)throw new Error("Workspace creation completed but membership could not be loaded. Refresh and try again.");}$("workspace").innerHTML=workspaces.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+'</option>').join("");$("login").hidden=true;$("app").hidden=false;await loadWorkspaceClients(workspaces[0].id);await load();}
  $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-msg").textContent="Signing in…";const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("login-msg").textContent=error.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}});
  async function exportBrandbook(){
   const identity=window.__brandOsIdentity;
   if(!identity)throw new Error("Generate and save a brand identity first.");
-  const assets=(window.__brandOsAssets||[]).filter(a=>a.preview_url);
+  const selected=window.__brandOsSelectedVersion;const assets=(window.__brandOsAssets||[]).filter(a=>a.preview_url&&(!selected||a.identity_version_id===selected.id));
   const list=(items)=>Array.isArray(items)&&items.length?'<ul>'+items.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>':'<p>—</p>';
   const para=(value)=>value?'<p>'+esc(value)+'</p>':'';
   const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(c=>'<div class="book-swatch"><i style="background:'+esc(c.hex)+'"></i><span><b>'+esc(c.name)+'</b><br>'+esc(c.hex)+' · '+esc(c.role)+'<br>'+esc(c.usage)+'</span></div>').join(""):'';
@@ -62,6 +67,12 @@
    await window.html2pdf().set({margin:[10,10,12,10],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:794},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:[".book-swatch"]}}).from(wrap.firstElementChild).save();
   }finally{wrap.remove();}
  }
+ $("version-history").addEventListener("click",async e=>{
+  const view=e.target.closest(".view-version");
+  if(view){const row=versions.find(v=>v.id===view.dataset.versionId);if(!row)return;window.__brandOsSelectedVersion=row;renderIdentity({...row.identity,version:row.version});renderAssets((window.__brandOsAssets||[]).filter(a=>a.identity_version_id===row.id));$("status").textContent="Viewing saved version "+row.version+".";return;}
+  const restore=e.target.closest(".restore-version");
+  if(restore){restore.disabled=true;try{const result=await call("PATCH",{client_id:current()?.id,action:"restore_version",version_id:restore.dataset.versionId});await load();$("status").textContent=result.message;}catch(error){$("status").textContent=error.message;restore.disabled=false;}}
+ });
  $("assets").addEventListener("click",async e=>{
   const review=e.target.closest(".approve-logo,.reject-logo");
   if(review){
