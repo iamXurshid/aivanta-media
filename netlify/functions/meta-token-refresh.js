@@ -1,0 +1,53 @@
+"use strict";
+const { rest, decryptCredentialBundle } = require("./_shared/aivanta");
+const crypto = require("node:crypto");
+
+function encrypt(value) {
+  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw new Error("Token encryption is not configured.");
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
+}
+
+exports.config = { schedule: "17 4 * * *" };
+exports.handler = async () => {
+  const rows = await rest("social_accounts?platform=eq.instagram&status=eq.connected&auth_method=eq.oauth&select=id,client_id,external_account_id,access_token_ciphertext,token_expires_at&limit=500");
+  const results = { checked: 0, refreshed: 0, skipped: 0, failed: 0 };
+  for (const row of rows || []) {
+    results.checked++;
+    try {
+      const credentials = decryptCredentialBundle(row.access_token_ciphertext);
+      if (credentials.login_type !== "instagram_login") { results.skipped++; continue; }
+      const expiry = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
+      if (!expiry || expiry > Date.now() + 14 * 24 * 60 * 60 * 1000) { results.skipped++; continue; }
+      const url = new URL("https://graph.instagram.com/refresh_access_token");
+      url.searchParams.set("grant_type", "ig_refresh_token");
+      url.searchParams.set("access_token", credentials.access_token);
+      const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.access_token) {
+        results.failed++;
+        await rest("social_accounts?id=eq." + encodeURIComponent(row.id), {
+          method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "META_TOKEN_REFRESH_FAILED", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+        });
+        continue;
+      }
+      const next = { ...credentials, access_token: data.access_token };
+      const expiresAt = new Date(Date.now() + Number(data.expires_in || 5184000) * 1000).toISOString();
+      await rest("social_accounts?id=eq." + encodeURIComponent(row.id), {
+        method: "PATCH", body: JSON.stringify({
+          access_token_ciphertext: encrypt(next), token_expires_at: expiresAt,
+          status: "connected", last_error_code: null, updated_at: new Date().toISOString()
+        }), prefer: "return=minimal"
+      });
+      results.refreshed++;
+    } catch (error) {
+      results.failed++;
+      console.error("Meta token refresh failed for account", row.id, error.message);
+    }
+  }
+  console.log("Meta scheduled token refresh:", JSON.stringify(results));
+  return { statusCode: 200, body: JSON.stringify({ ok: true, ...results }) };
+};
