@@ -142,14 +142,59 @@ exports.handler = async event => {
         result = parsed; model = candidate; break;
       } catch (error) { lastError = clean(error.message, 180); }
     }
-    if (!result) return json(502, { error: "AI Copilot could not complete the analysis. " + lastError });
+    let fallbackUsed = false;
+    if (!result) {
+      fallbackUsed = true;
+      const priorities = [];
+      if (!strategy) priorities.push({
+        title: "Create the brand strategy", reason: "No saved marketing strategy was found for this client.",
+        action: "Complete Brand Strategy and save the positioning, content pillars and 30-day calendar.",
+        effort: "Medium", impact: "High", composer_brief: ""
+      });
+      const failures = (publications || []).filter(x => x.status === "failed" || x.status === "review_required");
+      if (failures.length) priorities.push({
+        title: "Resolve delivery issues", reason: failures.length + " publication destination(s) need review.",
+        action: "Open the publishing records, inspect the provider error and verify the destination before retrying.",
+        effort: "Low", impact: "High", composer_brief: ""
+      });
+      if (!(posts || []).length) priorities.push({
+        title: "Prepare the first campaign post", reason: "No posts were created for this client in the last 30 days.",
+        action: "Choose an active campaign or create one, then prepare a first post for review.",
+        effort: "Low", impact: "High", composer_brief: "Create an introductory post aligned with the brand profile. Do not invent offers, prices or results."
+      });
+      if (!campaignRows?.length) priorities.push({
+        title: "Set up a measurable campaign", reason: "No campaigns were found for this client.",
+        action: "Create a campaign with a clear objective, audience and timeframe.",
+        effort: "Low", impact: "Medium", composer_brief: ""
+      });
+      priorities.push({
+        title: "Connect audience analytics", reason: "Publishing records do not show audience reach or engagement.",
+        action: "Connect supported platform analytics before making performance-based optimization decisions.",
+        effort: "Medium", impact: "Medium", composer_brief: ""
+      });
+      while (priorities.length < 3) priorities.push({
+        title: "Review the content calendar", reason: "A regular publishing plan helps keep execution consistent.",
+        action: "Review the next calendar entries and assign an owner for each planned item.",
+        effort: "Low", impact: "Medium", composer_brief: ""
+      });
+      result = {
+        executive_summary: "Gemini is temporarily unavailable. These operational suggestions are generated from the selected client's saved records; they are not AI analysis.",
+        health: failures.length ? "attention" : ((!strategy || !(posts || []).length) ? "attention" : "healthy"),
+        priorities: priorities.slice(0, 5), missing_information: ["Live audience performance analytics", "AI analysis unavailable during this request"],
+        next_7_days: priorities.slice(0, 5).map(item => item.action)
+      };
+      model = "Rules-based fallback";
+    }
+
     await audit(auth.user.id, "marketing.copilot.analysis_generated", "workspace_client", clientId, {
       model, strategy_version: strategyRows?.[0]?.version || null, posts_analyzed: (posts || []).length,
       destinations_analyzed: (publications || []).length
     });
-    return json(200, { analysis: result, model, generated_at: new Date().toISOString(),
+    return json(200, { analysis: result, model, fallback: fallbackUsed, generated_at: new Date().toISOString(),
       data_scope: "client brand profile, saved strategy, campaigns and 30-day publishing records",
-      limitation: "This analysis does not include audience reach, impressions, views, engagement or conversions unless provider analytics are connected." });
+      limitation: fallbackUsed
+        ? "Rules-based fallback from saved client records. Gemini could not be reached; no AI-generated analysis is being represented."
+        : "This analysis does not include audience reach, impressions, views, engagement or conversions unless provider analytics are connected." });
   } catch (error) {
     console.error("Marketing Copilot failed:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? clean(error.message, 200) : "Marketing Copilot analysis failed." });
