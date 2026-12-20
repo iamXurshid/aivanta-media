@@ -1,0 +1,84 @@
+"use strict";
+
+const { json, rest, authenticate, envReady } = require("./_shared/aivanta");
+
+const TABLES = [
+  ["workspace_clients", "Client workspaces", "core"],
+  ["workspace_members", "Workspace memberships", "core"],
+  ["marketing_campaigns", "Marketing campaigns", "marketing"],
+  ["marketing_strategies", "Saved AI strategies", "marketing"],
+  ["social_accounts", "Connected social accounts", "publishing"],
+  ["marketing_posts", "Marketing posts", "publishing"],
+  ["marketing_publications", "Publishing queue", "publishing"],
+  ["marketing_publication_attempts", "Publishing attempt history", "publishing"],
+  ["brand_identity_versions", "Brand identity versions", "creative"],
+  ["brand_assets", "Brand assets and logos", "creative"],
+  ["creative_generation_jobs", "Creative generation jobs", "creative"],
+  ["video_generation_batches", "Video generation batches", "creative"]
+];
+
+exports.handler = async event => {
+  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
+
+  const auth = await authenticate(event);
+  if (auth.error) return auth.error;
+
+  try {
+    const admins = await rest("workspace_members?user_id=eq." + encodeURIComponent(auth.user.id) +
+      "&role=in.(owner,admin)&select=role&limit=1");
+    if (!admins?.length) return json(403, { error: "Owner or admin access is required to run system diagnostics." });
+
+    const checks = [];
+    const add = (id, label, status, detail, group) => checks.push({ id, label, status, detail, group });
+    add("supabase", "Supabase server connection", envReady() ? "ok" : "missing",
+      envReady() ? "Authenticated server connection is available." : "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing.", "core");
+
+    const geminiReady = Boolean(process.env.GEMINI_API_KEY);
+    add("gemini", "Gemini API configuration", geminiReady ? "ok" : "missing",
+      geminiReady ? "Server key is configured; live quota and generation were not tested." : "GEMINI_API_KEY is missing from Netlify server environment.", "ai");
+
+    const encryptionKey = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
+    const encryptionReady = encryptionKey.length === 32;
+    add("token-encryption", "Social credential encryption", encryptionReady ? "ok" : "missing",
+      encryptionReady ? "A 32-byte server-side encryption key is configured." : "AIVANTA_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.", "publishing");
+
+    const tableStatus = {};
+    for (const [table, label, group] of TABLES) {
+      try {
+        await rest(table + "?select=id&limit=1");
+        tableStatus[table] = true;
+        add("table-" + table, label, "ok", "Database table is reachable.", group);
+      } catch (error) {
+        tableStatus[table] = false;
+        add("table-" + table, label, "missing", "Table unavailable. Check the required Supabase migrations. " + String(error.message || "").slice(0, 140), group);
+      }
+    }
+
+    const has = (...names) => names.every(name => tableStatus[name]);
+    const aiDraftsReady = geminiReady && has("workspace_clients", "workspace_members", "marketing_strategies");
+    const publishingReady = encryptionReady && has("workspace_clients", "workspace_members", "social_accounts", "marketing_posts", "marketing_publications", "marketing_publication_attempts");
+    const creativeReady = geminiReady && has("brand_identity_versions", "brand_assets", "creative_generation_jobs");
+    const videoReady = has("video_generation_batches", "brand_assets", "creative_generation_jobs");
+    const overallReady = aiDraftsReady && publishingReady && creativeReady;
+
+    return json(200, {
+      ok: overallReady,
+      status: overallReady ? "ready" : "needs_attention",
+      ai_drafts_ready: aiDraftsReady,
+      publishing_ready: publishingReady,
+      creative_ready: creativeReady,
+      video_pipeline_tables_ready: videoReady,
+      checks,
+      supported_publishers: ["telegram", "youtube"],
+      not_yet_supported_publishers: ["instagram", "facebook", "threads", "tiktok", "linkedin", "x"],
+      limitations: [
+        "This diagnostic checks configuration presence and database table reachability, not provider quotas, OAuth scopes or live publication.",
+        "Only Telegram and YouTube have active Marketing OS publishing adapters."
+      ]
+    });
+  } catch (error) {
+    console.error("Marketing readiness diagnostic failed:", error.message);
+    return json(500, { error: "System diagnostics could not complete." });
+  }
+};
