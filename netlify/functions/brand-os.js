@@ -1,6 +1,6 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
-const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.AIVANTA_STRATEGY_MODEL || "gemini-3.8-flash";
+const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 async function membership(workspaceId,userId,write=false){
  const rows=await rest("workspace_members?workspace_id=eq."+encodeURIComponent(workspaceId)+"&user_id=eq."+encodeURIComponent(userId)+"&select=role&limit=1");
  const role=rows?.[0]?.role; return Boolean(role&&(!write||WRITE_ROLES.has(role)));
@@ -63,7 +63,11 @@ exports.handler=async event=>{
     body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,responseMimeType:"application/json",responseSchema:schema()}})
    });
    payload=await response.json().catch(()=>({}));
-   if(!response.ok)return json(response.status===429?429:502,{error:payload.error?.message||"Brand identity provider request failed."});
+   if(!response.ok){
+    const providerMessage=payload.error?.message||payload.message||"Brand identity provider request failed.";
+    console.error("AIVANTA Brand OS provider error:",response.status,providerMessage);
+    return json(response.status===429?429:502,{error:providerMessage,code:payload.error?.status||"PROVIDER_ERROR"});
+   }
   }finally{clearTimeout(timer)}
   const raw=(payload.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
   let identity;try{identity=JSON.parse(raw)}catch{return json(502,{error:"AI returned an invalid brand identity format. Please retry."})}
@@ -81,5 +85,10 @@ exports.handler=async event=>{
   if(assets.length)await rest("brand_assets",{method:"POST",body:JSON.stringify(assets)});
   await audit(user.id,"marketing.brand_identity.generated","brand_identity_version",versionId,{client_id:clientId,version,model:MODEL});
   return json(201,{identity_version:saved?.[0]||{id:versionId,version,identity},message:"Brand identity system generated and saved as a draft. Logo prompts are ready to use in Creative Studio; image output still requires review."});
- }catch(error){console.error("AIVANTA Brand OS error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status<500?error.message:"Could not generate the brand identity."})}
+ }catch(error){
+  console.error("AIVANTA Brand OS error:",error.message);
+  if(error.name==="AbortError")return json(504,{error:"Brand identity generation timed out. Please try again."});
+  const status=error.status&&error.status<500?error.status:500;
+  return json(status,{error:status<500?error.message:"Could not generate the brand identity: "+error.message});
+ }
 };
