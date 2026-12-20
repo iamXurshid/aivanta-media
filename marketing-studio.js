@@ -70,7 +70,7 @@
       const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
       return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
-        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p><div class="accounts">' + cards + '</div><div class="post-actions">' + approve + cancel + '</div></article>';
+        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p><div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
     }).join("");
   }
   async function loadPosts() {
