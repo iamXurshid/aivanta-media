@@ -6,7 +6,7 @@ const P={
  tiktok:{id:()=>process.env.TIKTOK_CLIENT_KEY,secret:()=>process.env.TIKTOK_CLIENT_SECRET,url:"https://www.tiktok.com/v2/auth/authorize/",scopes:["user.info.basic","video.publish","video.upload"],sep:","},
  linkedin:{id:()=>process.env.LINKEDIN_CLIENT_ID,secret:()=>process.env.LINKEDIN_CLIENT_SECRET,url:"https://www.linkedin.com/oauth/v2/authorization",scopes:["openid","profile","w_member_social"]},
  x:{id:()=>process.env.X_CLIENT_ID,secret:()=>process.env.X_CLIENT_SECRET||"",url:"https://x.com/i/oauth2/authorize",scopes:["tweet.read","tweet.write","users.read","offline.access"],pkce:true},
- threads:{id:()=>process.env.THREADS_APP_ID,secret:()=>process.env.THREADS_APP_SECRET,url:"https://threads.net/oauth/authorize",scopes:["threads_basic","threads_content_publish","threads_manage_insights"]}
+ threads:{id:()=>process.env.THREADS_APP_ID,secret:()=>process.env.THREADS_APP_SECRET,url:"https://threads.net/oauth/authorize",scopes:["threads_basic","threads_content_publish","threads_manage_insights"],sep:","}
 };
 exports.handler=async e=>{
  if(e.httpMethod==="OPTIONS")return json(204,{});
