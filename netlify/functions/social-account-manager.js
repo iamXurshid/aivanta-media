@@ -116,6 +116,32 @@ exports.handler = async (event) => {
           account_handle: chat.result.username ? "@" + chat.result.username : null,
           account_url: chat.result.username ? "https://t.me/" + chat.result.username : null
         };
+      } else if (account.platform === "instagram") {
+        const token = credentials.access_token || credentials.instagram_access_token || credentials.token;
+        if (!token) return json(422, { error: "Instagram credentials need a valid access_token." });
+        const loginType = String(credentials.login_type || "instagram_login").toLowerCase();
+        const host = loginType === "facebook_login" ? "graph.facebook.com" : loginType === "instagram_login" ? "graph.instagram.com" : null;
+        if (!host) return json(422, { error: "Set credentials.login_type to instagram_login or facebook_login." });
+        const instagramUserId = String(credentials.instagram_user_id || credentials.ig_user_id || account.external_account_id || "");
+        const version = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
+        if (!instagramUserId || !/^v\d+\.\d+$/.test(version)) return json(422, { error: "A valid Instagram professional account ID and Meta Graph API version are required." });
+        const response = await fetch("https://" + host + "/" + version + "/" + encodeURIComponent(instagramUserId) + "?fields=id,username,name,account_type,profile_picture_url", {
+          headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.id) {
+          if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+            method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "INSTAGRAM_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+          });
+          return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Instagram professional account could not be verified. Check token, account ID and API permissions." });
+        }
+        verified = {
+          external_account_id: data.id,
+          account_name: data.name || data.username || account.account_name,
+          account_handle: data.username ? "@" + data.username : account.account_handle,
+          account_url: data.username ? "https://www.instagram.com/" + encodeURIComponent(data.username) + "/" : account.account_url,
+          avatar_url: data.profile_picture_url || account.avatar_url
+        };
       } else if (account.platform === "youtube") {
         const token = credentials.access_token || credentials.oauth_access_token;
         if (!token) return json(422, { error: "YouTube credentials need a valid OAuth access_token." });

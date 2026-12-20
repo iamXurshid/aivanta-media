@@ -6,6 +6,8 @@ on:
       - "admin.html"
       - "admin.js"
       - "netlify/functions/youtube-*.js"
+      - "netlify/functions/instagram-insights.js"
+      - "scripts/test-instagram-insights.js"
       - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
@@ -101,6 +103,8 @@ jobs:
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-readiness.js
           node --check netlify/functions/marketing-analytics.js
+          node --check netlify/functions/instagram-insights.js
+          node scripts/test-instagram-insights.js
           node --check netlify/functions/youtube-analytics.js
           node --check netlify/functions/youtube-oauth-start.js
           node --check netlify/functions/youtube-oauth-callback.js
