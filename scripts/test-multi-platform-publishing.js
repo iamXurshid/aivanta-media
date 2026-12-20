@@ -16,4 +16,8 @@ for (const contract of ["threads_publish", "media_publish", "/post/publish/video
 assert.ok(queue.includes("mp.approval_status in ('approved','not_required')"), "queue must preserve approval gates");
 assert.ok(publisher.includes("approval_required") && publisher.includes("awaiting_approval"), "publisher must preserve approval gates");
 assert.ok(worker.includes("Reconcile before retrying"), "ambiguous deliveries must not be blindly retried");
+assert.ok(worker.includes("async function clientPolicy(job)"), "worker must re-check the live client approval policy before delivery");
+assert.ok(worker.includes('status: "awaiting_approval"') && worker.includes("CLIENT_APPROVAL_REQUIRED"), "worker must return queued deliveries to approval when Copilot is enabled");
+assert.ok(worker.includes("await holdForApproval(job)") && worker.indexOf("await holdForApproval(job)") < worker.indexOf("await deliver(job)"), "approval policy must be enforced before provider delivery");
+
 console.log("Multi-platform publishing adapter contract tests passed.");

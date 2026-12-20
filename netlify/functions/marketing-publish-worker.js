@@ -324,6 +324,43 @@ async function deliver(job) {
   throw Object.assign(new Error("Publishing adapter is not yet enabled for " + job.platform + "."), { status: 501 });
 }
 
+async function clientPolicy(job) {
+  const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(job.client_id) +
+    "&select=id,status,approval_required&limit=1");
+  const client = rows?.[0];
+  if (!client || client.status !== "active") {
+    throw Object.assign(new Error("Client is inactive or unavailable; publication was not sent."), { status: 409 });
+  }
+  return { approval_required: Boolean(client.approval_required) };
+}
+
+async function holdForApproval(job) {
+  const now = new Date().toISOString();
+  const filter = "id=eq." + encodeURIComponent(job.publication_id) +
+    "&lease_token=eq." + encodeURIComponent(job.lease_token);
+  await rest("marketing_publications?" + filter, {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "awaiting_approval", lease_token: null, lease_expires_at: null,
+      next_attempt_at: null, updated_at: now,
+      last_error_code: "CLIENT_APPROVAL_REQUIRED",
+      last_error_message: "Client switched to Copilot. Review and approve this post before publishing."
+    }),
+    prefer: "return=minimal"
+  });
+  await rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id), {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "in_review", approval_status: "pending",
+      approved_by: null, approved_at: null, updated_at: now
+    }),
+    prefer: "return=minimal"
+  });
+  await audit(null, "marketing.publication.held_for_client_approval", "marketing_publication", job.publication_id, {
+    client_id: job.client_id, platform: job.platform
+  });
+}
+
 async function finish(job, result) {
   const now = new Date().toISOString();
   const published = result.outcome === "published";
@@ -376,6 +413,12 @@ exports.handler = async () => {
     const results = [];
     for (const job of jobs || []) {
       try {
+        const policy = await clientPolicy(job);
+        if (policy.approval_required) {
+          await holdForApproval(job);
+          results.push({ publication_id: job.publication_id, status: "awaiting_approval", platform: job.platform });
+          continue;
+        }
         const delivery = await deliver(job);
         await finish(job, { outcome: "published", ...delivery });
         results.push({ publication_id: job.publication_id, status: "published", platform: job.platform });
