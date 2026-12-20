@@ -14,7 +14,7 @@ function encrypt(value) {
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
 }
 function graphVersion() {
-  const version = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
+  const version = String(process.env.META_GRAPH_API_VERSION || "v27.0").replace(/^v?/, "v");
   if (!/^v\d+\.\d+$/.test(version)) throw new Error("Invalid Meta Graph API version.");
   return version;
 }
