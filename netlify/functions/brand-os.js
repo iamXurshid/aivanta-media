@@ -68,6 +68,27 @@ exports.handler=async event=>{
    await audit(user.id,"marketing.brand_identity.restored","brand_identity_version",row.id,{client_id:clientId,source_version:source.version,version:nextVersion});
    return json(201,{ok:true,identity_version:row,message:"Restored as a new draft version. Previous versions were preserved."});
   }
+  if(event.httpMethod==="PATCH" && body.action==="save_svg_logo"){
+   const assetId=String(body.asset_id||"");
+   const encoded=String(body.svg_base64||"");
+   if(!assetId||!encoded)return json(400,{error:"asset_id and svg_base64 are required."});
+   if(encoded.length>2*1024*1024)return json(413,{error:"SVG file exceeds the 1.5 MB limit."});
+   let svg;try{svg=Buffer.from(encoded,"base64").toString("utf8")}catch{return json(400,{error:"Invalid SVG encoding."})}
+   if(!svg.trim().startsWith("<svg")||!svg.includes("</svg>")||/<(script|foreignObject|iframe|object|embed)\\b/i.test(svg)||/\\son[a-z]+\\s*=|javascript:|<\\?xml-stylesheet|https?:\\/\\//i.test(svg)||/\\b(?:href|xlink:href)\\s*=\\s*["'](?!#)/i.test(svg))
+    return json(422,{error:"SVG contains unsupported or unsafe markup."});
+   const rows=await rest("brand_assets?id=eq."+encodeURIComponent(assetId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,identity_version_id,asset_type,title,status&limit=1");
+   const asset=rows?.[0];if(!asset)return json(404,{error:"Logo asset not found for this client."});
+   if(!["logo","logo_variant"].includes(asset.asset_type))return json(422,{error:"Only logo assets can be saved here."});
+   const bytes=Buffer.from(svg,"utf8");
+   const path=clientId+"/"+require("node:crypto").randomUUID()+".svg";
+   const upload=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/aivanta-creative-assets/"+path,{
+    method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"image/svg+xml","x-upsert":"false"},body:bytes
+   });
+   const up=await upload.json().catch(()=>({}));if(!upload.ok)throw Object.assign(new Error(up.message||"Could not store the SVG logo."),{status:upload.status});
+   await rest("brand_assets?id=eq."+encodeURIComponent(assetId)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify({status:"review",storage_path:path,provider:"local_svg",metadata:{mime_type:"image/svg+xml",size_bytes:bytes.length,generation_model:"aivanta-free-svg-engine",review_required:true,persisted:true},updated_at:new Date().toISOString()})});
+   await audit(user.id,"marketing.brand_logo.svg_saved","brand_asset",assetId,{client_id:clientId,identity_version_id:asset.identity_version_id,storage_path:path});
+   return json(200,{ok:true,asset_id:assetId,storage_path:path,message:"Free SVG logo saved to the client asset library."});
+  }
   if(event.httpMethod==="PATCH"){
    const assetId=String(body.asset_id||"");
    const nextStatus=String(body.status||"");
