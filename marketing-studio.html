@@ -14,7 +14,14 @@
 <header><a class="brand" href="/">AI<span>VANTA</span></a><nav><a href="/brand-strategy.html">Brand Strategy</a><a href="/brand-os.html">Brand OS</a><a href="/creative-studio.html">Creative Studio</a><a href="/marketing-connections.html">Connections</a><a href="/agents.html">AI Agents</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">MARKETING OS · PUBLISHING ENGINE</div><h1>One post.<br><em>Every channel.</em></h1><p>Create platform-ready content, select the client's connected accounts, submit for approval and schedule distribution from one workspace.</p></section>
-<section id="login" class="panel"><h2>Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form><p id="login-msg" class="msg"></p></section>
+<section id="login" class="panel"><h2 id="login-title">Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button id="login-submit">Sign in</button></form><p class="hint"><button type="button" id="signup-toggle" class="secondary">New here? Create an account</button></p><p id="login-msg" class="msg"></p><p class="hint">By creating an account, you agree to the <a href="/terms.html" style="text-decoration:underline">Terms of Service</a> and <a href="/privacy.html" style="text-decoration:underline">Privacy Policy</a>.</p></section>
+<section id="onboarding" class="panel" hidden>
+<div class="eyebrow">GET STARTED</div><h2>Create your workspace</h2>
+<p class="hint">Set up your own Marketing OS workspace and first client or brand. You become the owner of this workspace. Only you can see it unless you invite others later.</p>
+<form id="onboarding-form"><label>Workspace name<input id="onboarding-workspace" maxlength="120" placeholder="My Agency" required></label><label>First client / brand<input id="onboarding-client" maxlength="160" placeholder="My Brand" required></label><button type="submit" id="onboarding-submit">Create workspace</button></form>
+<p id="onboarding-msg" class="msg" role="status" aria-live="polite"></p>
+<p class="hint"><button type="button" id="onboarding-signout" class="secondary">Sign out</button></p>
+</section>
 <section id="app" hidden>
 <div class="panel top"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
 <div class="panel"><div class="row"><label style="flex:1">Workspace<select id="workspace"></select></label><label style="flex:1">Client / brand<select id="client"></select></label></div><p id="load-msg" class="msg"></p></div>
@@ -86,5 +93,5 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
-<script src="/marketing-context.js"></script><script src="/marketing-studio.js"></script>
+<script src="/marketing-context.js"></script><script src="/marketing-onboarding.js"></script><script src="/marketing-studio.js"></script>
 </body></html>

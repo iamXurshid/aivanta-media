@@ -9,7 +9,7 @@
 <header><a class="brand" href="/">AI<span>VANTA</span></a><nav><a href="/marketing-studio.html">Marketing Studio</a><a href="/agents.html">AI Agents</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">MARKETING OS · CLIENT CONNECTIONS</div><h1>Your channels.<br><em>All connected.</em></h1><p>Connect your social accounts in a few simple steps. Sign in with the platform you use — AIVANTA takes care of the secure connection.</p></section>
-<section id="login" class="panel"><h2>Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form><p id="login-msg" class="msg"></p><p class="hint"><a href="/privacy.html" style="text-decoration:underline">Privacy Policy</a> · <a href="/terms.html" style="text-decoration:underline">Terms of Service</a></p></section>
+<section id="login" class="panel"><h2 id="login-title">Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button id="login-submit">Sign in</button></form><p class="hint"><button type="button" id="signup-toggle" class="secondary">New here? Create an account</button></p><p id="login-msg" class="msg"></p><p class="hint"><a href="/privacy.html" style="text-decoration:underline">Privacy Policy</a> · <a href="/terms.html" style="text-decoration:underline">Terms of Service</a></p></section>
 <section id="app" hidden>
 <div class="panel top"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
 <div class="panel"><div class="section-head"><div><div class="eyebrow">CLIENT PORTFOLIO</div><h2>Clients</h2></div></div>
@@ -46,5 +46,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";</script>
 <script src="/marketing-context.js"></script>
+<script src="/marketing-onboarding.js"></script>
 <script src="marketing-connections.js"></script>
 </body></html>

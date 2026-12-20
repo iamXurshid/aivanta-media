@@ -422,24 +422,72 @@
   }
   async function boot() {
     const { data, error } = await db.auth.getSession();
-    if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; return; }
+    if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; if ($("onboarding")) $("onboarding").hidden = true; return; }
     session = data.session;
     const { data: memberships, error: memberError } = await db.from("workspace_members").select("workspace_id,workspaces(id,name,slug)").eq("user_id", session.user.id);
     if (memberError) throw memberError;
     workspaces = (memberships || []).map(item => item.workspaces).filter(Boolean);
-    if (!workspaces.length) { message("login-msg", "No workspace membership found for this account.", true); return; }
+    if (!workspaces.length) { showOnboarding(); return; }
+    if ($("onboarding")) $("onboarding").hidden = true;
     $("login").hidden = true; $("app").hidden = false;
     $("user-label").textContent = session.user.email || "Marketing workspace";
     $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
     await loadWorkspace();
   }
 
+  const onboarding = window.AIVANTA_MARKETING_ONBOARDING;
+  let authMode = "signin";
+  function showOnboarding() {
+    $("login").hidden = true; $("app").hidden = true;
+    if ($("onboarding")) $("onboarding").hidden = false;
+  }
+  function setAuthMode(mode) {
+    authMode = mode === "signup" ? "signup" : "signin";
+    if ($("login-title")) $("login-title").textContent = authMode === "signup" ? "Create your account" : "Sign in";
+    if ($("login-submit")) $("login-submit").textContent = authMode === "signup" ? "Create account" : "Sign in";
+    if ($("signup-toggle")) $("signup-toggle").textContent = authMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account";
+    $("password").autocomplete = authMode === "signup" ? "new-password" : "current-password";
+    message("login-msg", "");
+  }
+  if ($("signup-toggle")) $("signup-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
+
   $("login-form").addEventListener("submit", async event => {
-    event.preventDefault(); message("login-msg", "Signing in…");
+    event.preventDefault();
+    if (authMode === "signup") {
+      message("login-msg", "Creating your account…");
+      try {
+        const result = await onboarding.signUp(db, $("email").value, $("password").value);
+        if (result.needsConfirmation) { setAuthMode("signin"); message("login-msg", "Account created. Check your email to confirm it, then sign in here."); return; }
+      } catch (error) { return message("login-msg", error.message, true); }
+      try { await boot(); } catch (error) { message("login-msg", error.message, true); }
+      return;
+    }
+    message("login-msg", "Signing in…");
     const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
     if (error) return message("login-msg", error.message, true);
     try { await boot(); } catch (error) { message("login-msg", error.message, true); }
   });
+
+  if ($("onboarding-form")) $("onboarding-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!session || !onboarding) return;
+    const button = $("onboarding-submit"); if (button) button.disabled = true;
+    message("onboarding-msg", "Creating your workspace…");
+    try {
+      // Never trust a workspace id from the page: the RPC derives the owner from the session,
+      // and the workspace used for the first client is re-read from the caller's own memberships.
+      const workspaceName = $("onboarding-workspace").value.trim();
+      if (workspaceName.length < 2) throw new Error("Enter a workspace name with at least 2 characters.");
+      const clientName = $("onboarding-client").value.trim();
+      if (clientName.length < 2) throw new Error("Enter a client or brand name with at least 2 characters.");
+      const result = await onboarding.ensureWorkspace(db, session, workspaceName);
+      await onboarding.ensureFirstClient(session, result.workspaces[0].id, clientName);
+      $("onboarding").hidden = true;
+      await boot();
+    } catch (error) { message("onboarding-msg", error.message, true); }
+    finally { if (button) button.disabled = false; }
+  });
+  if ($("onboarding-signout")) $("onboarding-signout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
