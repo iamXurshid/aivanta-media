@@ -31,6 +31,7 @@
       }).join("") + '</div><p class="muted">Active publishing: ' + esc((data.supported_publishers || []).join(", ")) +
       '. Not yet active: ' + esc((data.not_yet_supported_publishers || []).join(", ")) + '. Connected accounts found: ' + esc(data.connected_accounts_count || 0) + '.</p>' +
       '<p class="muted">' + (data.limitations || []).map(esc).join(" ") + '</p>';
+  }
   async function runReadiness() {
     const button = $("run-readiness");
     button.disabled = true;
