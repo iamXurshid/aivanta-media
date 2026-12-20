@@ -125,22 +125,44 @@ exports.handler = async (event) => {
         const instagramUserId = String(credentials.instagram_user_id || credentials.ig_user_id || account.external_account_id || "");
         const version = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
         if (!instagramUserId || !/^v\d+\.\d+$/.test(version)) return json(422, { error: "A valid Instagram professional account ID and Meta Graph API version are required." });
-        const response = await fetch("https://" + host + "/" + version + "/" + encodeURIComponent(instagramUserId) + "?fields=id,username,name,account_type,profile_picture_url", {
+        const profilePath = loginType === "instagram_login" ? "me?fields=user_id,username" : encodeURIComponent(instagramUserId) + "?fields=id,username,name,account_type,profile_picture_url";
+        const response = await fetch("https://" + host + "/" + version + "/" + profilePath, {
           headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.id) {
+        const returnedId = String(data.user_id || data.id || "");
+        if (!response.ok || (returnedId && returnedId !== instagramUserId)) {
           if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
             method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "INSTAGRAM_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
           });
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Instagram professional account could not be verified. Check token, account ID and API permissions." });
         }
         verified = {
-          external_account_id: data.id,
+          external_account_id: instagramUserId,
           account_name: data.name || data.username || account.account_name,
           account_handle: data.username ? "@" + data.username : account.account_handle,
           account_url: data.username ? "https://www.instagram.com/" + encodeURIComponent(data.username) + "/" : account.account_url,
           avatar_url: data.profile_picture_url || account.avatar_url
+        };
+      } else if (account.platform === "facebook") {
+        const token = credentials.access_token || credentials.token;
+        if (!token) return json(422, { error: "Facebook Page credentials need a valid access_token." });
+        const version = String(process.env.META_GRAPH_API_VERSION || "v24.0").replace(/^v?/, "v");
+        if (!/^v\d+\.\d+$/.test(version)) return json(422, { error: "META_GRAPH_API_VERSION must look like v24.0." });
+        const response = await fetch("https://graph.facebook.com/" + version + "/" + encodeURIComponent(account.external_account_id) + "?fields=id,name,picture", {
+          headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(20000)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.id) {
+          if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+            method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "FACEBOOK_PAGE_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+          });
+          return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Facebook Page could not be verified. Check Page access and permissions." });
+        }
+        verified = {
+          external_account_id: data.id, account_name: data.name || account.account_name,
+          account_url: "https://www.facebook.com/" + data.id,
+          avatar_url: data.picture?.data?.url || account.avatar_url
         };
       } else if (account.platform === "youtube") {
         const token = credentials.access_token || credentials.oauth_access_token;
