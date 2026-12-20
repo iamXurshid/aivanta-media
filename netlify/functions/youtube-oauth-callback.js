@@ -52,7 +52,9 @@ exports.handler = async (event) => {
     }
     const tokens = await exchangeCode(code, process.env.YOUTUBE_CLIENT_ID, process.env.YOUTUBE_CLIENT_SECRET, saved.redirect_uri);
     if (!tokens.refresh_token) {
-      throw new Error("Google did not return a refresh token. Revoke the existing AIVANTA grant and reconnect.");
+      const existing = await rest("video_platform_tokens?platform=eq.youtube&select=refresh_token&limit=1");
+      tokens.refresh_token = existing?.[0]?.refresh_token || null;
+      if (!tokens.refresh_token) throw new Error("Google did not return a refresh token. Revoke the existing AIVANTA grant and reconnect.");
     }
     const channelResponse = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
