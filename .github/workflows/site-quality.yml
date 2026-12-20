@@ -92,10 +92,14 @@ jobs:
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-readiness.js
           node --check netlify/functions/marketing-analytics.js
+          node --check netlify/functions/youtube-analytics.js
+          node --check netlify/functions/youtube-oauth-start.js
+          node --check netlify/functions/youtube-oauth-callback.js
           node scripts/test-marketing-readiness.js
           node scripts/test-marketing-content.js
           node scripts/test-marketing-campaigns.js
           node scripts/test-marketing-analytics.js
+          node scripts/test-youtube-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
       - name: Check marketing homepage and routes
         run: |
