@@ -17,6 +17,36 @@
     if (!response.ok) throw new Error(payload.error || "Request failed.");
     return payload;
   }
+  function renderReadiness(data) {
+    const root = $("readiness-results");
+    const checks = data.checks || [];
+    root.innerHTML = '<div class="row"><b>AI draft config: ' + (data.ai_drafts_configured ? 'Ready' : 'Blocked') +
+      '</b><b>Publishing storage: ' + (data.publishing_storage_ready ? 'Ready' : 'Blocked') +
+      '</b><b>Creative storage: ' + (data.creative_storage_ready ? 'Ready' : 'Blocked') + '</b></div>' +
+      '<div class="readiness-list">' + checks.map(item => {
+        const status = ["ok", "warning", "missing", "error"].includes(item.status) ? item.status : "error";
+        const mark = status === "ok" ? "✓" : status === "warning" ? "!" : "×";
+        return '<div class="readiness-item"><span class="readiness-mark ' + status + '">' + mark + '</span><div><b>' +
+          esc(item.label) + '</b><small>' + esc(item.detail) + '</small></div></div>';
+      }).join("") + '</div><p class="muted">Active publishing: ' + esc((data.supported_publishers || []).join(", ")) +
+      '. Not yet active: ' + esc((data.not_yet_supported_publishers || []).join(", ")) + '. Connected accounts: ' + esc(data.connected_accounts_count || 0) + ' total, ' + esc(data.supported_connected_accounts_count || 0) + ' supported.</p>' +
+      '<p class="muted">' + (data.limitations || []).map(esc).join(" ") + '</p>';
+  }
+  async function runReadiness() {
+    const button = $("run-readiness");
+    button.disabled = true;
+    const oldLabel = button.textContent;
+    button.textContent = "Checking…";
+    try {
+      const data = await call("marketing-readiness", "GET");
+      renderReadiness(data);
+      message("load-msg", data.ok ? "System checks passed for the core Marketing OS." : "System check found configuration or migration gaps.", !data.ok);
+    } finally {
+      button.disabled = false;
+      button.textContent = oldLabel;
+    }
+  }
+
   function selectedClient() { return clients.find(client => client.id === $("client").value); }
   function renderAccounts() {
     const clientId = $("client").value;
@@ -178,6 +208,7 @@
     try { await boot(); } catch (error) { message("login-msg", error.message, true); }
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
+  $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
   $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
