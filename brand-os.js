@@ -55,7 +55,8 @@
   const wrap=document.createElement("div");wrap.innerHTML=html;document.body.appendChild(wrap);
   try{
    if(!window.html2pdf){await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.onload=resolve;script.onerror=()=>reject(new Error("PDF library could not be loaded."));document.head.appendChild(script);});}
-   await window.html2pdf().set({margin:[10,10,12,10],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:794},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:[".book-section"]}}).from(wrap.firstElementChild).save();
+   await Promise.all(Array.from(wrap.querySelectorAll("img")).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));
+   await window.html2pdf().set({margin:[10,10,12,10],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:794},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:[".book-swatch"]}}).from(wrap.firstElementChild).save();
   }finally{wrap.remove();}
  }
  $("assets").addEventListener("click",async e=>{
