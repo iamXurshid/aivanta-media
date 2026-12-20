@@ -74,7 +74,7 @@ exports.handler=async event=>{
    if(!assetId||!encoded)return json(400,{error:"asset_id and svg_base64 are required."});
    if(encoded.length>2*1024*1024)return json(413,{error:"SVG file exceeds the 1.5 MB limit."});
    let svg;try{svg=Buffer.from(encoded,"base64").toString("utf8")}catch{return json(400,{error:"Invalid SVG encoding."})}
-   if(!svg.trim().startsWith("<svg")||!svg.includes("</svg>")||/<(script|foreignObject|iframe|object|embed)\\b/i.test(svg)||/\\son[a-z]+\\s*=|javascript:|<\\?xml-stylesheet|https?:\\/\\//i.test(svg)||/\\b(?:href|xlink:href)\\s*=\\s*["'](?!#)/i.test(svg))
+   if(!svg.trim().startsWith("<svg")||!svg.includes("</svg>")||/<(script|foreignObject|iframe|object|embed)\b/i.test(svg)||/\son[a-z]+\s*=|javascript:|<\?xml-stylesheet|https?:\/\//i.test(svg)||/\b(?:href|xlink:href)\s*=\s*["'](?!#)/i.test(svg))
     return json(422,{error:"SVG contains unsupported or unsafe markup."});
    const rows=await rest("brand_assets?id=eq."+encodeURIComponent(assetId)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,identity_version_id,asset_type,title,status&limit=1");
    const asset=rows?.[0];if(!asset)return json(404,{error:"Logo asset not found for this client."});
