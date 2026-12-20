@@ -23,22 +23,26 @@
   '<div class="section"><h3>Brandbook outline</h3><ol>'+arr(id.brandbook_outline,x=>'<li>'+esc(x)+'</li>')+'</ol><h3>Rebrand migration plan</h3><ol>'+arr(id.rebrand_migration,x=>'<li>'+esc(x)+'</li>')+'</ol><h3>Assumptions</h3><ul>'+arr(id.assumptions,x=>'<li>'+esc(x)+'</li>')+'</ul></div>';
  }
  const freeLogoCache=new Map();
+ const freeLogoEdits=new Map();
  function makeFreeLogoSvg(asset){
   const identity=window.__brandOsIdentity||{};
-  const name=String(identity.brand_name||current()?.brand_profile?.business_name||"Brand").trim();
+  const edit=freeLogoEdits.get(asset.id)||{};
+  const name=String(edit.name||identity.brand_name||current()?.brand_profile?.business_name||"Brand").trim();
   const words=name.split(/\s+/).filter(Boolean);
   const initials=(words.length>1?words.slice(0,2).map(w=>w[0]):[...name].slice(0,2)).join("").toUpperCase().replace(/[^A-Z0-9]/g,"")||"B";
   const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(x=>String(x.hex||"").trim()).filter(x=>/^#[0-9a-f]{6}$/i.test(x)): [];
-  const primary=palette[0]||"#2457D6",accent=palette[1]||"#19B7A5",ink="#14213D";
+  const primary=edit.primary||palette[0]||"#2457D6",accent=edit.accent||palette[1]||"#19B7A5",ink=edit.ink||"#14213D";
   const variant=(asset.title||"").toLowerCase();
-  const shape=variant.includes("monogram")?"monogram":variant.includes("icon")?"icon":"mark";
+  const shape=edit.shape|| (variant.includes("monogram")?"monogram":variant.includes("icon")?"icon":"mark");
+  const font=edit.font||"Arial";
+  const fontFamily=font==="Georgia"?"Georgia,serif":font==="Trebuchet MS"?"Trebuchet MS,sans-serif":"Arial,sans-serif";
   const safeName=name.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const symbol=shape==="monogram"
-   ?'<rect x="92" y="55" width="176" height="150" rx="42" fill="'+primary+'"/><text x="180" y="151" text-anchor="middle" font-family="Arial,sans-serif" font-size="66" font-weight="800" fill="#fff">'+initials+'</text>'
+   ?'<rect x="92" y="55" width="176" height="150" rx="42" fill="'+primary+'"/><text x="180" y="151" text-anchor="middle" font-family="'+fontFamily+'" font-size="66" font-weight="800" fill="#fff">'+initials+'</text>'
    :shape==="icon"
    ?'<circle cx="180" cy="126" r="82" fill="'+primary+'"/><path d="M132 158V98l48 36 48-36v60" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><circle cx="180" cy="80" r="9" fill="'+accent+'"/>'
    :'<path d="M180 42 270 92v88l-90 50-90-50V92z" fill="'+primary+'"/><path d="m132 165 37-39 26 24 38-48" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M233 102h-38m38 0v38" fill="none" stroke="'+accent+'" stroke-width="10" stroke-linecap="round"/>';
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 360 240" role="img" aria-label="'+safeName+' logo"><rect width="360" height="240" rx="22" fill="#fff"/>'+symbol+'<text x="180" y="222" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="1" fill="'+ink+'">'+safeName+'</text></svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 360 240" role="img" aria-label="'+safeName+' logo"><rect width="360" height="240" rx="22" fill="#fff"/>'+symbol+'<text x="180" y="222" text-anchor="middle" font-family="'+fontFamily+'" font-size="17" font-weight="700" letter-spacing="1" fill="'+ink+'">'+safeName+'</text></svg>';
  }
  function showFreeLogo(asset){
   const svg=makeFreeLogoSvg(asset),blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"}),url=URL.createObjectURL(blob);
@@ -51,7 +55,7 @@
    img.src=url;
    let actions=card.querySelector(".free-logo-actions");
    if(!actions){actions=document.createElement("div");actions.className="free-logo-actions review-actions";card.appendChild(actions);}
-   actions.innerHTML='<button type="button" class="save-free-svg" data-asset-id="'+esc(asset.id)+'">Save to Brand Assets ✓</button><button type="button" class="download-free-svg secondary" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
+   actions.innerHTML='<div class="logo-editor" data-editor-id="'+esc(asset.id)+'"><label>Brand name<input class="logo-edit-name" data-asset-id="'+esc(asset.id)+'" value="'+esc((freeLogoEdits.get(asset.id)||{}).name||window.__brandOsIdentity?.brand_name||current()?.brand_profile?.business_name||"Brand")+'" maxlength="48"></label><label>Mark style<select class="logo-edit-shape" data-asset-id="'+esc(asset.id)+'"><option value="mark">Geometric mark</option><option value="monogram">Monogram</option><option value="icon">Icon</option></select></label><label>Typography<select class="logo-edit-font" data-asset-id="'+esc(asset.id)+'"><option>Arial</option><option>Georgia</option><option>Trebuchet MS</option></select></label><label>Primary color<input type="color" class="logo-edit-primary" data-asset-id="'+esc(asset.id)+'" value="'+((freeLogoEdits.get(asset.id)||{}).primary||primary)+'"></label><label>Accent color<input type="color" class="logo-edit-accent" data-asset-id="'+esc(asset.id)+'" value="'+((freeLogoEdits.get(asset.id)||{}).accent||accent)+'"></label><label>Text color<input type="color" class="logo-edit-ink" data-asset-id="'+esc(asset.id)+'" value="'+((freeLogoEdits.get(asset.id)||{}).ink||ink)+'"></label></div><button type="button" class="save-free-svg" data-asset-id="'+esc(asset.id)+'">Save to Brand Assets ✓</button><button type="button" class="download-free-svg secondary" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
   }
  }
  function downloadFreeLogo(assetId,format){
@@ -120,6 +124,14 @@
   const restore=e.target.closest(".restore-version");
   if(restore){restore.disabled=true;try{const result=await call("PATCH",{client_id:current()?.id,action:"restore_version",version_id:restore.dataset.versionId});await load();$("status").textContent=result.message;}catch(error){$("status").textContent=error.message;restore.disabled=false;}}
  });
+ $("assets").addEventListener("input",e=>{
+  const el=e.target;if(!el.matches(".logo-edit-name,.logo-edit-primary,.logo-edit-accent,.logo-edit-ink,.logo-edit-shape,.logo-edit-font"))return;
+  const id=el.dataset.assetId,edit={...(freeLogoEdits.get(id)||{})};
+  const key=el.classList.contains("logo-edit-name")?"name":el.classList.contains("logo-edit-primary")?"primary":el.classList.contains("logo-edit-accent")?"accent":el.classList.contains("logo-edit-ink")?"ink":el.classList.contains("logo-edit-shape")?"shape":"font";
+  edit[key]=el.value;freeLogoEdits.set(id,edit);
+  const asset=window.__brandOsAssets?.find(a=>a.id===id);if(asset){const svg=makeFreeLogoSvg(asset),old=freeLogoCache.get(id);if(old)URL.revokeObjectURL(old.url);const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));freeLogoCache.set(id,{svg,url});const card=el.closest(".prompt-card"),img=card?.querySelector(".free-logo-preview");if(img)img.src=url;}
+ });
+ $("assets").addEventListener("change",e=>{if(e.target.matches(".logo-edit-shape,.logo-edit-font")){const id=e.target.dataset.assetId,asset=window.__brandOsAssets?.find(a=>a.id===id);if(asset)showFreeLogo(asset);}});
  $("assets").addEventListener("click",async e=>{
   const saveFree=e.target.closest(".save-free-svg");
   if(saveFree){
