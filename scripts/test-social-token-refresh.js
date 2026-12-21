@@ -53,6 +53,7 @@ async function runPublishTimeRefreshTests() {
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
+        if (target.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return makeResponse({ code: "PGRST202", message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache" }, 404);
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") {
           return makeResponse([accountRow]);
         }
@@ -91,6 +92,7 @@ async function runPublishTimeRefreshTests() {
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
+        if (target.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return makeResponse({ code: "PGRST202", message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache" }, 404);
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") {
           return makeResponse([accountRow]);
         }
@@ -150,6 +152,7 @@ async function runPublishTimeRefreshTests() {
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
+        if (target.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return makeResponse({ code: "PGRST202", message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache" }, 404);
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
         if (target === "https://oauth2.googleapis.com/token") return makeResponse({ error: "invalid_grant", error_description: "Token has been revoked." }, 400);
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
@@ -182,6 +185,7 @@ async function runPublishTimeRefreshTests() {
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
+        if (target.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return makeResponse({ code: "PGRST202", message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache" }, 404);
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
         if (target === "https://oauth2.googleapis.com/token") return makeResponse({ error: "temporarily_unavailable" }, 503);
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
@@ -214,6 +218,7 @@ async function runPublishTimeRefreshTests() {
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
+        if (target.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return makeResponse({ code: "PGRST202", message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache" }, 404);
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
         if (target === "https://oauth2.googleapis.com/token") return makeResponse({ error: "temporarily_unavailable" }, 503);
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {

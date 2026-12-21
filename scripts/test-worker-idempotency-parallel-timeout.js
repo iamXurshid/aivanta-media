@@ -516,12 +516,303 @@ async function testDispatcherDuplicateAndRetry() {
   assert.equal(calls, 2);
 }
 
+
+// ---------------------------------------------------------------------------
+// 5. PARALLEL TOKEN REFRESH RACE CONDITION (X rotating tokens, Meta, Cross-caller)
+// ---------------------------------------------------------------------------
+async function testTokenRefreshParallelRace() {
+  const socialRefreshWorker = require("../netlify/functions/social-token-refresh");
+  const metaRefreshWorker = require("../netlify/functions/meta-token-refresh");
+  const { decryptCredentialBundle } = require("../netlify/functions/_shared/aivanta");
+  const {
+    ensureFreshAccountCredentials,
+    resetRefreshLeaseStateForTests
+  } = require("../netlify/functions/_shared/oauth-token-refresh");
+
+  process.env.X_CLIENT_ID = "mock-x-client-id";
+  process.env.X_CLIENT_SECRET = "mock-x-client-secret";
+
+  function createRotatingXMockDb({ enableLeaseRpc = true, providerDelayMs = 25 } = {}) {
+    const nowIso = "2026-12-21T12:00:00.000Z";
+    const account = {
+      id: "acct-x-race-1",
+      client_id: "client-1",
+      platform: "x",
+      status: "connected",
+      auth_method: "oauth",
+      access_token_ciphertext: encryptBundle({ access_token: "old-x-access", provider: "x" }),
+      refresh_token_ciphertext: encryptBundle({ refresh_token: "rt-1" }),
+      token_expires_at: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+      refresh_expires_at: null,
+      updated_at: nowIso,
+      refresh_lease_token: null,
+      refresh_lease_expires_at: null
+    };
+    let activeRefreshToken = "rt-1";
+    let providerCalls = 0;
+    let reauthWrites = 0;
+    let seq = 0;
+
+    function mockFetch(url, init = {}) {
+      const u = String(url);
+      const method = (init.method || "GET").toUpperCase();
+
+      if (u.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) {
+        if (!enableLeaseRpc) {
+          return Promise.resolve(jsonRes({
+            code: "PGRST202",
+            message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache"
+          }, 404));
+        }
+        const body = JSON.parse(init.body || "{}");
+        const expired = !account.refresh_lease_expires_at || Date.parse(account.refresh_lease_expires_at) < Date.now();
+        const leaseFree = !account.refresh_lease_token || expired;
+        const ctMatch = !body.p_expected_access_ciphertext || account.access_token_ciphertext === body.p_expected_access_ciphertext;
+        if (account.id === body.p_account_id && account.status === "connected" && leaseFree && ctMatch) {
+          const token = "lease-" + (++seq);
+          account.refresh_lease_token = token;
+          account.refresh_lease_expires_at = new Date(Date.now() + (body.p_lease_seconds || 60) * 1000).toISOString();
+          return Promise.resolve(jsonRes(token));
+        }
+        return Promise.resolve(jsonRes(null));
+      }
+
+      if (u.includes("/rest/v1/rpc/aivanta_release_account_refresh")) {
+        const body = JSON.parse(init.body || "{}");
+        if (account.id === body.p_account_id && account.refresh_lease_token === body.p_lease_token) {
+          account.refresh_lease_token = null;
+          account.refresh_lease_expires_at = null;
+          return Promise.resolve(jsonRes(true));
+        }
+        return Promise.resolve(jsonRes(false));
+      }
+
+      if (u.includes("/rest/v1/social_accounts?")) {
+        if (method === "GET") {
+          return Promise.resolve(jsonRes([{ ...account }]));
+        }
+        if (method === "PATCH") {
+          const leaseFilter = u.match(/refresh_lease_token=eq\.([^&]+)/);
+          if (leaseFilter && account.refresh_lease_token !== decodeURIComponent(leaseFilter[1])) {
+            return Promise.resolve(jsonRes([]));
+          }
+          const updatedFilter = u.match(/updated_at=eq\.([^&]+)/);
+          if (updatedFilter && account.updated_at !== decodeURIComponent(updatedFilter[1])) {
+            return Promise.resolve(jsonRes([]));
+          }
+          const patch = JSON.parse(init.body || "{}");
+          if (patch.status === "reauthorization_required") reauthWrites++;
+          Object.assign(account, patch);
+          return Promise.resolve(jsonRes([{ ...account }]));
+        }
+      }
+
+      if (u === "https://api.x.com/2/oauth2/token") {
+        providerCalls++;
+        const params = new URLSearchParams(String(init.body || ""));
+        const sentRt = params.get("refresh_token");
+        return new Promise((resolve) => setTimeout(() => {
+          if (sentRt === activeRefreshToken) {
+            activeRefreshToken = "rt-2";
+            resolve(jsonRes({
+              access_token: "fresh-x-access-2",
+              refresh_token: "rt-2",
+              expires_in: 7200,
+              token_type: "bearer"
+            }, 200));
+          } else {
+            resolve(jsonRes({ error: "invalid_grant", error_description: "Refresh token already rotated." }, 400));
+          }
+        }, providerDelayMs));
+      }
+
+      throw new Error("Unexpected URL in token refresh race test: " + u);
+    }
+
+    return {
+      account,
+      mockFetch,
+      getProviderCalls: () => providerCalls,
+      getReauthWrites: () => reauthWrites
+    };
+  }
+
+  // 5A. DB Lease RPC active: 2 parallel instances (bypassInProcessLock: true) race on 1 X account
+  {
+    resetRefreshLeaseStateForTests();
+    const sim = createRotatingXMockDb({ enableLeaseRpc: true });
+    globalThis.fetch = sim.mockFetch;
+
+    const [rA, rB] = await Promise.all([
+      socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true }),
+      socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true })
+    ]);
+    assert.equal(rA.statusCode, 200);
+    assert.equal(rB.statusCode, 200);
+    const bA = JSON.parse(rA.body);
+    const bB = JSON.parse(rB.body);
+    assert.equal(bA.refreshed + bB.refreshed, 1, "Exactly one worker must refresh the account");
+    assert.equal(bA.skipped + bB.skipped, 1, "Second worker must skip when lease is held");
+    assert.equal(bA.reauthorization_required + bB.reauthorization_required, 0, "Healthy account must never be marked reauthorization_required");
+    assert.equal(sim.getProviderCalls(), 1, "OAuth provider must be called exactly once");
+    assert.equal(sim.getReauthWrites(), 0, "Zero reauthorization_required writes");
+    assert.equal(sim.account.status, "connected");
+    assert.equal(sim.account.refresh_lease_token, null, "Lease must be released after refresh");
+    assert.equal(decryptCredentialBundle(sim.account.access_token_ciphertext).access_token, "fresh-x-access-2");
+    assert.equal(decryptCredentialBundle(sim.account.refresh_token_ciphertext).refresh_token, "rt-2");
+  }
+
+  // 5B. Stale list read after Worker A already finished and released lease
+  {
+    resetRefreshLeaseStateForTests();
+    const sim = createRotatingXMockDb({ enableLeaseRpc: true, providerDelayMs: 5 });
+    const staleSnapshot = { ...sim.account };
+    let firstList = true;
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes("/rest/v1/social_accounts?") && (init.method || "GET") === "GET" && u.includes("platform=in.")) {
+        if (firstList) {
+          firstList = false;
+          return jsonRes([{ ...staleSnapshot }]);
+        }
+        // Second worker returns the stale snapshot captured BEFORE Worker A finished
+        return jsonRes([{ ...staleSnapshot }]);
+      }
+      return sim.mockFetch(url, init);
+    };
+
+    const r1 = await socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true });
+    assert.equal(JSON.parse(r1.body).refreshed, 1);
+    assert.equal(sim.account.refresh_lease_token, null);
+
+    // Worker B now runs with staleSnapshot (rt-1) after lease was already released
+    const r2 = await socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true });
+    const b2 = JSON.parse(r2.body);
+    assert.equal(b2.refreshed, 0);
+    assert.equal(b2.skipped, 1, "Stale ciphertext must be rejected by claim RPC");
+    assert.equal(b2.reauthorization_required, 0);
+    assert.equal(sim.getProviderCalls(), 1, "Stale worker must not call provider");
+    assert.equal(sim.account.status, "connected");
+  }
+
+  // 5C. Fallback mode (DB lease RPC absent / 404 PGRST202, unapplied migration):
+  //     Worker A succeeds (rt-1 -> rt-2), Worker B gets invalid_grant from X.
+  //     Re-read + CAS guard must prevent Worker B from writing reauthorization_required!
+  {
+    resetRefreshLeaseStateForTests();
+    const sim = createRotatingXMockDb({ enableLeaseRpc: false, providerDelayMs: 15 });
+    globalThis.fetch = sim.mockFetch;
+
+    const [rA, rB] = await Promise.all([
+      socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true }),
+      socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true })
+    ]);
+    const bA = JSON.parse(rA.body);
+    const bB = JSON.parse(rB.body);
+    assert.equal(bA.refreshed + bB.refreshed, 1, "One worker refreshes successfully");
+    assert.equal(bA.reauthorization_required + bB.reauthorization_required, 0, "Second worker must NOT mark reauthorization_required after invalid_grant when account was refreshed");
+    assert.equal(sim.getReauthWrites(), 0, "Zero reauthorization_required writes in fallback mode");
+    assert.equal(sim.account.status, "connected", "Account must remain connected");
+    assert.equal(decryptCredentialBundle(sim.account.access_token_ciphertext).access_token, "fresh-x-access-2");
+    assert.equal(decryptCredentialBundle(sim.account.refresh_token_ciphertext).refresh_token, "rt-2");
+  }
+
+  // 5D. Parallel meta-token-refresh (2 instances racing on 1 Instagram account with DB lease active)
+  {
+    resetRefreshLeaseStateForTests();
+    const igAccount = {
+      id: "acct-ig-race-1",
+      client_id: "client-1",
+      platform: "instagram",
+      external_account_id: "ig-123",
+      status: "connected",
+      auth_method: "oauth",
+      access_token_ciphertext: encryptBundle({ access_token: "old-ig-token", login_type: "instagram_login" }),
+      token_expires_at: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+      updated_at: "2026-12-21T12:00:00.000Z",
+      refresh_lease_token: null,
+      refresh_lease_expires_at: null
+    };
+    let igCalls = 0;
+    let leaseSeq = 0;
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      const method = (init.method || "GET").toUpperCase();
+      if (u.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) {
+        const body = JSON.parse(init.body || "{}");
+        if (!igAccount.refresh_lease_token && (!body.p_expected_access_ciphertext || igAccount.access_token_ciphertext === body.p_expected_access_ciphertext)) {
+          igAccount.refresh_lease_token = "ig-lease-" + (++leaseSeq);
+          igAccount.refresh_lease_expires_at = new Date(Date.now() + 60000).toISOString();
+          return jsonRes(igAccount.refresh_lease_token);
+        }
+        return jsonRes(null);
+      }
+      if (u.includes("/rest/v1/rpc/aivanta_release_account_refresh")) {
+        const body = JSON.parse(init.body || "{}");
+        if (igAccount.refresh_lease_token === body.p_lease_token) {
+          igAccount.refresh_lease_token = null;
+          igAccount.refresh_lease_expires_at = null;
+          return jsonRes(true);
+        }
+        return jsonRes(false);
+      }
+      if (u.includes("/rest/v1/social_accounts?")) {
+        if (method === "GET") return jsonRes([{ ...igAccount }]);
+        if (method === "PATCH") {
+          const leaseFilter = u.match(/refresh_lease_token=eq\.([^&]+)/);
+          if (leaseFilter && igAccount.refresh_lease_token !== decodeURIComponent(leaseFilter[1])) return jsonRes([]);
+          Object.assign(igAccount, JSON.parse(init.body || "{}"));
+          return jsonRes([{ ...igAccount }]);
+        }
+      }
+      if (u.startsWith("https://graph.instagram.com/refresh_access_token")) {
+        igCalls++;
+        await new Promise((r) => setTimeout(r, 20));
+        return jsonRes({ access_token: "fresh-ig-token", expires_in: 5184000 }, 200);
+      }
+      throw new Error("Unexpected URL in Meta parallel refresh test: " + u);
+    };
+
+    const [mA, mB] = await Promise.all([
+      metaRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true }),
+      metaRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true })
+    ]);
+    assert.equal(JSON.parse(mA.body).refreshed + JSON.parse(mB.body).refreshed, 1);
+    assert.equal(JSON.parse(mA.body).skipped + JSON.parse(mB.body).skipped, 1);
+    assert.equal(igCalls, 1, "Instagram refresh endpoint called exactly once");
+    assert.equal(igAccount.status, "connected");
+    assert.equal(igAccount.refresh_lease_token, null);
+  }
+
+  // 5E. Cross-caller race: scheduled social-token-refresh vs publish-time ensureFreshAccountCredentials
+  {
+    resetRefreshLeaseStateForTests();
+    const sim = createRotatingXMockDb({ enableLeaseRpc: true, providerDelayMs: 25 });
+    globalThis.fetch = sim.mockFetch;
+
+    const [schedRes, pubCreds] = await Promise.all([
+      socialRefreshWorker.runWorker({ trigger: "scheduled", timeBudgetMs: 22000, bypassInProcessLock: true }),
+      ensureFreshAccountCredentials(
+        { social_account_id: sim.account.id, client_id: sim.account.client_id, platform: "x", credentials_ciphertext: sim.account.access_token_ciphertext },
+        10 * 60 * 1000,
+        { bypassInProcessLock: true }
+      )
+    ]);
+    assert.equal(schedRes.statusCode, 200);
+    assert.equal(sim.getProviderCalls(), 1, "Cross-caller race must trigger exactly 1 provider refresh");
+    assert.equal(sim.getReauthWrites(), 0);
+    assert.equal(sim.account.status, "connected");
+    assert.ok(pubCreds && pubCreds.access_token, "Publish caller must receive valid credentials without forcing reauth");
+  }
+}
+
 async function main() {
   await testAgentWorkerParallelAndTimeout();
   await testMarketingPublishParallelAndRetry();
   await testVideoBatchParallelDuplicateAndRetry();
   await testDispatcherDuplicateAndRetry();
-  console.log("PASS: duplicate execution, parallel multi-instance claim, timeout & retry tests (4/4 suites)");
+  await testTokenRefreshParallelRace();
+  console.log("PASS: duplicate execution, parallel multi-instance claim, token refresh race, timeout & retry tests (5/5 suites)");
 }
 
 main().catch((err) => {

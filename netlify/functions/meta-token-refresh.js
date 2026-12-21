@@ -2,7 +2,13 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { withWorkerAuth } = require("./_shared/internal-trigger-auth");
 "use strict";
 const { rest, decryptCredentialBundle } = require("./_shared/aivanta");
-const { isPermanentMetaRefreshFailure } = require("./_shared/oauth-token-refresh");
+const {
+  isPermanentMetaRefreshFailure,
+  claimAccountRefreshLease,
+  releaseAccountRefreshLease,
+  buildFencedAccountFilter,
+  safeMarkReauthorizationRequired
+} = require("./_shared/oauth-token-refresh");
 const crypto = require("node:crypto");
 
 function encrypt(value) {
@@ -17,7 +23,8 @@ function encrypt(value) {
 async function runMetaTokenRefresh(options = {}) {
   const timeBudgetMs = typeof options?.timeBudgetMs === "number" && options.timeBudgetMs > 0 ? options.timeBudgetMs : null;
   const deadline = timeBudgetMs ? Date.now() + timeBudgetMs : null;
-  const rows = await rest("social_accounts?platform=eq.instagram&status=eq.connected&auth_method=eq.oauth&select=id,client_id,external_account_id,access_token_ciphertext,token_expires_at&limit=500");
+  const leaseOptions = { bypassInProcessLock: Boolean(options?.bypassInProcessLock) };
+  const rows = await rest("social_accounts?platform=eq.instagram&status=eq.connected&auth_method=eq.oauth&select=id,client_id,external_account_id,access_token_ciphertext,token_expires_at,updated_at&limit=500");
   const results = { checked: 0, refreshed: 0, skipped: 0, failed: 0, deferred: 0 };
   for (const row of rows || []) {
     if (deadline && (deadline - Date.now()) < 4000) {
@@ -25,11 +32,16 @@ async function runMetaTokenRefresh(options = {}) {
       continue;
     }
     results.checked++;
+    let claim = null;
     try {
       const credentials = decryptCredentialBundle(row.access_token_ciphertext);
       if (credentials.login_type !== "instagram_login") { results.skipped++; continue; }
       const expiry = row.token_expires_at ? new Date(row.token_expires_at).getTime() : 0;
       if (!expiry || expiry > Date.now() + 14 * 24 * 60 * 60 * 1000) { results.skipped++; continue; }
+
+      claim = await claimAccountRefreshLease(row.id, row.access_token_ciphertext, leaseOptions);
+      if (!claim.claimed) { results.skipped++; continue; }
+
       const url = new URL("https://graph.instagram.com/refresh_access_token");
       url.searchParams.set("grant_type", "ig_refresh_token");
       url.searchParams.set("access_token", credentials.access_token);
@@ -37,30 +49,47 @@ async function runMetaTokenRefresh(options = {}) {
       const response = await fetch(url, { signal: AbortSignal.timeout(reqTimeout) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.access_token) {
-        results.failed++;
         // Temporary provider errors (5xx, rate limits, transient API errors) must not
         // force the user to reconnect; the next daily run tries again.
         const permanent = isPermanentMetaRefreshFailure(response.status, data);
-        if (!permanent) results.temporary_failed = (results.temporary_failed || 0) + 1;
-        await rest("social_accounts?id=eq." + encodeURIComponent(row.id), {
-          method: "PATCH", body: JSON.stringify(permanent
-            ? { status: "reauthorization_required", last_error_code: "META_TOKEN_REFRESH_FAILED", updated_at: new Date().toISOString() }
-            : { last_error_code: "META_TOKEN_REFRESH_TEMPORARY_FAILURE", updated_at: new Date().toISOString() }), prefer: "return=minimal"
-        });
+        if (permanent) {
+          // Safely mark reauthorization_required only if credentials were not already refreshed by another worker.
+          const outcome = await safeMarkReauthorizationRequired(row, claim.leaseToken, "META_TOKEN_REFRESH_FAILED");
+          if (outcome.marked) results.failed++;
+          else results.skipped++;
+        } else {
+          results.failed++;
+          results.temporary_failed = (results.temporary_failed || 0) + 1;
+          const filter = buildFencedAccountFilter(row, claim.leaseToken);
+          await rest("social_accounts?" + filter, {
+            method: "PATCH",
+            body: JSON.stringify({ last_error_code: "META_TOKEN_REFRESH_TEMPORARY_FAILURE", updated_at: new Date().toISOString() }),
+            prefer: "return=minimal"
+          });
+        }
         continue;
       }
       const next = { ...credentials, access_token: data.access_token };
       const expiresAt = new Date(Date.now() + Number(data.expires_in || 5184000) * 1000).toISOString();
-      await rest("social_accounts?id=eq." + encodeURIComponent(row.id), {
-        method: "PATCH", body: JSON.stringify({
+      const filter = buildFencedAccountFilter(row, claim.leaseToken);
+      const updated = await rest("social_accounts?" + filter, {
+        method: "PATCH",
+        body: JSON.stringify({
           access_token_ciphertext: encrypt(next), token_expires_at: expiresAt,
           status: "connected", last_error_code: null, updated_at: new Date().toISOString()
-        }), prefer: "return=minimal"
+        }),
+        prefer: "return=representation"
       });
-      results.refreshed++;
+      if (Array.isArray(updated) && updated.length === 0 && (claim.leaseToken || row.updated_at)) {
+        results.skipped++;
+      } else {
+        results.refreshed++;
+      }
     } catch (error) {
       results.failed++;
       console.error("Meta token refresh failed for account", row.id, error.message);
+    } finally {
+      if (claim) await releaseAccountRefreshLease(row.id, claim);
     }
   }
   console.log("Meta scheduled token refresh:", JSON.stringify(results));

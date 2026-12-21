@@ -3,11 +3,17 @@ const { withWorkerAuth } = require("./_shared/internal-trigger-auth");
 "use strict";
 const crypto=require("node:crypto");
 const {rest,decryptCredentialBundle}=require("./_shared/aivanta");
+const {
+  claimAccountRefreshLease,
+  releaseAccountRefreshLease,
+  buildFencedAccountFilter,
+  safeMarkReauthorizationRequired
+}=require("./_shared/oauth-token-refresh");
 
 function encryptionKey(){const key=Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY||"","base64");if(key.length!==32)throw new Error("Token encryption key is not configured.");return key;}
 function encrypt(value){const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",encryptionKey(),iv),data=Buffer.concat([cipher.update(JSON.stringify(value),"utf8"),cipher.final()]);return["v1",iv.toString("base64"),cipher.getAuthTag().toString("base64"),data.toString("base64")].join(".");}
 async function postForm(url,values,headers={}){const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",...headers},body:new URLSearchParams(values),signal:AbortSignal.timeout(25000)});const data=await response.json().catch(()=>({}));if(!response.ok||data.error) {const error=new Error(String(data.error_description||data.error||"Provider token refresh failed."));error.status=response.status;error.code=data.error;throw error;}return data;}
-async function refreshAccount(row){
+async function refreshAccount(row,leaseToken){
  const bundle=decryptCredentialBundle(row.access_token_ciphertext);
  const savedRefresh=row.refresh_token_ciphertext?decryptCredentialBundle(row.refresh_token_ciphertext):null;
  const refreshToken=savedRefresh?.refresh_token||bundle.refresh_token||null;
@@ -43,30 +49,42 @@ async function refreshAccount(row){
  const patch={access_token_ciphertext:encrypt(updatedBundle),token_expires_at:new Date(Date.now()+expiresIn*1000).toISOString(),status:"connected",last_error_code:null,updated_at:new Date().toISOString()};
  if(next.refresh_token){patch.refresh_token_ciphertext=encrypt({refresh_token:next.refresh_token});}
  if(next.refresh_expires_in)patch.refresh_expires_at=new Date(Date.now()+Number(next.refresh_expires_in)*1000).toISOString();
- await rest("social_accounts?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify(patch),prefer:"return=minimal"});
+ const filter=buildFencedAccountFilter(row,leaseToken);
+ const updated=await rest("social_accounts?"+filter,{method:"PATCH",body:JSON.stringify(patch),prefer:"return=representation"});
+ if(Array.isArray(updated)&&updated.length===0&&(leaseToken||row.updated_at))return "skipped";
  return "refreshed";
 }
 async function runSocialTokenRefresh(options = {}) {
  const timeBudgetMs=typeof options?.timeBudgetMs==="number"&&options.timeBudgetMs>0?options.timeBudgetMs:null;
  const deadline=timeBudgetMs?Date.now()+timeBudgetMs:null;
+ const leaseOptions={bypassInProcessLock:Boolean(options?.bypassInProcessLock)};
  const result={checked:0,refreshed:0,reauthorization_required:0,failed:0,skipped:0,deferred:0};
  try{
   if(!process.env.SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE_KEY)throw new Error("Database configuration is missing.");
   encryptionKey();
   const cutoff=new Date(Date.now()+7*24*60*60*1000).toISOString();
-  const rows=await rest("social_accounts?platform=in.(youtube,tiktok,threads,linkedin,x)&status=eq.connected&auth_method=eq.oauth&token_expires_at=not.is.null&token_expires_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,platform,access_token_ciphertext,refresh_token_ciphertext,token_expires_at&order=token_expires_at.asc&limit=500");
+  const rows=await rest("social_accounts?platform=in.(youtube,tiktok,threads,linkedin,x)&status=eq.connected&auth_method=eq.oauth&token_expires_at=not.is.null&token_expires_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,platform,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,updated_at&order=token_expires_at.asc&limit=500");
   for(const row of rows||[]){
    if(deadline&&(deadline-Date.now())<4000){result.deferred++;continue;}
    result.checked++;
-   try{const status=await refreshAccount(row);result[status]=(result[status]||0)+1;}
-   catch(error){
+   let claim=null;
+   try{
+    claim=await claimAccountRefreshLease(row.id,row.access_token_ciphertext,leaseOptions);
+    if(!claim.claimed){result.skipped++;continue;}
+    const status=await refreshAccount(row,claim.leaseToken);
+    result[status]=(result[status]||0)+1;
+   }catch(error){
     if(error.reauthorize||error.code==="invalid_grant"||error.code==="invalid_token"){
-     await rest("social_accounts?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify({status:"reauthorization_required",last_error_code:"OAUTH_REAUTH_REQUIRED",updated_at:new Date().toISOString()}),prefer:"return=minimal"});
-     result.reauthorization_required++;
+     const outcome=await safeMarkReauthorizationRequired(row,claim?.leaseToken||null,"OAUTH_REAUTH_REQUIRED").catch(()=>({marked:false}));
+     if(outcome.marked){result.reauthorization_required++;}
+     else{result.skipped++;}
     }else{
      result.failed++;console.error("OAuth refresh failed for account",row.id,row.platform,error.message);
-     await rest("social_accounts?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify({last_error_code:"OAUTH_REFRESH_TEMPORARY_FAILURE",updated_at:new Date().toISOString()}),prefer:"return=minimal"}).catch(()=>{});
+     const filter=buildFencedAccountFilter(row,claim?.leaseToken||null);
+     await rest("social_accounts?"+filter,{method:"PATCH",body:JSON.stringify({last_error_code:"OAUTH_REFRESH_TEMPORARY_FAILURE",updated_at:new Date().toISOString()}),prefer:"return=minimal"}).catch(()=>{});
     }
+   }finally{
+    if(claim)await releaseAccountRefreshLease(row.id,claim);
    }
   }
  }catch(error){result.failed++;console.error("Social token refresh engine failed:",error.message);}

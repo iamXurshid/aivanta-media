@@ -289,7 +289,7 @@ exports.handler = async (event) => {
       const accountId = cleanText(body.account_id || body.id, 80);
       if (!accountId) return json(400, { error: "Account id is required." });
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
-        "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1");
+        "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) {
         return json(404, { error: "Connected account not found or access denied." });

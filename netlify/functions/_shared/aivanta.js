@@ -40,6 +40,7 @@ async function rest(path, options = {}) {
   if (!response.ok) {
     const error = new Error(data?.message || data?.hint || "Database request failed.");
     error.status = response.status;
+    if (data && typeof data === "object" && data.code) error.code = data.code;
     throw error;
   }
   return data;

@@ -3,7 +3,10 @@
 -- Status: Draft SQL proposal for review. NOT applied to production or test
 --         Supabase databases. Intentionally kept outside supabase/migrations/
 --         so it cannot be picked up by a migration run by accident.
--- Revision: 2026-12-21 (after fbe37a9). Replaces the earlier draft.
+-- Revision: 2026-12-21 (after f272d07). Adds stale-ciphertext guard to claim RPC.
+-- Local Postgres test status: NOT executed against a local Postgres server
+--   (this box has postgresql-client-17 / psql only; postgres/initdb server
+--   binaries are not installed). Verified via SQL review + JS mock simulation.
 --
 -- Problem (token refresh duplicates):
 --   meta-token-refresh and social-token-refresh read social_accounts rows and
@@ -55,16 +58,18 @@ create index if not exists social_accounts_refresh_lease_idx
   on public.social_accounts (refresh_lease_expires_at)
   where refresh_lease_token is not null;
 
--- 2. Atomic claim: returns the lease token, or NULL if another writer holds it.
+-- 2. Atomic claim: returns the lease token, or NULL if another writer holds it
+--    or if access_token_ciphertext already changed since the caller read it.
 create or replace function public.aivanta_claim_account_refresh(
   p_account_id uuid,
-  p_lease_seconds integer default 60
+  p_lease_seconds integer default 60,
+  p_expected_access_ciphertext text default null
 )
 returns uuid
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $$
+as $
 declare
   v_token uuid := gen_random_uuid();
   v_until timestamptz := now() + make_interval(secs => greatest(10, least(coalesce(p_lease_seconds, 60), 300)));
@@ -75,17 +80,18 @@ begin
          refresh_lease_expires_at = v_until
    where id = p_account_id
      and status = 'connected'
-     and (refresh_lease_token is null or refresh_lease_expires_at < now());
+     and (refresh_lease_token is null or refresh_lease_expires_at < now())
+     and (p_expected_access_ciphertext is null or access_token_ciphertext = p_expected_access_ciphertext);
   get diagnostics v_rows = row_count;
   if v_rows = 0 then
     return null;
   end if;
   return v_token;
 end;
-$$;
+$;
 
-revoke all on function public.aivanta_claim_account_refresh(uuid, integer) from public, anon, authenticated;
-grant execute on function public.aivanta_claim_account_refresh(uuid, integer) to service_role;
+revoke all on function public.aivanta_claim_account_refresh(uuid, integer, text) from public, anon, authenticated;
+grant execute on function public.aivanta_claim_account_refresh(uuid, integer, text) to service_role;
 
 -- 3. Release (only by the lease owner). Workers call this in finally.
 create or replace function public.aivanta_release_account_refresh(
