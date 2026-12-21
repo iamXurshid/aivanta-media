@@ -95,6 +95,7 @@ let loggedMissingLeaseRpcWarning = false;
 function resetRefreshLeaseStateForTests() {
   inFlightAccountRefreshes.clear();
   loggedMissingLeaseRpcWarning = false;
+  unpersistedRotatingUnknownOutcomes.clear();
 }
 
 function isMissingLeaseRpcError(error) {
@@ -239,15 +240,110 @@ async function safeMarkReauthorizationRequired(account, leaseToken = null, error
 async function safeRecordTemporaryRefreshError(account, leaseToken, errorCode) {
   const filter = buildFencedAccountFilter(account, leaseToken);
   const nowIso = new Date().toISOString();
-  const updated = await rest("social_accounts?" + filter, {
-    method: "PATCH",
-    body: JSON.stringify({
-      last_error_code: errorCode,
-      updated_at: nowIso
-    }),
-    prefer: "return=representation"
-  }).catch(() => null);
-  return Array.isArray(updated) ? updated.length > 0 : true;
+  let updated;
+  try {
+    updated = await rest("social_accounts?" + filter, {
+      method: "PATCH",
+      body: JSON.stringify({
+        last_error_code: errorCode,
+        updated_at: nowIso
+      }),
+      prefer: "return=representation"
+    });
+  } catch (error) {
+    return { recorded: false, reason: "write_failed", status: error && error.status ? error.status : null };
+  }
+  // Only a returned representation proves the write matched a row. A missing or
+  // non-array body is NOT treated as success (it used to return true).
+  if (!Array.isArray(updated)) return { recorded: false, reason: "unexpected_response" };
+  if (updated.length === 0) return { recorded: false, reason: "fence_lost" };
+  return { recorded: true, reason: "written" };
+}
+
+// Process-local fallback for a rotating-token unknown outcome whose marker could
+// not be written to the DB. It keeps the recovery state for later calls inside the
+// same Node process only; it does not survive a cold start or reach other instances.
+const unpersistedRotatingUnknownOutcomes = new Map();
+
+function credentialFingerprint(account) {
+  return String(account && account.access_token_ciphertext || "") + "|" + String(account && account.refresh_token_ciphertext || "");
+}
+
+function rememberUnpersistedUnknownOutcome(account, code) {
+  if (!account || !account.id) return;
+  unpersistedRotatingUnknownOutcomes.set(account.id, { code, fingerprint: credentialFingerprint(account) });
+}
+
+function lookupUnpersistedUnknownOutcome(account) {
+  if (!account || !account.id) return null;
+  const saved = unpersistedRotatingUnknownOutcomes.get(account.id);
+  if (!saved) return null;
+  if (saved.fingerprint !== credentialFingerprint(account)) {
+    unpersistedRotatingUnknownOutcomes.delete(account.id);
+    return null;
+  }
+  return saved.code;
+}
+
+function forgetUnpersistedUnknownOutcome(account) {
+  if (account && account.id) unpersistedRotatingUnknownOutcomes.delete(account.id);
+}
+
+// Write the unknown-outcome marker, confirm it, and retry boundedly.
+// Returns { recorded, reason, fresh? }. reason "already_refreshed_by_another_worker"
+// means fresh credentials exist and the marker must not be written.
+async function persistUnknownOutcomeMarker(account, leaseToken, recordedCode, policy) {
+  let last = await safeRecordTemporaryRefreshError(account, leaseToken, recordedCode);
+  if (last.recorded) {
+    forgetUnpersistedUnknownOutcome(account);
+    return { recorded: true, reason: "written" };
+  }
+
+  let fresh = await readFreshAccountRow(account).catch(() => null);
+  if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
+    forgetUnpersistedUnknownOutcome(account);
+    return { recorded: false, reason: "already_refreshed_by_another_worker", fresh };
+  }
+  const freshCode = String(fresh && fresh.last_error_code || "");
+  if (fresh && (freshCode === recordedCode || freshCode === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" ||
+      (freshCode.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") && recordedCode.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")))) {
+    forgetUnpersistedUnknownOutcome(account);
+    return { recorded: true, reason: "confirmed_by_reread", fresh };
+  }
+
+  for (let i = 0; i < 2 && !last.recorded; i++) {
+    let target = account;
+    if (!leaseToken && last.reason === "fence_lost" && fresh && fresh.updated_at) {
+      // Fallback CAS: updated_at moved but credentials are unchanged. Retry against the fresh row.
+      target = { ...account, updated_at: fresh.updated_at };
+    } else if (leaseToken && last.reason === "fence_lost") {
+      // Lease no longer ours: never write without the fence.
+      break;
+    }
+    last = await safeRecordTemporaryRefreshError(target, leaseToken, recordedCode);
+    if (!last.recorded) {
+      fresh = await readFreshAccountRow(account).catch(() => fresh);
+      if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
+        forgetUnpersistedUnknownOutcome(account);
+        return { recorded: false, reason: "already_refreshed_by_another_worker", fresh };
+      }
+      const code = String(fresh && fresh.last_error_code || "");
+      if (fresh && (code === recordedCode || code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED")) {
+        forgetUnpersistedUnknownOutcome(account);
+        return { recorded: true, reason: "confirmed_by_reread", fresh };
+      }
+    }
+  }
+
+  if (last.recorded) {
+    forgetUnpersistedUnknownOutcome(account);
+    return { recorded: true, reason: "written_after_retry" };
+  }
+
+  if (policy && policy.rotatesRefreshToken) {
+    rememberUnpersistedUnknownOutcome(account, recordedCode);
+  }
+  return { recorded: false, reason: last.reason || "write_failed", fresh };
 }
 
 function encryptionKey() {
@@ -392,13 +488,18 @@ function classifyRefreshError(error, provider = null) {
   }
 
   if (status >= 500 && status <= 599) {
+    const rotating = Boolean(getProviderRefreshPolicy(provider).rotatesRefreshToken);
+    // 502/504 gateway errors can happen after upstream processed rotation.
+    // On rotating-token providers (X, TikTok, unknown providers) a 500/503 can also be
+    // returned AFTER the provider already issued a new refresh token, so the outcome is
+    // unknown and the old refresh token must not be resent inside the same run.
+    const outcomeUnknown = status === 502 || status === 504 || rotating;
     return {
       kind: "provider_5xx",
       permanent: false,
       retryable: true,
-      // 502/504 gateway errors can happen after upstream processed rotation; 500/503 are explicit server errors.
-      outcomeUnknown: status === 502 || status === 504,
-      errorCode: "OAUTH_REFRESH_PROVIDER_5XX"
+      outcomeUnknown,
+      errorCode: outcomeUnknown && rotating ? "OAUTH_REFRESH_OUTCOME_UNKNOWN_5XX" : "OAUTH_REFRESH_PROVIDER_5XX"
     };
   }
 
@@ -641,10 +742,17 @@ async function refreshSocialAccountToken(account, options = {}) {
   const provider = String(account.platform || "").toLowerCase();
   const policy = getProviderRefreshPolicy(provider);
 
+  // Recovery marker that could not be persisted to the DB earlier in this process.
+  const memoryUnknownCode = policy.rotatesRefreshToken ? lookupUnpersistedUnknownOutcome(account) : null;
+  const effectiveLastErrorCode = String(account.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") ||
+    account.last_error_code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
+    ? account.last_error_code
+    : (memoryUnknownCode || account.last_error_code || null);
+
   // Stop infinite retries of a potentially rotated refresh token on rotating providers.
   if (
     policy.rotatesRefreshToken &&
-    account.last_error_code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" &&
+    effectiveLastErrorCode === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" &&
     !options.forceRecoveryAttempt
   ) {
     throw Object.assign(
@@ -681,7 +789,7 @@ async function refreshSocialAccountToken(account, options = {}) {
 
   const hadPriorUnknownOutcome = Boolean(
     policy.rotatesRefreshToken &&
-    String(account.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")
+    String(effectiveLastErrorCode || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")
   );
 
   try {
@@ -789,6 +897,7 @@ async function refreshSocialAccountToken(account, options = {}) {
       });
     }
 
+    forgetUnpersistedUnknownOutcome(account);
     return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
   } catch (error) {
     const classified = classifyRefreshError(error, provider);
@@ -832,9 +941,27 @@ async function refreshSocialAccountToken(account, options = {}) {
       const recordedCode = (policy.rotatesRefreshToken && hadPriorUnknownOutcome)
         ? "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
         : classified.errorCode;
-      await safeRecordTemporaryRefreshError(account, claim.leaseToken, recordedCode);
+      const persisted = await persistUnknownOutcomeMarker(account, claim.leaseToken, recordedCode, policy);
+      if (persisted.reason === "already_refreshed_by_another_worker" && persisted.fresh) {
+        return {
+          credentials: decryptCredentialBundle(persisted.fresh.access_token_ciphertext),
+          token_expires_at: persisted.fresh.token_expires_at,
+          refreshed: false,
+          skipped: true
+        };
+      }
       error.errorCode = recordedCode;
-      error.statusRecorded = true;
+      error.unknownOutcomeRecorded = Boolean(persisted.recorded);
+      if (persisted.recorded) {
+        error.statusRecorded = true;
+        error.recoveryStatePreserved = "database";
+      } else {
+        // Leave statusRecorded false so an outer caller may retry the write.
+        error.statusRecorded = false;
+        error.unknownOutcomeNotRecorded = true;
+        error.recoveryStatePreserved = policy.rotatesRefreshToken ? "process_memory" : "none";
+        error.unknownOutcomeWriteFailure = persisted.reason;
+      }
       throw error;
     }
 
@@ -893,7 +1020,28 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     }
 
     if (!error.statusRecorded) {
-      await safeRecordTemporaryRefreshError(account, null, error.errorCode || "OAUTH_REFRESH_TEMPORARY_FAILURE").catch(() => {});
+      if (error.outcomeUnknown && account) {
+        const provider = String(account.platform || "").toLowerCase();
+        const policy = getProviderRefreshPolicy(provider);
+        const retryWrite = await persistUnknownOutcomeMarker(
+          account,
+          null,
+          error.errorCode || "OAUTH_REFRESH_TEMPORARY_FAILURE",
+          policy
+        ).catch(() => ({ recorded: false, reason: "write_failed" }));
+        if (retryWrite.recorded) {
+          error.unknownOutcomeRecorded = true;
+          error.unknownOutcomeNotRecorded = false;
+          error.recoveryStatePreserved = "database";
+          error.statusRecorded = true;
+        } else if (retryWrite.reason !== "already_refreshed_by_another_worker") {
+          error.unknownOutcomeRecorded = false;
+          error.unknownOutcomeNotRecorded = true;
+          error.recoveryStatePreserved = policy.rotatesRefreshToken ? "process_memory" : "none";
+        }
+      } else {
+        await safeRecordTemporaryRefreshError(account, null, error.errorCode || "OAUTH_REFRESH_TEMPORARY_FAILURE").catch(() => null);
+      }
     }
 
     if (!isTokenExpired(account.token_expires_at)) {
@@ -919,6 +1067,7 @@ module.exports = {
   buildFencedAccountFilter,
   safeMarkReauthorizationRequired,
   safeRecordTemporaryRefreshError,
+  persistUnknownOutcomeMarker,
   resetRefreshLeaseStateForTests,
   refreshSocialAccountToken,
   ensureFreshAccountCredentials

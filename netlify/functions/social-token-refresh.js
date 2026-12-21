@@ -59,6 +59,14 @@ async function runSocialTokenRefresh(options = {}) {
           }
         } else {
           result.failed++;
+          if (error.unknownOutcomeNotRecorded) {
+            // The unknown-outcome marker could not be written to the DB. Surface it so the
+            // failure is visible; rotating-token recovery state is kept in this process only.
+            result.unknown_outcome_not_recorded = (result.unknown_outcome_not_recorded || 0) + 1;
+            console.error("OAuth refresh unknown outcome was NOT recorded in DB for account", row.id, row.platform,
+              error.errorCode || "unknown", "write_failure=" + (error.unknownOutcomeWriteFailure || "unknown"),
+              "preserved=" + (error.recoveryStatePreserved || "none"));
+          }
           console.error("OAuth refresh failed for account", row.id, row.platform, error.refreshErrorKind || "unknown", error.message);
         }
       }

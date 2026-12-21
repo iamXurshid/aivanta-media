@@ -36,7 +36,9 @@ const {
   classifyRefreshError,
   encryptCredentialBundle,
   resetRefreshLeaseStateForTests,
-  refreshSocialAccountToken
+  refreshSocialAccountToken,
+  ensureFreshAccountCredentials,
+  safeRecordTemporaryRefreshError
 } = require("../netlify/functions/_shared/oauth-token-refresh");
 const socialTokenRefreshWorker = require("../netlify/functions/social-token-refresh");
 
@@ -191,8 +193,13 @@ function testPoliciesAndClassification() {
   const e503 = Object.assign(new Error("Service Unavailable"), { status: 503 });
   const c503 = classifyRefreshError(e503, "x");
   assert.equal(c503.kind, "provider_5xx");
-  assert.equal(c503.outcomeUnknown, false);
+  // X rotates refresh tokens: 503 may follow rotation, so the outcome is unknown.
+  assert.equal(c503.outcomeUnknown, true);
+  assert.equal(c503.errorCode, "OAUTH_REFRESH_OUTCOME_UNKNOWN_5XX");
   assert.equal(c503.permanent, false);
+  const c503yt = classifyRefreshError(e503, "youtube");
+  assert.equal(c503yt.outcomeUnknown, false, "non-rotating provider keeps bounded 503 retry");
+  assert.equal(c503yt.errorCode, "OAUTH_REFRESH_PROVIDER_5XX");
 
   const e504 = Object.assign(new Error("Gateway Timeout"), { status: 504 });
   const c504 = classifyRefreshError(e504, "x");
@@ -572,6 +579,280 @@ async function testNewCredentialsAlreadySavedByAnotherWorker() {
   console.log("PASS 7: New credentials already saved by another worker (timeout recovers via DB re-read)");
 }
 
+
+// ---------------------------------------------------------------------------
+// 8. X / TikTok HTTP 500 / 503 after the provider may have rotated the token
+// ---------------------------------------------------------------------------
+const PROVIDER_TOKEN_URL = {
+  x: "https://api.x.com/2/oauth2/token",
+  tiktok: "https://open.tiktokapis.com/v2/oauth/token/"
+};
+
+function providerErrorBody(platform, status) {
+  if (platform === "tiktok") return { error: "server_error", error_description: "internal", log_id: "x" };
+  return { title: "Service Unavailable", status };
+}
+
+async function testRotating5xx() {
+  for (const platform of ["x", "tiktok"]) {
+    for (const status of [500, 503]) {
+      resetRefreshLeaseStateForTests();
+      const acct = makeAccount(platform);
+      const rows = new Map([[acct.id, acct]]);
+      const supa = createInMemorySupabaseFetch(rows, { enableLeaseRpc: true });
+      let calls = 0;
+      globalThis.fetch = async (url, init = {}) => {
+        const s = await supa.handler(url, init);
+        if (s) return s;
+        if (String(url) === PROVIDER_TOKEN_URL[platform]) {
+          calls++;
+          // Provider rotated the refresh token server-side, then answered with an error.
+          return jsonRes(providerErrorBody(platform, status), status);
+        }
+        throw new Error("Unexpected URL: " + url);
+      };
+
+      let caught = null;
+      await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch((e) => { caught = e; });
+      assert.ok(caught, platform + " " + status + " must fail the run");
+      assert.equal(caught.outcomeUnknown, true);
+      assert.equal(calls, 1, platform + " " + status + ": old refresh token must NOT be resent in the same run");
+      assert.equal(acct.status, "connected", "must not immediately set reauthorization_required");
+      assert.equal(acct.last_error_code, "OAUTH_REFRESH_OUTCOME_UNKNOWN_5XX");
+      assert.equal(caught.unknownOutcomeRecorded, true);
+
+      // Run 2: single bounded recovery check, provider returns 5xx again -> exhausted.
+      await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch(() => {});
+      assert.equal(calls, 2);
+      assert.equal(acct.last_error_code, "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED");
+
+      // Run 3: no further automatic resend.
+      await assert.rejects(() => refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }), (e) => e.code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED");
+      assert.equal(calls, 2, platform + " " + status + ": old refresh token must not be resent after exhaustion");
+      assert.equal(acct.status, "connected");
+    }
+  }
+
+  // Non-rotating YouTube keeps its bounded 503 retry (unchanged behavior).
+  resetRefreshLeaseStateForTests();
+  const yt = makeAccount("youtube");
+  const rows = new Map([[yt.id, yt]]);
+  const supa = createInMemorySupabaseFetch(rows, { enableLeaseRpc: true });
+  let ytCalls = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const s = await supa.handler(url, init);
+    if (s) return s;
+    if (String(url) === "https://oauth2.googleapis.com/token") {
+      ytCalls++;
+      if (ytCalls === 1) return jsonRes({ error: "temporarily_unavailable" }, 503);
+      return jsonRes({ access_token: "yt-v2", expires_in: 3600 });
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  const ytRes = await refreshSocialAccountToken({ ...yt }, { retryDelayMs: 0 });
+  assert.equal(ytRes.refreshed, true);
+  assert.equal(ytCalls, 2);
+  console.log("PASS 8: X/TikTok 500 & 503 -> unknown outcome, 1 provider call per run, exhausted after 2 unknown runs; YouTube 503 still retries");
+}
+
+// ---------------------------------------------------------------------------
+// 9. Timeout and connection reset on TikTok (rotating), plus next-run recovery
+// ---------------------------------------------------------------------------
+async function testTikTokTimeoutResetAndNextRunRecovery() {
+  for (const mode of ["timeout", "reset"]) {
+    resetRefreshLeaseStateForTests();
+    const acct = makeAccount("tiktok");
+    const rows = new Map([[acct.id, acct]]);
+    const supa = createInMemorySupabaseFetch(rows, { enableLeaseRpc: true });
+    let calls = 0;
+    globalThis.fetch = async (url, init = {}) => {
+      const s = await supa.handler(url, init);
+      if (s) return s;
+      if (String(url) === PROVIDER_TOKEN_URL.tiktok) {
+        calls++;
+        if (mode === "timeout") throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+        throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } });
+      }
+      throw new Error("Unexpected URL: " + url);
+    };
+    await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch(() => {});
+    assert.equal(calls, 1);
+    assert.equal(acct.status, "connected");
+    assert.equal(acct.last_error_code, mode === "timeout" ? "OAUTH_REFRESH_OUTCOME_UNKNOWN_TIMEOUT" : "OAUTH_REFRESH_OUTCOME_UNKNOWN_RESET");
+  }
+
+  // Next-run recovery: X gets 503 (rotated server-side is unknown), next run the stored
+  // token still works (provider had NOT rotated) -> success clears the marker.
+  resetRefreshLeaseStateForTests();
+  const x = makeAccount("x");
+  const rows = new Map([[x.id, x]]);
+  const supa = createInMemorySupabaseFetch(rows, { enableLeaseRpc: true });
+  let calls = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const s = await supa.handler(url, init);
+    if (s) return s;
+    if (String(url) === PROVIDER_TOKEN_URL.x) {
+      calls++;
+      if (calls === 1) return jsonRes({ title: "Service Unavailable" }, 503);
+      return jsonRes({ access_token: "x-access-v2", refresh_token: "x-refresh-v2", expires_in: 7200 });
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  await refreshSocialAccountToken({ ...x }, { retryDelayMs: 0 }).catch(() => {});
+  assert.equal(x.last_error_code, "OAUTH_REFRESH_OUTCOME_UNKNOWN_5XX");
+  const rec = await refreshSocialAccountToken({ ...x }, { retryDelayMs: 0 });
+  assert.equal(rec.refreshed, true);
+  assert.equal(calls, 2);
+  assert.equal(x.last_error_code, null);
+  assert.equal(decryptCredentialBundle(x.refresh_token_ciphertext).refresh_token, "x-refresh-v2");
+  console.log("PASS 9: TikTok timeout/reset -> unknown outcome, 1 call; next run after X 503 recovers and clears marker");
+}
+
+// ---------------------------------------------------------------------------
+// 10. Unknown outcome marker cannot be written to DB
+// ---------------------------------------------------------------------------
+function withMarkerWriteFailure(supa, mode) {
+  return async (url, init = {}) => {
+    const u = String(url);
+    const method = String(init.method || "GET").toUpperCase();
+    if (u.includes("/rest/v1/social_accounts?") && method === "PATCH") {
+      const patch = JSON.parse(init.body || "{}");
+      const code = String(patch.last_error_code || "");
+      if (patch.status === undefined && (code.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") || code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED")) {
+        if (mode === "http500") return jsonRes({ message: "db unavailable" }, 500);
+        if (mode === "network") throw new TypeError("fetch failed: ECONNRESET");
+        if (mode === "nonarray") return jsonRes(null, 200);
+      }
+    }
+    return supa.handler(url, init);
+  };
+}
+
+async function testUnknownOutcomeWriteFailure() {
+  // 10a. safeRecordTemporaryRefreshError reports failures instead of returning true.
+  resetRefreshLeaseStateForTests();
+  const a = makeAccount("x");
+  const rows = new Map([[a.id, a]]);
+  const supa = createInMemorySupabaseFetch(rows, { enableLeaseRpc: false });
+  globalThis.fetch = withMarkerWriteFailure(supa, "nonarray");
+  const nonArray = await safeRecordTemporaryRefreshError(a, null, "OAUTH_REFRESH_OUTCOME_UNKNOWN_TIMEOUT");
+  assert.equal(nonArray.recorded, false);
+  assert.equal(nonArray.reason, "unexpected_response");
+  globalThis.fetch = withMarkerWriteFailure(supa, "http500");
+  const failed = await safeRecordTemporaryRefreshError(a, null, "OAUTH_REFRESH_OUTCOME_UNKNOWN_TIMEOUT");
+  assert.equal(failed.recorded, false);
+  assert.equal(failed.reason, "write_failed");
+  globalThis.fetch = supa.handler;
+  const ok = await safeRecordTemporaryRefreshError(a, null, "OAUTH_REFRESH_OUTCOME_UNKNOWN_TIMEOUT");
+  assert.equal(ok.recorded, true);
+  const stale = await safeRecordTemporaryRefreshError({ ...a, updated_at: "2000-01-01T00:00:00.000Z" }, null, "OAUTH_REFRESH_OUTCOME_UNKNOWN_TIMEOUT");
+  assert.equal(stale.recorded, false);
+  assert.equal(stale.reason, "fence_lost");
+
+  for (const mode of ["http500", "network", "nonarray"]) {
+    resetRefreshLeaseStateForTests();
+    const acct = makeAccount("x");
+    const r = new Map([[acct.id, acct]]);
+    const s = createInMemorySupabaseFetch(r, { enableLeaseRpc: true });
+    let calls = 0;
+    const failing = withMarkerWriteFailure(s, mode);
+    globalThis.fetch = async (url, init = {}) => {
+      const res = await failing(url, init);
+      if (res) return res;
+      if (String(url) === PROVIDER_TOKEN_URL.x) {
+        calls++;
+        throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+      }
+      throw new Error("Unexpected URL: " + url);
+    };
+
+    let err = null;
+    await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch((e) => { err = e; });
+    assert.ok(err);
+    assert.equal(calls, 1);
+    assert.equal(acct.last_error_code, null, mode + ": marker write failed, DB has no marker");
+    assert.equal(acct.status, "connected");
+    // Caller can detect the failed write.
+    assert.equal(err.unknownOutcomeRecorded, false, mode + ": caller must see marker was not recorded");
+    assert.equal(err.unknownOutcomeNotRecorded, true);
+    assert.equal(err.recoveryStatePreserved, "process_memory");
+    assert.ok(err.unknownOutcomeWriteFailure);
+
+    // Next run in the same process: recovery state kept -> this is the single bounded
+    // recovery check; it times out again -> exhausted (kept in memory).
+    await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch(() => {});
+    assert.equal(calls, 2);
+
+    // Third run: must not resend the old token even though DB never stored the marker.
+    await assert.rejects(
+      () => refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }),
+      (e) => e.code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
+    );
+    assert.equal(calls, 2, mode + ": recovery state lost would resend old refresh token");
+  }
+
+  // 10c. Write fails once, outer ensureFreshAccountCredentials retries the write and it succeeds.
+  resetRefreshLeaseStateForTests();
+  const acct = makeAccount("tiktok", { token_expires_at: new Date(Date.now() - 1000).toISOString() });
+  const r2 = new Map([[acct.id, acct]]);
+  const s2 = createInMemorySupabaseFetch(r2, { enableLeaseRpc: true });
+  let markerAttempts = 0;
+  let calls2 = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes("/rest/v1/social_accounts?") && String(init.method || "GET").toUpperCase() === "PATCH") {
+      const patch = JSON.parse(init.body || "{}");
+      if (String(patch.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")) {
+        markerAttempts++;
+        if (markerAttempts <= 3) return jsonRes({ message: "temporary db error" }, 503);
+      }
+    }
+    const res = await s2.handler(url, init);
+    if (res) return res;
+    if (u === PROVIDER_TOKEN_URL.tiktok) {
+      calls2++;
+      throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } });
+    }
+    throw new Error("Unexpected URL: " + u);
+  };
+  await assert.rejects(
+    () => ensureFreshAccountCredentials({ social_account_id: acct.id, client_id: acct.client_id, platform: "tiktok" }),
+    (e) => e.status === 424
+  );
+  assert.equal(calls2, 1);
+  assert.equal(acct.last_error_code, "OAUTH_REFRESH_OUTCOME_UNKNOWN_RESET", "outer caller retry must persist the marker");
+  console.log("PASS 10: Unknown-outcome DB write failure is detected; same-process recovery state kept; outer retry persists marker");
+}
+
+// ---------------------------------------------------------------------------
+// 11. Another worker saved a new token while our 503 marker write was failing
+// ---------------------------------------------------------------------------
+async function testOtherWorkerSavedDuring5xx() {
+  resetRefreshLeaseStateForTests();
+  const acct = makeAccount("tiktok");
+  const rows = new Map([[acct.id, acct]]);
+  const supa = createInMemorySupabaseFetch(rows, { enableLeaseRpc: false });
+  const snapshot = { ...acct };
+  globalThis.fetch = async (url, init = {}) => {
+    const s = await supa.handler(url, init);
+    if (s) return s;
+    if (String(url) === PROVIDER_TOKEN_URL.tiktok) {
+      acct.access_token_ciphertext = encryptCredentialBundle({ access_token: "tt-v2-other", provider: "tiktok" });
+      acct.refresh_token_ciphertext = encryptCredentialBundle({ refresh_token: "tt-rt-2-other" });
+      acct.token_expires_at = new Date(Date.now() + 7200 * 1000).toISOString();
+      acct.updated_at = "2026-12-21T10:07:00.000Z";
+      acct.last_error_code = null;
+      return jsonRes({ error: "server_error" }, 500);
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  const out = await refreshSocialAccountToken(snapshot, { bypassInProcessLock: true, retryDelayMs: 0 });
+  assert.equal(out.skipped, true);
+  assert.equal(out.credentials.access_token, "tt-v2-other");
+  assert.equal(acct.status, "connected");
+  assert.equal(acct.last_error_code, null);
+  console.log("PASS 11: TikTok 500 while another worker saved new token -> fresh credentials returned, healthy row untouched");
+}
 async function main() {
   testPoliciesAndClassification();
   await testSuccessfulRefresh();
@@ -581,7 +862,11 @@ async function main() {
   await testParallelRefresh();
   await testLeaseExpiry();
   await testNewCredentialsAlreadySavedByAnotherWorker();
-  console.log("\nALL 8 OAUTH REFRESH RECOVERY TESTS PASSED.");
+  await testRotating5xx();
+  await testTikTokTimeoutResetAndNextRunRecovery();
+  await testUnknownOutcomeWriteFailure();
+  await testOtherWorkerSavedDuring5xx();
+  console.log("\nALL 12 OAUTH REFRESH RECOVERY TEST GROUPS PASSED.");
 }
 
 main().catch((err) => {
