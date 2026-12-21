@@ -7,6 +7,7 @@ const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const WRITE_ROLES=new Set(["owner","admin","editor"]);
+const IMAGE_ASPECT_RATIOS=new Set(["1:1","4:5","9:16","16:9"]);
 async function getClient(id,userId,write=false){
  const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(id)+"&select=id,workspace_id,name,brand_profile&limit=1");
  const c=rows?.[0];if(!c)return null;
@@ -41,13 +42,13 @@ async function signedUrl(path){
  const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.message||"Could not create a private media link.");
  return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
 }
-async function saveImage(clientId,userId,prompt,title,assetType){
- const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:"gemini",metadata:{generation_model:IMAGE_MODEL}})});
+async function saveImage(clientId,userId,prompt,title,assetType,aspectRatio="1:1"){
+ const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:"gemini",metadata:{generation_model:IMAGE_MODEL,aspect_ratio:aspectRatio}})});
  const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the creative asset record.");
- const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:"gemini",model:IMAGE_MODEL,request:{prompt,title,asset_type:assetType},created_by:userId,started_at:new Date().toISOString()})});
+ const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:"gemini",model:IMAGE_MODEL,request:{prompt,title,asset_type:assetType,aspect_ratio:aspectRatio},created_by:userId,started_at:new Date().toISOString()})});
  const job=jobs?.[0];
  try{
-  const payload=await gemini(IMAGE_MODEL,[{text:prompt}],{responseModalities:["IMAGE","TEXT"]},180000);
+  const payload=await gemini(IMAGE_MODEL,[{text:prompt+"\nTarget aspect ratio: "+aspectRatio}],{responseModalities:["IMAGE","TEXT"],imageConfig:{aspectRatio}},180000);
   const parts=payload.candidates?.[0]?.content?.parts||[];
   const imagePart=parts.find(x=>x.inlineData?.data||x.inline_data?.data);
   if(!imagePart)throw new Error("The image model returned no image. Check model availability and try again.");
@@ -63,7 +64,7 @@ async function saveImage(clientId,userId,prompt,title,assetType){
    body:bytes
   });
   const up=await upload.json().catch(()=>({}));if(!upload.ok)throw new Error(up.message||"Could not store generated image.");
-  await dbPatch("brand_assets",asset.id,{status:"review",storage_path:path,provider:"gemini",metadata:{mime_type:mime,size_bytes:bytes.length,generation_model:IMAGE_MODEL,review_required:true}});
+  await dbPatch("brand_assets",asset.id,{status:"review",storage_path:path,provider:"gemini",metadata:{mime_type:mime,size_bytes:bytes.length,generation_model:IMAGE_MODEL,aspect_ratio:aspectRatio,review_required:true}});
   await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{storage_path:path,mime_type:mime,size_bytes:bytes.length},completed_at:new Date().toISOString()});
   await audit(userId,"creative.image.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,model:IMAGE_MODEL});
   return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,preview_url:await signedUrl(path)},job_id:job.id,message:"Image generated and saved privately. Review it before use."};
@@ -464,7 +465,9 @@ exports.handler=async event=>{
   if(action==="generate_image"){
    const prompt=clean(body.prompt,5000);if(prompt.length<20)return json(400,{error:"Image prompt must be at least 20 characters."});
    const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
-   const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type);
+   const aspectRatio=body.aspect_ratio===undefined||body.aspect_ratio===""?"1:1":clean(body.aspect_ratio,16);
+   if(!IMAGE_ASPECT_RATIOS.has(aspectRatio))return json(400,{error:"Unsupported aspect ratio. Use 1:1, 4:5, 9:16, or 16:9."});
+   const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    return json(201,result);
   }
   if(action==="create_video_plan"){
