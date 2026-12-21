@@ -1,40 +1,96 @@
 -- =============================================================================
 -- PROPOSAL ONLY — DO NOT APPLY AUTOMATICALLY.
--- Status: Draft SQL proposal prepared for review. NOT applied to production or
---         test Supabase databases, and intentionally placed outside
---         supabase/migrations/.
+-- Status: Draft SQL proposal for review. NOT applied to production or test
+--         Supabase databases. Intentionally kept outside supabase/migrations/
+--         so it cannot be picked up by a migration run by accident.
+-- Revision: 2026-12-21 (after fbe37a9). Replaces the earlier draft.
 --
--- Purpose:
---   1. Durable cross-instance dispatch slot / lease deduplication for scheduled
---      workers that do not already claim rows from a queue table (specifically
---      meta-token-refresh and social-token-refresh, where rotating refresh
---      tokens such as X/TikTok could conflict if two cold-start Lambda
---      instances ran the same scheduled slot concurrently).
---   2. Database-level UNIQUE constraint backstopping video-batch-worker's
---      application-level scene idempotency_key check.
---   3. Optional stale-lease recovery column & index for agent_runs so crashed
---      running rows can be reconciled safely.
+-- Problem (token refresh duplicates):
+--   meta-token-refresh and social-token-refresh read social_accounts rows and
+--   PATCH them by id only. There is no claim, lease, or compare-and-swap.
+--   The same account can also be refreshed at publish time by
+--   ensureFreshAccountCredentials() (marketing-publish-worker) and by
+--   social-account-manager. The dispatcher next_run slot map is in-memory only,
+--   so it does not protect across instances or across these other callers.
+--
+--   Local mock simulation (rotating X refresh token, two concurrent
+--   social-token-refresh runs): 2 provider calls; the second call reused the
+--   already-rotated refresh token, got invalid_grant, and wrote
+--   status = 'reauthorization_required' over the successful refresh.
+--   Result: a healthy account is marked as needing reconnection.
+--
+-- Existing DB mechanisms reviewed (from supabase/migrations, code only):
+--   - aivanta_claim_agent_run(): FOR UPDATE SKIP LOCKED on agent_runs.
+--   - aivanta_claim_marketing_publications(): lease_token + lease_expires_at.
+--   - aivanta_claim_social_publication(): claim for social publications.
+--   - video_generation_batches: conditional PATCH (status=eq.queued) claim and
+--     status/next_index compare-and-swap.
+--   - social_accounts: no lease/lock column and no claim function. Its
+--     updated_at and ciphertext columns could support compare-and-swap, but a
+--     CAS only on the final write happens AFTER the provider call, so it cannot
+--     stop the second provider call or the invalid_grant -> reauth overwrite.
+--     Reusing status='expiring' or last_error_code as a lock would change the
+--     meaning of user-visible fields and strand rows after a crash. Not
+--     recommended.
+--   Conclusion: no existing mechanism protects token refresh across instances.
+--   A per-account lease is proposed below.
+--
+-- Design:
+--   - Per-account lease (not per schedule slot), so scheduled refresh and
+--     publish-time refresh of the same account exclude each other.
+--   - lease_token fences the final write: only the current lease owner may
+--     store new tokens or mark reauthorization_required.
+--   - Expired leases can be reclaimed (crashed invocation recovery).
+--   - Before writing reauthorization_required after invalid_grant, the worker
+--     must re-read the row; if the ciphertext changed since it was read, another
+--     writer already refreshed it and the error must be ignored.
 -- =============================================================================
 
--- 1. Cross-instance scheduled dispatch slot & lease table
-create table if not exists public.scheduled_dispatch_leases (
-  worker_name text not null,
-  slot_key text not null,
-  status text not null default 'running' check (status in ('running', 'completed', 'failed')),
-  lease_expires_at timestamptz not null,
-  started_at timestamptz not null default now(),
-  finished_at timestamptz,
-  primary key (worker_name, slot_key)
-);
+-- 1. Per-account refresh lease columns on social_accounts
+alter table public.social_accounts
+  add column if not exists refresh_lease_token uuid,
+  add column if not exists refresh_lease_expires_at timestamptz;
 
-alter table public.scheduled_dispatch_leases enable row level security;
-revoke all on public.scheduled_dispatch_leases from public, anon, authenticated;
-grant all on public.scheduled_dispatch_leases to service_role;
+create index if not exists social_accounts_refresh_lease_idx
+  on public.social_accounts (refresh_lease_expires_at)
+  where refresh_lease_token is not null;
 
-create or replace function public.aivanta_acquire_dispatch_slot(
-  p_worker_name text,
-  p_slot_key text,
+-- 2. Atomic claim: returns the lease token, or NULL if another writer holds it.
+create or replace function public.aivanta_claim_account_refresh(
+  p_account_id uuid,
   p_lease_seconds integer default 60
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_token uuid := gen_random_uuid();
+  v_until timestamptz := now() + make_interval(secs => greatest(10, least(coalesce(p_lease_seconds, 60), 300)));
+  v_rows integer := 0;
+begin
+  update public.social_accounts
+     set refresh_lease_token = v_token,
+         refresh_lease_expires_at = v_until
+   where id = p_account_id
+     and status = 'connected'
+     and (refresh_lease_token is null or refresh_lease_expires_at < now());
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    return null;
+  end if;
+  return v_token;
+end;
+$$;
+
+revoke all on function public.aivanta_claim_account_refresh(uuid, integer) from public, anon, authenticated;
+grant execute on function public.aivanta_claim_account_refresh(uuid, integer) to service_role;
+
+-- 3. Release (only by the lease owner). Workers call this in finally.
+create or replace function public.aivanta_release_account_refresh(
+  p_account_id uuid,
+  p_lease_token uuid
 )
 returns boolean
 language plpgsql
@@ -42,35 +98,48 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_now timestamptz := now();
-  v_until timestamptz := v_now + make_interval(secs => greatest(10, least(coalesce(p_lease_seconds, 60), 600)));
-  v_claimed boolean := false;
+  v_rows integer := 0;
 begin
-  insert into public.scheduled_dispatch_leases (worker_name, slot_key, status, lease_expires_at, started_at)
-  values (p_worker_name, p_slot_key, 'running', v_until, v_now)
-  on conflict (worker_name, slot_key) do update
-    set status = 'running',
-        lease_expires_at = v_until,
-        started_at = v_now,
-        finished_at = null
-    where public.scheduled_dispatch_leases.status = 'failed'
-       or (public.scheduled_dispatch_leases.status = 'running'
-           and public.scheduled_dispatch_leases.lease_expires_at < v_now);
-
-  get diagnostics v_claimed = row_count;
-  return v_claimed;
+  update public.social_accounts
+     set refresh_lease_token = null,
+         refresh_lease_expires_at = null
+   where id = p_account_id
+     and refresh_lease_token = p_lease_token;
+  get diagnostics v_rows = row_count;
+  return v_rows > 0;
 end;
 $$;
 
-revoke all on function public.aivanta_acquire_dispatch_slot(text, text, integer) from public, anon, authenticated;
-grant execute on function public.aivanta_acquire_dispatch_slot(text, text, integer) to service_role;
+revoke all on function public.aivanta_release_account_refresh(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.aivanta_release_account_refresh(uuid, uuid) to service_role;
 
--- 2. Database-level unique backstop for video-batch-worker scene idempotency_key
+-- 4. Required worker changes (application code, not part of this SQL):
+--    a. Before calling the provider: token := rpc aivanta_claim_account_refresh(id).
+--       If token is NULL, skip this account (another writer is refreshing it).
+--    b. Store refreshed tokens with a fenced PATCH:
+--         PATCH social_accounts?id=eq.<id>&refresh_lease_token=eq.<token>
+--       If 0 rows are returned, the lease was lost; do not overwrite.
+--    c. On invalid_grant / invalid_token: re-read the row. Mark
+--       reauthorization_required only if the stored ciphertext is unchanged
+--       since the read AND the lease is still held (same fenced PATCH).
+--    d. Release the lease in finally via aivanta_release_account_refresh.
+--    e. Apply the same claim in meta-token-refresh, social-token-refresh,
+--       ensureFreshAccountCredentials(), and social-account-manager refresh.
+--
+--    Note: claiming updates the row but does not change updated_at in this
+--    proposal, so updated_at keeps meaning "credentials changed".
+
+-- 5. Earlier draft items kept for reference (unchanged intent):
+--    Database-level unique backstop for video-batch-worker scene idempotency_key.
+--    Review existing duplicates before creating this index; it fails if any exist.
 create unique index if not exists creative_generation_jobs_client_idempotency_uniq
   on public.creative_generation_jobs (client_id, idempotency_key)
   where idempotency_key is not null;
 
--- 3. Optional stale-lease column for agent_runs (reconcile crashed running rows)
+--    Optional stale-lease column for agent_runs (crashed running rows).
+--    aivanta_claim_agent_run() already uses FOR UPDATE SKIP LOCKED, which stops
+--    two instances claiming the same queued row; this column only helps recover
+--    rows left in 'running' by a crashed worker.
 alter table public.agent_runs
   add column if not exists lease_expires_at timestamptz;
 
