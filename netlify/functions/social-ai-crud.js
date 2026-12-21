@@ -9,6 +9,42 @@ function isSocialMediaAsset(row) {
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { isTokenExpired, isTokenExpiringSoon } = require("./_shared/oauth-token-refresh");
+const { BUCKET } = require("./_shared/creative-media");
+
+// Stored social media lives under "<client_id>/social-media/...". Only delete paths inside that folder.
+// Strict allowlist for stored social media deletes. Upload writes exactly
+// "<client_id>/social-media/<uuid>.<ext>", so anything else is unsafe or ambiguous:
+// percent-encoding (%2e, %252e, %2f), dot segments, extra folders, backslashes.
+// Such a path is rejected and nothing is deleted.
+function isStrictSocialStoragePath(clientId, path) {
+  const value = String(path || "");
+  const prefix = String(clientId) + "/social-media/";
+  if (!value.startsWith(prefix)) return false;
+  const name = value.slice(prefix.length);
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9]+)?$/.test(name);
+}
+
+function safeSocialStoragePath(clientId, path) {
+  const value = String(path || "");
+  if (!value || value.includes("..") || value.startsWith("/") || /[\\\u0000-\u001f?#]/.test(value)) return false;
+  return value.startsWith(String(clientId) + "/social-media/");
+}
+
+async function deleteStoredSocialFile(storagePath) {
+  const base = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !key || !storagePath) return false;
+  const encoded = storagePath.split("/").map(encodeURIComponent).join("/");
+  try {
+    const response = await fetch(base + "/storage/v1/object/" + BUCKET + "/" + encoded, {
+      method: "DELETE",
+      headers: { apikey: key, Authorization: "Bearer " + key }
+    });
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
+}
 
 const CONTENT_TYPES = new Set(["post", "story", "reel", "short", "video", "carousel", "article"]);
 const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
@@ -697,10 +733,19 @@ exports.handler = async (event) => {
           message: "Approval required: confirm deletion of this media asset before it is removed."
         });
       }
+      // Reject unsafe or ambiguous stored paths before deleting the row, so nothing is half-deleted.
+      if (existing.storage_path && !isStrictSocialStoragePath(clientId, existing.storage_path)) {
+        return json(409, { error: "Stored file path is not a recognized social media file. Nothing was deleted.", code: "UNSAFE_STORAGE_PATH" });
+      }
       await rest("brand_assets?id=eq." + encodeURIComponent(assetId) + "&client_id=eq." + encodeURIComponent(clientId), {
         method: "DELETE",
         prefer: "return=minimal"
       });
+      // Remove the stored file too, as the media manager delete already does. Linked media has no stored file.
+      let storageDeleted = null;
+      if (existing.storage_path) {
+        storageDeleted = await deleteStoredSocialFile(existing.storage_path);
+      }
       await audit(user.id, "marketing.ai_crud.media_deleted", "brand_asset", assetId, { client_id: clientId, confirmed: true });
       return json(200, { ok: true, requires_approval: false, deleted: true, asset_id: assetId, message: "Confirmed media asset deleted." });
     }

@@ -29,6 +29,36 @@ function clean(value, max = 500) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
 }
 
+function refersToAsset(item, assetId) {
+  return Boolean(item && (item.asset_id === assetId || item.social_asset_id === assetId));
+}
+
+// Checks the file bytes against the declared MIME type, so a renamed or mislabeled file is rejected.
+function contentMatchesMime(buffer, mimeType) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false;
+  if (mimeType === "image/png") return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mimeType === "image/jpeg") return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (mimeType === "image/webp") return buffer.toString("latin1", 0, 4) === "RIFF" && buffer.toString("latin1", 8, 12) === "WEBP";
+  if (mimeType === "video/mp4") return buffer.toString("latin1", 4, 8) === "ftyp";
+  return false;
+}
+
+// Strict allowlist for stored social media deletes. Upload writes exactly
+// "<client_id>/social-media/<uuid>.<ext>", so anything else is unsafe or ambiguous:
+// percent-encoding (%2e, %252e, %2f), dot segments, extra folders, backslashes.
+// Such a path is rejected and nothing is deleted.
+function isStrictSocialStoragePath(clientId, path) {
+  const value = String(path || "");
+  const prefix = String(clientId) + "/social-media/";
+  if (!value.startsWith(prefix)) return false;
+  const name = value.slice(prefix.length);
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9]+)?$/.test(name);
+}
+
+function safeSocialStoragePath(clientId, path) {
+  return safeStoragePath(clientId, path) && String(path).startsWith(String(clientId) + "/social-media/");
+}
+
 function safeStoragePath(clientId, path) {
   const value = String(path || "");
   if (!value || value.includes("..") || value.startsWith("/") || /[\\\u0000-\u001f?#]/.test(value)) return false;
@@ -106,10 +136,14 @@ async function attachAssetToDraft(clientId, postId, asset, mediaType, mimeType) 
     throw Object.assign(new Error("Editable pending draft not found for this client."), { status: 404 });
   }
   const existing = Array.isArray(draft.media) ? draft.media : [];
+  // Stored uploads are resolved by the publish worker through their brand_assets id.
+  // Linked media has no stored file, so it is attached as a plain URL item: an asset_id
+  // would make the worker treat it as a Creative Studio file and fail ("no stored media file").
+  // social_asset_id keeps detach/delete able to find the link.
   const nextRef = asset.storage_path
     ? { source: "creative_studio", asset_id: asset.id, type: mediaType, mime_type: mimeType, title: asset.title || null }
-    : { source: "social_media_url", asset_id: asset.id, type: mediaType, mime_type: mimeType, url: asset.public_url, title: asset.title || null };
-  const filtered = existing.filter(item => item?.asset_id !== asset.id);
+    : { source: "social_media_url", social_asset_id: asset.id, type: mediaType, mime_type: mimeType, url: asset.public_url, title: asset.title || null };
+  const filtered = existing.filter(item => !refersToAsset(item, asset.id));
   const nextMedia = [...filtered, nextRef].slice(0, 10);
   await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId), {
     method: "PATCH",
@@ -128,7 +162,7 @@ async function detachAssetFromDraft(clientId, postId, assetId) {
     throw Object.assign(new Error("Editable pending draft not found for this client."), { status: 404 });
   }
   const existing = Array.isArray(draft.media) ? draft.media : [];
-  const nextMedia = existing.filter(item => item?.asset_id !== assetId);
+  const nextMedia = existing.filter(item => !refersToAsset(item, assetId));
   await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId), {
     method: "PATCH",
     body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
@@ -225,6 +259,9 @@ exports.handler = async (event) => {
         const buffer = Buffer.from(stripped, "base64");
         if (!buffer.length || buffer.length > MAX_UPLOAD_BYTES) {
           return json(400, { error: "Uploaded file must be non-empty and under 10 MB." });
+        }
+        if (!contentMatchesMime(buffer, mimeType)) {
+          return json(400, { error: "Uploaded file content does not match the declared type (" + mimeType + ")." });
         }
         storagePath = clientId + "/social-media/" + crypto.randomUUID() + "." + mimeInfo.ext;
         await uploadToStorage(storagePath, buffer, mimeType);
@@ -386,15 +423,19 @@ exports.handler = async (event) => {
       const existing = rows?.[0];
       if (!existing || !isSocialMediaAsset(existing)) return json(404, { error: "Media asset not found for this client." });
 
-      if (existing.storage_path && safeStoragePath(clientId, existing.storage_path)) {
+      // Only delete files inside this client's social-media folder, same rule as the AI delete.
+      if (existing.storage_path && !isStrictSocialStoragePath(clientId, existing.storage_path)) {
+        return json(409, { error: "Stored file path is not a recognized social media file. Nothing was deleted.", code: "UNSAFE_STORAGE_PATH" });
+      }
+      if (existing.storage_path) {
         await deleteFromStorage(existing.storage_path);
       }
 
       const drafts = await rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
         "&status=eq.draft&approval_status=eq.pending&select=id,media&limit=100").catch(() => []);
       for (const draft of drafts || []) {
-        if (Array.isArray(draft.media) && draft.media.some(item => item?.asset_id === assetId)) {
-          const nextMedia = draft.media.filter(item => item?.asset_id !== assetId);
+        if (Array.isArray(draft.media) && draft.media.some(item => refersToAsset(item, assetId))) {
+          const nextMedia = draft.media.filter(item => !refersToAsset(item, assetId));
           await rest("marketing_posts?id=eq." + encodeURIComponent(draft.id) + "&client_id=eq." + encodeURIComponent(clientId), {
             method: "PATCH",
             body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
