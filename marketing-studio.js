@@ -339,11 +339,12 @@
 
   function renderAnalytics(data) {
     const m = data.metrics || {};
-    const fmt = value => Number(value || 0).toLocaleString();
+    const fmt = value => typeof value === "string" ? value : Number(value || 0).toLocaleString();
+    const completionPct = Number(m.delivery_completion_rate || 0);
     const kpis = [
       ["Posts created", m.posts_created], ["Published destinations", m.destinations_published],
       ["Queued destinations", m.destinations_queued], ["Failed deliveries", m.destinations_failed],
-      ["Needs review", m.destinations_needing_review], ["Delivery completion", (m.delivery_completion_rate || 0) + "%"],
+      ["Needs review", m.destinations_needing_review], ["Delivery completion", (Number.isFinite(completionPct) ? completionPct : 0).toLocaleString() + "%"],
       ["Drafts", m.drafts], ["Awaiting approval", m.awaiting_approval]
     ];
     $("analytics-kpis").innerHTML = kpis.map(([label, value]) => '<article class="analytics-kpi"><small>' + esc(label) + '</small><b>' + esc(fmt(value)) + '</b></article>').join("");
