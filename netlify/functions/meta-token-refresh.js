@@ -14,7 +14,6 @@ function encrypt(value) {
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
 }
 
-exports.config = { schedule: "17 4 * * *" };
 exports.handler = async () => {
   const rows = await rest("social_accounts?platform=eq.instagram&status=eq.connected&auth_method=eq.oauth&select=id,client_id,external_account_id,access_token_ciphertext,token_expires_at&limit=500");
   const results = { checked: 0, refreshed: 0, skipped: 0, failed: 0 };

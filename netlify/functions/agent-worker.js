@@ -2,8 +2,6 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { withWorkerAuth } = require("./_shared/internal-trigger-auth");
 const { rest } = require("./_shared/aivanta");
 
-exports.config = { schedule: "*/5 * * * *" };
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function updateRun(id, patch) {

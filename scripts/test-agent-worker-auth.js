@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { signInternalTrigger, resetTriggerStateForTests } = require("../netlify/functions/_shared/internal-trigger-auth");
 
 const SECRET = "test-internal-worker-secret-value-do-not-leak";
@@ -12,10 +13,10 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key-do-not-leak";
 process.env.AIVANTA_INTERNAL_TRIGGER_SECRET = SECRET;
 process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
 
-
 const WORKER_NAME = "agent-worker";
+const CRON_NAME = "cron-" + WORKER_NAME;
 const EXPECTED_SCHEDULE = "*/5 * * * *";
-const worker = require("../netlify/functions/agent-worker");
+const worker = require("../netlify/functions/" + WORKER_NAME);
 
 async function main() {
   resetTriggerStateForTests();
@@ -28,7 +29,7 @@ async function main() {
   console.log = (...args) => { logged.push(args.map(String).join(" ")); };
   console.error = (...args) => { logged.push(args.map(String).join(" ")); };
 
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async () => {
     fetchCalls++;
     if (holdNextFetch) {
       holdNextFetch = false;
@@ -49,108 +50,93 @@ async function main() {
     assert.equal(rGet.statusCode, 405);
     assert.equal(fetchCalls, 0);
 
-    // 2. Unsigned POST with no trigger headers is the platform scheduled path and
-    //    must NOT be rejected by code (Netlify scheduled runs carry no signature).
-    //    External HTTP is kept out by the registered netlify.toml schedule, which
-    //    Netlify documents blocks URL invocation (not verified on this site).
+    // 2. Unsigned POST rejected before DB access (zero unsigned HTTP bypass)
     const rPost = await worker.handler({ httpMethod: "POST", headers: {}, body: "" }, {});
-    assert.equal(rPost.statusCode, 200);
-    assert.ok(fetchCalls >= 1);
+    assert.equal(rPost.statusCode, 401);
+    assert.equal(fetchCalls, 0);
 
-    // 3. Schedule-shaped headers are forgeable and are not treated as proof either
-    //    way: behaviour is identical to any unsigned POST (platform path).
-    const rSpoof = await worker.handler({
+    // 3. Forged x-nf-event: schedule with client IP rejected
+    const rSpoofWithIp = await worker.handler({
       httpMethod: "POST",
       headers: { "x-nf-event": "schedule", "x-forwarded-for": "203.0.113.10" },
       body: JSON.stringify({ next_run: "2026-12-21T12:00:00Z" })
     }, {});
-    assert.equal(rSpoof.statusCode, 200);
+    assert.equal(rSpoofWithIp.statusCode, 401);
+    assert.equal(fetchCalls, 0);
 
-    // 4. Tampered HMAC signature rejected (does not fall through to scheduled path)
-    const callsBeforeBadSig = fetchCalls;
-    const validSigned = signInternalTrigger("", { target: "agent-worker" });
+    // 4. Forged x-nf-event: schedule WITHOUT client IP headers also rejected
+    const rSpoofNoIp = await worker.handler({
+      httpMethod: "POST",
+      headers: { "x-nf-event": "schedule" },
+      body: JSON.stringify({ next_run: "2026-12-21T12:05:00Z" })
+    }, {});
+    assert.equal(rSpoofNoIp.statusCode, 401);
+    assert.equal(fetchCalls, 0);
+
+    // 5. Partial trigger headers rejected
+    const rPartial = await worker.handler({
+      httpMethod: "POST",
+      headers: { "x-aivanta-trigger-timestamp": String(Date.now()) },
+      body: ""
+    }, {});
+    assert.equal(rPartial.statusCode, 401);
+    assert.equal(fetchCalls, 0);
+
+    // 6. Tampered HMAC signature rejected
+    const validSigned = signInternalTrigger("", { target: WORKER_NAME });
     const rBadSig = await worker.handler({
       httpMethod: "POST",
       headers: { ...validSigned, "X-Aivanta-Trigger-Signature": "0".repeat(64) },
       body: ""
     }, {});
     assert.equal(rBadSig.statusCode, 401);
-    assert.equal(fetchCalls, callsBeforeBadSig);
+    assert.equal(fetchCalls, 0);
 
-    // 5. Cross-worker domain-separated signature rejected
+    // 7. Cross-worker domain-separated signature rejected
     const otherTarget = signInternalTrigger("", { target: "other-worker" });
     const rWrongTarget = await worker.handler({ httpMethod: "POST", headers: otherTarget, body: "" }, {});
     assert.equal(rWrongTarget.statusCode, 401);
-    assert.equal(fetchCalls, callsBeforeBadSig);
+    assert.equal(fetchCalls, 0);
 
-    // 6. Expired timestamp rejected
-    const expired = signInternalTrigger("", { target: "agent-worker", nowMs: Date.now() - 10 * 60 * 1000 });
+    // 8. Expired timestamp rejected
+    const expired = signInternalTrigger("", { target: WORKER_NAME, nowMs: Date.now() - 10 * 60 * 1000 });
     const rExpired = await worker.handler({ httpMethod: "POST", headers: expired, body: "" }, {});
     assert.equal(rExpired.statusCode, 401);
-    assert.equal(fetchCalls, callsBeforeBadSig);
+    assert.equal(fetchCalls, 0);
 
-    // 7. Valid signed server-to-server POST succeeds
+    // 9. Valid signed server-to-server POST succeeds
     const rSignedOk = await worker.handler({ httpMethod: "POST", headers: validSigned, body: "" }, {});
     assert.equal(rSignedOk.statusCode, 200);
     assert.ok(fetchCalls >= 1);
 
-    // 8. Replay of the same signed request is rejected (409)
+    // 10. Replay of the same signed request is rejected (409)
     const callsBeforeReplay = fetchCalls;
     const rReplay = await worker.handler({ httpMethod: "POST", headers: validSigned, body: "" }, {});
     assert.equal(rReplay.statusCode, 409);
     assert.equal(fetchCalls, callsBeforeReplay);
 
-    // 9. Netlify scheduled invocation shape (POST, x-nf-event: schedule, next_run
-    //    body, no client-IP headers, no signature) is accepted and runs the worker.
-    const schedEvent = {
-      httpMethod: "POST",
-      headers: { "x-nf-event": "schedule" },
-      body: JSON.stringify({ next_run: "2026-12-21T12:05:00Z" })
-    };
-    const callsBeforeSched = fetchCalls;
-    const rSchedUnsigned = await worker.handler(schedEvent, {});
-    assert.equal(rSchedUnsigned.statusCode, 200);
-    assert.ok(fetchCalls > callsBeforeSched);
+    // 11. Dedicated Netlify v2 scheduled dispatcher (cron-*.mjs) signs internally
+    //     and runs the worker through the real HMAC gate.
+    const cronPath = path.join(__dirname, "..", "netlify", "functions", CRON_NAME + ".mjs");
+    const cronMod = await import(pathToFileURL(cronPath).href);
+    assert.equal(cronMod.config && cronMod.config.schedule, EXPECTED_SCHEDULE);
+    assert.equal(typeof cronMod.default, "function");
+    const callsBeforeCron = fetchCalls;
+    const rCron = await cronMod.default(new Request("https://internal.netlify/schedule", { method: "POST" }), {});
+    assert.equal(rCron.status, 200);
+    assert.ok(fetchCalls > callsBeforeCron);
 
-    // 10. The same schedule-shaped POST with an invalid signature is rejected
-    const callsAfterSched = fetchCalls;
-    const rSchedBadSig = await worker.handler({
-      ...schedEvent,
-      headers: {
-        ...schedEvent.headers,
-        ...signInternalTrigger("", { target: "agent-worker" }),
-        "X-Aivanta-Trigger-Signature": "0".repeat(64)
-      }
-    }, {});
-    assert.equal(rSchedBadSig.statusCode, 401);
-    assert.equal(fetchCalls, callsAfterSched);
-
-    // 10b. The same schedule-shaped POST WITH a valid internal signature succeeds
-    const rSchedSigned = await worker.handler({
-      ...schedEvent,
-      headers: { ...schedEvent.headers, ...signInternalTrigger("", { target: "agent-worker" }) }
-    }, {});
-    assert.equal(rSchedSigned.statusCode, 200);
-    assert.ok(fetchCalls > callsBeforeSched);
-
-    // 10c. A request presenting only some/invalid internal trigger headers is
-    //      rejected; it never falls through to the unsigned scheduled path.
-    const callsBeforePartial = fetchCalls;
-    const rPartial = await worker.handler({ httpMethod: "POST", headers: { "x-aivanta-trigger-timestamp": String(Date.now()) }, body: "" }, {});
-    assert.equal(rPartial.statusCode, 401);
-    assert.equal(fetchCalls, callsBeforePartial);
-
-    // 11. Overlapping concurrent invocation is rejected (409)
+    // 12. Overlapping concurrent invocation is rejected (409)
     holdNextFetch = true;
     const p1 = worker.handler({
       httpMethod: "POST",
-      headers: signInternalTrigger("", { target: "agent-worker" }),
+      headers: signInternalTrigger("", { target: WORKER_NAME }),
       body: ""
     }, {});
     await new Promise((r) => setImmediate(r));
     const rConcurrent = await worker.handler({
       httpMethod: "POST",
-      headers: signInternalTrigger("", { target: "agent-worker" }),
+      headers: signInternalTrigger("", { target: WORKER_NAME }),
       body: ""
     }, {});
     assert.equal(rConcurrent.statusCode, 409);
@@ -158,23 +144,25 @@ async function main() {
     const r1 = await p1;
     assert.equal(r1.statusCode, 200);
 
-    // 11b. netlify.toml registers this worker's schedule (platform-level URL block),
-    //      and no redirect/rewrite exposes the worker under another path.
+    // 13. netlify.toml registers cron-<worker> schedule, worker itself has no duplicate
+    //     exports.config schedule, no redirect exposes worker or cron dispatcher,
+    //     and background upload stays unscheduled.
     const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
-    const section = toml.split('[functions."' + WORKER_NAME + '"]').slice(1)[0] || "";
+    const section = toml.split('[functions."' + CRON_NAME + '"]').slice(1)[0] || "";
     const schedMatch = section.split(/\n\s*\[/)[0].match(/schedule\s*=\s*"([^"]+)"/);
-    assert.ok(schedMatch, "netlify.toml must declare a schedule for " + WORKER_NAME);
+    assert.ok(schedMatch, "netlify.toml must declare a schedule for " + CRON_NAME);
     assert.equal(schedMatch[1], EXPECTED_SCHEDULE);
-    assert.equal(worker.config && worker.config.schedule, EXPECTED_SCHEDULE);
+    assert.equal(worker.config, undefined, WORKER_NAME + " should not declare duplicate v1 exports.config schedule");
     const redirectTargets = toml.split("\n").filter((line) => /^\s*(from|to)\s*=/.test(line));
     assert.ok(redirectTargets.length > 0);
     for (const line of redirectTargets) {
       assert.ok(!line.includes(WORKER_NAME), "no redirect may target " + WORKER_NAME + ": " + line.trim());
+      assert.ok(!line.includes(CRON_NAME), "no redirect may target " + CRON_NAME + ": " + line.trim());
     }
     assert.ok(!/youtube-private-test-upload-background"?\]/.test(toml), "background upload must stay unscheduled");
 
-    // 12. No secret or token leaked to logs or responses
-    const combined = logged.join("\n") + "\n" + JSON.stringify([rGet, rPost, rSpoof, rBadSig, rReplay, rSchedSigned]);
+    // 14. No secret or token leaked to logs or responses
+    const combined = logged.join("\n") + "\n" + JSON.stringify([rGet, rPost, rSpoofWithIp, rSpoofNoIp, rBadSig, rReplay]);
     assert.ok(!combined.includes(SECRET), "signing secret must never be logged or returned");
     assert.ok(!combined.includes(process.env.SUPABASE_SERVICE_ROLE_KEY), "service role key must never be logged or returned");
   } finally {
@@ -182,7 +170,7 @@ async function main() {
     console.error = origErr;
   }
 
-  console.log("PASS: agent-worker auth, schedule, replay & duplicate tests (14/14)");
+  console.log("PASS: " + WORKER_NAME + " strict HMAC auth, signed cron dispatcher, replay & lock tests (14/14)");
 }
 
 main().catch((err) => {

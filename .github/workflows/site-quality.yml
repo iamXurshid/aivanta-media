@@ -35,6 +35,8 @@ on:
       - "netlify/functions/video-batch-worker.js"
       - "netlify/functions/agent-worker.js"
       - "netlify/functions/_shared/internal-trigger-auth.js"
+      - "netlify/functions/_shared/internal-worker-dispatcher.js"
+      - "netlify/functions/cron-*.mjs"
       - "scripts/test-*-auth.js"
       - "netlify/functions/_shared/video-shots.js"
       - "scripts/test-video-shots.js"
@@ -159,6 +161,7 @@ jobs:
           node scripts/test-social-token-refresh-auth.js
           node scripts/test-video-batch-worker-auth.js
           node scripts/test-youtube-background-auth.js
+          node scripts/test-internal-worker-dispatcher.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js

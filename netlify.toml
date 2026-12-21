@@ -88,26 +88,21 @@
   status = 404
   force = true
 
-# Scheduled workers. Netlify documents that a scheduled function does not accept
-# incoming web requests and cannot be invoked by URL. That platform block has not
-# been verified for this site. These workers are CommonJS (exports.handler) Lambda-
-# compatibility functions whose in-code exports.config schedules were evidently not
-# registered (they were reachable by unauthenticated HTTP), so the schedule is
-# declared here. The worker code does not reject unsigned scheduled invocations
-# (Netlify scheduled runs carry no signature); it still rejects any request that
-# presents an invalid internal signature. No redirect or rewrite targets these
-# workers.
-[functions."agent-worker"]
+# Scheduled workers run through dedicated Netlify Functions v2 scheduled dispatchers
+# (cron-*.mjs) which sign an internal HMAC-SHA256 trigger and invoke the target
+# worker through its strict withWorkerAuth gate. All 6 HTTP worker endpoints
+# reject unsigned requests and forged x-nf-event headers with 401.
+[functions."cron-agent-worker"]
   schedule = "*/5 * * * *"
 
-[functions."marketing-publish-worker"]
+[functions."cron-marketing-publish-worker"]
   schedule = "* * * * *"
 
-[functions."meta-token-refresh"]
+[functions."cron-meta-token-refresh"]
   schedule = "17 4 * * *"
 
-[functions."social-token-refresh"]
+[functions."cron-social-token-refresh"]
   schedule = "31 5 * * *"
 
-[functions."video-batch-worker"]
+[functions."cron-video-batch-worker"]
   schedule = "*/2 * * * *"

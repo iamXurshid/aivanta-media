@@ -151,8 +151,6 @@ exports.handler=async()=>{
   return {statusCode:500,body:"Video batch worker failed."};
  }
 };
-exports.config={schedule:"*/2 * * * *"};
-
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
 exports.handler = withRuntimeGuard(withWorkerAuth("video-batch-worker", exports.handler));

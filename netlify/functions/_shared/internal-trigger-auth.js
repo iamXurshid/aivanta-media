@@ -113,7 +113,7 @@ function verifyInternalTrigger(event, payload = "", optionsOrNowMs) {
     return { ok: false, statusCode: 401, reason: "Unauthorized." };
   }
   if (checkReplay) {
-    const replayKey = `signed:${target}:${nonce}:${expectedHex}`;
+    const replayKey = `signed:${target}:${nonce}`;
     if (!checkAndRecordReplay(replayKey, MAX_SKEW_MS, nowMs)) {
       return { ok: false, statusCode: 409, reason: "Replay detected." };
     }
@@ -121,10 +121,13 @@ function verifyInternalTrigger(event, payload = "", optionsOrNowMs) {
   return { ok: true, mode: "signed", nonce };
 }
 
-// Used only by the 5 scheduled workers (agent-worker, marketing-publish-worker,
-// meta-token-refresh, social-token-refresh, video-batch-worker). The unscheduled
-// youtube-private-test-upload-background uses verifyInternalTrigger directly and
-// still requires a valid HMAC signature.
+// Strict worker authorization: ALL HTTP requests to worker endpoints MUST present
+// a valid HMAC-SHA256 internal trigger signature bound to workerName, timestamp,
+// nonce, and payload. Forged headers (including x-nf-event: schedule) and unsigned
+// POST requests are ALWAYS rejected with 401.
+// Scheduled execution enters through dedicated Netlify Functions v2 scheduled
+// dispatchers (cron-*.mjs), which sign an internal trigger via
+// internal-worker-dispatcher.js and invoke the worker through this same gate.
 function authorizeScheduledOrSignedWorker(workerName, event, options = {}) {
   const nowMs = typeof options.nowMs === "number" ? options.nowMs : Date.now();
   const allowDirectCall = options.allowDirectCall !== false;
@@ -141,20 +144,7 @@ function authorizeScheduledOrSignedWorker(workerName, event, options = {}) {
     return { ok: false, statusCode: 405, reason: "Method not allowed." };
   }
 
-  if (hasAnyTriggerHeader(event.headers)) {
-    return verifyInternalTrigger(event, payload, { target: workerName, nowMs });
-  }
-
-  // No internal trigger headers: this is the platform's scheduled invocation path.
-  // Netlify documents that a function with a registered schedule does not accept
-  // incoming web requests and cannot be invoked by URL, so once the netlify.toml
-  // [functions."<name>"] schedule is registered, external HTTP cannot reach these
-  // workers. That platform block is documented, NOT verified on this site.
-  // Schedule-shaped headers/bodies (x-nf-event, next_run, client-IP headers) are
-  // forgeable and are deliberately not inspected here.
-  // If internal trigger headers ARE present, they must carry a valid signature
-  // (checked above); an invalid signature never falls through to this path.
-  return { ok: true, mode: "scheduled" };
+  return verifyInternalTrigger(event, payload, { target: workerName, nowMs });
 }
 
 function acquireInFlightLock(key) {

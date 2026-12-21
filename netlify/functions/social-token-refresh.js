@@ -46,7 +46,6 @@ async function refreshAccount(row){
  await rest("social_accounts?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify(patch),prefer:"return=minimal"});
  return "refreshed";
 }
-exports.config={schedule:"31 5 * * *"};
 exports.handler=async()=>{
  const result={checked:0,refreshed:0,reauthorization_required:0,failed:0,skipped:0};
  try{
