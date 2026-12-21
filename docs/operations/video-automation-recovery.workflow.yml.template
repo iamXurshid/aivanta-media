@@ -1,0 +1,62 @@
+# TEMPLATE ONLY — NOT ACTIVE IN GITHUB ACTIONS.
+# Copy to .github/workflows/video-automation-recovery.yml ONLY after owner approval.
+name: AIVANTA Video Queue Recovery (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: "Maximum queued jobs to process in this manual run (start with 1)"
+        required: true
+        type: string
+        default: "1"
+      dry_run:
+        description: "Inspect queue without rendering or calling paid APIs"
+        required: true
+        type: boolean
+        default: true
+      allow_silent_voiceover_fallback:
+        description: "Allow rendering without ElevenLabs narration if ELEVENLABS_API_KEY is unset"
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: aivanta-video-recovery-manual
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  recover-video-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check video workers
+        run: |
+          node --check automation/video-pipeline.mjs
+          node --check automation/video-render-worker.mjs
+      - name: Install ffmpeg (non-dry-run only)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Dry-run notice
+        if: ${{ inputs.dry_run }}
+        run: echo "Dry-run enabled. No jobs were rendered and no paid APIs were called."
+      - name: Process bounded video batch
+        if: ${{ !inputs.dry_run }}
+        env:
+          VIDEO_MAX_JOBS: ${{ inputs.max_jobs }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          AIVANTA_VOICE_ID: ${{ secrets.AIVANTA_VOICE_ID }}
+          AIVANTA_ALLOW_SILENT_VOICEOVER_FALLBACK: ${{ inputs.allow_silent_voiceover_fallback }}
+        run: node automation/video-pipeline.mjs
