@@ -26,23 +26,45 @@
     .cta{padding:64px 24px;text-align:center;border:1px solid #9272ff44;border-radius:22px;background:radial-gradient(ellipse at 50% 0,#6d51c52b,transparent 70%),#12111c;margin-bottom:70px}.cta h2{font:600 38px "Space Grotesk";margin:0 0 12px}.cta p{color:var(--muted);margin:0 0 24px}footer{border-top:1px solid #ffffff12;padding:25px 0;color:#77768c;font-size:12px;display:flex;justify-content:space-between}
     @media(min-width:761px) and (max-width:940px){header{gap:12px}header nav{gap:10px;font-size:12px}header .actions{gap:6px}header .actions .btn{padding-left:12px;padding-right:12px;font-size:12px}}
     @media(max-width:760px){nav{display:none}.hero{padding:78px 0 58px}.hero h1{letter-spacing:-2.7px}.hero p{font-size:16px}.preview{margin-bottom:72px}.dash{grid-template-columns:1fr}.side{display:none}.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr}.flow{padding:26px}.stats{grid-template-columns:1fr 1fr}.stat:last-child{display:none}}
-    @media(max-width:480px){.wrap{width:min(100% - 28px,1160px)}header{height:70px}.actions .btn:first-child{display:none}.hero-cta{flex-direction:column;padding:0 24px}.grid,.steps{grid-template-columns:1fr}.tasklist{grid-template-columns:1fr}.dash-main{padding:14px}.cta h2{font-size:30px}footer{gap:10px;flex-direction:column}}
+    @media(max-width:480px){.wrap{width:min(100% - 28px,1160px)}header{height:70px}.hero-cta{flex-direction:column;padding:0 24px}.grid,.steps{grid-template-columns:1fr}.tasklist{grid-template-columns:1fr}.dash-main{padding:14px}.cta h2{font-size:30px}footer{gap:10px;flex-direction:column}}
   </style>
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/site-menu.css">
   <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+  <script src="/home.js" defer></script>
+  <script type="module" src="/three-scene.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="site-top">
   <header class="wrap">
     <a class="brand" href="/">AI<span>VANTA</span></a>
     <nav aria-label="Main navigation"><a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="/brand-strategy.html">Brand Strategy</a><a href="/brand-os.html">Brand OS</a><a href="/creative-studio.html">Creative Studio</a><a href="/marketing-studio.html">Publishing</a><a href="/agents.html">AI Agents</a></nav>
-    <div class="actions"><a class="btn" href="/marketing-connections.html">Sign in</a><a class="btn primary" href="/brand-os.html">Build your brand identity ↗</a></div>
+    <div class="actions"><a class="btn primary" href="/brand-os.html">Build your brand identity ↗</a></div>
   </header>
-  <main>
-    <section class="hero wrap">
+  </div>
+  <main id="main">
+    <section class="hero wrap hero-split">
+      <div class="hero-copy">
       <span class="eyebrow"><i class="dot"></i> Your AI-powered marketing team</span>
       <h1>The work of an agency.<br><em>Without agency prices.</em></h1>
       <p>Strategy, content, creative, scheduling, publishing and performance insights — one intelligent workspace for every business. Let AI handle the busywork while you stay in control.</p>
       <div class="hero-cta"><a class="btn primary" href="/brand-strategy.html">Start your brand strategy ↗</a><a class="btn" href="#platform">Explore the platform</a></div>
       <p class="micro">Built for solo founders, local businesses, creators and marketing agencies.</p>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="orb" id="hero-orb"><span class="orb-fallback"></span></div>
+        <div class="float-card fc1"><i>✦</i><span><b>Brand Strategy</b><small>7-day content plan</small></span></div>
+        <div class="float-card fc2"><i>◷</i><span><b>Scheduled</b><small>Instagram · YouTube · TikTok</small></span></div>
+        <div class="float-card fc3"><i>✓</i><span><b>Approved by you</b><small>Review before publishing</small></span></div>
+      </div>
+      <ul class="hero-points" aria-label="AIVANTA highlights">
+        <li><b>6</b><span>connected modules</span></li>
+        <li><b>7</b><span>social platforms supported</span></li>
+        <li><b>3</b><span>languages: Uzbek, Russian, English</span></li>
+        <li><b>100%</b><span>you approve before publishing</span></li>
+      </ul>
     </section>
     <section class="preview wrap" aria-label="AIVANTA workspace preview">
       <div class="preview-top"><span class="lights"><i></i><i></i><i></i></span><span>AIVANTA / MARKETING WORKSPACE</span><span>PRODUCT CONCEPT PREVIEW</span></div>
@@ -58,20 +80,65 @@
     <section class="features wrap" id="platform">
       <div class="section-title"><span class="eyebrow">ONE PLATFORM. THE WHOLE WORKFLOW.</span><h2>Everything your marketing needs.</h2><p>Replace disconnected tools and repetitive agency tasks with one AI-powered workflow.</p></div>
       <div class="grid">
-        <article class="feature"><div class="ico">✦</div><h3>AI marketing strategy</h3><p>Brand onboarding, audience research, positioning, campaign plans and weekly content strategies.</p></article>
-        <article class="feature"><div class="ico">✎</div><h3>Content studio</h3><p>Generate post copy, hooks, Reels scripts, captions, creative briefs and platform-specific variants.</p></article>
-        <article class="feature"><div class="ico">▧</div><h3>Creative production</h3><p>Generate branded images and campaign assets, then turn video briefs into timed scripts and storyboards.</p><a href="/creative-studio.html">Open Creative Studio ↗</a></article>
-        <article class="feature"><div class="ico">◷</div><h3>Content calendar</h3><p>Plan, review, approve and schedule content across connected social accounts.</p></article>
-        <article class="feature"><div class="ico">↗</div><h3>Multi-channel publishing</h3><p>Manage destinations from one place, with separate status and delivery history per channel.</p></article>
-        <article class="feature"><div class="ico">⌁</div><h3>Analytics & optimization</h3><p>Understand performance, learn what resonates and turn results into the next campaign.</p></article>
+        <article class="feature"><div class="ico">✦</div><h3>AI marketing strategy</h3><p>Brand onboarding, audience research, positioning, campaign plans and weekly content strategies.</p><a class="feature-link" href="/brand-strategy.html">Open Brand Strategy ↗</a></article>
+        <article class="feature"><div class="ico">◈</div><h3>Brand identity</h3><p>Brand profile, tone of voice, visual direction and brand book assets kept in one place.</p><a class="feature-link" href="/brand-os.html">Open Brand OS ↗</a></article>
+        <article class="feature"><div class="ico">▧</div><h3>Creative production</h3><p>Generate branded images and campaign assets, then turn video briefs into timed scripts and storyboards.</p><a class="feature-link" href="/creative-studio.html">Open Creative Studio ↗</a></article>
+        <article class="feature"><div class="ico">✎</div><h3>Content studio</h3><p>Generate post copy, hooks, Reels scripts, captions, creative briefs and platform-specific variants.</p><a class="feature-link" href="/marketing-studio.html">Open Marketing Studio ↗</a></article>
+        <article class="feature"><div class="ico">◷</div><h3>Content calendar</h3><p>Plan, review, approve and schedule content across connected social accounts.</p><a class="feature-link" href="/marketing-studio.html">Plan content ↗</a></article>
+        <article class="feature"><div class="ico">↗</div><h3>Multi-channel publishing</h3><p>Manage destinations from one place, with separate status and delivery history per channel.</p><a class="feature-link" href="/marketing-connections.html">Connect accounts ↗</a></article>
+        <article class="feature"><div class="ico">⌁</div><h3>Analytics & optimization</h3><p>Understand performance, learn what resonates and turn results into the next campaign.</p><a class="feature-link" href="/marketing-studio.html">See performance ↗</a></article>
+        <article class="feature"><div class="ico">✧</div><h3>AI agents</h3><p>Specialized agents for strategy, content, publishing and reporting that work as one team.</p><a class="feature-link" href="/agents.html">Meet the AI agents ↗</a></article>
+        <article class="feature"><div class="ico">◎</div><h3>Platform overview</h3><p>See how the AIVANTA modules fit together and check platform status.</p><a class="feature-link" href="/platform.html">View platform overview ↗</a></article>
       </div>
+    </section>
+    <section class="modules wrap" id="modules">
+      <div class="section-title"><span class="eyebrow">INSIDE AIVANTA</span><h2>One workspace, six connected modules.</h2><p>Each module does one job well, and they share the same brand, clients and content.</p></div>
+      <div class="module-list">
+        <a class="module" href="/brand-strategy.html"><span class="module-no">01</span><span class="module-body"><b>Brand Strategy</b><small>Audience research, positioning, campaign ideas and a practical content plan for your brand.</small></span><span class="module-go" aria-hidden="true">↗</span></a>
+        <a class="module" href="/brand-os.html"><span class="module-no">02</span><span class="module-body"><b>Brand OS</b><small>Your brand identity: profile, colors, tone of voice and logo concepts you can review and approve.</small></span><span class="module-go" aria-hidden="true">↗</span></a>
+        <a class="module" href="/creative-studio.html"><span class="module-no">03</span><span class="module-body"><b>Creative Studio</b><small>Branded images, campaign visuals, video scripts and storyboards ready for your drafts.</small></span><span class="module-go" aria-hidden="true">↗</span></a>
+        <a class="module" href="/marketing-studio.html"><span class="module-no">04</span><span class="module-body"><b>Marketing Studio</b><small>Drafts, approvals, content calendar, publishing queue and analytics in one dashboard.</small></span><span class="module-go" aria-hidden="true">↗</span></a>
+        <a class="module" href="/marketing-connections.html"><span class="module-no">05</span><span class="module-body"><b>Connections</b><small>Sign in, create your workspace and connect the social accounts you want to publish to.</small></span><span class="module-go" aria-hidden="true">↗</span></a>
+        <a class="module" href="/agents.html"><span class="module-no">06</span><span class="module-body"><b>AI Agents</b><small>Manage the AI agents that research, write, schedule and report for your brand.</small></span><span class="module-go" aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+    <section class="channels wrap" id="channels">
+      <div class="section-title"><span class="eyebrow">SOCIAL PLATFORMS</span><h2>Publish where your audience is.</h2><p>Connect accounts once and manage every destination from a single workspace.</p></div>
+      <ul class="channel-list">
+        <li><i>IG</i>Instagram</li><li><i>f</i>Facebook</li><li><i>▶</i>YouTube</li><li><i>♪</i>TikTok</li><li><i>in</i>LinkedIn</li><li><i>𝕏</i>X</li><li><i>@</i>Threads</li>
+      </ul>
     </section>
     <section class="flow wrap" id="how-it-works">
       <h2>From brief to growth. Automatically.</h2><p>Your AI team handles the repeatable work. You approve the important decisions.</p>
       <div class="steps"><div class="step"><strong>01 / ONBOARD</strong><b>Tell us about your brand</b><small>Business, audience, offer, tone and goals.</small></div><div class="step"><strong>02 / PLAN</strong><b>Build your strategy</b><small>AI creates campaigns and a practical content plan.</small></div><div class="step"><strong>03 / CREATE</strong><b>Produce and approve</b><small>Generate content and review before publishing.</small></div><div class="step"><strong>04 / IMPROVE</strong><b>Publish and learn</b><small>Track results and improve the next cycle.</small></div></div>
     </section>
-    <section class="cta wrap"><h2>Make professional marketing accessible.</h2><p>Your business deserves a full marketing team — not a full agency invoice.</p><a class="btn primary" href="/marketing-connections.html">Enter AIVANTA ↗</a></section>
+    <section class="audience wrap" id="for-whom">
+      <div class="section-title"><span class="eyebrow">WHO IT IS FOR</span><h2>Built for teams of every size.</h2></div>
+      <div class="aud-grid">
+        <article><h3>Solo founders</h3><p>Run marketing without hiring an agency or switching between many tools.</p></article>
+        <article><h3>Local businesses</h3><p>Keep a steady presence on social media with planned, on-brand posts.</p></article>
+        <article><h3>Creators</h3><p>Turn ideas into scripts, captions and visuals, then schedule them ahead of time.</p></article>
+        <article><h3>Marketing agencies</h3><p>Manage several clients in one workspace with shared brand context.</p></article>
+      </div>
+    </section>
+    <section class="faq wrap" id="faq">
+      <div class="section-title"><span class="eyebrow">FAQ</span><h2>Questions, answered.</h2></div>
+      <div class="faq-list">
+        <details><summary>Which languages does AIVANTA support?</summary><p>The interface is available in Uzbek, Russian and English. Use the language switcher in the menu to change it.</p></details>
+        <details><summary>Does AI publish without my approval?</summary><p>You choose the approval mode for each client. When approval is required, drafts wait for your review before they are published.</p></details>
+        <details><summary>Which social platforms can I connect?</summary><p>AIVANTA supports Instagram, Facebook, YouTube, TikTok, LinkedIn, X and Threads. Open Connections to see and manage your accounts.</p></details>
+        <details><summary>How do I get started?</summary><p>Create your workspace on the sign-in page, describe your brand, then start with Brand Strategy.</p></details>
+        <details><summary>Where is my data handled?</summary><p>Read the Privacy Policy and Terms to learn how AIVANTA handles your data.</p></details>
+      </div>
+    </section>
+    <section class="account-path wrap" id="your-account">
+      <div class="account-card" id="home-account">
+        <div class="account-copy"><span class="eyebrow">YOUR ACCOUNT</span><h2>Your account. Your connections.</h2><p>Each AIVANTA user signs in to their own workspace and connects their own social accounts. Other users cannot see your accounts.</p><p class="account-state" data-home-account-state>You are not signed in</p></div>
+        <div class="account-actions" data-home-account-actions><a class="btn primary" href="/marketing-connections.html">Sign in to connect your accounts</a><a class="btn" href="/marketing-connections.html">Create account</a></div>
+      </div>
+    </section>
+    <section class="cta wrap"><h2>Make professional marketing accessible.</h2><p>Your business deserves a full marketing team — not a full agency invoice.</p><div class="hero-cta"><a class="btn primary" href="/marketing-connections.html">Enter AIVANTA ↗</a><a class="btn" href="/brand-strategy.html">Start your brand strategy ↗</a></div></section>
   </main>
-  <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><span><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a href="/marketing-connections.html">Workspace sign in ↗</a></span></footer>
+  <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><nav class="footer-links" aria-label="Footer"><a href="/#platform">Platform</a><a href="/#faq">FAQ</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/marketing-connections.html">Workspace sign in ↗</a></nav></footer>
 </body>
 </html>

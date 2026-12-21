@@ -21,7 +21,8 @@ if (orb) {
         console.warn('AIVANTA 3D scene unavailable; CSS artwork remains visible.', error);
         return;
       }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+      const smallScreen = window.matchMedia('(max-width: 760px)').matches;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, smallScreen ? 1.25 : 1.8));
       renderer.setClearColor(0x000000, 0);
       scene = new THREE.Scene();
       camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
@@ -138,8 +139,16 @@ if (orb) {
   observer.observe(orb, { childList: true });
   mount();
   new ResizeObserver(() => mount()).observe(orb);
+  let onScreen = true;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && raf) cancelAnimationFrame(raf);
-    else if (!document.hidden && !reducedMotion) draw();
+    if (document.hidden && raf) { cancelAnimationFrame(raf); raf = 0; }
+    else if (!document.hidden && !reducedMotion && onScreen) draw();
   });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      onScreen = entries[0].isIntersecting;
+      if (!onScreen && raf) { cancelAnimationFrame(raf); raf = 0; }
+      else if (onScreen && !document.hidden && !reducedMotion && renderer) draw();
+    }, { threshold: 0.01 }).observe(orb);
+  }
 }
