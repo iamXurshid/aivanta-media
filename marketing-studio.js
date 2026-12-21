@@ -418,7 +418,7 @@
     renderAccounts();
     await loadCampaigns();
     await loadStrategyCalendar();
-    await Promise.all([loadPosts(), loadAnalytics(), loadCreativeAssets()]);
+    syncAiCrudAccountSelectors(); await Promise.all([loadPosts(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]);
   }
   async function boot() {
     const { data, error } = await db.auth.getSession();
@@ -491,7 +491,7 @@
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadCreativeAssets()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
@@ -590,6 +590,202 @@
       await loadPosts();
     } catch (error) { message("load-msg", error.message, true); }
     finally { button.disabled = false; }
+  });
+
+
+  let pendingAiAccountProposal = null;
+  let socialMediaAssets = [];
+
+  function syncAiCrudAccountSelectors() {
+    const cid = selectedClient()?.id;
+    const list = accounts.filter(a => a.client_id === cid);
+    if ($("ai-crud-account")) {
+      $("ai-crud-account").innerHTML = list.length
+        ? list.map(a => '<option value="' + esc(a.id) + '">' + esc(a.platform.toUpperCase() + " · " + (a.account_name || a.external_account_id)) + '</option>').join("")
+        : '<option value="">No connected accounts</option>';
+    }
+    if ($("sm-account")) {
+      $("sm-account").innerHTML = '<option value="">All client channels</option>' +
+        list.map(a => '<option value="' + esc(a.id) + '">' + esc(a.platform.toUpperCase() + " · " + (a.account_name || a.external_account_id)) + '</option>').join("");
+    }
+  }
+
+  async function loadSocialMedia() {
+    const client = selectedClient();
+    if (!client || !$("sm-list")) return;
+    try {
+      const data = await call("social-media-manager", "GET", null, "?client_id=" + encodeURIComponent(client.id));
+      socialMediaAssets = data.media || [];
+      $("sm-list").innerHTML = socialMediaAssets.length
+        ? socialMediaAssets.map(item =>
+            '<article class="account"><div><b>' + esc(item.title || "Untitled media") + '</b>' +
+            '<small>' + esc((item.platform || "client").toUpperCase()) + ' · ' + esc(item.media_type || "image") + ' · ' + esc(item.status || "approved") + '</small>' +
+            (item.caption ? '<small>' + esc(item.caption) + '</small>' : '') +
+            '</div><div class="row">' +
+            '<button type="button" class="secondary" data-sm-ai-update="' + esc(item.id) + '">AI improve ✦</button>' +
+            '<button type="button" class="danger" data-sm-delete="' + esc(item.id) + '">Delete</button>' +
+            '</div></article>'
+          ).join("")
+        : '<p class="empty">No media assets saved for this client yet.</p>';
+    } catch (error) {
+      $("sm-list").innerHTML = '<p class="msg error">' + esc(error.message) + '</p>';
+    }
+  }
+
+  if ($("social-media-refresh")) $("social-media-refresh").addEventListener("click", () => loadSocialMedia());
+
+  if ($("ai-crud-draft-form")) $("ai-crud-draft-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const client = selectedClient();
+    if (!client) return message("ai-crud-draft-msg", "Select a client first.", true);
+    const btn = $("ai-crud-draft-btn"); btn.disabled = true;
+    message("ai-crud-draft-msg", "Creating personalized AI draft…");
+    try {
+      const res = await call("social-ai-crud", "POST", {
+        action: "ai_create_draft",
+        client_id: client.id,
+        brief: $("ai-crud-brief").value.trim()
+      });
+      $("ai-crud-brief").value = "";
+      message("ai-crud-draft-msg", res.message || "AI draft created and saved.");
+      await loadPosts();
+    } catch (error) {
+      message("ai-crud-draft-msg", error.message, true);
+    } finally { btn.disabled = false; }
+  });
+
+  if ($("ai-crud-account-form")) $("ai-crud-account-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const client = selectedClient();
+    const accountId = $("ai-crud-account").value;
+    if (!client || !accountId) return message("ai-crud-account-msg", "Select a connected account first.", true);
+    const btn = $("ai-crud-account-propose"); btn.disabled = true;
+    message("ai-crud-account-msg", "Generating approval-gated proposal…");
+    try {
+      const res = await call("social-ai-crud", "POST", {
+        action: "ai_manage_account",
+        client_id: client.id,
+        account_id: accountId,
+        instruction: $("ai-crud-account-instruction").value.trim(),
+        confirmed: false
+      });
+      if (res.requires_approval && res.proposed_changes && Object.keys(res.proposed_changes).length) {
+        pendingAiAccountProposal = { client_id: client.id, account_id: accountId, changes: res.proposed_changes };
+        const box = $("ai-crud-account-proposal");
+        box.hidden = false;
+        box.innerHTML = '<div class="account"><div><b>Proposed changes (approval required)</b><small>' +
+          esc(Object.entries(res.proposed_changes).map(([k, v]) => k + ": " + String(v ?? "")).join(" · ")) +
+          '</small></div><div class="row"><button type="button" id="ai-crud-account-confirm">Confirm &amp; Apply</button><button type="button" id="ai-crud-account-cancel" class="secondary">Cancel</button></div></div>';
+        message("ai-crud-account-msg", res.message || "Review and confirm to apply.");
+      } else {
+        pendingAiAccountProposal = null;
+        $("ai-crud-account-proposal").hidden = true;
+        message("ai-crud-account-msg", res.message || "No changes proposed.");
+      }
+    } catch (error) {
+      message("ai-crud-account-msg", error.message, true);
+    } finally { btn.disabled = false; }
+  });
+
+  if ($("ai-crud-account-proposal")) $("ai-crud-account-proposal").addEventListener("click", async event => {
+    if (event.target.closest("#ai-crud-account-cancel")) {
+      pendingAiAccountProposal = null;
+      $("ai-crud-account-proposal").hidden = true;
+      message("ai-crud-account-msg", "Proposal cancelled.");
+      return;
+    }
+    const confirmBtn = event.target.closest("#ai-crud-account-confirm");
+    if (!confirmBtn || !pendingAiAccountProposal) return;
+    confirmBtn.disabled = true;
+    try {
+      const res = await call("social-ai-crud", "POST", {
+        action: "ai_manage_account",
+        client_id: pendingAiAccountProposal.client_id,
+        account_id: pendingAiAccountProposal.account_id,
+        changes: pendingAiAccountProposal.changes,
+        confirmed: true
+      });
+      pendingAiAccountProposal = null;
+      $("ai-crud-account-proposal").hidden = true;
+      $("ai-crud-account-instruction").value = "";
+      message("ai-crud-account-msg", res.message || "Account settings updated.");
+      await loadWorkspace();
+    } catch (error) {
+      message("ai-crud-account-msg", error.message, true);
+      confirmBtn.disabled = false;
+    }
+  });
+
+  if ($("social-media-form")) $("social-media-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const client = selectedClient();
+    if (!client) return message("sm-msg", "Select a client first.", true);
+    const btn = $("sm-submit"); btn.disabled = true;
+    message("sm-msg", "Saving media asset…");
+    try {
+      const fileInput = $("sm-file");
+      const file = fileInput?.files?.[0];
+      const payload = {
+        client_id: client.id,
+        social_account_id: $("sm-account").value || undefined,
+        title: $("sm-title").value.trim(),
+        alt_text: $("sm-alt").value.trim() || undefined,
+        caption: $("sm-caption").value.trim() || undefined
+      };
+      if (file) {
+        payload.mime_type = file.type;
+        payload.file_base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Could not read selected file."));
+          reader.readAsDataURL(file);
+        });
+      } else {
+        payload.media_url = $("sm-url").value.trim();
+      }
+      const res = await call("social-media-manager", "POST", payload);
+      $("sm-title").value = ""; $("sm-url").value = ""; $("sm-alt").value = ""; $("sm-caption").value = "";
+      if (fileInput) fileInput.value = "";
+      message("sm-msg", res.message || "Media saved.");
+      await loadSocialMedia();
+    } catch (error) {
+      message("sm-msg", error.message, true);
+    } finally { btn.disabled = false; }
+  });
+
+  if ($("sm-list")) $("sm-list").addEventListener("click", async event => {
+    const client = selectedClient(); if (!client) return;
+    const aiBtn = event.target.closest("[data-sm-ai-update]");
+    if (aiBtn) {
+      aiBtn.disabled = true;
+      message("sm-msg", "Updating media metadata with AI…");
+      try {
+        const res = await call("social-ai-crud", "POST", {
+          action: "ai_update_media",
+          client_id: client.id,
+          asset_id: aiBtn.dataset.smAiUpdate,
+          instruction: "Improve title, accessible alt text, and engaging caption in the client's brand voice."
+        });
+        message("sm-msg", res.message || "Media updated.");
+        await loadSocialMedia();
+      } catch (error) {
+        message("sm-msg", error.message, true);
+      } finally { aiBtn.disabled = false; }
+      return;
+    }
+    const delBtn = event.target.closest("[data-sm-delete]");
+    if (delBtn) {
+      if (!confirm("Delete this media asset permanently?")) return;
+      delBtn.disabled = true;
+      try {
+        await call("social-media-manager", "DELETE", { client_id: client.id, id: delBtn.dataset.smDelete });
+        message("sm-msg", "Media deleted.");
+        await loadSocialMedia();
+      } catch (error) {
+        message("sm-msg", error.message, true);
+        delBtn.disabled = false;
+      }
+    }
   });
 
   boot().catch(error => message("login-msg", error.message, true));

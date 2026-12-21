@@ -19,7 +19,31 @@
 <form id="client-form" class="client-form"><label>New client / brand<input id="client-name" maxlength="160" placeholder="Acme Studio" required></label><label>Timezone<input id="timezone" value="Asia/Tashkent" maxlength="80"></label><button type="submit">＋ Add client</button></form>
 <p id="client-msg" class="msg"></p></div>
 <div class="panel"><div class="section-head"><div><div class="eyebrow">CONNECTED DESTINATIONS</div><h2>Social accounts</h2></div><button id="refresh" class="secondary">Refresh</button></div>
-<div id="accounts" class="accounts"><p class="empty">Select a client.</p></div></div>
+<div id="accounts" class="accounts"><p class="empty">Select a client.</p></div>
+<p id="accounts-msg" class="msg" role="status"></p>
+<form id="account-edit-form" class="form edit-panel" hidden>
+<input id="edit-account-id" type="hidden">
+<div class="wide"><div class="eyebrow">EDIT CONNECTED ACCOUNT</div><h3 id="edit-account-title">Edit account settings</h3></div>
+<label>Account display name<input id="edit-account-name" maxlength="160" required></label>
+<label>Handle (optional)<input id="edit-account-handle" maxlength="120" placeholder="@brand"></label>
+<label>Profile / channel URL (optional)<input id="edit-account-url" type="url" maxlength="500" placeholder="https://…"></label>
+<label>Label (optional)<input id="edit-credential-label" maxlength="100" placeholder="Primary channel"></label>
+<div class="wide row"><button id="edit-account-save" type="submit">Save changes</button><button id="edit-account-cancel" type="button" class="secondary">Cancel</button></div>
+</form></div>
+<details class="panel" id="brand-profile-panel"><summary><strong>Personalize client brand profile for AI</strong></summary>
+<div class="eyebrow">PERSONALIZATION · MULTI-TENANT AI CONTEXT</div><h2>Client brand profile</h2>
+<p class="hint">AI recommendations, drafts, and account suggestions adapt specifically to this client's profile and connected channels.</p>
+<form id="brand-profile-form" class="form">
+<label>Client name<input id="bp-client-name" maxlength="160" required></label>
+<label>Timezone<input id="bp-timezone" maxlength="80" placeholder="Asia/Tashkent" required></label>
+<label>Business / brand name<input id="bp-business-name" maxlength="160"></label>
+<label>Industry<input id="bp-industry" maxlength="120"></label>
+<label>Language<input id="bp-language" maxlength="120" placeholder="Uzbek, Russian, English"></label>
+<label>Target audience<input id="bp-audience" maxlength="400"></label>
+<label class="wide">Brand voice & tone<textarea id="bp-voice" rows="2" maxlength="1000"></textarea></label>
+<label class="wide">Content restrictions / safety rules<textarea id="bp-restrictions" rows="2" maxlength="1000"></textarea></label>
+<div class="wide"><button id="bp-save" type="submit">Save brand profile</button></div>
+</form><p id="bp-msg" class="msg" role="status"></p></details>
 <div class="panel" id="ai-control-panel"><div class="eyebrow">AI AUTOPILOT · CLIENT CONTROL</div><h2>Choose how AIVANTA works</h2><p class="hint">Every connected channel belongs to this client. Choose whether AI prepares work for approval or can publish automatically where the platform permissions and publishing adapter allow it.</p><label for="ai-control-mode">Operating mode</label><select id="ai-control-mode"><option value="approval">Copilot · Ask me before publishing</option><option value="autopilot">Autopilot · Publish within my rules</option></select><p id="ai-control-status" class="msg" role="status">Select a client to load its AI control mode.</p><div class="account"><b>Safety boundaries</b><small>Autopilot never bypasses platform permissions, account connection status, provider approval, or supported publishing capabilities. Unsupported channels remain draft-only.</small></div></div>
 <div class="panel" id="instagram-insights-panel" hidden><div class="section-head"><div><div class="eyebrow">OFFICIAL META DATA</div><h2>Instagram Insights</h2></div><label>Period <select id="instagram-insights-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label></div><p id="instagram-insights-message" class="msg" role="status">Choose Insights on a connected Instagram account.</p><div id="instagram-insights-metrics" class="accounts"></div><div id="instagram-insights-daily" class="accounts"></div><div id="instagram-insights-limitations" class="hint"></div></div>
 <div class="panel"><div class="eyebrow">ONE-CLICK SOCIAL CONNECTIONS</div><h2>Connect your channels</h2><p class="hint">Choose a platform and sign in. AIVANTA securely saves the connection and brings you back here.</p><div class="social-connect-grid">

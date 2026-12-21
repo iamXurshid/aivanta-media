@@ -32,6 +32,28 @@ function isTokenExpired(tokenExpiresAt) {
   return expiryMs <= Date.now();
 }
 
+// Meta (Threads / Instagram Login) refresh endpoints answer HTTP 400 for temporary
+// conditions too (rate limits, transient API errors), so the HTTP status alone does
+// not mean the user must reconnect. Only explicit invalid/expired-token signals do.
+const META_TRANSIENT_CODES = new Set([1, 2, 4, 17, 32, 341, 368, 613]);
+const META_TOKEN_SUBCODES = new Set([458, 459, 460, 463, 464, 467, 492]);
+
+function isPermanentMetaRefreshFailure(status, data) {
+  const httpStatus = Number(status || 0);
+  if (httpStatus === 429 || httpStatus === 408 || httpStatus >= 500) return false;
+  const err = data && typeof data.error === "object" && data.error ? data.error : {};
+  if (err.is_transient === true) return false;
+  const code = Number(err.code);
+  if (META_TRANSIENT_CODES.has(code)) return false;
+  if (code === 190 || code === 102) return true;
+  if (META_TOKEN_SUBCODES.has(Number(err.error_subcode))) return true;
+  const type = String(err.type || "");
+  const message = String(err.message || (typeof data?.error === "string" ? data.error : "") || "");
+  if (/OAuthException/i.test(type) && /(access token|session)/i.test(message) && /(invalid|expired|revoked|logged out|not authorized)/i.test(message)) return true;
+  if (httpStatus === 401 && !code) return true;
+  return false;
+}
+
 function isPermanentRefreshError(error) {
   if (!error) return false;
   if (error.reauthorize) return true;
@@ -127,7 +149,8 @@ async function refreshSocialAccountToken(account) {
     if (!response.ok || !data.access_token) {
       const error = new Error(String(data?.error?.message || "Threads token refresh failed."));
       error.status = response.status;
-      if (response.status === 400 || response.status === 401) error.reauthorize = true;
+      error.code = data?.error?.code ?? null;
+      if (isPermanentMetaRefreshFailure(response.status, data)) error.reauthorize = true;
       throw error;
     }
     next = data;
@@ -141,7 +164,8 @@ async function refreshSocialAccountToken(account) {
     if (!response.ok || !data.access_token) {
       const error = new Error(String(data?.error?.message || "Instagram token refresh failed."));
       error.status = response.status;
-      if (response.status === 400 || response.status === 401) error.reauthorize = true;
+      error.code = data?.error?.code ?? null;
+      if (isPermanentMetaRefreshFailure(response.status, data)) error.reauthorize = true;
       throw error;
     }
     next = data;
@@ -253,6 +277,7 @@ module.exports = {
   isTokenExpiringSoon,
   isTokenExpired,
   isPermanentRefreshError,
+  isPermanentMetaRefreshFailure,
   refreshSocialAccountToken,
   ensureFreshAccountCredentials
 };
