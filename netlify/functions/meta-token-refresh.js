@@ -11,7 +11,8 @@ const {
   releaseAccountRefreshLease,
   buildFencedAccountFilter,
   safeMarkReauthorizationRequired,
-  safeRecordTemporaryRefreshError
+  safeRecordTemporaryRefreshError,
+  persistUnknownOutcomeMarker
 } = require("./_shared/oauth-token-refresh");
 const crypto = require("node:crypto");
 
@@ -22,6 +23,33 @@ function encrypt(value) {
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
+}
+
+// Record a temporary / unknown-outcome refresh failure and CHECK the write result,
+// the same way social-token-refresh reports an unrecorded unknown outcome.
+async function recordMetaTemporaryFailure(row, claim, classified, results) {
+  const leaseToken = claim ? claim.leaseToken : null;
+  if (classified && classified.outcomeUnknown) {
+    const persisted = await persistUnknownOutcomeMarker(row, leaseToken, classified.errorCode, getProviderRefreshPolicy("instagram"))
+      .catch(() => ({ recorded: false, reason: "write_failed" }));
+    if (persisted.reason === "already_refreshed_by_another_worker") {
+      results.skipped++;
+      return;
+    }
+    if (!persisted.recorded) {
+      results.unknown_outcome_not_recorded = (results.unknown_outcome_not_recorded || 0) + 1;
+      console.error("Meta token refresh unknown outcome was NOT recorded in DB for account", row.id,
+        classified.errorCode || "unknown", "write_failure=" + (persisted.reason || "unknown"));
+    }
+    return;
+  }
+  const written = await safeRecordTemporaryRefreshError(row, leaseToken, "META_TOKEN_REFRESH_TEMPORARY_FAILURE")
+    .catch(() => ({ recorded: false, reason: "write_failed" }));
+  if (written && !written.recorded && written.reason !== "fence_lost") {
+    results.temporary_error_not_recorded = (results.temporary_error_not_recorded || 0) + 1;
+    console.error("Meta token refresh temporary failure was NOT recorded in DB for account", row.id,
+      "write_failure=" + ((written && written.reason) || "unknown"));
+  }
 }
 
 async function runMetaTokenRefresh(options = {}) {
@@ -91,8 +119,7 @@ async function runMetaTokenRefresh(options = {}) {
           if (attempt > maxRetries) {
             results.failed++;
             results.temporary_failed = (results.temporary_failed || 0) + 1;
-            const errCode = classified.outcomeUnknown ? classified.errorCode : "META_TOKEN_REFRESH_TEMPORARY_FAILURE";
-            await safeRecordTemporaryRefreshError(row, claim.leaseToken, errCode);
+            await recordMetaTemporaryFailure(row, claim, classified, results);
             data = null;
             break;
           }
@@ -102,7 +129,7 @@ async function runMetaTokenRefresh(options = {}) {
           if (deadline && (deadline - Date.now()) < backoffMs + 2000) {
             results.failed++;
             results.temporary_failed = (results.temporary_failed || 0) + 1;
-            await safeRecordTemporaryRefreshError(row, claim.leaseToken, classified.errorCode || "META_TOKEN_REFRESH_TEMPORARY_FAILURE");
+            await recordMetaTemporaryFailure(row, claim, classified, results);
             data = null;
             break;
           }

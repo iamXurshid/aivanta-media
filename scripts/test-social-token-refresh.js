@@ -103,13 +103,16 @@ async function runPublishTimeRefreshTests() {
         }
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
           patches.push({ url: target, body: JSON.parse(options.body) });
-          return makeResponse([]);
+          // PostgREST with Prefer: return=representation returns the updated row.
+          return makeResponse([{ ...accountRow, ...JSON.parse(options.body) }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
       const creds = await ensureFreshAccountCredentials({ social_account_id: "acct-x", client_id: "client-1", platform: "x", credentials_ciphertext: accountRow.access_token_ciphertext });
       assert.equal(creds.access_token, "fresh-x-token");
-      const savedRefresh = decryptCredentialBundle(patches[0].body.refresh_token_ciphertext);
+      const tokenPatch = patches.find((x) => x.body.refresh_token_ciphertext);
+      assert.ok(tokenPatch, "rotated refresh token must be stored");
+      const savedRefresh = decryptCredentialBundle(tokenPatch.body.refresh_token_ciphertext);
       assert.equal(savedRefresh.refresh_token, "x-refresh-2");
     }
 

@@ -170,3 +170,56 @@ alter table public.agent_runs
 create index if not exists agent_runs_stale_running_idx
   on public.agent_runs (status, lease_expires_at)
   where status = 'running';
+
+-- =============================================================================
+-- 6. Durable unknown-outcome marker for rotating refresh tokens (X, TikTok)
+--    Added 2026-12-21 after 7e14f6d. DOCUMENTATION + ISOLATED LOCAL TEST ONLY.
+--    NOT applied to production or test Supabase. Not a migration.
+--
+-- Problem left at 7e14f6d:
+--   When an X/TikTok refresh ended with an unknown outcome and the
+--   OAUTH_REFRESH_OUTCOME_UNKNOWN_* write to last_error_code failed, the recovery
+--   state was kept only in process memory (unpersistedRotatingUnknownOutcomes).
+--   After a cold start, or on another instance, that state was gone and the old
+--   refresh token could be sent again.
+--
+-- Decision: no schema change is needed. The existing column
+--   social_accounts.last_error_code (text, nullable) is used as a WRITE-AHEAD marker.
+--
+--   a. Before calling the provider for a rotating-token account, the worker writes
+--        last_error_code = 'OAUTH_REFRESH_OUTCOME_UNKNOWN_INTENT_' || <unix seconds, base36>
+--      with a fenced PATCH (refresh_lease_token when the lease RPC exists, otherwise
+--      updated_at compare-and-swap). If this write is not confirmed, the provider is
+--      NOT called (error OAUTH_REFRESH_INTENT_NOT_RECORDED).
+--   b. On success the token write sets last_error_code = null.
+--   c. On an unknown outcome the specific code replaces the intent. If that write
+--      fails, the intent stays in the DB, so the state is still durable.
+--   d. If the process is killed mid-call, the intent stays in the DB.
+--   e. A later run re-reads the row. An intent younger than 90 seconds means a
+--      refresh is probably still in flight: skip (OAUTH_REFRESH_IN_PROGRESS).
+--      An older intent, or any OAUTH_REFRESH_OUTCOME_UNKNOWN* code, counts as a prior
+--      unknown outcome: at most one bounded recovery check, then
+--      OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED.
+--   f. Pre-connect failures (DNS, refused, unreachable) mean the token was not sent;
+--      the previous code is restored.
+--
+-- Why the lease is still needed:
+--   The write-ahead marker makes recovery state durable. Cross-instance exclusion
+--   without the lease relies on the updated_at CAS of the intent write. That held in
+--   the local tests below, but PostgREST timestamp equality across instances was
+--   only exercised through a psql adapter, not real PostgREST. The lease RPC remains
+--   the intended cross-instance lock.
+--
+-- Side effects / limits:
+--   - last_error_code is returned to the account owner by social-account-manager,
+--     so the intent code is briefly visible during a refresh.
+--   - The intent write changes updated_at; the later token write uses the updated_at
+--     returned by the intent write for the fallback CAS.
+--   - A lost rotated refresh token still cannot be recovered through any provider
+--     API. The marker only prevents repeated blind resends.
+--
+-- Local test (2026-12-21): isolated local PostgreSQL 17.12, unix socket, port 55439,
+--   throwaway database gb23_coldstart, minimal social_accounts copy, this proposal's
+--   lease functions applied locally. Real separate Node processes were used as
+--   instances / cold starts. Result: 19/19 checks passed (see progress log).
+-- =============================================================================

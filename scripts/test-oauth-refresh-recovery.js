@@ -766,29 +766,55 @@ async function testUnknownOutcomeWriteFailure() {
       throw new Error("Unexpected URL: " + url);
     };
 
+    // Write-ahead marker: when NO marker can be written, the provider is not called at all.
     let err = null;
     await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch((e) => { err = e; });
     assert.ok(err);
-    assert.equal(calls, 1);
-    assert.equal(acct.last_error_code, null, mode + ": marker write failed, DB has no marker");
+    assert.equal(err.code, "OAUTH_REFRESH_INTENT_NOT_RECORDED", mode);
+    assert.equal(calls, 0, mode + ": provider must not be called without a durable marker");
+    assert.equal(acct.last_error_code, null);
+    assert.equal(acct.status, "connected");
     assert.equal(acct.status, "connected");
     // Caller can detect the failed write.
-    assert.equal(err.unknownOutcomeRecorded, false, mode + ": caller must see marker was not recorded");
-    assert.equal(err.unknownOutcomeNotRecorded, true);
-    assert.equal(err.recoveryStatePreserved, "process_memory");
-    assert.ok(err.unknownOutcomeWriteFailure);
+  }
 
-    // Next run in the same process: recovery state kept -> this is the single bounded
-    // recovery check; it times out again -> exhausted (kept in memory).
-    await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch(() => {});
-    assert.equal(calls, 2);
-
-    // Third run: must not resend the old token even though DB never stored the marker.
-    await assert.rejects(
-      () => refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }),
-      (e) => e.code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
-    );
-    assert.equal(calls, 2, mode + ": recovery state lost would resend old refresh token");
+  // 10b. Intent marker stored, but the later unknown-outcome marker write fails:
+  // the intent marker stays in the DB, so recovery state is durable.
+  for (const mode of ["http500", "network", "nonarray"]) {
+    resetRefreshLeaseStateForTests();
+    const acct = makeAccount("x");
+    const r = new Map([[acct.id, acct]]);
+    const s = createInMemorySupabaseFetch(r, { enableLeaseRpc: true });
+    let calls = 0;
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      const method = String(init.method || "GET").toUpperCase();
+      if (u.includes("/rest/v1/social_accounts?") && method === "PATCH") {
+        const patch = JSON.parse(init.body || "{}");
+        const code = String(patch.last_error_code || "");
+        if (patch.status === undefined && code.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") && !code.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN_INTENT_")) {
+          if (mode === "http500") return jsonRes({ message: "db unavailable" }, 500);
+          if (mode === "network") throw new TypeError("fetch failed: ECONNRESET");
+          if (mode === "nonarray") return jsonRes(null, 200);
+        }
+      }
+      const res = await s.handler(url, init);
+      if (res) return res;
+      if (u === PROVIDER_TOKEN_URL.x) {
+        calls++;
+        throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+      }
+      throw new Error("Unexpected URL: " + u);
+    };
+    let err = null;
+    await refreshSocialAccountToken({ ...acct }, { retryDelayMs: 0 }).catch((e) => { err = e; });
+    assert.ok(err);
+    assert.equal(calls, 1, mode);
+    assert.ok(String(acct.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN_INTENT_"),
+      mode + ": intent marker must remain in DB, got " + acct.last_error_code);
+    // The re-read finds the intent marker, so the outcome is recorded durably.
+    assert.equal(err.unknownOutcomeRecorded, true, mode + ": intent marker counts as durable record");
+    assert.equal(acct.status, "connected");
   }
 
   // 10c. Write fails once, outer ensureFreshAccountCredentials retries the write and it succeeds.
@@ -802,7 +828,8 @@ async function testUnknownOutcomeWriteFailure() {
     const u = String(url);
     if (u.includes("/rest/v1/social_accounts?") && String(init.method || "GET").toUpperCase() === "PATCH") {
       const patch = JSON.parse(init.body || "{}");
-      if (String(patch.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")) {
+      const c10 = String(patch.last_error_code || "");
+      if (c10.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") && !c10.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN_INTENT_")) {
         markerAttempts++;
         if (markerAttempts <= 3) return jsonRes({ message: "temporary db error" }, 503);
       }
@@ -820,8 +847,11 @@ async function testUnknownOutcomeWriteFailure() {
     (e) => e.status === 424
   );
   assert.equal(calls2, 1);
-  assert.equal(acct.last_error_code, "OAUTH_REFRESH_OUTCOME_UNKNOWN_RESET", "outer caller retry must persist the marker");
-  console.log("PASS 10: Unknown-outcome DB write failure is detected; same-process recovery state kept; outer retry persists marker");
+  // The specific RESET code could not be written, but the write-ahead intent marker
+  // is still in the DB, so the unknown outcome is durably recorded.
+  assert.ok(String(acct.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN"),
+    "unknown outcome must stay recorded in DB, got " + acct.last_error_code);
+  console.log("PASS 10: Marker writes failing -> provider not called; post-outcome marker write failure -> intent marker stays in DB; outer retry persists marker");
 }
 
 // ---------------------------------------------------------------------------

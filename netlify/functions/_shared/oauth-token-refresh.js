@@ -292,6 +292,50 @@ function forgetUnpersistedUnknownOutcome(account) {
 // Write the unknown-outcome marker, confirm it, and retry boundedly.
 // Returns { recorded, reason, fresh? }. reason "already_refreshed_by_another_worker"
 // means fresh credentials exist and the marker must not be written.
+// Durable write-ahead marker for rotating-token providers (X, TikTok).
+// Written to the existing social_accounts.last_error_code column BEFORE the provider
+// is called. If the process dies, cold-starts, or the later marker write fails, the
+// next run (any instance) still sees an OAUTH_REFRESH_OUTCOME_UNKNOWN* code in the DB.
+// The code carries the write time so another instance can tell a refresh that is
+// still in flight from one that was abandoned.
+const ROTATING_INTENT_PREFIX = "OAUTH_REFRESH_OUTCOME_UNKNOWN_INTENT_";
+const ROTATING_INTENT_IN_FLIGHT_MS = 90 * 1000;
+
+function buildRotatingIntentCode(nowMs = Date.now()) {
+  return ROTATING_INTENT_PREFIX + Math.floor(nowMs / 1000).toString(36);
+}
+
+function parseRotatingIntentTime(code) {
+  const text = String(code || "");
+  if (!text.startsWith(ROTATING_INTENT_PREFIX)) return null;
+  const seconds = parseInt(text.slice(ROTATING_INTENT_PREFIX.length), 36);
+  return Number.isFinite(seconds) ? seconds * 1000 : null;
+}
+
+function isUnknownOutcomeCode(code) {
+  const text = String(code || "");
+  return text.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") || text === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED";
+}
+
+// Returns { recorded, reason, row? }. On success the returned row carries the new
+// updated_at, which the fallback CAS fence must use for the later token write.
+async function writeRotatingRefreshIntent(account, leaseToken) {
+  const filter = buildFencedAccountFilter(account, leaseToken);
+  let updated;
+  try {
+    updated = await rest("social_accounts?" + filter, {
+      method: "PATCH",
+      body: JSON.stringify({ last_error_code: buildRotatingIntentCode(), updated_at: new Date().toISOString() }),
+      prefer: "return=representation"
+    });
+  } catch (error) {
+    return { recorded: false, reason: "write_failed" };
+  }
+  if (!Array.isArray(updated)) return { recorded: false, reason: "unexpected_response" };
+  if (updated.length === 0) return { recorded: false, reason: "fence_lost" };
+  return { recorded: true, reason: "written", row: updated[0] };
+}
+
 async function persistUnknownOutcomeMarker(account, leaseToken, recordedCode, policy) {
   let last = await safeRecordTemporaryRefreshError(account, leaseToken, recordedCode);
   if (last.recorded) {
@@ -504,12 +548,18 @@ function classifyRefreshError(error, provider = null) {
   }
 
   if (status === 429) {
+    // Rate limiting. Neither X nor TikTok documents whether a 429 on the token
+    // endpoint can be returned after a refresh token was rotated, so on rotating
+    // providers (X, TikTok, unknown providers) it is classified conservatively as an
+    // unknown outcome: no same-run retry, durable marker, at most one later recovery check.
+    // Non-rotating providers keep the bounded transient retry.
+    const rotating = Boolean(getProviderRefreshPolicy(provider).rotatesRefreshToken);
     return {
       kind: "provider_rate_limit",
       permanent: false,
-      retryable: true,
-      outcomeUnknown: false,
-      errorCode: "OAUTH_REFRESH_RATE_LIMITED"
+      retryable: !rotating,
+      outcomeUnknown: rotating,
+      errorCode: rotating ? "OAUTH_REFRESH_OUTCOME_UNKNOWN_RATE_LIMITED" : "OAUTH_REFRESH_RATE_LIMITED"
     };
   }
 
@@ -742,6 +792,15 @@ async function refreshSocialAccountToken(account, options = {}) {
   const provider = String(account.platform || "").toLowerCase();
   const policy = getProviderRefreshPolicy(provider);
 
+  // Never send a refresh token for an account that is not connected (for example
+  // already reauthorization_required). social-account-manager refresh_account loads
+  // the row by id without a status filter.
+  if (account.status && account.status !== "connected") {
+    throw Object.assign(new Error("Social account is not connected. Reconnect the account before refreshing."), {
+      status: 401, retryable: false, code: "OAUTH_ACCOUNT_NOT_CONNECTED", statusRecorded: true
+    });
+  }
+
   // Recovery marker that could not be persisted to the DB earlier in this process.
   const memoryUnknownCode = policy.rotatesRefreshToken ? lookupUnpersistedUnknownOutcome(account) : null;
   const effectiveLastErrorCode = String(account.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") ||
@@ -787,12 +846,77 @@ async function refreshSocialAccountToken(account, options = {}) {
     });
   }
 
-  const hadPriorUnknownOutcome = Boolean(
+  let hadPriorUnknownOutcome = Boolean(
     policy.rotatesRefreshToken &&
     String(effectiveLastErrorCode || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")
   );
+  // True once the durable write-ahead marker is stored for this attempt.
+  let rotatingIntentWritten = false;
+  let priorErrorCodeBeforeIntent = account.last_error_code || null;
+  let providerCallStarted = false;
 
   try {
+    if (policy.rotatesRefreshToken) {
+      // Re-read the durable marker: the caller's snapshot may be stale, and the
+      // marker may have been written by another instance or before a cold start.
+      let current = null;
+      try {
+        current = await readFreshAccountRow(account);
+      } catch (readErr) {
+        throw Object.assign(new Error("Could not read the account before refresh; provider was not called."), {
+          status: 424, retryable: true, code: "OAUTH_REFRESH_PREREAD_FAILED", statusRecorded: true
+        });
+      }
+      if (current && current.status === "connected" && hasCredentialsChangedSinceRead(account, current)) {
+        return {
+          credentials: decryptCredentialBundle(current.access_token_ciphertext),
+          token_expires_at: current.token_expires_at,
+          refreshed: false,
+          skipped: true
+        };
+      }
+      if (current) {
+        const dbCode = String(current.last_error_code || "");
+        if (dbCode === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" && !options.forceRecoveryAttempt) {
+          throw Object.assign(
+            new Error("OAuth refresh halted after repeated unknown outcomes on a rotating-token provider; verify account or reconnect."),
+            { status: 424, retryable: false, outcomeUnknown: true, refreshErrorKind: "rotation_retry_exhausted",
+              code: "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED", statusRecorded: true }
+          );
+        }
+        const intentAt = parseRotatingIntentTime(dbCode);
+        if (intentAt !== null && Date.now() - intentAt < ROTATING_INTENT_IN_FLIGHT_MS && Date.now() - intentAt > -ROTATING_INTENT_IN_FLIGHT_MS) {
+          // Another refresh of this account started recently and has not finished.
+          throw Object.assign(new Error("OAuth token refresh already in progress by another worker; retry shortly."), {
+            status: 424, retryable: true, code: "OAUTH_REFRESH_IN_PROGRESS", statusRecorded: true
+          });
+        }
+        if (isUnknownOutcomeCode(dbCode)) hadPriorUnknownOutcome = true;
+        priorErrorCodeBeforeIntent = current.last_error_code || null;
+        if (current.updated_at && !claim.leaseToken) account = { ...account, updated_at: current.updated_at };
+      }
+
+      const intent = await writeRotatingRefreshIntent(account, claim.leaseToken);
+      if (!intent.recorded) {
+        const fresh = await readFreshAccountRow(account).catch(() => null);
+        if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
+          return {
+            credentials: decryptCredentialBundle(fresh.access_token_ciphertext),
+            token_expires_at: fresh.token_expires_at,
+            refreshed: false,
+            skipped: true
+          };
+        }
+        // Without a durable marker the provider must not be called: a lost response
+        // could otherwise be forgotten after a cold start or by another instance.
+        throw Object.assign(new Error("OAuth refresh was not started because its recovery marker could not be stored; retry later."), {
+          status: 424, retryable: true, code: "OAUTH_REFRESH_INTENT_NOT_RECORDED", statusRecorded: true,
+          intentWriteFailure: intent.reason
+        });
+      }
+      rotatingIntentWritten = true;
+      if (intent.row && intent.row.updated_at) account = { ...account, updated_at: intent.row.updated_at };
+    }
     const bundle = decryptCredentialBundle(account.access_token_ciphertext);
     const savedRefresh = account.refresh_token_ciphertext ? decryptCredentialBundle(account.refresh_token_ciphertext) : null;
     const refreshToken = savedRefresh?.refresh_token || bundle.refresh_token || null;
@@ -808,6 +932,7 @@ async function refreshSocialAccountToken(account, options = {}) {
 
     while (true) {
       attempt += 1;
+      providerCallStarted = true;
       const reqTimeoutMs = deadline
         ? Math.max(1500, Math.min(Number(options.timeoutMs || 25000), deadline - Date.now() - 1000))
         : Number(options.timeoutMs || 25000);
@@ -900,6 +1025,11 @@ async function refreshSocialAccountToken(account, options = {}) {
     forgetUnpersistedUnknownOutcome(account);
     return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
   } catch (error) {
+    if (["OAUTH_REFRESH_IN_PROGRESS", "OAUTH_REFRESH_INTENT_NOT_RECORDED", "OAUTH_REFRESH_PREREAD_FAILED",
+         "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"].includes(error && error.code) && error.statusRecorded) {
+      // Control-flow exits before any provider call: never overwrite the durable marker.
+      throw error;
+    }
     const classified = classifyRefreshError(error, provider);
     error.refreshErrorKind = classified.kind;
     error.outcomeUnknown = classified.outcomeUnknown;
@@ -968,6 +1098,18 @@ async function refreshSocialAccountToken(account, options = {}) {
     if (!error.statusRecorded && classified.kind !== "configuration_error") {
       await safeRecordTemporaryRefreshError(account, claim.leaseToken, classified.errorCode);
       error.statusRecorded = true;
+    } else if (!error.statusRecorded && rotatingIntentWritten && !providerCallStarted) {
+      // Configuration error before any provider call: the refresh token was not sent,
+      // so restore the previous code instead of leaving the intent marker.
+      await safeRecordTemporaryRefreshError(account, claim.leaseToken, priorErrorCodeBeforeIntent).catch(() => null);
+    }
+
+    if (rotatingIntentWritten && providerCallStarted && !classified.outcomeUnknown && !classified.permanent &&
+        classified.kind === "network_preconnect") {
+      // Documented pre-connect failures (DNS, refused, unreachable) mean the request
+      // never reached the provider, so the refresh token was not rotated. Restore the
+      // previous code so this does not consume the single recovery check.
+      await safeRecordTemporaryRefreshError(account, claim.leaseToken, priorErrorCodeBeforeIntent).catch(() => null);
     }
 
     throw error;
