@@ -1,0 +1,119 @@
+/* AIVANTA hamburger menu (GB-19): shared by the homepage and the Marketing OS pages. */
+.avm-toggle{flex:0 0 auto;display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 14px 0 12px;margin-left:10px;border-radius:12px;border:1px solid #ffffff1f;background:#14131f;color:#f5f4fb;font:600 13px "DM Sans",system-ui,sans-serif;cursor:pointer;transition:border-color .25s,background .25s,transform .2s}
+.avm-toggle:hover{border-color:#9272ff88;background:#1a1828}
+.avm-toggle:active{transform:scale(.97)}
+.avm-toggle:focus-visible,.avm-close:focus-visible,.avm-panel a:focus-visible,.avm-panel button:focus-visible{outline:2px solid #b7a5ff;outline-offset:2px}
+.avm-icon{position:relative;width:20px;height:14px;display:inline-block}
+.avm-icon span{position:absolute;left:0;width:100%;height:2px;border-radius:2px;background:currentColor;transition:transform .38s cubic-bezier(.65,0,.35,1),opacity .2s,top .38s cubic-bezier(.65,0,.35,1),width .3s}
+.avm-icon span:nth-child(1){top:0}.avm-icon span:nth-child(2){top:6px}.avm-icon span:nth-child(3){top:12px;width:70%}
+.avm-toggle:hover .avm-icon span:nth-child(3){width:100%}
+.avm-toggle[aria-expanded="true"] .avm-icon span:nth-child(1){top:6px;transform:rotate(45deg)}
+.avm-toggle[aria-expanded="true"] .avm-icon span:nth-child(2){opacity:0;transform:translateX(8px)}
+.avm-toggle[aria-expanded="true"] .avm-icon span:nth-child(3){top:6px;width:100%;transform:rotate(-45deg)}
+.avm-toggle-label{letter-spacing:.2px}
+
+/* Header actions that moved into the menu are hidden, but kept in the DOM for page scripts. */
+@media(max-width:760px){.avm-hidden-nav{display:none!important}}
+header.avm-header,header.wrap.avm-header{display:flex!important;align-items:center;justify-content:space-between;gap:12px}
+header.avm-header .brand{margin-right:auto}
+
+#aivanta-language-switcher.avm-lang-moved{display:none!important}
+
+.avm-overlay{position:fixed;inset:0;z-index:2147483200;background:rgba(4,4,9,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity .35s ease,visibility 0s linear .35s}
+.avm-overlay.is-open{opacity:1;visibility:visible;transition:opacity .35s ease}
+.avm-panel{position:fixed;top:0;right:0;bottom:0;z-index:2147483300;width:min(400px,100vw);display:flex;flex-direction:column;background:linear-gradient(180deg,#13111f,#0b0b12 60%);border-left:1px solid #9272ff33;box-shadow:-30px 0 80px #000a;color:#f5f4fb;font-family:"DM Sans",system-ui,sans-serif;transform:translateX(104%);visibility:hidden;transition:transform .46s cubic-bezier(.22,1,.36,1),visibility 0s linear .46s;overflow:hidden}
+.avm-panel.is-open{transform:none;visibility:visible;transition:transform .46s cubic-bezier(.22,1,.36,1)}
+.avm-panel::before{content:"";position:absolute;inset:0 0 auto;height:220px;pointer-events:none;background:radial-gradient(ellipse at 80% 0,#9272ff2e,transparent 70%)}
+.avm-head{position:relative;display:flex;align-items:center;justify-content:space-between;padding:18px 20px 14px;border-bottom:1px solid #ffffff10}
+.avm-brand{font:700 22px "Space Grotesk",sans-serif;letter-spacing:-1.2px;color:#fff;text-decoration:none}
+.avm-brand span{color:#9272ff}
+.avm-close{width:42px;height:42px;border-radius:12px;border:1px solid #ffffff1f;background:#171624;color:#fff;font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .25s,background .25s}
+.avm-close:hover{transform:rotate(90deg);border-color:#9272ff88;background:#211d33}
+.avm-body{position:relative;flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 24px;-webkit-overflow-scrolling:touch}
+.avm-group{margin:6px 0 14px}
+.avm-label{display:block;padding:6px 10px;color:#8f8aa8;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase}
+.avm-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.avm-link{display:flex;align-items:center;gap:12px;padding:12px 12px;border-radius:12px;color:#d9d6e8;text-decoration:none;font-size:15px;font-weight:500;transition:background .22s,color .22s,transform .22s,padding-left .22s}
+.avm-link:hover{background:#9272ff17;color:#fff;padding-left:16px}
+.avm-link[aria-current="page"]{background:#9272ff22;color:#fff}
+.avm-ico{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#9272ff1a;color:#bda9ff;font-size:14px}
+.avm-link .avm-arrow{margin-left:auto;color:#6f6a88;transition:transform .22s,color .22s}
+.avm-link:hover .avm-arrow{transform:translateX(3px);color:#c9baff}
+.avm-langs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 10px}
+.avm-lang{min-height:42px;border-radius:11px;border:1px solid #ffffff1a;background:#15141f;color:#cfcbe0;font:600 13px "DM Sans",system-ui,sans-serif;cursor:pointer;transition:background .22s,border-color .22s,color .22s,transform .2s}
+.avm-lang:hover{border-color:#9272ff77;transform:translateY(-1px)}
+.avm-lang[aria-pressed="true"]{background:linear-gradient(120deg,#8865ff,#6548db);border-color:transparent;color:#fff;box-shadow:0 8px 24px #7956ff40}
+.avm-account{margin:4px 10px;padding:14px;border-radius:14px;border:1px solid #ffffff14;background:#12111b}
+.avm-account-state{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:13.5px;color:#c9c5da}
+.avm-avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#9272ff,#5a43c9);color:#fff;font-weight:700}
+.avm-account-actions{display:grid;gap:8px}
+.avm-btn{display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 14px;border-radius:11px;border:1px solid #ffffff1f;background:#1a1927;color:#fff;font:700 13.5px "DM Sans",system-ui,sans-serif;text-decoration:none;cursor:pointer;transition:transform .2s,background .22s,border-color .22s}
+.avm-btn:hover{transform:translateY(-1px);border-color:#9272ff77}
+.avm-btn.primary{background:linear-gradient(120deg,#8865ff,#6548db);border-color:transparent;box-shadow:0 8px 26px #7956ff33}
+.avm-btn:disabled{opacity:.6;cursor:wait}
+.avm-foot{display:flex;gap:16px;justify-content:center;padding:4px 10px 0;font-size:12px}
+.avm-foot a{color:#8f8aa8;text-decoration:none}
+.avm-foot a:hover{color:#fff}
+
+/* Staggered entrance for menu items */
+.avm-panel .avm-anim{opacity:0;transform:translateX(18px);transition:opacity .4s ease,transform .5s cubic-bezier(.22,1,.36,1)}
+.avm-panel.is-open .avm-anim{opacity:1;transform:none;transition-delay:calc(.08s + var(--i,0) * .035s)}
+body.avm-locked{overflow:hidden!important}
+
+@media(max-width:480px){.avm-toggle{padding:0;width:44px;justify-content:center}.avm-toggle-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.avm-panel{width:100vw;border-left:0}}
+@media(prefers-reduced-motion:reduce){.avm-panel,.avm-overlay,.avm-panel .avm-anim,.avm-icon span,.avm-close{transition-duration:.001ms!important;transition-delay:0s!important}}
+html.avm-clip,html:has(> body .avm-panel){overflow-x:clip}
+
+/* Header language + account tools: tablet and desktop only (phones use the drawer). */
+.avm-tools{display:none;align-items:center;gap:8px;flex:0 0 auto;margin-left:auto}
+.avm-tools-langs{display:inline-flex;gap:2px;padding:3px;border:1px solid #ffffff1f;border-radius:10px;background:#12111b}
+.avm-tools-langs .avm-lang{min-height:32px;min-width:36px;padding:0 8px;border-radius:8px;border:0;font-size:12px}
+.avm-tools-account{display:inline-flex;gap:6px}
+.avm-tool-btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:10px;border:1px solid #ffffff1f;background:#171624;color:#f5f4fb;font:700 12.5px "DM Sans",system-ui,sans-serif;text-decoration:none;white-space:nowrap;transition:border-color .22s,transform .2s}
+.avm-tool-btn:hover{border-color:#9272ff88;transform:translateY(-1px)}
+.avm-tool-btn.primary{background:linear-gradient(120deg,#8865ff,#6548db);border-color:transparent}
+.avm-tool-btn:focus-visible{outline:2px solid #b7a5ff;outline-offset:2px}
+@media(min-width:761px){
+  .avm-tools{display:inline-flex}
+  .avm-toggle,.avm-panel,.avm-overlay{display:none!important}
+  header.avm-header{flex-wrap:wrap;row-gap:8px}
+  header.avm-header > nav,header.avm-header > .bar-right{flex-wrap:wrap;justify-content:flex-end;row-gap:6px;min-width:0}
+  header.avm-header > .actions{flex:0 0 auto}
+}
+@media(min-width:761px) and (max-width:1100px){
+  header.avm-header > nav{gap:12px!important;font-size:12.5px}
+  header.avm-header .actions .btn{padding-left:12px;padding-right:12px;font-size:12.5px}
+  .avm-tool-btn{padding:0 10px;font-size:12px}
+}
+@media(max-width:760px){header.avm-header .actions{display:none!important}}
+
+/* Responsive header refinements (tablet/desktop keep the horizontal navigation). */
+@media(min-width:761px){
+  header.wrap.avm-header > .actions > .btn[href="/marketing-connections.html"]{display:none}
+  header.avm-header{column-gap:14px}
+}
+@media(min-width:761px) and (max-width:1240px){
+  header.wrap.avm-header{height:auto;min-height:82px;padding-top:10px;padding-bottom:10px}
+  header.wrap.avm-header > nav{order:3;flex:1 1 100%;justify-content:center;padding-top:8px;border-top:1px solid #ffffff0d;gap:clamp(10px,2vw,24px)!important}
+  header.wrap.avm-header > .actions{margin-left:auto}
+  header.wrap.avm-header > .avm-tools{margin-left:0}
+}
+@media(min-width:761px) and (max-width:1180px){
+  header.topbar.avm-header{flex-wrap:wrap;row-gap:10px}
+  header.topbar.avm-header > .avm-tools{margin-left:auto}
+}
+@media(min-width:1241px){
+  .site-top{padding-left:max(24px,calc((100% - 1380px)/2));padding-right:max(24px,calc((100% - 1380px)/2))}
+  .site-top header.wrap.avm-header{width:100%;height:auto;min-height:82px;flex-wrap:nowrap}
+  header.wrap.avm-header > nav{flex-wrap:nowrap}
+}
+@media(max-width:760px){
+  header.topbar.avm-header{gap:8px;flex-wrap:wrap}
+  header.topbar.avm-header .mobile-brand{flex:0 0 auto}
+  header.topbar.avm-header .top-actions{display:contents}
+  header.topbar.avm-header .search-box{order:5;flex:1 1 100%;max-width:none;min-width:0;margin-top:2px}
+  header.topbar.avm-header .search-box input{min-width:0;width:100%}
+  header.topbar.avm-header .top-create-button,header.topbar.avm-header .icon-button,header.topbar.avm-header .avatar-button{margin-left:0}
+  header.topbar.avm-header .top-create-button{margin-left:auto}
+  header.topbar.avm-header .avm-toggle{margin-left:0}
+}
