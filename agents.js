@@ -167,7 +167,13 @@
   function editAgent(id) {
     const a = agents.find(item => item.id === id); if (!a) return;
     $("agent-id").value = a.id; $("agent-name").value = a.name; $("agent-key").value = a.agent_key;
-    $("agent-key").disabled = true; $("module").value = a.module; $("model").value = a.model || "gemini-2.5-flash";
+    $("agent-key").disabled = true; $("module").value = a.module;
+    // Keep the agent's stored model selectable. Without this, a model missing from the
+    // list (for example gemini-3.8-flash on managed agents) left the select empty and
+    // saving the form silently replaced the stored model.
+    const modelSelect = $("model"), storedModel = a.model || "gemini-2.5-flash";
+    if (![...modelSelect.options].some(o => o.value === storedModel)) modelSelect.add(new Option(storedModel, storedModel));
+    modelSelect.value = storedModel;
     $("description").value = a.description || ""; $("system-prompt").value = a.config?.system_prompt || "";
     $("temperature").value = a.config?.temperature ?? 0.4; $("input-cost").value = a.config?.input_cost_per_1m_usd ?? 0; $("output-cost").value = a.config?.output_cost_per_1m_usd ?? 0; $("retries").value = a.max_retries ?? 2;
     $("timeout").value = a.timeout_seconds ?? 90; $("form-title").textContent = "Edit " + a.name; $("save-agent").textContent = "Update agent";
