@@ -375,6 +375,36 @@ async function publishTikTok(job, article, script, videoBytes) {
   throw new Error(`TikTok publish is still processing (publish_id ${publishId}, status ${finalStatus || "unknown"}).`);
 }
 
+// Platforms accepted by social_publish_claims and aivanta_claim_social_publication.
+const CLAIM_REGISTRY_PLATFORMS = new Set(["youtube", "instagram", "tiktok", "facebook", "linkedin", "threads", "x"]);
+
+// Idempotency claim for platforms outside the social_publish_claims registry.
+// Inserts the video_publications row as "publishing"; a concurrent runner hits the
+// unique (job_id, platform) constraint and does not publish. A previously failed row
+// is re-claimed only while attempts remain (the caller already skips attempts >= 5).
+async function claimViaPublicationRow(jobId, platform) {
+  const existing = await db(`video_publications?job_id=eq.${jobId}&platform=eq.${platform}&select=id,status,attempts`);
+  if (!existing.length) {
+    try {
+      const inserted = await db("video_publications", {
+        method: "POST",
+        body: JSON.stringify({ job_id: jobId, platform, status: "publishing", attempts: 0 }),
+      });
+      return Array.isArray(inserted) ? inserted.length > 0 : Boolean(inserted);
+    } catch (error) {
+      if (/duplicate key|23505|HTTP 409|Supabase 409/i.test(error.message)) return false;
+      throw error;
+    }
+  }
+  const row = existing[0];
+  if (row.status === "published" || row.status === "publishing" || (row.attempts || 0) >= 5) return false;
+  const updated = await db(`video_publications?id=eq.${row.id}&status=eq.${encodeURIComponent(row.status)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "publishing", updated_at: new Date().toISOString() }),
+  });
+  return Array.isArray(updated) && updated.length > 0;
+}
+
 async function setPublication(jobId, platform, patch) {
   const existing = await db(`video_publications?job_id=eq.${jobId}&platform=eq.${platform}&select=id,attempts,status`);
   if (!existing.length) {
@@ -474,7 +504,14 @@ async function main() {
       // or a prior attempt has an ambiguous outcome, never send it again automatically.
       let claimed;
       try {
-        claimed = await db("rpc/aivanta_claim_social_publication", {
+        if (!CLAIM_REGISTRY_PLATFORMS.has(platform)) {
+          // Telegram is allowed in video_publications but not in the
+          // social_publish_claims registry (its CHECK constraint and
+          // aivanta_claim_social_publication reject it with
+          // "Unsupported social platform"). Claim it atomically on the
+          // unique (job_id, platform) row in video_publications instead.
+          claimed = await claimViaPublicationRow(job.id, platform);
+        } else claimed = await db("rpc/aivanta_claim_social_publication", {
           method: "POST",
           body: JSON.stringify({ p_job_id: String(job.id), p_platform: platform }),
         });
@@ -539,7 +576,7 @@ async function main() {
 
       // Persist confirmed external success separately from the network request catch.
       // A database write failure must never trigger a second platform publish.
-      await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
+      if (CLAIM_REGISTRY_PLATFORMS.has(platform)) await db(`social_publish_claims?idempotency_key=eq.${encodeURIComponent(String(job.id) + ":" + platform)}`, {
         method: "PATCH",
         body: JSON.stringify({
           status: "published",
