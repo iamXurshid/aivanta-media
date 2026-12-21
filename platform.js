@@ -12,10 +12,10 @@
     if (!data.session) return showLogin("");
     const { data: admin, error: adminError } = await db.from("admin_users").select("user_id").eq("user_id", data.session.user.id).maybeSingle();
     if (adminError || !admin) {
-      await db.auth.signOut();
-      return showLogin(adminError ? explainAdminError(adminError) : "Account mavjud, lekin Platform uchun administrator ruxsati yo‘q. Signup bu huquqni avtomatik bermaydi.");
+      return showAccessDenied(adminError ? explainAdminError(adminError) : "Your account is signed in, but does not have Platform Control administrator permissions. Your active session has been preserved.");
     }
     $("login-panel").hidden = true;
+    if ($("access-denied")) $("access-denied").hidden = true;
     $("dashboard").hidden = false;
     $("welcome").textContent = data.session.user.email || "Administrator";
     await loadDashboard();
@@ -23,25 +23,26 @@
 
   function showLogin(message) {
     $("login-panel").hidden = false;
+    if ($("access-denied")) $("access-denied").hidden = true;
     $("dashboard").hidden = true;
     $("login-message").textContent = message;
   }
+  function showAccessDenied(message) {
+    $("login-panel").hidden = true;
+    $("dashboard").hidden = true;
+    if ($("access-denied")) {
+      $("access-denied").hidden = false;
+      if ($("access-denied-message")) $("access-denied-message").textContent = message;
+    } else {
+      showLogin(message);
+    }
+  }
   function explainAdminError(error) {
     const code = String(error?.code || ""), message = String(error?.message || "");
-    if (code === "42P01" || code === "PGRST205" || /admin_users.*(not exist|schema cache)|relation .*admin_users/i.test(message)) return "admin_users jadvali topilmadi. Supabase’da admin_setup.sql sozlamasini tekshiring.";
-    if (/permission denied|row-level security|policy/i.test(message)) return "admin_users ruxsatlari yoki RLS policy tekshiruvdan o‘tmadi.";
-    return "Administrator ruxsatini tekshirib bo‘lmadi: " + message;
+    if (code === "42P01" || code === "PGRST205" || /admin_users.*(not exist|schema cache)|relation .*admin_users/i.test(message)) return "Administrator table is unavailable. Please contact the system owner.";
+    if (/permission denied|row-level security|policy/i.test(message)) return "Administrator permission check failed. Your session has been preserved.";
+    return "Unable to verify administrator access: " + message;
   }
-  let authMode = "signin";
-  function setAuthMode(mode) {
-    authMode = mode === "signup" ? "signup" : "signin";
-    $("login-panel").querySelector("h2").textContent = authMode === "signup" ? "Create administrator account" : "Administrator sign in";
-    $("login-form").querySelector("button[type=submit]").textContent = authMode === "signup" ? "Create account" : "Sign in";
-    $("auth-mode-toggle").textContent = authMode === "signup" ? "Already have an account? Sign in" : "Create a new account";
-    $("password").autocomplete = authMode === "signup" ? "new-password" : "current-password";
-    $("login-message").textContent = "";
-  }
-  $("auth-mode-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
 
   async function rows(table, select, limit = 8) {
     const { data, error } = await db.from(table).select(select).order("created_at", { ascending: false }).limit(limit);
@@ -85,19 +86,6 @@
     const submit = $("login-form").querySelector("button[type=submit]");
     submit.disabled = true;
     try {
-      if (authMode === "signup") {
-        if (password.length < 8) throw new Error("Parol kamida 8 ta belgidan iborat bo‘lishi kerak.");
-        $("login-message").textContent = "Creating account…";
-        const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
-        if (error) throw error;
-        if (!data.session) {
-          setAuthMode("signin");
-          $("login-message").textContent = "Hisob yaratildi. Emailingizni tasdiqlang, keyin kiring. Platformaga administrator ruxsati alohida beriladi.";
-          return;
-        }
-        await checkSession();
-        return;
-      }
       $("login-message").textContent = "Signing in…";
       const { error } = await db.auth.signInWithPassword({ email, password });
       if (error) throw error;
@@ -109,6 +97,7 @@
     }
   });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); showLogin("Signed out."); });
+  $("access-denied-logout")?.addEventListener("click", async () => { await db.auth.signOut(); showLogin("Signed out."); });
   $("refresh").addEventListener("click", loadDashboard);
   db.auth.onAuthStateChange((_event, session) => { if (!session) showLogin(""); });
   checkSession();
