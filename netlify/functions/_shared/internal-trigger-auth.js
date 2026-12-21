@@ -3,20 +3,8 @@
 const crypto = require("node:crypto");
 
 const MAX_SKEW_MS = 5 * 60 * 1000;
-const SCHEDULE_REPLAY_TTL_MS = 10 * 60 * 1000;
 const MAX_REPLAY_ENTRIES = 2000;
 const NONCE_RE = /^[A-Za-z0-9._-]{16,128}$/;
-const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-const EXTERNAL_CLIENT_HEADERS = [
-  "x-nf-client-connection-ip",
-  "x-forwarded-for",
-  "client-ip",
-  "cf-connecting-ip",
-  "origin",
-  "referer",
-  "cookie",
-  "authorization"
-];
 
 const seenTriggers = new Map();
 const inFlightWorkers = new Set();
@@ -42,10 +30,6 @@ function hasAnyTriggerHeader(headers) {
     getHeader(headers, "x-aivanta-trigger-nonce") ||
     getHeader(headers, "x-aivanta-trigger-signature")
   );
-}
-
-function hasExternalClientHeader(headers) {
-  return EXTERNAL_CLIENT_HEADERS.some((name) => Boolean(getHeader(headers, name).trim()));
 }
 
 function pruneReplayCache(nowMs) {
@@ -137,23 +121,6 @@ function verifyInternalTrigger(event, payload = "", optionsOrNowMs) {
   return { ok: true, mode: "signed", nonce };
 }
 
-function parseScheduledNextRun(body) {
-  if (typeof body !== "string" || !body.trim()) return null;
-  let parsed;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  const keys = Object.keys(parsed);
-  if (keys.length !== 1 || keys[0] !== "next_run") return null;
-  const nextRun = parsed.next_run;
-  if (typeof nextRun !== "string" || !ISO_TS_RE.test(nextRun)) return null;
-  if (Number.isNaN(Date.parse(nextRun))) return null;
-  return nextRun;
-}
-
 function authorizeScheduledOrSignedWorker(workerName, event, options = {}) {
   const nowMs = typeof options.nowMs === "number" ? options.nowMs : Date.now();
   const allowDirectCall = options.allowDirectCall !== false;
@@ -174,18 +141,10 @@ function authorizeScheduledOrSignedWorker(workerName, event, options = {}) {
     return verifyInternalTrigger(event, payload, { target: workerName, nowMs });
   }
 
-  const nfEvent = getHeader(event.headers, "x-nf-event").trim().toLowerCase();
-  if (nfEvent === "schedule" && !hasExternalClientHeader(event.headers)) {
-    const nextRun = parseScheduledNextRun(event.body);
-    if (nextRun) {
-      const replayKey = `schedule:${workerName}:${nextRun}`;
-      if (!checkAndRecordReplay(replayKey, SCHEDULE_REPLAY_TTL_MS, nowMs)) {
-        return { ok: false, statusCode: 409, reason: "Duplicate scheduled invocation." };
-      }
-      return { ok: true, mode: "schedule", next_run: nextRun };
-    }
-  }
-
+  // Unsigned schedule-shaped requests are NOT authenticated. The headers
+  // "x-nf-event" and client-IP headers, and the {"next_run": ...} body, can all be
+  // sent by any external caller, so they are never treated as proof of a Netlify
+  // scheduled invocation. Only a valid internal HMAC signature is accepted.
   return { ok: false, statusCode: 401, reason: "Unauthorized." };
 }
 

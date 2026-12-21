@@ -92,21 +92,37 @@ async function main() {
     assert.equal(rReplay.statusCode, 409);
     assert.equal(fetchCalls, callsBeforeReplay);
 
-    // 9. Legitimate Netlify scheduled invocation succeeds
+    // 9. Schedule-shaped POST with x-nf-event: schedule, valid next_run and NO
+    //    client-IP headers is rejected: schedule headers are forgeable.
     const schedEvent = {
       httpMethod: "POST",
       headers: { "x-nf-event": "schedule" },
       body: JSON.stringify({ next_run: "2026-12-21T12:05:00Z" })
     };
-    const rSchedOk = await worker.handler(schedEvent, {});
-    assert.equal(rSchedOk.statusCode, 200);
-    assert.ok(fetchCalls > callsBeforeReplay);
+    const callsBeforeSched = fetchCalls;
+    const rSchedUnsigned = await worker.handler(schedEvent, {});
+    assert.equal(rSchedUnsigned.statusCode, 401);
+    assert.equal(fetchCalls, callsBeforeSched);
 
-    // 10. Duplicate scheduled invocation with same next_run is rejected (409)
-    const callsBeforeDupSched = fetchCalls;
-    const rSchedDup = await worker.handler(schedEvent, {});
-    assert.equal(rSchedDup.statusCode, 409);
-    assert.equal(fetchCalls, callsBeforeDupSched);
+    // 10. The same schedule-shaped POST with an invalid signature is rejected
+    const rSchedBadSig = await worker.handler({
+      ...schedEvent,
+      headers: {
+        ...schedEvent.headers,
+        ...signInternalTrigger("", { target: "meta-token-refresh" }),
+        "X-Aivanta-Trigger-Signature": "0".repeat(64)
+      }
+    }, {});
+    assert.equal(rSchedBadSig.statusCode, 401);
+    assert.equal(fetchCalls, callsBeforeSched);
+
+    // 10b. The same schedule-shaped POST WITH a valid internal signature succeeds
+    const rSchedSigned = await worker.handler({
+      ...schedEvent,
+      headers: { ...schedEvent.headers, ...signInternalTrigger("", { target: "meta-token-refresh" }) }
+    }, {});
+    assert.equal(rSchedSigned.statusCode, 200);
+    assert.ok(fetchCalls > callsBeforeSched);
 
     // 11. Overlapping concurrent invocation is rejected (409)
     holdNextFetch = true;
@@ -127,7 +143,7 @@ async function main() {
     assert.equal(r1.statusCode, 200);
 
     // 12. No secret or token leaked to logs or responses
-    const combined = logged.join("\n") + "\n" + JSON.stringify([rGet, rPost, rSpoof, rBadSig, rReplay, rSchedOk]);
+    const combined = logged.join("\n") + "\n" + JSON.stringify([rGet, rPost, rSpoof, rBadSig, rReplay, rSchedSigned]);
     assert.ok(!combined.includes(SECRET), "signing secret must never be logged or returned");
     assert.ok(!combined.includes(process.env.SUPABASE_SERVICE_ROLE_KEY), "service role key must never be logged or returned");
   } finally {
@@ -135,7 +151,7 @@ async function main() {
     console.error = origErr;
   }
 
-  console.log("PASS: meta-token-refresh auth, schedule, replay & duplicate tests (12/12)");
+  console.log("PASS: meta-token-refresh auth, schedule, replay & duplicate tests (13/13)");
 }
 
 main().catch((err) => {

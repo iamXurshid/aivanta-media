@@ -88,10 +88,12 @@
   status = 404
   force = true
 
-# Scheduled background workers: registering schedules in netlify.toml disables
-# public HTTP routing at Netlify's edge and keeps cron execution active.
+# Scheduled workers. Netlify documents that a scheduled function does not accept
+# incoming web requests, but that has not been verified for this site. Worker code
+# therefore does not trust schedule-shaped requests: only a valid internal HMAC
+# signature is accepted, so unsigned Netlify scheduled invocations are rejected.
 [functions."agent-worker"]
-  schedule = "* * * * *"
+  schedule = "*/5 * * * *"
 
 [functions."marketing-publish-worker"]
   schedule = "* * * * *"

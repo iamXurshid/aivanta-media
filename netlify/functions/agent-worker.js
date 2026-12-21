@@ -89,6 +89,4 @@ exports.handler = async () => {
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.config = { schedule: "* * * * *" };
-
 exports.handler = withRuntimeGuard(withWorkerAuth("agent-worker", exports.handler));
