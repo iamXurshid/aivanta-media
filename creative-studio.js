@@ -37,7 +37,7 @@
    // Download an already stored asset through its existing short-lived private link. No generation, no provider call.
    const downloadExt=({"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4","audio/mpeg":"mp3","audio/wav":"wav","audio/x-wav":"wav"})[a.metadata?.mime_type||a.metadata?.media_type]||((String(a.storage_path||"").match(/\.([a-z0-9]{2,5})$/i)||[])[1]||"");
    const downloadName=(String(a.title||"aivanta-asset").replace(/[^\w.-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,80)||"aivanta-asset")+(downloadExt?"."+downloadExt.toLowerCase():"");
-   const regenBtn=a.prompt&&!plan?'<button type="button" class="secondary" data-regenerate-asset="'+esc(a.id)+'">Edit &amp; regenerate</button>':'';
+   const regenBtn=a.prompt&&!plan?'<button type="button" class="secondary" data-regenerate-asset="'+esc(a.id)+'" title="Loads the prompt of this asset into the Image Generator. It does not edit the existing image; submitting the form generates a new image.">Reuse prompt (new image)</button>':'';
    const download=(preview||regenBtn)?'<div class="asset-actions asset-download">'+(preview?'<a class="secondary" href="'+esc(preview+(preview.includes("?")?"&":"?")+"download="+encodeURIComponent(downloadName))+'" download="'+esc(downloadName)+'" rel="noopener">Download ⤓</a>':'')+regenBtn+'</div>':'';
    return '<article class="asset">'+media+'<div class="asset-body"><div class="top"><b>'+esc(a.title)+'</b><span class="badge">'+esc(a.status)+'</span></div><p>'+esc(a.asset_type)+' · '+esc(a.provider||"—")+'</p>'+details+actions+download+'</div></article>';
   }).join(""):'<p class="empty">No creative assets yet.</p>';

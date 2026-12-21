@@ -142,6 +142,9 @@ async function main() {
   assert.match(html, /value="4:5"/);
   assert.match(js, /Download/);
   assert.match(js, /data-regenerate-asset/);
+  // No real image editing exists (no edit_image action), so the button must not claim to edit.
+  assert.doesNotMatch(js, /Edit &amp; regenerate/);
+  assert.match(js, /Reuse prompt \(new image\)/);
 
   // 6. Social OAuth status: Telegram bot-token readiness + YouTube OAuth preserved + other platforms documented/safe
   const rOAuth = await socialOAuthStatus.handler({
