@@ -317,6 +317,67 @@ function isUnknownOutcomeCode(code) {
   return text.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") || text === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED";
 }
 
+// X/TikTok 429 Retry-After handling.
+// X (https://docs.x.com/fundamentals/rate-limits): "retry-after: Sent on 429 Too Many
+// Requests with delta seconds until the blocking window (1s, 15m, or 24h) resets".
+// TikTok (rate limit doc) documents 429 + rate_limit_exceeded and no Retry-After, so a
+// TikTok header is ignored. The value is stored in the existing last_error_code column as
+//   OAUTH_REFRESH_OUTCOME_UNKNOWN_RATE_LIMITED_RA_<deadline unix seconds, base36>_<retry-after seconds, base36>
+// The deadline uses the clock of the instance that received the 429. 429 stays an unknown
+// outcome: waiting only postpones the single bounded recovery check, it never adds retries.
+const RATE_LIMITED_CODE = "OAUTH_REFRESH_OUTCOME_UNKNOWN_RATE_LIMITED";
+const RATE_LIMITED_RA_PREFIX = RATE_LIMITED_CODE + "_RA_";
+const X_RETRY_AFTER_MAX_SECONDS = 24 * 3600;
+
+function parseXRetryAfterSeconds(headerValue) {
+  const text = String(headerValue === null || headerValue === undefined ? "" : headerValue).trim();
+  if (!/^\d{1,7}$/.test(text)) return null; // only documented delta-seconds form
+  const seconds = Number(text);
+  if (seconds > X_RETRY_AFTER_MAX_SECONDS) return null; // outside documented windows: ignore
+  return seconds;
+}
+
+function buildRateLimitedCode(provider, error, nowMs = Date.now()) {
+  if (String(provider || "").toLowerCase() !== "x") return RATE_LIMITED_CODE;
+  const seconds = parseXRetryAfterSeconds(error && error.retryAfterHeader);
+  if (seconds === null || seconds === 0) return RATE_LIMITED_CODE;
+  const deadline = Math.floor(nowMs / 1000) + seconds;
+  return RATE_LIMITED_RA_PREFIX + deadline.toString(36) + "_" + seconds.toString(36);
+}
+
+function parseRateLimitWaitUntil(code) {
+  const text = String(code || "");
+  if (!text.startsWith(RATE_LIMITED_RA_PREFIX)) return null;
+  const deadline = parseInt(text.slice(RATE_LIMITED_RA_PREFIX.length).split("_")[0], 36);
+  return Number.isFinite(deadline) ? deadline * 1000 : null;
+}
+
+// Public (UI-safe) view of social_accounts.last_error_code. Internal recovery markers
+// must not reach the account owner. Returns { last_error_code, refresh_status }.
+function publicAccountErrorView(code) {
+  const text = String(code || "");
+  if (!text) return { last_error_code: null, refresh_status: null };
+  if (text.startsWith(ROTATING_INTENT_PREFIX)) return { last_error_code: null, refresh_status: "refresh_in_progress" };
+  if (text === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED") return { last_error_code: null, refresh_status: "refresh_unconfirmed" };
+  if (text.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")) return { last_error_code: null, refresh_status: "refresh_pending" };
+  return { last_error_code: text, refresh_status: null };
+}
+
+const INTERNAL_REFRESH_CONTROL_CODES = new Set([
+  "OAUTH_REFRESH_IN_PROGRESS", "OAUTH_REFRESH_INTENT_NOT_RECORDED", "OAUTH_REFRESH_PREREAD_FAILED"
+]);
+
+// Public view of a publication error code that may carry an internal refresh code.
+function publicPublicationErrorCode(code) {
+  const text = String(code || "");
+  if (!text) return code === undefined ? undefined : code;
+  if (text.startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN") || text === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" ||
+      INTERNAL_REFRESH_CONTROL_CODES.has(text)) {
+    return "OAUTH_REFRESH_TEMPORARY_FAILURE";
+  }
+  return text;
+}
+
 // Returns { recorded, reason, row? }. On success the returned row carries the new
 // updated_at, which the fallback CAS fence must use for the later token write.
 async function writeRotatingRefreshIntent(account, leaseToken) {
@@ -657,6 +718,11 @@ async function postForm(url, values, headers = {}, options = {}) {
     const error = new Error(String(data?.error_description || data?.error?.message || errCode || ("Provider token refresh failed (HTTP " + response.status + ").")));
     error.status = response.status;
     error.code = errCode || null;
+    // Kept for rate-limit handling. X documents "retry-after" (delta seconds) on 429.
+    try {
+      const ra = response.headers && typeof response.headers.get === "function" ? response.headers.get("retry-after") : null;
+      if (ra !== null && ra !== undefined) error.retryAfterHeader = String(ra);
+    } catch {}
     const errLower = String(errCode || "").toLowerCase();
     if (
       response.status === 401 ||
@@ -884,6 +950,14 @@ async function refreshSocialAccountToken(account, options = {}) {
               code: "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED", statusRecorded: true }
           );
         }
+        const waitUntil = parseRateLimitWaitUntil(dbCode);
+        if (waitUntil !== null && Date.now() < waitUntil) {
+          // X answered 429 with a documented retry-after and that window has not reset.
+          // Do not send the refresh token again before then.
+          throw Object.assign(new Error("OAuth refresh is waiting for the provider rate-limit window to reset; retry later."), {
+            status: 424, retryable: true, code: "OAUTH_REFRESH_RATE_LIMIT_WAIT", statusRecorded: true
+          });
+        }
         const intentAt = parseRotatingIntentTime(dbCode);
         if (intentAt !== null && Date.now() - intentAt < ROTATING_INTENT_IN_FLIGHT_MS && Date.now() - intentAt > -ROTATING_INTENT_IN_FLIGHT_MS) {
           // Another refresh of this account started recently and has not finished.
@@ -1026,7 +1100,8 @@ async function refreshSocialAccountToken(account, options = {}) {
     return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
   } catch (error) {
     if (["OAUTH_REFRESH_IN_PROGRESS", "OAUTH_REFRESH_INTENT_NOT_RECORDED", "OAUTH_REFRESH_PREREAD_FAILED",
-         "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"].includes(error && error.code) && error.statusRecorded) {
+         "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED",
+         "OAUTH_REFRESH_RATE_LIMIT_WAIT"].includes(error && error.code) && error.statusRecorded) {
       // Control-flow exits before any provider call: never overwrite the durable marker.
       throw error;
     }
@@ -1068,9 +1143,11 @@ async function refreshSocialAccountToken(account, options = {}) {
           skipped: true
         };
       }
+      let firstUnknownCode = classified.errorCode;
+      if (firstUnknownCode === RATE_LIMITED_CODE) firstUnknownCode = buildRateLimitedCode(provider, error);
       const recordedCode = (policy.rotatesRefreshToken && hadPriorUnknownOutcome)
         ? "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
-        : classified.errorCode;
+        : firstUnknownCode;
       const persisted = await persistUnknownOutcomeMarker(account, claim.leaseToken, recordedCode, policy);
       if (persisted.reason === "already_refreshed_by_another_worker" && persisted.fresh) {
         return {
@@ -1212,5 +1289,9 @@ module.exports = {
   persistUnknownOutcomeMarker,
   resetRefreshLeaseStateForTests,
   refreshSocialAccountToken,
-  ensureFreshAccountCredentials
+  ensureFreshAccountCredentials,
+  publicAccountErrorView,
+  publicPublicationErrorCode,
+  parseXRetryAfterSeconds,
+  parseRateLimitWaitUntil
 };

@@ -3,6 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
+const { publicPublicationErrorCode } = require("./_shared/oauth-token-refresh");
 
 function bearer(event) {
   return event.headers?.authorization || event.headers?.Authorization || "";
@@ -87,6 +88,8 @@ exports.handler = async (event) => {
       if (ids.length) publications = await rest("marketing_publications?post_id=in.(" + ids.map(encodeURIComponent).join(",") +
         ")&select=id,post_id,social_account_id,platform,scheduled_at,status,external_post_id,permalink,published_at,last_error_code,last_error_message&order=created_at.desc");
       const posts = await withCreativePreviews(clientId, (rows || []).map(row => safePost(row)));
+      // Internal OAuth refresh recovery codes are not shown to the user.
+      publications = (publications || []).map(p => ({ ...p, last_error_code: publicPublicationErrorCode(p.last_error_code) }));
       return json(200, { posts, publications });
     }
 

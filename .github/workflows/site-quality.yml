@@ -58,6 +58,14 @@ on:
       - "scripts/test-marketing-analytics.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-oauth-cold-start-two-instances.js"
+      - "scripts/test-oauth-clock-skew-lease-retry-after.js"
+      - "scripts/test-oauth-marker-db-time-proposal.js"
+      - "scripts/test-social-account-internal-marker-hidden.js"
+      - "scripts/test-meta-token-refresh-marker-write.js"
+      - "scripts/test-helpers/**"
+      - "docs/proposals/**"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
@@ -96,10 +104,33 @@ on:
       - "netlify/functions/marketing-*.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-oauth-cold-start-two-instances.js"
+      - "scripts/test-oauth-clock-skew-lease-retry-after.js"
+      - "scripts/test-oauth-marker-db-time-proposal.js"
+      - "scripts/test-social-account-internal-marker-hidden.js"
+      - "scripts/test-meta-token-refresh-marker-write.js"
+      - "scripts/test-helpers/**"
+      - "docs/proposals/**"
       - ".github/workflows/site-quality.yml"
 jobs:
   syntax-and-contract:
     runs-on: ubuntu-latest
+    # Throwaway PostgreSQL service for the isolated OAuth recovery tests.
+    # Local to the CI job only; never a Supabase or production database.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -170,6 +201,20 @@ jobs:
           node scripts/test-cron-dispatcher-unauthorized.js
           node scripts/test-worker-idempotency-parallel-timeout.js
           node scripts/test-video-batch-worker-503-causes.js
+      - name: OAuth refresh recovery tests on isolated local PostgreSQL
+        env:
+          AIVANTA_TEST_PGHOST: 127.0.0.1
+          AIVANTA_TEST_PGPORT: "5432"
+          AIVANTA_TEST_PGUSER: postgres
+          PGPASSWORD: ci-local-only
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          node --check netlify/functions/social-ai-crud.js
+          node scripts/test-meta-token-refresh-marker-write.js
+          node scripts/test-social-account-internal-marker-hidden.js
+          node scripts/test-oauth-cold-start-two-instances.js
+          node scripts/test-oauth-clock-skew-lease-retry-after.js
+          node scripts/test-oauth-marker-db-time-proposal.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js

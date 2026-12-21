@@ -8,7 +8,8 @@ const {
   isTokenExpired,
   isPermanentRefreshError,
   safeMarkReauthorizationRequired,
-  refreshSocialAccountToken
+  refreshSocialAccountToken,
+  publicAccountErrorView
 } = require("./_shared/oauth-token-refresh");
 
 const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
@@ -113,7 +114,9 @@ function safeAccount(row) {
     token_expired: isTokenExpired(row.token_expires_at),
     token_expiring_soon: isTokenExpiringSoon(row.token_expires_at),
     last_verified_at: row.last_verified_at,
-    last_error_code: row.last_error_code,
+    // Internal refresh recovery markers (e.g. OAUTH_REFRESH_OUTCOME_UNKNOWN_INTENT_*)
+    // are replaced by a UI-safe refresh_status.
+    ...publicAccountErrorView(row.last_error_code),
     connected_at: row.connected_at,
     updated_at: row.updated_at
   };
