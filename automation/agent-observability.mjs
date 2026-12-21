@@ -1,3 +1,4 @@
+import { isProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 // Shared execution tracking for AIVANTA's scheduled content workflows.
 // Fail-open by design: observability must never block newsroom publishing.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -5,6 +6,8 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 async function request(path, options = {}) {
   if (!base || !key) return null;
+  // Fail-open: never write tracking to a non-production Supabase project, and never block the caller.
+  if (!isProductionSupabaseUrl(process.env.SUPABASE_URL)) return null;
   const response = await fetch(`${base}/rest/v1/${path}`, {
     ...options,
     headers: {

@@ -1,3 +1,4 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 // AIVANTA X News Publisher Agent
 // Publishes one image-led news teaser with a link to the full AIVANTA article.
 // Required GitHub secrets: GEMINI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
@@ -5,6 +6,8 @@
 const base=(process.env.SUPABASE_URL||"").replace(/\/+$/,"");
 const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
 for(const name of ["GEMINI_API_KEY","SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY","X_CLIENT_ID","X_REFRESH_TOKEN"]){if(!process.env[name])throw new Error("Missing required secret: "+name)}
+// Production-only: never publish to the real X account from a non-production Supabase project.
+assertProductionSupabaseUrl("X news publishing");
 const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"};
 async function db(path,options={}){const r=await fetch(base+"/rest/v1/"+path,{...options,headers:{...headers,Prefer:"return=representation",...(options.headers||{})},signal:AbortSignal.timeout(20000)});const t=await r.text();if(!r.ok)throw new Error("Supabase "+r.status+": "+t.slice(0,500));return t?JSON.parse(t):null}
 async function startAgentRun(){

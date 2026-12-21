@@ -13,7 +13,8 @@ console.log("Social token refresh contract tests passed.");
 async function runPublishTimeRefreshTests() {
   const crypto = require("node:crypto");
   const key = crypto.randomBytes(32);
-  process.env.SUPABASE_URL = "https://supabase.test";
+  process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+  process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
   process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = key.toString("base64");
   process.env.YOUTUBE_CLIENT_ID = "yt-client-id";

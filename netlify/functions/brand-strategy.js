@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
@@ -263,3 +264,7 @@ exports.handler = async event => {
     return json(status,{error:status<500?safeMessage:"Strategy backend error: "+safeMessage});
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

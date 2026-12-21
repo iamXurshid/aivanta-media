@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
 
 const MODULES = new Set(["newsroom", "studio", "distribution", "analytics", "trust", "earn"]);
@@ -120,3 +121,7 @@ exports.handler = async (event) => {
     return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "Agent Manager request failed." });
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

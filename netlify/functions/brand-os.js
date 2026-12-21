@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
 const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -155,3 +156,7 @@ exports.handler=async event=>{
   return json(status,{error:status<500?error.message:"Could not generate the brand identity: "+error.message});
  }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

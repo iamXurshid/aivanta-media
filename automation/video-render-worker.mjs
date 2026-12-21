@@ -1,3 +1,4 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -10,6 +11,8 @@ const BUCKET="aivanta-creative-assets";
 const MAX_RENDER_BYTES=1024*1024*1024;
 
 if(!URL_BASE||!SERVICE_KEY)throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
+// Production-only: the scheduled worker claims jobs and writes storage/DB, so it must not run against a test project.
+assertProductionSupabaseUrl("Video render worker");
 
 async function supabase(resource,options={}){
  const response=await fetch(URL_BASE+"/rest/v1/"+resource,{

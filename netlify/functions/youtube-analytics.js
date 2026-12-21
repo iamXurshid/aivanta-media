@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
 const PERIODS = new Set([7, 28, 90]);
@@ -109,3 +110,7 @@ exports.handler = async event => {
 };
 exports.getDateRange = getDateRange;
 exports.normalizeReport = normalizeReport;
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

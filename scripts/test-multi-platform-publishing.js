@@ -33,7 +33,9 @@ async function runWorkerApprovalBehaviorTests() {
     return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
   };
 
-  process.env.SUPABASE_URL = "https://supabase.test";
+  process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+
+  process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
   process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = key.toString("base64");
 

@@ -1,3 +1,4 @@
+const { assertRuntimeSupabase } = require("./runtime-supabase-guard");
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -13,10 +14,15 @@ function json(statusCode, body) {
 }
 
 function envReady() {
-  return Boolean(SUPABASE_URL && SERVICE_KEY);
+  return checkRuntimeSupabaseSafe() && Boolean(SUPABASE_URL && SERVICE_KEY);
+}
+
+function checkRuntimeSupabaseSafe() {
+  try { assertRuntimeSupabase(); return true; } catch { return false; }
 }
 
 async function rest(path, options = {}) {
+  assertRuntimeSupabase();
   if (!envReady()) throw new Error("Server database configuration is missing.");
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...options,
@@ -41,6 +47,7 @@ async function rest(path, options = {}) {
 
 
 async function authenticate(event) {
+  assertRuntimeSupabase();
   if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
   const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
   if (!token) return { error: json(401, { error: "Sign in is required." }) };
@@ -73,6 +80,7 @@ async function getSocialAccountCredentials(accountId) {
 }
 
 async function authorize(event) {
+  assertRuntimeSupabase();
   if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
   const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
   if (!token) return { error: json(401, { error: "Sign in is required." }) };

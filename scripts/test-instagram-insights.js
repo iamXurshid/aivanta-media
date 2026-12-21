@@ -2,7 +2,8 @@
 
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-process.env.SUPABASE_URL = "https://supabase.test";
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
 const { dateWindow, normalizeMetric, handler } = require("../netlify/functions/instagram-insights");

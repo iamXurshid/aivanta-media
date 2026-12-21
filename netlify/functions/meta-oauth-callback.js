@@ -1,3 +1,5 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
 const crypto = require("node:crypto");
 const { json, rest, audit } = require("./_shared/aivanta");
@@ -93,8 +95,9 @@ exports.handler = async event => {
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
   const query = event.rawQuery || new URLSearchParams(event.queryStringParameters || {}).toString();
   const params = new URLSearchParams(query);
-  const baseUrl = process.env.URL || "https://aivanta-media.netlify.app";
-  const resultUrl = new URL("/marketing-connections.html", baseUrl);
+  const site = resolveOAuthSiteOrigin();
+  if (!site.ok) return json(503, { error: "Meta account connection is not available on this site.", code: site.code });
+  const resultUrl = new URL("/marketing-connections.html", site.origin);
   const errorParam = params.get("error");
   if (errorParam) {
     resultUrl.searchParams.set("meta", "denied");
@@ -197,3 +200,7 @@ exports.handler = async event => {
   }
   return redirect(resultUrl.toString());
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

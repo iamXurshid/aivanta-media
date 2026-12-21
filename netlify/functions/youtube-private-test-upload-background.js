@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
 async function patchUpload(id, patch, filter = "") {
   return rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}${filter}`, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
@@ -56,3 +57,7 @@ exports.handler = async (event) => {
     if (id) try { await patchUpload(id, { status: "failed", error_message: String(error.message).slice(0, 800) }); } catch (e) { console.error("Could not save upload failure:", e.message); }
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

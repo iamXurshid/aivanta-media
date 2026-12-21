@@ -1,3 +1,5 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin, validateExplicitRedirectUri } = require("./_shared/oauth-site-url");
 const crypto = require("node:crypto");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
 
@@ -15,9 +17,14 @@ exports.handler = async (event) => {
     const auth = await authorize(event);
     if (auth.error) return auth.error;
     const clientId = process.env.YOUTUBE_CLIENT_ID;
-    const redirectUri = process.env.YOUTUBE_REDIRECT_URI || (process.env.URL
-      ? new URL("/.netlify/functions/youtube-oauth-callback", process.env.URL).toString()
-      : null);
+    const site = resolveOAuthSiteOrigin();
+    if (!site.ok) return json(503, { error: "YouTube connection is not available on this site.", code: site.code });
+    let redirectUri = new URL("/.netlify/functions/youtube-oauth-callback", site.origin).toString();
+    if (process.env.YOUTUBE_REDIRECT_URI) {
+      const explicit = validateExplicitRedirectUri(process.env.YOUTUBE_REDIRECT_URI, "youtube");
+      if (!explicit.ok) return json(503, { error: "YouTube OAuth callback URL is not on the confirmed production domain.", code: explicit.code });
+      redirectUri = explicit.uri;
+    }
     if (!clientId || !process.env.YOUTUBE_CLIENT_SECRET || !redirectUri) {
       return json(503, { error: "YouTube OAuth is not configured on the server." });
     }
@@ -48,3 +55,7 @@ exports.handler = async (event) => {
     return json(500, { error: "Could not start YouTube connection." });
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

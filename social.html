@@ -153,10 +153,7 @@
   </dialog>
 
   <input type="file" id="quickMediaInput" accept="image/*,video/*" hidden>
-  <script>
-    window.AIVANTA_SUPABASE_URL="https://jmeiqyktdzbrcbbrbdtl.supabase.co";
-    window.AIVANTA_SUPABASE_KEY="sb_publishable_53z0KojPH9LBM8t1H0wMfA_3CGB37Uf";
-    // Keep the login/create-account switch usable even while the Supabase SDK is loading.
+<script src="supabase-preview-config.js"></script><script src="supabase-config.js"></script><script>    // Keep the login/create-account switch usable even while the Supabase SDK is loading.
     document.addEventListener('click', function(event) {
       const tab = event.target.closest('[data-auth-mode]');
       if (!tab) return;

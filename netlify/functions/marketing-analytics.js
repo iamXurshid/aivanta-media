@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate } = require("./_shared/aivanta");
@@ -146,3 +147,7 @@ exports.handler = async event => {
 
 exports.summarizeAnalytics = summarizeAnalytics;
 exports.buildInsights = buildInsights;
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

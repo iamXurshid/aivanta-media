@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const crypto = require("node:crypto");
 const { json, rest, authorize } = require("./_shared/aivanta");
 exports.handler = async (event) => {
@@ -12,7 +13,10 @@ exports.handler = async (event) => {
     if (!jobs?.[0]?.video_url) return json(404, { error: "Rendered video was not found." });
     const uploadId = crypto.randomUUID();
     await rest("youtube_private_test_uploads", { method: "POST", body: JSON.stringify({ id: uploadId, video_job_id: jobId, admin_user_id: auth.user.id, status: "queued" }) });
-    const origin = process.env.URL || `https://${event.headers?.host}`;
+    // Only the Netlify-provided site URL is used. The request Host header is caller-controlled
+    // and must not choose where this server-side request goes.
+    const origin = process.env.URL;
+    if (!origin) throw new Error("The site URL is not available to this function.");
     const trigger = await fetch(new URL("/.netlify/functions/youtube-private-test-upload-background", origin), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload_id: uploadId }), signal: AbortSignal.timeout(10000)
     });
@@ -26,3 +30,7 @@ exports.handler = async (event) => {
     return json(500, { error: "Could not start the public YouTube upload." });
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);
