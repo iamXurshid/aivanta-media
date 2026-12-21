@@ -10,7 +10,7 @@ async function updateRun(id, patch) {
   });
 }
 
-async function executeClaim(claim) {
+async function executeClaim(claim, maxTimeoutMs) {
   const { run, agent } = claim;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured on the server.");
@@ -18,8 +18,13 @@ async function executeClaim(claim) {
   const prompt = String(run.input_summary?.prompt || "");
   if (!prompt) throw new Error("Queued task has no prompt.");
 
+  const configuredMs = Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000;
+  const effectiveMs = typeof maxTimeoutMs === "number" && maxTimeoutMs > 0
+    ? Math.max(1000, Math.min(configuredMs, maxTimeoutMs))
+    : configuredMs;
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000);
+  const timeout = setTimeout(() => controller.abort(), effectiveMs);
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: "POST",
@@ -55,18 +60,27 @@ async function executeClaim(claim) {
   }
 }
 
-exports.handler = async () => {
+async function runAgentWorker(options = {}) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     console.error("AIVANTA agent worker missing Supabase server credentials.");
     return { statusCode: 503, body: "Agent worker is not configured." };
   }
+  const timeBudgetMs = typeof options?.timeBudgetMs === "number" && options.timeBudgetMs > 0 ? options.timeBudgetMs : null;
+  const deadline = timeBudgetMs ? Date.now() + timeBudgetMs : null;
+  const maxClaims = options?.trigger === "scheduled" ? 2 : 3;
   let processed = 0;
-  for (let i = 0; i < 3; i++) {
+  let deferred = false;
+  for (let i = 0; i < maxClaims; i++) {
+    if (deadline && (deadline - Date.now()) < 5000) {
+      deferred = true;
+      break;
+    }
     const claims = await rest("rpc/aivanta_claim_agent_run", { method: "POST", body: "{}" });
     const claim = claims;
     if (!claim) break;
     try {
-      await executeClaim(claim);
+      const remainingMs = deadline ? Math.max(2000, deadline - Date.now() - 2000) : null;
+      await executeClaim(claim, remainingMs);
     } catch (error) {
       const attempts = Number(claim.run.attempts || 1);
       const maxAttempts = Number(claim.run.max_attempts || 1);
@@ -82,9 +96,10 @@ exports.handler = async () => {
     processed++;
     await sleep(150);
   }
-  return { statusCode: 200, body: JSON.stringify({ processed }) };
-};
+  return { statusCode: 200, body: JSON.stringify({ processed, deferred }) };
+}
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withWorkerAuth("agent-worker", exports.handler));
+exports.runWorker = withRuntimeGuard(runAgentWorker);
+exports.handler = withRuntimeGuard(withWorkerAuth("agent-worker", runAgentWorker));

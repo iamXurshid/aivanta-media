@@ -46,14 +46,17 @@ async function refreshAccount(row){
  await rest("social_accounts?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify(patch),prefer:"return=minimal"});
  return "refreshed";
 }
-exports.handler=async()=>{
- const result={checked:0,refreshed:0,reauthorization_required:0,failed:0,skipped:0};
+async function runSocialTokenRefresh(options = {}) {
+ const timeBudgetMs=typeof options?.timeBudgetMs==="number"&&options.timeBudgetMs>0?options.timeBudgetMs:null;
+ const deadline=timeBudgetMs?Date.now()+timeBudgetMs:null;
+ const result={checked:0,refreshed:0,reauthorization_required:0,failed:0,skipped:0,deferred:0};
  try{
   if(!process.env.SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE_KEY)throw new Error("Database configuration is missing.");
   encryptionKey();
   const cutoff=new Date(Date.now()+7*24*60*60*1000).toISOString();
   const rows=await rest("social_accounts?platform=in.(youtube,tiktok,threads,linkedin,x)&status=eq.connected&auth_method=eq.oauth&token_expires_at=not.is.null&token_expires_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,platform,access_token_ciphertext,refresh_token_ciphertext,token_expires_at&order=token_expires_at.asc&limit=500");
   for(const row of rows||[]){
+   if(deadline&&(deadline-Date.now())<4000){result.deferred++;continue;}
    result.checked++;
    try{const status=await refreshAccount(row);result[status]=(result[status]||0)+1;}
    catch(error){
@@ -69,8 +72,9 @@ exports.handler=async()=>{
  }catch(error){result.failed++;console.error("Social token refresh engine failed:",error.message);}
  console.log("Social token refresh summary:",JSON.stringify(result));
  return{statusCode:200,body:JSON.stringify({ok:result.failed===0,...result})};
-};
+}
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withWorkerAuth("social-token-refresh", exports.handler));
+exports.runWorker = withRuntimeGuard(runSocialTokenRefresh);
+exports.handler = withRuntimeGuard(withWorkerAuth("social-token-refresh", runSocialTokenRefresh));

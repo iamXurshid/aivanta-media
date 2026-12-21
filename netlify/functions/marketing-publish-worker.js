@@ -625,13 +625,20 @@ async function finish(job, result) {
   });
 }
 
-exports.handler = async () => {
+async function runMarketingPublishWorker(options = {}) {
   try {
+    const isScheduled = options && options.trigger === "scheduled";
+    const timeBudgetMs = typeof options?.timeBudgetMs === "number" && options.timeBudgetMs > 0 ? options.timeBudgetMs : null;
+    const deadline = timeBudgetMs ? Date.now() + timeBudgetMs : null;
+    // Scheduled runs have a 30s Netlify limit; claim 1 job per minute-cadence run
+    // so long media polling cannot exceed the scheduled timeout and orphan jobs.
+    const batchSize = isScheduled ? 1 : 5;
     const jobs = await rest("rpc/aivanta_claim_marketing_publications", {
-      method: "POST", body: JSON.stringify({ batch_size: 5 })
+      method: "POST", body: JSON.stringify({ batch_size: batchSize })
     });
     const results = [];
     for (const job of jobs || []) {
+      if (deadline && (deadline - Date.now()) < 4000) break;
       try {
         const policy = await clientPolicy(job);
         const requiresHold = policy.approval_required
@@ -660,8 +667,9 @@ exports.handler = async () => {
     console.error("Marketing publish worker failed:", error.message);
     return json(500, { error: "Publishing worker failed." });
   }
-};
+}
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withWorkerAuth("marketing-publish-worker", exports.handler));
+exports.runWorker = withRuntimeGuard(runMarketingPublishWorker);
+exports.handler = withRuntimeGuard(withWorkerAuth("marketing-publish-worker", runMarketingPublishWorker));

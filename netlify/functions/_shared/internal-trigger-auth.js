@@ -131,7 +131,7 @@ function verifyInternalTrigger(event, payload = "", optionsOrNowMs) {
 function authorizeScheduledOrSignedWorker(workerName, event, options = {}) {
   const nowMs = typeof options.nowMs === "number" ? options.nowMs : Date.now();
   const allowDirectCall = options.allowDirectCall !== false;
-  const payload = String(options.payload ?? "");
+  const payload = options.payload !== undefined ? String(options.payload) : String(event && typeof event.body === "string" ? event.body : "");
 
   if (event === undefined || event === null) {
     if (allowDirectCall) return { ok: true, mode: "direct" };

@@ -1,14 +1,31 @@
 "use strict";
 
-// Per-dispatcher unauthorized tests for the 5 Netlify v2 cron dispatchers.
+// Per-dispatcher verification for all 5 Netlify Scheduled Functions (cron-*.mjs).
 // Local/mock only: global fetch is stubbed, no network, no live endpoint is called.
+//
+// Proves locally for each of the 5 scheduled dispatchers:
+//  1. Schedule config exists in cron-*.mjs (export const config = { schedule }),
+//     has no path/excludedPath, and matches netlify.toml + SCHEDULED_WORKERS.
+//  2. Local scheduled invoke (POST {"next_run": ...}) executes worker.runWorker
+//     directly (separated from HTTP worker.handler).
+//  3. Forged x-nf-event / IP headers do not bypass anything and are not forwarded.
+//  4. Duplicate delivery of an already-succeeded next_run slot is skipped idempotently.
+//  5. Unauthorized HTTP calls directly to the worker's HTTP handler (GET, unsigned POST,
+//     forged x-nf-event: schedule, forged IP headers, tampered payload/signature,
+//     cross-worker signature, expired timestamp, replayed nonce) are ALL rejected
+//     (401/405/409) before any DB/provider fetch.
+//
+// Note: Netlify's platform rule that scheduled functions cannot be invoked directly
+// by URL is documented by Netlify and must be verified on a deploy of this site.
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { signInternalTrigger, resetTriggerStateForTests } = require("../netlify/functions/_shared/internal-trigger-auth");
+const { SCHEDULED_WORKERS, resetDispatcherStateForTests } = require("../netlify/functions/_shared/internal-worker-dispatcher");
 
-const SECRET = "dispatcher-unauth-test-secret-do-not-leak";
+const SECRET = "dispatcher-test-secret-do-not-leak";
 process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
 process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key-do-not-leak";
@@ -34,94 +51,110 @@ console.log = (...a) => logged.push(a.map(String).join(" "));
 console.error = (...a) => logged.push(a.map(String).join(" "));
 console.warn = (...a) => logged.push(a.map(String).join(" "));
 
+const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
+const summary = [];
+
 function req(method, headers = {}, body) {
   const init = { method, headers };
   if (body !== undefined && method !== "GET") init.body = body;
   return new Request("https://example.netlify.app/.netlify/functions/cron", init);
 }
 
-async function expectRejected(handler, request, status, label) {
-  const before = fetchCalls;
-  const res = await handler(request, {});
-  assert.equal(res.status, status, label + ": expected " + status + ", got " + res.status);
-  assert.equal(fetchCalls, before, label + ": worker must not touch the network/DB");
-}
-
-const summary = [];
-
 async function testDispatcher(name) {
   resetTriggerStateForTests();
+  resetDispatcherStateForTests();
+  const workerName = name.replace(/^cron-/, "");
+  const expectedSchedule = SCHEDULED_WORKERS[workerName];
   const mod = await import(pathToFileURL(path.join(__dirname, "..", "netlify", "functions", name + ".mjs")).href);
-  const h = mod.default;
-  assert.equal(typeof h, "function");
-  let n = 0;
+  const worker = require(path.join(__dirname, "..", "netlify", "functions", workerName + ".js"));
+  let checks = 0;
 
-  await expectRejected(h, req("POST"), 401, name + " unsigned POST"); n++;
-  await expectRejected(h, req("GET"), 405, name + " GET"); n++;
-  await expectRejected(h, req("POST", { "x-nf-event": "schedule" }, JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" })), 401, name + " forged x-nf-event"); n++;
-  await expectRejected(h, req("POST", { "x-nf-event": "schedule", "x-nf-client-connection-ip": "127.0.0.1", "x-forwarded-for": "127.0.0.1", "client-ip": "::1" }, JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" })), 401, name + " forged schedule + spoofed internal IP"); n++;
-  await expectRejected(h, req("POST", { "x-aivanta-trigger-timestamp": String(Date.now()), "x-aivanta-trigger-nonce": "partial-nonce-1234567890" }), 401, name + " partial signature headers"); n++;
+  // 1. Schedule config exists, has no public path, and matches netlify.toml
+  assert.equal(typeof mod.default, "function");
+  assert.ok(mod.config && mod.config.schedule === expectedSchedule, name + " schedule mismatch");
+  assert.equal(mod.config.path, undefined, name + " must not declare config.path");
+  assert.equal(mod.config.excludedPath, undefined, name + " must not declare config.excludedPath");
+  const section = toml.split('[functions."' + name + '"]').slice(1)[0] || "";
+  const schedMatch = section.split(/\n\s*\[/)[0].match(/schedule\s*=\s*"([^"]+)"/);
+  assert.ok(schedMatch && schedMatch[1] === expectedSchedule, name + " netlify.toml schedule mismatch");
+  assert.equal(typeof worker.runWorker, "function", workerName + " must export runWorker");
+  checks++;
 
-  const good = signInternalTrigger("", { target: name });
-  await expectRejected(h, req("POST", { ...good, "x-aivanta-trigger-signature": "0".repeat(64) }), 401, name + " tampered HMAC"); n++;
+  // 2. Local scheduled invoke runs worker.runWorker directly
+  let before = fetchCalls;
+  const slot1 = JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" });
+  let res = await mod.default(req("POST", {}, slot1), {});
+  assert.equal(res.status, 200, name + " scheduled invoke expected 200, got " + res.status);
+  assert.ok(fetchCalls > before, name + " scheduled invoke must execute worker");
+  checks++;
 
-  const wrongKey = (() => {
-    const prev = process.env.AIVANTA_INTERNAL_TRIGGER_SECRET;
-    process.env.AIVANTA_INTERNAL_TRIGGER_SECRET = "attacker-guessed-secret";
-    const hdr = signInternalTrigger("", { target: name });
-    process.env.AIVANTA_INTERNAL_TRIGGER_SECRET = prev;
-    return hdr;
-  })();
-  await expectRejected(h, req("POST", wrongKey), 401, name + " signature with wrong secret"); n++;
+  // 3. Duplicate next_run slot is skipped idempotently
+  before = fetchCalls;
+  res = await mod.default(req("POST", {}, slot1), {});
+  assert.equal(res.status, 200);
+  const dupBody = await res.json();
+  assert.equal(dupBody.skipped, true, name + " duplicate next_run must skip");
+  assert.equal(fetchCalls, before, name + " duplicate next_run must not re-run worker");
+  checks++;
 
-  const workerTarget = signInternalTrigger("", { target: name.replace(/^cron-/, "") });
-  await expectRejected(h, req("POST", workerTarget), 401, name + " signature bound to worker, not dispatcher"); n++;
-  const otherDispatcher = signInternalTrigger("", { target: DISPATCHERS.find((d) => d !== name) });
-  await expectRejected(h, req("POST", otherDispatcher), 401, name + " signature bound to another dispatcher"); n++;
+  // 4. Forged x-nf-event / IP headers on a new slot do not alter execution or leak
+  before = fetchCalls;
+  const slot2 = JSON.stringify({ next_run: "2026-12-21T12:05:00.000Z" });
+  res = await mod.default(req("POST", {
+    "x-nf-event": "schedule",
+    "x-nf-client-connection-ip": "127.0.0.1",
+    "x-forwarded-for": "127.0.0.1"
+  }, slot2), {});
+  assert.equal(res.status, 200);
+  assert.ok(fetchCalls > before);
+  checks++;
 
-  const stale = signInternalTrigger("", { target: name, nowMs: Date.now() - 10 * 60 * 1000 });
-  await expectRejected(h, req("POST", stale), 401, name + " expired timestamp"); n++;
-  const future = signInternalTrigger("", { target: name, nowMs: Date.now() + 10 * 60 * 1000 });
-  await expectRejected(h, req("POST", future), 401, name + " future timestamp"); n++;
-  const badNonce = signInternalTrigger("", { target: name, nonce: "short" });
-  await expectRejected(h, req("POST", badNonce), 401, name + " malformed nonce"); n++;
+  // 5-12. Unauthorized HTTP calls directly to the worker's HTTP handler all fail closed
+  const unauthorizedCases = [
+    ["GET", { httpMethod: "GET", headers: {}, body: "" }, 405],
+    ["unsigned POST", { httpMethod: "POST", headers: {}, body: "" }, 401],
+    ["forged x-nf-event + IP", { httpMethod: "POST", headers: { "x-nf-event": "schedule", "x-forwarded-for": "203.0.113.10", "x-nf-client-connection-ip": "127.0.0.1" }, body: slot1 }, 401],
+    ["forged x-nf-event no IP", { httpMethod: "POST", headers: { "x-nf-event": "schedule" }, body: slot1 }, 401],
+    ["tampered signature", { httpMethod: "POST", headers: { ...signInternalTrigger("", { target: workerName }), "X-Aivanta-Trigger-Signature": "0".repeat(64) }, body: "" }, 401],
+    ["wrong worker target", { httpMethod: "POST", headers: signInternalTrigger("", { target: "other-worker" }), body: "" }, 401],
+    ["expired timestamp", { httpMethod: "POST", headers: signInternalTrigger("", { target: workerName, nowMs: Date.now() - 10 * 60 * 1000 }), body: "" }, 401],
+    ["tampered payload", { httpMethod: "POST", headers: signInternalTrigger("payload-a", { target: workerName }), body: "payload-b" }, 401],
+    ["injected body on empty sig", { httpMethod: "POST", headers: signInternalTrigger("", { target: workerName }), body: '{"injected":true}' }, 401]
+  ];
+  for (const [label, evt, expectedStatus] of unauthorizedCases) {
+    before = fetchCalls;
+    const wRes = await worker.handler(evt, {});
+    assert.equal(wRes.statusCode, expectedStatus, workerName + " HTTP " + label + ": expected " + expectedStatus + ", got " + wRes.statusCode);
+    assert.equal(fetchCalls, before, workerName + " HTTP " + label + " must not touch DB/provider");
+    checks++;
+  }
 
-  // Body tampering: signature computed over empty body, request carries a different body.
-  const bodySigned = signInternalTrigger("", { target: name });
-  await expectRejected(h, req("POST", bodySigned, JSON.stringify({ tampered: true })), 401, name + " tampered payload"); n++;
+  // 13. Valid signed HTTP call succeeds and immediate replay returns 409
+  const validHeaders = signInternalTrigger("", { target: workerName });
+  before = fetchCalls;
+  const okHttp = await worker.handler({ httpMethod: "POST", headers: validHeaders, body: "" }, {});
+  assert.equal(okHttp.statusCode, 200);
+  assert.ok(fetchCalls > before);
+  before = fetchCalls;
+  const replayHttp = await worker.handler({ httpMethod: "POST", headers: validHeaders, body: "" }, {});
+  assert.equal(replayHttp.statusCode, 409);
+  assert.equal(fetchCalls, before);
+  checks++;
 
-  // Missing signing secret fails closed.
-  const prevSecret = process.env.AIVANTA_INTERNAL_TRIGGER_SECRET;
-  const prevSrv = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const signedBeforeRemoval = signInternalTrigger("", { target: name });
-  delete process.env.AIVANTA_INTERNAL_TRIGGER_SECRET;
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-  await expectRejected(h, req("POST", signedBeforeRemoval), 503, name + " no signing secret"); n++;
-  await expectRejected(h, req("POST"), 401, name + " unsigned with no secret"); n++;
-  process.env.AIVANTA_INTERNAL_TRIGGER_SECRET = prevSecret;
-  process.env.SUPABASE_SERVICE_ROLE_KEY = prevSrv;
-
-  // Authorized: valid signature bound to this dispatcher reaches the worker.
-  const okHeaders = signInternalTrigger("", { target: name });
-  const ok = await h(req("POST", okHeaders), {});
-  assert.ok(ok.status < 500, name + " signed dispatcher call should not fail with 5xx, got " + ok.status);
-  const okStatus = ok.status;
-  n++;
-
-  // Replay of the same signed dispatcher request.
-  await expectRejected(h, req("POST", okHeaders), 409, name + " replayed nonce"); n++;
-
-  summary.push(name + ": " + n + "/" + n + " checks passed (signed call -> " + okStatus + ")");
+  summary.push(name + ": " + checks + "/" + checks + " (schedule=" + expectedSchedule + ")");
 }
 
-(async () => {
-  for (const d of DISPATCHERS) await testDispatcher(d);
-  const all = logged.join("\n");
-  assert.ok(!all.includes(SECRET), "secret leaked to logs");
-  assert.ok(!all.includes(process.env.SUPABASE_SERVICE_ROLE_KEY), "service key leaked to logs");
-  for (const line of summary) process.stdout.write(line + "\n");
-  process.stdout.write("PASS: cron dispatcher unauthorized tests for " + DISPATCHERS.length + " dispatchers\n");
-})().catch((err) => {
-  process.stderr.write(String(err && err.stack || err) + "\n");
+async function main() {
+  for (const name of DISPATCHERS) {
+    await testDispatcher(name);
+  }
+  const combined = logged.join("\n");
+  assert.ok(!combined.includes(SECRET), "secret leaked to logs");
+  assert.ok(!combined.includes(process.env.SUPABASE_SERVICE_ROLE_KEY), "service role key leaked to logs");
+  process.stdout.write("PASS: all 5 scheduled dispatchers & worker HTTP gates verified\n  " + summary.join("\n  ") + "\n");
+}
+
+main().catch((err) => {
+  process.stderr.write((err && err.stack ? err.stack : String(err)) + "\n");
   process.exit(1);
 });

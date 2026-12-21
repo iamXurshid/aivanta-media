@@ -116,30 +116,32 @@ async function main() {
     assert.equal(rReplay.statusCode, 409);
     assert.equal(fetchCalls, callsBeforeReplay);
 
-    // 11. Dedicated Netlify v2 scheduled dispatcher (cron-*.mjs) signs internally
-    //     and runs the worker through the real HMAC gate.
+    // 11. Dedicated Netlify Scheduled Function (cron-*.mjs) declares config.schedule,
+    //     calls worker.runWorker directly (separated from HTTP handler), and enforces
+    //     next_run idempotency. External URL access is blocked by Netlify per Scheduled
+    //     Functions docs (must be verified on a deploy).
     const cronPath = path.join(__dirname, "..", "netlify", "functions", CRON_NAME + ".mjs");
     const cronMod = await import(pathToFileURL(cronPath).href);
     assert.equal(cronMod.config && cronMod.config.schedule, EXPECTED_SCHEDULE);
+    assert.equal(cronMod.config.path, undefined, CRON_NAME + " must not set config.path");
     assert.equal(typeof cronMod.default, "function");
-    // Unsigned platform-shaped scheduled invocation (and any URL caller) is rejected:
-    // the dispatcher cannot tell the scheduler apart from an external caller.
+    assert.equal(typeof worker.runWorker, "function", WORKER_NAME + " must export shared runWorker");
     const callsBeforeCron = fetchCalls;
-    const rCronUnsigned = await cronMod.default(new Request("https://internal.netlify/schedule", {
-      method: "POST",
-      headers: { "x-nf-event": "schedule" },
-      body: JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" })
-    }), {});
-    assert.equal(rCronUnsigned.status, 401);
-    assert.equal(fetchCalls, callsBeforeCron);
-    // Only an authenticated internal caller with a signature bound to the dispatcher runs it.
+    const slotBody = JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" });
     const rCron = await cronMod.default(new Request("https://internal.netlify/schedule", {
       method: "POST",
-      headers: signInternalTrigger("", { target: CRON_NAME }),
-      body: ""
+      body: slotBody
     }), {});
     assert.equal(rCron.status, 200);
     assert.ok(fetchCalls > callsBeforeCron);
+    // Duplicate delivery of the same succeeded next_run slot is skipped idempotently.
+    const callsAfterCron = fetchCalls;
+    const rCronDup = await cronMod.default(new Request("https://internal.netlify/schedule", {
+      method: "POST",
+      body: slotBody
+    }), {});
+    assert.equal(rCronDup.status, 200);
+    assert.equal(fetchCalls, callsAfterCron, "duplicate next_run slot must not re-run worker");
 
     // 12. Overlapping concurrent invocation is rejected (409)
     holdNextFetch = true;

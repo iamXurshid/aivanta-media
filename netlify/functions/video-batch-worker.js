@@ -126,11 +126,14 @@ async function processBatch(batch){
  }
 }
 
-exports.handler=async()=>{
+async function runVideoBatchWorker(options = {}) {
  if(!process.env.ELEVENLABS_API_KEY){console.error("Video batch worker paused: ELEVENLABS_API_KEY is not configured.");return {statusCode:503,body:"Video provider is not configured."};}
+ const timeBudgetMs=typeof options?.timeBudgetMs==="number"&&options.timeBudgetMs>0?options.timeBudgetMs:null;
+ const deadline=timeBudgetMs?Date.now()+timeBudgetMs:null;
  try{
   const stale=await rest("video_generation_batches?status=eq.running&lease_expires_at=lt."+encodeURIComponent(new Date().toISOString())+"&select=id,current_job_id&limit=10");
   for(const batch of stale||[]){
+   if(deadline&&(deadline-Date.now())<5000)break;
    if(batch.current_job_id){
     const jobs=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(batch.current_job_id)+"&select=id,provider_job_id&limit=1");
     if(jobs?.[0]?.provider_job_id){
@@ -143,14 +146,17 @@ exports.handler=async()=>{
     await patch("video_generation_batches",batch.id,{status:"queued",lease_expires_at:null,updated_at:new Date().toISOString()});
    }
   }
-  const batches=await rest("video_generation_batches?status=eq.queued&select=*&order=created_at.asc&limit=5");
-  for(const batch of batches||[]){if(await processBatch(batch))break;}
+  if(!deadline||(deadline-Date.now())>=5000){
+   const batches=await rest("video_generation_batches?status=eq.queued&select=*&order=created_at.asc&limit=5");
+   for(const batch of batches||[]){if(await processBatch(batch))break;}
+  }
   return {statusCode:200,body:"Video batch worker finished."};
  }catch(error){
   console.error("AIVANTA video batch worker:",error.message);
   return {statusCode:500,body:"Video batch worker failed."};
  }
-};
+}
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withWorkerAuth("video-batch-worker", exports.handler));
+exports.runWorker = withRuntimeGuard(runVideoBatchWorker);
+exports.handler = withRuntimeGuard(withWorkerAuth("video-batch-worker", runVideoBatchWorker));

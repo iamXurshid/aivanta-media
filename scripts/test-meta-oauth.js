@@ -44,7 +44,7 @@ assert.match(callback, /Cache-Control.*no-store/);
 assert.match(callback, /Referrer-Policy.*no-referrer/);
 assert.match(callback, /\/me\?fields=user_id,username/);
 
-assert.match(refresh, /schedule: "17 4 \* \* \*"/);
+assert.match(read("netlify/functions/cron-meta-token-refresh.mjs"), /schedule: "17 4 \* \* \*"/);
 assert.match(refresh, /login_type !== "instagram_login"/);
 assert.match(refresh, /refresh_access_token/);
 assert.match(refresh, /reauthorization_required/);

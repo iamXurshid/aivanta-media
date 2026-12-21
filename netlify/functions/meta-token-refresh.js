@@ -14,10 +14,16 @@ function encrypt(value) {
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
 }
 
-exports.handler = async () => {
+async function runMetaTokenRefresh(options = {}) {
+  const timeBudgetMs = typeof options?.timeBudgetMs === "number" && options.timeBudgetMs > 0 ? options.timeBudgetMs : null;
+  const deadline = timeBudgetMs ? Date.now() + timeBudgetMs : null;
   const rows = await rest("social_accounts?platform=eq.instagram&status=eq.connected&auth_method=eq.oauth&select=id,client_id,external_account_id,access_token_ciphertext,token_expires_at&limit=500");
-  const results = { checked: 0, refreshed: 0, skipped: 0, failed: 0 };
+  const results = { checked: 0, refreshed: 0, skipped: 0, failed: 0, deferred: 0 };
   for (const row of rows || []) {
+    if (deadline && (deadline - Date.now()) < 4000) {
+      results.deferred++;
+      continue;
+    }
     results.checked++;
     try {
       const credentials = decryptCredentialBundle(row.access_token_ciphertext);
@@ -27,7 +33,8 @@ exports.handler = async () => {
       const url = new URL("https://graph.instagram.com/refresh_access_token");
       url.searchParams.set("grant_type", "ig_refresh_token");
       url.searchParams.set("access_token", credentials.access_token);
-      const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      const reqTimeout = deadline ? Math.max(2000, Math.min(20000, deadline - Date.now() - 1000)) : 20000;
+      const response = await fetch(url, { signal: AbortSignal.timeout(reqTimeout) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.access_token) {
         results.failed++;
@@ -58,8 +65,9 @@ exports.handler = async () => {
   }
   console.log("Meta scheduled token refresh:", JSON.stringify(results));
   return { statusCode: 200, body: JSON.stringify({ ok: true, ...results }) };
-};
+}
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withWorkerAuth("meta-token-refresh", exports.handler));
+exports.runWorker = withRuntimeGuard(runMetaTokenRefresh);
+exports.handler = withRuntimeGuard(withWorkerAuth("meta-token-refresh", runMetaTokenRefresh));

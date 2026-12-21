@@ -88,17 +88,15 @@
   status = 404
   force = true
 
-# Scheduled workers run through dedicated Netlify Functions v2 dispatchers
-# (cron-*.mjs) which sign an internal HMAC-SHA256 trigger and invoke the target
-# worker through its strict withWorkerAuth gate. All 6 HTTP worker endpoints
-# reject unsigned requests and forged x-nf-event headers with 401.
-# The cron-*.mjs dispatchers themselves also require a valid HMAC signature bound
-# to "cron-<worker>" on every invocation (fail closed), because Netlify's
-# documented URL block for scheduled functions is not verified on this site.
-# CONSEQUENCE: Netlify's scheduler sends no signature, so platform scheduled
-# invocations of cron-*.mjs are rejected with 401 and will not run the workers.
-# Drive scheduled work from an authenticated internal caller (e.g. a GitHub
-# Actions cron holding the signing secret) that POSTs signed requests instead.
+# Scheduled workers run through dedicated Netlify Scheduled Functions (cron-*.mjs).
+# Each cron-*.mjs exports `config = { schedule }` matching the entries below and
+# invokes its worker's shared runtime-guarded business logic (`runWorker`) directly
+# in-process with a 22s budget (under Netlify's 30s scheduled limit), shared
+# in-flight lock, and next_run slot idempotency. Inbound HTTP headers are never
+# trusted or forwarded. External URL access to scheduled functions is blocked by
+# Netlify per official Scheduled Functions docs (must be verified on a deploy).
+# All 6 HTTP worker endpoints remain strictly HMAC-protected via withWorkerAuth
+# (HMAC-SHA256, timestamp, nonce, replay protection, worker name & payload binding).
 [functions."cron-agent-worker"]
   schedule = "*/5 * * * *"
 

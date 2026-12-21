@@ -1,6 +1,11 @@
 "use strict";
 
-const { signInternalTrigger, verifyInternalTrigger, authErrorResponse } = require("./internal-trigger-auth");
+const {
+  signInternalTrigger,
+  acquireInFlightLock,
+  releaseInFlightLock,
+  authErrorResponse
+} = require("./internal-trigger-auth");
 
 const SCHEDULED_WORKERS = Object.freeze({
   "agent-worker": "*/5 * * * *",
@@ -10,6 +15,111 @@ const SCHEDULED_WORKERS = Object.freeze({
   "video-batch-worker": "*/2 * * * *"
 });
 
+// Netlify Scheduled Functions have a hard 30-second execution limit.
+// Use a 22-second cooperative budget so workers finish DB updates cleanly
+// before the platform kills the invocation.
+const SCHEDULED_TIME_BUDGET_MS = 22 * 1000;
+const SLOT_TTL_MS = 10 * 60 * 1000;
+const MAX_SLOT_ENTRIES = 500;
+
+const completedScheduleSlots = new Map();
+
+function pruneCompletedSlots(nowMs) {
+  for (const [key, expiresAt] of completedScheduleSlots.entries()) {
+    if (expiresAt <= nowMs) completedScheduleSlots.delete(key);
+  }
+  while (completedScheduleSlots.size >= MAX_SLOT_ENTRIES) {
+    const oldest = completedScheduleSlots.keys().next().value;
+    if (oldest === undefined) break;
+    completedScheduleSlots.delete(oldest);
+  }
+}
+
+function parseNextRun(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 64) return null;
+  const parsed = Date.parse(trimmed);
+  if (!Number.isFinite(parsed)) return null;
+  return new Date(parsed).toISOString();
+}
+
+async function extractNextRun(req) {
+  if (!req || typeof req.text !== "function") return null;
+  try {
+    const text = await req.text();
+    if (!text) return null;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? parseNextRun(parsed.next_run) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Primary scheduled execution path: calls the worker's shared, runtime-guarded
+// business logic (workerModule.runWorker) directly in-process with a 22s budget
+// (under Netlify's 30s Scheduled Function limit), shared in-flight lock, and
+// next_run slot idempotency. No inbound HTTP headers or IPs are trusted or forwarded.
+async function dispatchScheduledWorker(workerName, workerModule, options = {}) {
+  if (!Object.prototype.hasOwnProperty.call(SCHEDULED_WORKERS, workerName)) {
+    return authErrorResponse(400, "Unknown scheduled worker.");
+  }
+  if (!workerModule || typeof workerModule.runWorker !== "function") {
+    return authErrorResponse(500, "Worker business logic unavailable.");
+  }
+  const nowMs = typeof options.nowMs === "number" ? options.nowMs : Date.now();
+  const nextRun = parseNextRun(options.nextRun);
+  const slotKey = nextRun ? `${workerName}:${nextRun}` : null;
+
+  pruneCompletedSlots(nowMs);
+  if (slotKey) {
+    const expiresAt = completedScheduleSlots.get(slotKey);
+    if (expiresAt && expiresAt > nowMs) {
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+        body: JSON.stringify({
+          ok: true,
+          skipped: true,
+          reason: "duplicate_schedule_slot",
+          worker: workerName,
+          next_run: nextRun
+        })
+      };
+    }
+  }
+
+  // Shared lock key with HTTP withWorkerAuth prevents overlapping scheduled + HTTP runs.
+  const lockKey = `worker:${workerName}`;
+  if (!acquireInFlightLock(lockKey)) {
+    return authErrorResponse(409, "Worker invocation already in progress.");
+  }
+
+  const timeBudgetMs = Math.max(
+    1000,
+    Math.min(SCHEDULED_TIME_BUDGET_MS, Number(options.timeBudgetMs || SCHEDULED_TIME_BUDGET_MS))
+  );
+
+  try {
+    const res = await workerModule.runWorker({
+      trigger: "scheduled",
+      timeBudgetMs,
+      nextRun,
+      context: options.context || {}
+    });
+    const statusCode = Number(res && res.statusCode) || 200;
+    if (slotKey && statusCode < 400) {
+      completedScheduleSlots.set(slotKey, nowMs + SLOT_TTL_MS);
+    }
+    return res;
+  } finally {
+    releaseInFlightLock(lockKey);
+  }
+}
+
+// Secondary server-to-server internal dispatch path: creates an HMAC-SHA256
+// internal trigger signature strictly inside the server and invokes the worker's
+// HTTP handler through its withWorkerAuth gate.
 async function dispatchSignedWorker(workerName, workerModule, options = {}) {
   if (!Object.prototype.hasOwnProperty.call(SCHEDULED_WORKERS, workerName)) {
     return authErrorResponse(400, "Unknown scheduled worker.");
@@ -28,6 +138,7 @@ async function dispatchSignedWorker(workerName, workerModule, options = {}) {
   } catch {
     return authErrorResponse(503, "Internal trigger signing secret is not configured.");
   }
+  // Fresh event: nothing from any inbound request (headers, body, IP) is forwarded.
   const signedEvent = {
     httpMethod: "POST",
     headers: {
@@ -37,26 +148,6 @@ async function dispatchSignedWorker(workerName, workerModule, options = {}) {
     body: payload
   };
   return workerModule.handler(signedEvent, options.context || {});
-}
-
-// Convert a Netlify Functions v2 web Request (or a v1-style event) into the
-// { httpMethod, headers, body } shape verified by verifyInternalTrigger.
-async function toLambdaLikeEvent(req) {
-  if (!req || typeof req !== "object") return { httpMethod: "", headers: {}, body: "" };
-  if (typeof req.httpMethod === "string") {
-    return { httpMethod: req.httpMethod, headers: req.headers || {}, body: typeof req.body === "string" ? req.body : "" };
-  }
-  const headers = {};
-  if (req.headers && typeof req.headers.forEach === "function") {
-    req.headers.forEach((value, key) => { headers[String(key).toLowerCase()] = String(value); });
-  } else if (req.headers && typeof req.headers === "object") {
-    for (const [key, value] of Object.entries(req.headers)) headers[String(key).toLowerCase()] = String(value);
-  }
-  let body = "";
-  if (typeof req.text === "function") {
-    try { body = await req.text(); } catch { body = ""; }
-  }
-  return { httpMethod: String(req.method || "").toUpperCase(), headers, body };
 }
 
 function dispatcherResponse(status, payload) {
@@ -69,41 +160,37 @@ function dispatcherResponse(status, payload) {
   });
 }
 
-// Fail-closed dispatcher gate.
+// Netlify Scheduled Function dispatcher (cron-*.mjs).
 //
-// A cron-*.mjs dispatcher signs an internal HMAC and runs its worker in process,
-// so whoever can invoke the dispatcher can start the worker. Netlify documents
-// that scheduled functions cannot be invoked by URL, but that platform behaviour
-// is not verified for this site and cannot be verified without a deploy.
-// Therefore the dispatcher itself requires a valid HMAC-SHA256 internal trigger
-// (bound to "cron-<worker>", timestamp within 5 minutes, fresh nonce, payload)
-// on EVERY invocation. Unsigned POST, forged x-nf-event / IP headers, bad or
-// cross-target signatures and stale timestamps are rejected with 401/405 before
-// the worker runs; a replayed nonce is rejected with 409.
-//
-// Consequence: Netlify's scheduler does not attach these signature headers, so a
-// platform scheduled invocation is also rejected (401) and will NOT run the
-// worker. Scheduled work must instead be driven by an authenticated internal
-// caller (for example a GitHub Actions cron holding the signing secret) that
-// POSTs a signed request to the worker endpoint or to the dispatcher.
+// Security & execution model (per Netlify Scheduled Functions docs):
+//  1. Each cron-*.mjs declares `export const config = { schedule }` (and matches
+//     netlify.toml). Netlify documents that scheduled functions cannot be invoked
+//     directly by URL; that platform rule must be verified on a deploy of this site.
+//  2. The dispatcher NEVER trusts or forwards inbound HTTP headers (x-nf-event,
+//     x-forwarded-for, x-nf-client-connection-ip). It reads only optional next_run
+//     for idempotency and invokes the worker's shared business logic (runWorker)
+//     directly in-process with a 22s budget (under Netlify's 30s limit).
+//  3. All 6 HTTP worker endpoints remain strictly HMAC-protected via withWorkerAuth
+//     (HMAC-SHA256, timestamp, nonce, replay protection, worker name & payload binding).
 function createScheduledDispatcher(workerName, workerModule) {
-  const dispatcherTarget = "cron-" + workerName;
   return async function scheduledDispatcherHandler(req, context) {
-    const event = await toLambdaLikeEvent(req);
-    const auth = verifyInternalTrigger(event, event.body, { target: dispatcherTarget });
-    if (!auth.ok) {
-      return dispatcherResponse(auth.statusCode, { ok: false, error: auth.reason });
-    }
-    const res = await dispatchSignedWorker(workerName, workerModule, { context });
+    const nextRun = await extractNextRun(req);
+    const res = await dispatchScheduledWorker(workerName, workerModule, { nextRun, context });
     const status = Number(res && res.statusCode) || 200;
     const body = typeof (res && res.body) === "string" ? res.body : JSON.stringify({ ok: status < 400 });
     return dispatcherResponse(status, body);
   };
 }
 
+function resetDispatcherStateForTests() {
+  completedScheduleSlots.clear();
+}
+
 module.exports = {
   SCHEDULED_WORKERS,
+  SCHEDULED_TIME_BUDGET_MS,
+  dispatchScheduledWorker,
   dispatchSignedWorker,
   createScheduledDispatcher,
-  toLambdaLikeEvent
+  resetDispatcherStateForTests
 };
