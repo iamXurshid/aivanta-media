@@ -371,11 +371,33 @@ async function refreshSocialAccountToken(account, options = {}) {
     }
 
     const filter = buildFencedAccountFilter(account, claim.leaseToken);
-    await rest("social_accounts?" + filter, {
+    const updated = await rest("social_accounts?" + filter, {
       method: "PATCH",
       body: JSON.stringify(patch),
-      prefer: "return=minimal"
+      prefer: "return=representation"
     });
+    // Fenced write matched 0 rows: the lease was lost or (fallback CAS) updated_at
+    // changed since the read. The new tokens were NOT stored, so never report success.
+    if (Array.isArray(updated) && updated.length === 0 && (claim.leaseToken || account.updated_at)) {
+      const readFilter = "id=eq." + encodeURIComponent(account.id) +
+        (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
+        "&select=id,status,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,updated_at&limit=1";
+      const rows = await rest("social_accounts?" + readFilter).catch(() => null);
+      const fresh = Array.isArray(rows) ? rows[0] || null : null;
+      if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
+        return {
+          credentials: decryptCredentialBundle(fresh.access_token_ciphertext),
+          token_expires_at: fresh.token_expires_at,
+          refreshed: false,
+          skipped: true
+        };
+      }
+      throw Object.assign(new Error("OAuth token refresh result was not stored because the account changed during refresh; retry shortly."), {
+        status: 409,
+        retryable: true,
+        code: "OAUTH_REFRESH_WRITE_SKIPPED"
+      });
+    }
 
     return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
   } catch (error) {

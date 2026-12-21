@@ -4,9 +4,27 @@
 --         Supabase databases. Intentionally kept outside supabase/migrations/
 --         so it cannot be picked up by a migration run by accident.
 -- Revision: 2026-12-21 (after f272d07). Adds stale-ciphertext guard to claim RPC.
--- Local Postgres test status: NOT executed against a local Postgres server
---   (this box has postgresql-client-17 / psql only; postgres/initdb server
---   binaries are not installed). Verified via SQL review + JS mock simulation.
+-- Local Postgres test status: EXECUTED on 2026-12-21 against an isolated local
+--   PostgreSQL 17.12 (unix socket only, throwaway database, minimal copy of the
+--   social_accounts columns). NOT run on production or test Supabase.
+--   Found and fixed: the claim function body was quoted with a single "$" ("as $"
+--   / "$;"), so the proposal failed to apply ("syntax error at or near $").
+--   Now "$$". After the fix the file applies and re-applies cleanly.
+--   Real parallel-transaction results (34/34 checks passed):
+--   - Two sessions claiming one account: the second blocks on the row lock
+--     (1.53s while the first held an open transaction), then returns NULL.
+--     20 simultaneous connections -> exactly 1 lease, 19 NULL.
+--   - Reclaim works after the lease expires (10s minimum) and after a crashed
+--     owner leaves an expired lease. The old owner cannot release after reclaim.
+--   - Release with a foreign or NULL token returns false; fenced writes with a
+--     foreign or expired-and-reclaimed token update 0 rows.
+--   - Claim/release do not change status.
+--   - Fallback CAS (UPDATE ... WHERE updated_at = <read value>): a stale
+--     reauthorization_required write that waited on the row lock updated 0 rows;
+--     20 simultaneous CAS updates -> exactly 1 winner.
+--   Known edge: a row with refresh_lease_token set and refresh_lease_expires_at
+--   NULL can never be reclaimed (NULL < now() is not true). The claim function
+--   always sets both, so this only matters after manual edits.
 --
 -- Problem (token refresh duplicates):
 --   meta-token-refresh and social-token-refresh read social_accounts rows and
@@ -69,7 +87,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_token uuid := gen_random_uuid();
   v_until timestamptz := now() + make_interval(secs => greatest(10, least(coalesce(p_lease_seconds, 60), 300)));
@@ -88,7 +106,7 @@ begin
   end if;
   return v_token;
 end;
-$;
+$$;
 
 revoke all on function public.aivanta_claim_account_refresh(uuid, integer, text) from public, anon, authenticated;
 grant execute on function public.aivanta_claim_account_refresh(uuid, integer, text) to service_role;
