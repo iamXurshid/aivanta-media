@@ -115,6 +115,24 @@ exports.handler = async (event) => {
       return json(202, { run: runs[0], message: "Task added to the agent queue." });
     }
 
+    if (event.httpMethod === "PATCH" && body.action === "cancel_run") {
+      if (!body.run_id) return json(400, { error: "Run id is required." });
+      const runs = await rest(`agent_runs?id=eq.${encodeURIComponent(body.run_id)}&select=id,workspace_id,agent_id,status&limit=1`);
+      const run = runs?.[0];
+      if (!run) return json(404, { error: "Agent run not found." });
+      if (!["queued", "running"].includes(run.status)) {
+        return json(409, { error: "Only queued or running tasks can be cancelled." });
+      }
+      const now = new Date().toISOString();
+      const updated = await rest(`agent_runs?id=eq.${encodeURIComponent(run.id)}&status=in.(queued,running)&select=id,workspace_id,agent_id,status,error_message,finished_at`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "cancelled", error_message: "Cancelled by user.", finished_at: now })
+      });
+      if (!updated?.length) return json(409, { error: "Task already finished or was cancelled." });
+      await audit(user.id, "agent.run_cancelled", "agent_run", run.id, { agent_id: run.agent_id, previous_status: run.status });
+      return json(200, { run: updated[0], message: "Agent task cancelled." });
+    }
+
     return json(400, { error: "Unsupported action." });
   } catch (error) {
     console.error("AIVANTA agent-manager error:", error.message);
