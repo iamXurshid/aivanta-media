@@ -121,8 +121,22 @@ async function main() {
     const cronMod = await import(pathToFileURL(cronPath).href);
     assert.equal(cronMod.config && cronMod.config.schedule, EXPECTED_SCHEDULE);
     assert.equal(typeof cronMod.default, "function");
+    // Unsigned platform-shaped scheduled invocation (and any URL caller) is rejected:
+    // the dispatcher cannot tell the scheduler apart from an external caller.
     const callsBeforeCron = fetchCalls;
-    const rCron = await cronMod.default(new Request("https://internal.netlify/schedule", { method: "POST" }), {});
+    const rCronUnsigned = await cronMod.default(new Request("https://internal.netlify/schedule", {
+      method: "POST",
+      headers: { "x-nf-event": "schedule" },
+      body: JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" })
+    }), {});
+    assert.equal(rCronUnsigned.status, 401);
+    assert.equal(fetchCalls, callsBeforeCron);
+    // Only an authenticated internal caller with a signature bound to the dispatcher runs it.
+    const rCron = await cronMod.default(new Request("https://internal.netlify/schedule", {
+      method: "POST",
+      headers: signInternalTrigger("", { target: CRON_NAME }),
+      body: ""
+    }), {});
     assert.equal(rCron.status, 200);
     assert.ok(fetchCalls > callsBeforeCron);
 
