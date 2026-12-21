@@ -1,8 +1,17 @@
+"use strict";
+
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit, decryptCredentialBundle } = require("./_shared/aivanta");
+const {
+  isTokenExpiringSoon,
+  isTokenExpired,
+  isPermanentRefreshError,
+  refreshSocialAccountToken
+} = require("./_shared/oauth-token-refresh");
 
-const PLATFORMS = new Set(["instagram","facebook","threads","tiktok","youtube","telegram","linkedin","x"]);
-const WRITE_ROLES = new Set(["owner","admin","editor"]);
+const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
+const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
+const SAFE_ACCOUNT_FIELDS = ["account_name", "account_handle", "account_url", "credential_label"];
 
 function encryptionKey() {
   const raw = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "";
@@ -10,31 +19,113 @@ function encryptionKey() {
   if (key.length !== 32) throw new Error("AIVANTA_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
   return key;
 }
+
 function encrypt(value) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
   return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
 }
+
+function cleanText(value, max = 160) {
+  return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
+}
+
+function validateOptionalUrl(raw) {
+  if (raw === null || raw === undefined) return { provided: false, value: null };
+  const text = cleanText(raw, 500);
+  if (!text) return { provided: true, value: null };
+  let parsed;
+  try { parsed = new URL(text); } catch { return { error: "Account URL must be a valid http(s) URL." }; }
+  if (!["https:", "http:"].includes(parsed.protocol)) {
+    return { error: "Account URL must start with https:// or http://." };
+  }
+  return { provided: true, value: parsed.toString().slice(0, 500) };
+}
+
+function buildSafeAccountPatch(body) {
+  const patch = {};
+  const updatedFields = [];
+
+  if (Object.prototype.hasOwnProperty.call(body, "account_name")) {
+    const name = cleanText(body.account_name, 160);
+    if (!name) return { error: "Account name cannot be empty." };
+    patch.account_name = name;
+    updatedFields.push("account_name");
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "account_handle")) {
+    const handle = cleanText(body.account_handle, 120);
+    patch.account_handle = handle || null;
+    updatedFields.push("account_handle");
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "account_url")) {
+    const urlCheck = validateOptionalUrl(body.account_url);
+    if (urlCheck.error) return { error: urlCheck.error };
+    patch.account_url = urlCheck.value;
+    updatedFields.push("account_url");
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "credential_label")) {
+    const label = cleanText(body.credential_label, 100);
+    patch.credential_label = label || null;
+    updatedFields.push("credential_label");
+  }
+
+  if (!updatedFields.length) {
+    return { error: "Provide at least one editable setting: " + SAFE_ACCOUNT_FIELDS.join(", ") + "." };
+  }
+
+  return { patch, updatedFields };
+}
+
+function sanitizeBrandProfile(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const result = {};
+  for (const [rawKey, rawVal] of Object.entries(input).slice(0, 24)) {
+    const key = cleanText(rawKey, 64).replace(/[^a-zA-Z0-9_]/g, "");
+    if (!key) continue;
+    const val = cleanText(rawVal, 2000);
+    if (val) result[key] = val;
+  }
+  return result;
+}
+
 function safeAccount(row) {
   return {
-    id: row.id, client_id: row.client_id, platform: row.platform,
-    external_account_id: row.external_account_id, account_name: row.account_name,
-    account_handle: row.account_handle, account_url: row.account_url,
-    avatar_url: row.avatar_url, scopes: row.scopes, status: row.status,
-    auth_method: row.auth_method, credential_format: row.credential_format,
-    credential_label: row.credential_label, token_expires_at: row.token_expires_at,
-    last_verified_at: row.last_verified_at, last_error_code: row.last_error_code,
-    connected_at: row.connected_at, updated_at: row.updated_at
+    id: row.id,
+    client_id: row.client_id,
+    platform: row.platform,
+    external_account_id: row.external_account_id,
+    account_name: row.account_name,
+    account_handle: row.account_handle,
+    account_url: row.account_url,
+    avatar_url: row.avatar_url,
+    scopes: row.scopes,
+    status: row.status,
+    auth_method: row.auth_method,
+    credential_format: row.credential_format,
+    credential_label: row.credential_label,
+    token_expires_at: row.token_expires_at,
+    token_expired: isTokenExpired(row.token_expires_at),
+    token_expiring_soon: isTokenExpiringSoon(row.token_expires_at),
+    last_verified_at: row.last_verified_at,
+    last_error_code: row.last_error_code,
+    connected_at: row.connected_at,
+    updated_at: row.updated_at
   };
 }
+
 async function membership(workspaceId, userId, write = false) {
   const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
     "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
   const role = rows?.[0]?.role;
   return Boolean(role && (!write || WRITE_ROLES.has(role)));
 }
+
 async function clientAccess(clientId, userId, write = false) {
+  if (!clientId) return null;
   const clients = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) +
     "&select=id,workspace_id,name,slug,status,timezone,brand_profile,approval_required&limit=1");
   const client = clients?.[0];
@@ -42,9 +133,21 @@ async function clientAccess(clientId, userId, write = false) {
   return client;
 }
 
+async function markReauthRequired(accountId, errorCode) {
+  await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "reauthorization_required",
+      last_error_code: errorCode,
+      updated_at: new Date().toISOString()
+    }),
+    prefer: "return=minimal"
+  });
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
-  if (!["GET","POST","DELETE"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
+  if (!["GET", "POST", "PATCH", "DELETE"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
   try {
     const auth = await authenticate(event);
     if (auth.error) return auth.error;
@@ -57,11 +160,11 @@ exports.handler = async (event) => {
       const clients = await rest("workspace_clients?workspace_id=eq." + encodeURIComponent(workspaceId) +
         "&select=id,workspace_id,name,slug,status,timezone,brand_profile,approval_required,created_at&order=created_at.desc");
       const clientIds = (clients || []).map(c => c.id);
-      let accounts = [];
+      const accounts = [];
       for (const clientId of clientIds) {
         const rows = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
           "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,scopes,status,auth_method,credential_format,credential_label,token_expires_at,last_verified_at,last_error_code,connected_at,updated_at&order=platform.asc");
-        accounts.push(...(rows || []));
+        accounts.push(...(rows || []).map(safeAccount));
       }
       return json(200, { clients, accounts });
     }
@@ -69,19 +172,99 @@ exports.handler = async (event) => {
     let body;
     try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Request body must be valid JSON." }); }
 
+    if (event.httpMethod === "PATCH" || (event.httpMethod === "POST" && body.action === "update_account")) {
+      const accountId = cleanText(body.id || body.account_id, 80);
+      if (!accountId) return json(400, { error: "Account id is required." });
+      const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
+        "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,scopes,status,auth_method,credential_format,credential_label,token_expires_at,last_verified_at,last_error_code,connected_at,updated_at&limit=1");
+      const account = rows?.[0];
+      if (!account || !(await clientAccess(account.client_id, user.id, true))) {
+        return json(404, { error: "Connected account not found or access denied." });
+      }
+      const { patch, updatedFields, error } = buildSafeAccountPatch(body);
+      if (error) return json(400, { error });
+      patch.updated_at = new Date().toISOString();
+      const updatedRows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&client_id=eq." + encodeURIComponent(account.client_id), {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+        prefer: "return=representation"
+      });
+      const updated = updatedRows?.[0] || { ...account, ...patch };
+      await audit(user.id, "marketing.social_account.updated", "social_account", accountId, {
+        client_id: account.client_id,
+        platform: account.platform,
+        updated_fields: updatedFields
+      });
+      return json(200, {
+        ok: true,
+        account: safeAccount(updated),
+        updated_fields: updatedFields,
+        message: "Connected account settings updated."
+      });
+    }
+
     if (event.httpMethod === "POST" && body.action === "create_client") {
       const workspaceId = String(body.workspace_id || "");
-      const name = String(body.name || "").trim().slice(0,160);
-      const slug = String(body.slug || name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")).slice(0,160);
-      if (!workspaceId || name.length < 2 || !/^[a-z0-9]+([_-][a-z0-9]+)*$/.test(slug)) return json(400, { error: "Valid workspace, client name and slug are required." });
+      const name = cleanText(body.name, 160);
+      const slug = String(body.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).slice(0, 160);
+      if (!workspaceId || name.length < 2 || !/^[a-z0-9]+([_-][a-z0-9]+)*$/.test(slug)) {
+        return json(400, { error: "Valid workspace, client name and slug are required." });
+      }
       if (!(await membership(workspaceId, user.id, true))) return json(403, { error: "Workspace owner, admin or editor access is required." });
-      const rows = await rest("workspace_clients", { method:"POST", body:JSON.stringify({
-        workspace_id:workspaceId, name, slug, timezone:String(body.timezone || "UTC").slice(0,80),
-        brand_profile:body.brand_profile && typeof body.brand_profile === "object" ? body.brand_profile : {},
-        approval_required:body.approval_required !== false, created_by:user.id
-      })});
-      await audit(user.id,"marketing.client.created","workspace_client",rows[0]?.id,{workspace_id:workspaceId});
-      return json(201,{client:rows[0]});
+      const brandProfile = sanitizeBrandProfile(body.brand_profile) || {};
+      const rows = await rest("workspace_clients", {
+        method: "POST",
+        body: JSON.stringify({
+          workspace_id: workspaceId,
+          name,
+          slug,
+          timezone: cleanText(body.timezone || "UTC", 80) || "UTC",
+          brand_profile: brandProfile,
+          approval_required: body.approval_required !== false,
+          created_by: user.id
+        })
+      });
+      await audit(user.id, "marketing.client.created", "workspace_client", rows[0]?.id, { workspace_id: workspaceId });
+      return json(201, { client: rows[0] });
+    }
+
+    if (event.httpMethod === "POST" && body.action === "update_client") {
+      const clientId = cleanText(body.client_id, 80);
+      const client = await clientAccess(clientId, user.id, true);
+      if (!client || client.status !== "active") return json(404, { error: "Client not found or access denied." });
+      const patch = {};
+      const updatedFields = [];
+      if (Object.prototype.hasOwnProperty.call(body, "name")) {
+        const name = cleanText(body.name, 160);
+        if (name.length < 2) return json(400, { error: "Client name must be at least 2 characters." });
+        patch.name = name;
+        updatedFields.push("name");
+      }
+      if (Object.prototype.hasOwnProperty.call(body, "timezone")) {
+        const timezone = cleanText(body.timezone, 80);
+        if (!timezone) return json(400, { error: "Timezone cannot be empty." });
+        patch.timezone = timezone;
+        updatedFields.push("timezone");
+      }
+      if (typeof body.approval_required === "boolean") {
+        patch.approval_required = body.approval_required;
+        updatedFields.push("approval_required");
+      }
+      if (Object.prototype.hasOwnProperty.call(body, "brand_profile")) {
+        const sanitized = sanitizeBrandProfile(body.brand_profile);
+        if (!sanitized) return json(400, { error: "brand_profile must be a valid object." });
+        patch.brand_profile = { ...(client.brand_profile || {}), ...sanitized };
+        updatedFields.push("brand_profile");
+      }
+      if (!updatedFields.length) return json(400, { error: "Provide at least one client field to update." });
+      patch.updated_at = new Date().toISOString();
+      const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId), {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+        prefer: "return=representation"
+      });
+      await audit(user.id, "marketing.client.updated", "workspace_client", clientId, { updated_fields: updatedFields });
+      return json(200, { ok: true, client: rows?.[0] || { ...client, ...patch }, updated_fields: updatedFields, message: "Client profile updated." });
     }
 
     if (event.httpMethod === "POST" && body.action === "update_client_ai_mode") {
@@ -101,13 +284,66 @@ exports.handler = async (event) => {
       return json(200, { client: { id: rows[0].id, approval_required: rows[0].approval_required } });
     }
 
+    if (event.httpMethod === "POST" && body.action === "refresh_account") {
+      const accountId = cleanText(body.account_id || body.id, 80);
+      if (!accountId) return json(400, { error: "Account id is required." });
+      const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
+        "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1");
+      const account = rows?.[0];
+      if (!account || !(await clientAccess(account.client_id, user.id, true))) {
+        return json(404, { error: "Connected account not found or access denied." });
+      }
+      if (account.auth_method !== "oauth") {
+        return json(400, { error: "Token refresh is only supported for OAuth-connected accounts." });
+      }
+      try {
+        const refreshed = await refreshSocialAccountToken(account);
+        await audit(user.id, "marketing.social_account.refreshed", "social_account", accountId, {
+          client_id: account.client_id,
+          platform: account.platform
+        });
+        return json(200, {
+          ok: true,
+          account_id: accountId,
+          platform: account.platform,
+          refreshed: true,
+          token_expires_at: refreshed.token_expires_at,
+          message: "OAuth access token refreshed."
+        });
+      } catch (error) {
+        if (isPermanentRefreshError(error)) {
+          await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED").catch(() => {});
+          return json(401, { error: "OAuth token could not be refreshed. Please reconnect this account." });
+        }
+        return json(424, { error: cleanText(error.message || "Temporary OAuth refresh failure. Try again shortly.", 200) });
+      }
+    }
+
     if (event.httpMethod === "POST" && body.action === "verify_account") {
       const accountId = String(body.account_id || "");
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
-        "&select=id,client_id,platform,external_account_id,access_token_ciphertext&limit=1");
+        "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
-      const credentials = decryptCredentialBundle(account.access_token_ciphertext);
+      let credentials = decryptCredentialBundle(account.access_token_ciphertext);
+      let refreshedBeforeVerify = false;
+
+      if (account.auth_method === "oauth" && isTokenExpiringSoon(account.token_expires_at)) {
+        try {
+          const refreshed = await refreshSocialAccountToken(account);
+          credentials = refreshed.credentials;
+          refreshedBeforeVerify = true;
+        } catch (refreshError) {
+          if (isPermanentRefreshError(refreshError)) {
+            await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED").catch(() => {});
+            return json(401, { error: "OAuth token expired and could not be refreshed. Reconnect this account." });
+          }
+          if (isTokenExpired(account.token_expires_at)) {
+            return json(424, { error: "OAuth token is expired and refresh temporarily failed. Retry shortly or reconnect." });
+          }
+        }
+      }
+
       let verified = null;
 
       if (account.platform === "telegram") {
@@ -149,9 +385,7 @@ exports.handler = async (event) => {
         const data = await response.json().catch(() => ({}));
         const returnedId = String(data.user_id || data.id || "");
         if (!response.ok || (returnedId && returnedId !== instagramUserId)) {
-          if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
-            method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "INSTAGRAM_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
-          });
+          if (response.status === 401) await markReauthRequired(accountId, "INSTAGRAM_TOKEN_INVALID");
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Instagram professional account could not be verified. Check token, account ID and API permissions." });
         }
         verified = {
@@ -171,45 +405,78 @@ exports.handler = async (event) => {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.id) {
-          if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
-            method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "FACEBOOK_PAGE_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
-          });
+          if (response.status === 401) await markReauthRequired(accountId, "FACEBOOK_PAGE_TOKEN_INVALID");
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Facebook Page could not be verified. Check Page access and permissions." });
         }
         verified = {
-          external_account_id: data.id, account_name: data.name || account.account_name,
+          external_account_id: data.id,
+          account_name: data.name || account.account_name,
           account_url: "https://www.facebook.com/" + data.id,
           avatar_url: data.picture?.data?.url || account.avatar_url
         };
       } else if (account.platform === "tiktok") {
         const token = credentials.access_token || credentials.token;
         if (!token) return json(422, { error: "TikTok connection needs a valid access token." });
-        const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url", { headers:{Authorization:"Bearer "+token} });
-        const data = await response.json().catch(()=>({}));
+        const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url", { headers: { Authorization: "Bearer " + token } });
+        const data = await response.json().catch(() => ({}));
         const profile = data.data?.user;
-        if (!response.ok || !profile?.open_id) return json(422,{error:"TikTok account could not be verified."});
-        verified={external_account_id:profile.open_id,account_name:profile.display_name||profile.username||account.account_name,account_handle:profile.username?"@"+profile.username:null,account_url:profile.username?"https://www.tiktok.com/@"+profile.username:null,avatar_url:profile.avatar_url||account.avatar_url};
+        if (!response.ok || !profile?.open_id) {
+          if (response.status === 401) await markReauthRequired(accountId, "TIKTOK_TOKEN_INVALID");
+          return json(response.status === 401 ? 401 : 422, { error: "TikTok account could not be verified." });
+        }
+        verified = {
+          external_account_id: profile.open_id,
+          account_name: profile.display_name || profile.username || account.account_name,
+          account_handle: profile.username ? "@" + profile.username : null,
+          account_url: profile.username ? "https://www.tiktok.com/@" + profile.username : null,
+          avatar_url: profile.avatar_url || account.avatar_url
+        };
       } else if (account.platform === "threads") {
         const token = credentials.access_token || credentials.token;
-        if (!token) return json(422,{error:"Threads connection needs a valid access token."});
-        const response=await fetch("https://graph.threads.net/v1.0/me?fields=id,username,name,threads_profile_picture_url",{headers:{Authorization:"Bearer "+token}});
-        const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.id)return json(422,{error:"Threads account could not be verified."});
-        verified={external_account_id:String(data.id),account_name:data.name||data.username||account.account_name,account_handle:data.username?"@"+data.username:null,account_url:data.username?"https://www.threads.net/@"+data.username:null,avatar_url:data.threads_profile_picture_url||account.avatar_url};
+        if (!token) return json(422, { error: "Threads connection needs a valid access token." });
+        const response = await fetch("https://graph.threads.net/v1.0/me?fields=id,username,name,threads_profile_picture_url", { headers: { Authorization: "Bearer " + token } });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.id) {
+          if (response.status === 401) await markReauthRequired(accountId, "THREADS_TOKEN_INVALID");
+          return json(response.status === 401 ? 401 : 422, { error: "Threads account could not be verified." });
+        }
+        verified = {
+          external_account_id: String(data.id),
+          account_name: data.name || data.username || account.account_name,
+          account_handle: data.username ? "@" + data.username : null,
+          account_url: data.username ? "https://www.threads.net/@" + data.username : null,
+          avatar_url: data.threads_profile_picture_url || account.avatar_url
+        };
       } else if (account.platform === "linkedin") {
-        const token=credentials.access_token||credentials.token;
-        if(!token)return json(422,{error:"LinkedIn connection needs a valid access token."});
-        const response=await fetch("https://api.linkedin.com/v2/userinfo",{headers:{Authorization:"Bearer "+token}});
-        const data=await response.json().catch(()=>({}));
-        if(!response.ok||!data.sub)return json(422,{error:"LinkedIn account could not be verified."});
-        verified={external_account_id:String(data.sub),account_name:data.name||account.account_name,avatar_url:data.picture||account.avatar_url};
+        const token = credentials.access_token || credentials.token;
+        if (!token) return json(422, { error: "LinkedIn connection needs a valid access token." });
+        const response = await fetch("https://api.linkedin.com/v2/userinfo", { headers: { Authorization: "Bearer " + token } });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.sub) {
+          if (response.status === 401) await markReauthRequired(accountId, "LINKEDIN_TOKEN_INVALID");
+          return json(response.status === 401 ? 401 : 422, { error: "LinkedIn account could not be verified." });
+        }
+        verified = {
+          external_account_id: String(data.sub),
+          account_name: data.name || account.account_name,
+          avatar_url: data.picture || account.avatar_url
+        };
       } else if (account.platform === "x") {
-        const token=credentials.access_token||credentials.token;
-        if(!token)return json(422,{error:"X connection needs a valid access token."});
-        const response=await fetch("https://api.x.com/2/users/me?user.fields=profile_image_url,username,name",{headers:{Authorization:"Bearer "+token}});
-        const data=(await response.json().catch(()=>({}))).data;
-        if(!response.ok||!data?.id)return json(422,{error:"X account could not be verified."});
-        verified={external_account_id:String(data.id),account_name:data.name||data.username||account.account_name,account_handle:data.username?"@"+data.username:null,account_url:data.username?"https://x.com/"+data.username:null,avatar_url:data.profile_image_url||account.avatar_url};
+        const token = credentials.access_token || credentials.token;
+        if (!token) return json(422, { error: "X connection needs a valid access token." });
+        const response = await fetch("https://api.x.com/2/users/me?user.fields=profile_image_url,username,name", { headers: { Authorization: "Bearer " + token } });
+        const data = (await response.json().catch(() => ({}))).data;
+        if (!response.ok || !data?.id) {
+          if (response.status === 401) await markReauthRequired(accountId, "X_TOKEN_INVALID");
+          return json(response.status === 401 ? 401 : 422, { error: "X account could not be verified." });
+        }
+        verified = {
+          external_account_id: String(data.id),
+          account_name: data.name || data.username || account.account_name,
+          account_handle: data.username ? "@" + data.username : null,
+          account_url: data.username ? "https://x.com/" + data.username : null,
+          avatar_url: data.profile_image_url || account.avatar_url
+        };
       } else if (account.platform === "youtube") {
         const token = credentials.access_token || credentials.oauth_access_token;
         if (!token) return json(422, { error: "YouTube credentials need a valid OAuth access_token." });
@@ -218,9 +485,7 @@ exports.handler = async (event) => {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.items?.length) {
-          if (response.status === 401) await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
-            method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "YOUTUBE_TOKEN_INVALID", updated_at: new Date().toISOString() }), prefer: "return=minimal"
-          });
+          if (response.status === 401) await markReauthRequired(accountId, "YOUTUBE_TOKEN_INVALID");
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "YouTube channel could not be verified. Check OAuth scopes and account access." });
         }
         const channel = data.items[0];
@@ -239,57 +504,86 @@ exports.handler = async (event) => {
         body: JSON.stringify({ ...verified, status: "connected", last_verified_at: now, last_error_code: null, updated_at: now }),
         prefer: "return=minimal"
       });
-      await audit(user.id, "marketing.social_account.verified", "social_account", accountId, { client_id: account.client_id, platform: account.platform });
-      return json(200, { ok: true, account_id: accountId, platform: account.platform, verified, message: "Platform account and publishing access verified." });
+      await audit(user.id, "marketing.social_account.verified", "social_account", accountId, {
+        client_id: account.client_id,
+        platform: account.platform,
+        token_refreshed: refreshedBeforeVerify
+      });
+      return json(200, {
+        ok: true,
+        account_id: accountId,
+        platform: account.platform,
+        token_refreshed: refreshedBeforeVerify,
+        verified,
+        message: refreshedBeforeVerify
+          ? "OAuth token refreshed and platform account verified."
+          : "Platform account and publishing access verified."
+      });
     }
 
     if (event.httpMethod === "POST" && body.action === "connect_account") {
       const clientId = String(body.client_id || "");
-      const client = await clientAccess(clientId,user.id,true);
-      if (!client) return json(403,{error:"Client access denied. Workspace editor role or higher is required."});
+      const client = await clientAccess(clientId, user.id, true);
+      if (!client) return json(403, { error: "Client access denied. Workspace editor role or higher is required." });
       const platform = String(body.platform || "").toLowerCase();
-      const accountName = String(body.account_name || "").trim().slice(0,160);
-      const externalId = String(body.external_account_id || "").trim().slice(0,200);
+      const accountName = cleanText(body.account_name, 160);
+      const externalId = cleanText(body.external_account_id, 200);
       const credentials = body.credentials;
-      if (!PLATFORMS.has(platform)) return json(400,{error:"Unsupported platform."});
-      if (!accountName || !externalId) return json(400,{error:"Account name and platform account ID/handle are required."});
-      if (!credentials || typeof credentials !== "object" || Array.isArray(credentials) || !Object.keys(credentials).length) return json(400,{error:"Enter a credential object containing the token or API credentials."});
+      if (!PLATFORMS.has(platform)) return json(400, { error: "Unsupported platform." });
+      if (!accountName || !externalId) return json(400, { error: "Account name and platform account ID/handle are required." });
+      if (!credentials || typeof credentials !== "object" || Array.isArray(credentials) || !Object.keys(credentials).length) {
+        return json(400, { error: "Enter a credential object containing the token or API credentials." });
+      }
       const encoded = JSON.stringify(credentials);
-      if (Buffer.byteLength(encoded,"utf8") > 16000) return json(413,{error:"Credential bundle is too large (maximum 16 KB)."});
+      if (Buffer.byteLength(encoded, "utf8") > 16000) return json(413, { error: "Credential bundle is too large (maximum 16 KB)." });
+      const urlCheck = validateOptionalUrl(body.account_url);
+      if (urlCheck.error) return json(400, { error: urlCheck.error });
       const encrypted = encrypt(credentials);
-      const rows = await rest("social_accounts?on_conflict=client_id,platform,external_account_id",{
-        method:"POST",
-        headers:{Prefer:"resolution=merge-duplicates,return=representation"},
-        body:JSON.stringify({
-          client_id:clientId,platform,external_account_id:externalId,account_name:accountName,
-          account_handle:body.account_handle ? String(body.account_handle).slice(0,160) : null,
-          account_url:body.account_url ? String(body.account_url).slice(0,1000) : null,
-          scopes:Array.isArray(body.scopes) ? body.scopes.map(x=>String(x).slice(0,120)).slice(0,40) : [],
-          access_token_ciphertext:encrypted,refresh_token_ciphertext:null,
-          auth_method:"manual_token",credential_format:"json",
-          credential_label:String(body.credential_label || "User-provided credentials").slice(0,100),
-          status:"connected",connected_by:user.id,connected_at:new Date().toISOString(),updated_at:new Date().toISOString()
+      const rows = await rest("social_accounts?on_conflict=client_id,platform,external_account_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: JSON.stringify({
+          client_id: clientId,
+          platform,
+          external_account_id: externalId,
+          account_name: accountName,
+          account_handle: body.account_handle ? cleanText(body.account_handle, 120) : null,
+          account_url: urlCheck.value,
+          scopes: Array.isArray(body.scopes) ? body.scopes.map(x => String(x).slice(0, 120)).slice(0, 40) : [],
+          access_token_ciphertext: encrypted,
+          refresh_token_ciphertext: null,
+          auth_method: "manual_token",
+          credential_format: "json",
+          credential_label: cleanText(body.credential_label || "User-provided credentials", 100) || "User-provided credentials",
+          status: "connected",
+          connected_by: user.id,
+          connected_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
         })
       });
       const row = rows?.[0];
-      await audit(user.id,"marketing.social_account.connected","social_account",row?.id,{client_id:clientId,platform,auth_method:"manual_token"});
-      return json(201,{account:row ? safeAccount(row) : null,message:"Credentials encrypted and stored. Platform permissions and token validity still need verification."});
+      await audit(user.id, "marketing.social_account.connected", "social_account", row?.id, { client_id: clientId, platform, auth_method: "manual_token" });
+      return json(201, { account: row ? safeAccount(row) : null, message: "Credentials encrypted and stored. Platform permissions and token validity still need verification." });
     }
 
     if (event.httpMethod === "DELETE") {
       const accountId = String(body.id || "");
-      if (!accountId) return json(400,{error:"Account id is required."});
-      const rows = await rest("social_accounts?id=eq."+encodeURIComponent(accountId)+"&select=id,client_id,platform&limit=1");
+      if (!accountId) return json(400, { error: "Account id is required." });
+      const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&select=id,client_id,platform&limit=1");
       const account = rows?.[0];
-      if (!account || !(await clientAccess(account.client_id,user.id,true))) return json(404,{error:"Connected account not found or access denied."});
-      await rest("social_accounts?id=eq."+encodeURIComponent(accountId),{method:"DELETE",prefer:"return=minimal"});
-      await audit(user.id,"marketing.social_account.disconnected","social_account",accountId,{client_id:account.client_id,platform:account.platform});
-      return json(200,{ok:true,disconnected:true});
+      if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
+      await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&client_id=eq." + encodeURIComponent(account.client_id), {
+        method: "DELETE",
+        prefer: "return=minimal"
+      });
+      await audit(user.id, "marketing.social_account.disconnected", "social_account", accountId, { client_id: account.client_id, platform: account.platform });
+      return json(200, { ok: true, disconnected: true });
     }
-    return json(400,{error:"Unsupported action."});
+
+    return json(400, { error: "Unsupported action." });
   } catch (error) {
-    console.error("Social account manager failed:",error.message);
+    console.error("Social account manager failed:", error.message);
     const status = error.status && error.status < 500 ? error.status : 500;
-    return json(status,{error:status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration."});
+    return json(status, { error: status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration." });
   }
 };
