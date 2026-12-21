@@ -87,3 +87,20 @@
   to = "/404.html"
   status = 404
   force = true
+
+# Scheduled background workers: registering schedules in netlify.toml disables
+# public HTTP routing at Netlify's edge and keeps cron execution active.
+[functions."agent-worker"]
+  schedule = "* * * * *"
+
+[functions."marketing-publish-worker"]
+  schedule = "* * * * *"
+
+[functions."meta-token-refresh"]
+  schedule = "17 4 * * *"
+
+[functions."social-token-refresh"]
+  schedule = "31 5 * * *"
+
+[functions."video-batch-worker"]
+  schedule = "*/2 * * * *"

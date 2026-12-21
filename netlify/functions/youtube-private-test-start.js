@@ -20,7 +20,7 @@ exports.handler = async (event) => {
     if (!origin) throw new Error("The site URL is not available to this function.");
     const trigger = await fetch(new URL("/.netlify/functions/youtube-private-test-upload-background", origin), {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...signInternalTrigger(uploadId) },
+      headers: { "Content-Type": "application/json", ...signInternalTrigger(uploadId, { target: "youtube-private-test-upload-background" }) },
       body: JSON.stringify({ upload_id: uploadId }),
       signal: AbortSignal.timeout(10000)
     });

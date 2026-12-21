@@ -1,4 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { withWorkerAuth } = require("./_shared/internal-trigger-auth");
 const { rest } = require("./_shared/aivanta");
 
 exports.config = { schedule: "*/5 * * * *" };
@@ -88,4 +89,6 @@ exports.handler = async () => {
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(exports.handler);
+exports.config = { schedule: "* * * * *" };
+
+exports.handler = withRuntimeGuard(withWorkerAuth("agent-worker", exports.handler));

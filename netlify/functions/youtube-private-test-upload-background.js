@@ -1,6 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
-const { verifyInternalTrigger } = require("./_shared/internal-trigger-auth");
+const { verifyInternalTrigger, hasAnyTriggerHeader, acquireInFlightLock, releaseInFlightLock, authErrorResponse } = require("./_shared/internal-trigger-auth");
 async function patchUpload(id, patch, filter = "") {
   return rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}${filter}`, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
 }
@@ -19,13 +19,16 @@ async function accessToken() {
   return token.access_token;
 }
 exports.handler = async (event) => {
-  if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method not allowed." };
+  if (!event || event.httpMethod !== "POST") return authErrorResponse(405, "Method not allowed.");
+  if (!hasAnyTriggerHeader(event.headers)) return authErrorResponse(401, "Unauthorized.");
   let parsed;
-  try { parsed = JSON.parse(event.body || "{}"); } catch { return { statusCode: 400, body: "Invalid JSON." }; }
+  try { parsed = JSON.parse(event.body || "{}"); } catch { return authErrorResponse(400, "Invalid JSON."); }
   const id = String(parsed.upload_id || "");
-  const auth = verifyInternalTrigger(event, id);
-  if (!auth.ok) return { statusCode: auth.statusCode, body: auth.reason };
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { statusCode: 400, body: "Invalid upload ID." };
+  const auth = verifyInternalTrigger(event, id, { target: "youtube-private-test-upload-background" });
+  if (!auth.ok) return authErrorResponse(auth.statusCode, auth.reason);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return authErrorResponse(400, "Invalid upload ID.");
+  const lockKey = `youtube-private-test-upload-background:${id}`;
+  if (!acquireInFlightLock(lockKey)) return authErrorResponse(409, "Upload invocation already in progress.");
   try {
     const claimed = await patchUpload(id, { status: "uploading", error_message: null }, "&status=eq.queued");
     if (!claimed?.length) return;
@@ -60,6 +63,8 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("YouTube public upload failed:", error.message);
     if (id) try { await patchUpload(id, { status: "failed", error_message: String(error.message).slice(0, 800) }); } catch (e) { console.error("Could not save upload failure:", e.message); }
+  } finally {
+    releaseInFlightLock(lockKey);
   }
 };
 

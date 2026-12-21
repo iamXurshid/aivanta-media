@@ -1,4 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { withWorkerAuth } = require("./_shared/internal-trigger-auth");
 "use strict";
 const crypto=require("node:crypto");
 const {rest,decryptCredentialBundle}=require("./_shared/aivanta");
@@ -73,4 +74,4 @@ exports.handler=async()=>{
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(exports.handler);
+exports.handler = withRuntimeGuard(withWorkerAuth("social-token-refresh", exports.handler));

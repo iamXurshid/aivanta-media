@@ -36,8 +36,10 @@ if (process.argv[2] === "--child") {
   (async () => {
     const mod = require(path.join(FN_DIR, file));
     const q = { workspace_id: "00000000-0000-4000-8000-000000000010", client_id: "00000000-0000-4000-8000-000000000011", code: "probe-code", state: "probe-state", upload_id: "00000000-0000-4000-8000-000000000012" };
+    const fnName = file.replace(/\.js$/, "");
+    const triggerPayload = fnName === "youtube-private-test-upload-background" ? q.upload_id : "";
     const base = {
-      headers: Object.assign({ authorization: "Bearer probe-token", "content-type": "application/json", host: "aivanta-news.netlify.app" }, process.env.SUPABASE_SERVICE_ROLE_KEY ? require(path.join(FN_DIR, "_shared/internal-trigger-auth")).signInternalTrigger(q.upload_id) : {}),
+      headers: Object.assign({ authorization: "Bearer probe-token", "content-type": "application/json", host: "aivanta-news.netlify.app" }, process.env.SUPABASE_SERVICE_ROLE_KEY ? require(path.join(FN_DIR, "_shared/internal-trigger-auth")).signInternalTrigger(triggerPayload, { target: fnName }) : {}),
       queryStringParameters: q,
       rawQuery: new URLSearchParams(q).toString(),
       body: JSON.stringify(Object.assign({ action: "list" }, q)),
