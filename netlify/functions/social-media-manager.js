@@ -12,7 +12,18 @@ const ALLOWED_MIME = {
   "video/mp4": { ext: "mp4", type: "video", assetType: "social_video" }
 };
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ALLOWED_STATUS = new Set(["draft", "approved", "archived"]);
+// Live brand_assets constraints (read 2026-12-21): asset_type allows only
+// logo, logo_variant, brandbook, social_template, banner, product_image, ad_creative, font, other;
+// status allows only brief, queued, generating, review, approved, rejected, failed, archived.
+// Social media is stored as asset_type "other"; image/video stays in metadata.media_type
+// and metadata.social_asset_type ("social_image" | "social_video").
+const STORED_ASSET_TYPE = "other";
+const SOCIAL_MEDIA_SOURCES = new Set(["social_media_manager", "social_ai_crud"]);
+const ALLOWED_STATUS = new Set(["approved", "archived"]);
+
+function isSocialMediaAsset(row) {
+  return Boolean(row && row.metadata && SOCIAL_MEDIA_SOURCES.has(row.metadata.source));
+}
 
 function clean(value, max = 500) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
@@ -166,7 +177,7 @@ exports.handler = async (event) => {
 
       const rows = await rest("brand_assets?client_id=eq." + encodeURIComponent(clientId) +
         "&select=id,client_id,asset_type,title,status,storage_path,public_url,metadata,created_at,updated_at&order=created_at.desc&limit=60");
-      const filtered = (rows || []).filter(row => {
+      const filtered = (rows || []).filter(isSocialMediaAsset).filter(row => {
         if (!accountId) return true;
         return row.metadata?.social_account_id === accountId;
       });
@@ -233,6 +244,7 @@ exports.handler = async (event) => {
       const now = new Date().toISOString();
       const metadata = {
         source: "social_media_manager",
+        social_asset_type: assetType,
         social_account_id: account ? account.id : null,
         platform: account ? account.platform : (clean(body.platform, 40) || null),
         media_type: mediaType,
@@ -245,7 +257,7 @@ exports.handler = async (event) => {
         method: "POST",
         body: JSON.stringify({
           client_id: clientId,
-          asset_type: assetType,
+          asset_type: STORED_ASSET_TYPE,
           title,
           status: "approved",
           storage_path: storagePath,
@@ -284,7 +296,7 @@ exports.handler = async (event) => {
         "&client_id=eq." + encodeURIComponent(clientId) +
         "&select=id,client_id,asset_type,title,status,storage_path,public_url,metadata,created_at,updated_at&limit=1");
       const existing = rows?.[0];
-      if (!existing) return json(404, { error: "Media asset not found for this client." });
+      if (!existing || !isSocialMediaAsset(existing)) return json(404, { error: "Media asset not found for this client." });
 
       const patch = {};
       const nextMeta = { ...(existing.metadata && typeof existing.metadata === "object" ? existing.metadata : {}) };
@@ -298,7 +310,7 @@ exports.handler = async (event) => {
       }
       if (Object.prototype.hasOwnProperty.call(body, "status")) {
         const st = clean(body.status, 40);
-        if (!ALLOWED_STATUS.has(st)) return json(400, { error: "status must be draft, approved, or archived." });
+        if (!ALLOWED_STATUS.has(st)) return json(400, { error: "status must be approved or archived." });
         patch.status = st;
         updatedFields.push("status");
       }
@@ -370,9 +382,9 @@ exports.handler = async (event) => {
       if (!assetId) return json(400, { error: "Media asset id is required." });
       const rows = await rest("brand_assets?id=eq." + encodeURIComponent(assetId) +
         "&client_id=eq." + encodeURIComponent(clientId) +
-        "&select=id,client_id,storage_path&limit=1");
+        "&select=id,client_id,storage_path,metadata&limit=1");
       const existing = rows?.[0];
-      if (!existing) return json(404, { error: "Media asset not found for this client." });
+      if (!existing || !isSocialMediaAsset(existing)) return json(404, { error: "Media asset not found for this client." });
 
       if (existing.storage_path && safeStoragePath(clientId, existing.storage_path)) {
         await deleteFromStorage(existing.storage_path);

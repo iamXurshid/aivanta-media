@@ -1,5 +1,12 @@
 "use strict";
 
+// Social media rows live in brand_assets with metadata.source set by the social media endpoints.
+// Brand OS / Creative Studio assets (logos, generated creatives) must not be listed, edited or deleted here.
+const SOCIAL_MEDIA_SOURCES = new Set(["social_media_manager", "social_ai_crud"]);
+function isSocialMediaAsset(row) {
+  return Boolean(row && row.metadata && SOCIAL_MEDIA_SOURCES.has(row.metadata.source));
+}
+
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { isTokenExpired, isTokenExpiringSoon } = require("./_shared/oauth-token-refresh");
 
@@ -546,7 +553,7 @@ exports.handler = async (event) => {
       const accountId = clean(body.social_account_id, 80);
       const rows = await rest("brand_assets?client_id=eq." + encodeURIComponent(clientId) +
         "&select=id,client_id,asset_type,title,status,storage_path,public_url,metadata,created_at,updated_at&order=created_at.desc&limit=60");
-      const media = (rows || []).filter(r => !accountId || r.metadata?.social_account_id === accountId).map(r => ({
+      const media = (rows || []).filter(isSocialMediaAsset).filter(r => !accountId || r.metadata?.social_account_id === accountId).map(r => ({
         id: r.id,
         client_id: r.client_id,
         asset_type: r.asset_type,
@@ -597,7 +604,7 @@ exports.handler = async (event) => {
         method: "POST",
         body: JSON.stringify({
           client_id: clientId,
-          asset_type: mediaType === "video" ? "social_video" : "social_image",
+          asset_type: "other",
           title,
           status: "approved",
           storage_path: null,
@@ -605,6 +612,7 @@ exports.handler = async (event) => {
           provider: "ai_media_crud",
           metadata: {
             source: "social_ai_crud",
+            social_asset_type: mediaType === "video" ? "social_video" : "social_image",
             social_account_id: account?.id || null,
             platform: account?.platform || clean(body.platform, 40) || null,
             media_type: mediaType,
@@ -640,7 +648,7 @@ exports.handler = async (event) => {
         "&client_id=eq." + encodeURIComponent(clientId) +
         "&select=id,client_id,title,status,public_url,storage_path,metadata&limit=1");
       const existing = rows?.[0];
-      if (!existing) return json(404, { error: "Media asset not found for this client." });
+      if (!existing || !isSocialMediaAsset(existing)) return json(404, { error: "Media asset not found for this client." });
 
       const prompt = [
         "You are AIVANTA AI Social Media Manager. Update the title, alt_text, and caption of this media asset based on the user's instruction.",
@@ -677,9 +685,9 @@ exports.handler = async (event) => {
       if (!assetId) return json(400, { error: "asset_id is required." });
       const rows = await rest("brand_assets?id=eq." + encodeURIComponent(assetId) +
         "&client_id=eq." + encodeURIComponent(clientId) +
-        "&select=id,client_id,title,status,storage_path&limit=1");
+        "&select=id,client_id,title,status,storage_path,metadata&limit=1");
       const existing = rows?.[0];
-      if (!existing) return json(404, { error: "Media asset not found for this client." });
+      if (!existing || !isSocialMediaAsset(existing)) return json(404, { error: "Media asset not found for this client." });
       if (body.confirmed !== true) {
         return json(200, {
           ok: true,
