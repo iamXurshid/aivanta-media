@@ -43,6 +43,10 @@ function contentMatchesMime(buffer, mimeType) {
   return false;
 }
 
+function safeSocialStoragePath(clientId, path) {
+  return safeStoragePath(clientId, path) && String(path).startsWith(String(clientId) + "/social-media/");
+}
+
 function safeStoragePath(clientId, path) {
   const value = String(path || "");
   if (!value || value.includes("..") || value.startsWith("/") || /[\\\u0000-\u001f?#]/.test(value)) return false;
@@ -407,7 +411,8 @@ exports.handler = async (event) => {
       const existing = rows?.[0];
       if (!existing || !isSocialMediaAsset(existing)) return json(404, { error: "Media asset not found for this client." });
 
-      if (existing.storage_path && safeStoragePath(clientId, existing.storage_path)) {
+      // Only delete files inside this client's social-media folder, same rule as the AI delete.
+      if (existing.storage_path && safeSocialStoragePath(clientId, existing.storage_path)) {
         await deleteFromStorage(existing.storage_path);
       }
 
