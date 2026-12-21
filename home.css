@@ -146,3 +146,7 @@ footer{align-items:center;gap:14px;flex-wrap:wrap}
 .preview{transform:none}
 .hero{overflow-x:clip}
 #hero-orb canvas[data-aivanta-scene]{border-radius:50%}
+
+/* Hero heading: 1.02 line-height let neighbouring lines overlap (descenders/ascenders), worst in Russian */
+.hero h1,.hero-split h1{line-height:1.18}
+@media(min-width:761px){.hero h1,.hero-split h1{letter-spacing:-.05em}}
