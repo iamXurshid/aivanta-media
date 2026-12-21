@@ -9,6 +9,30 @@ function isSocialMediaAsset(row) {
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { isTokenExpired, isTokenExpiringSoon } = require("./_shared/oauth-token-refresh");
+const { BUCKET } = require("./_shared/creative-media");
+
+// Stored social media lives under "<client_id>/social-media/...". Only delete paths inside that folder.
+function safeSocialStoragePath(clientId, path) {
+  const value = String(path || "");
+  if (!value || value.includes("..") || value.startsWith("/") || /[\\\u0000-\u001f?#]/.test(value)) return false;
+  return value.startsWith(String(clientId) + "/social-media/");
+}
+
+async function deleteStoredSocialFile(storagePath) {
+  const base = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !key || !storagePath) return false;
+  const encoded = storagePath.split("/").map(encodeURIComponent).join("/");
+  try {
+    const response = await fetch(base + "/storage/v1/object/" + BUCKET + "/" + encoded, {
+      method: "DELETE",
+      headers: { apikey: key, Authorization: "Bearer " + key }
+    });
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
+}
 
 const CONTENT_TYPES = new Set(["post", "story", "reel", "short", "video", "carousel", "article"]);
 const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
@@ -701,6 +725,11 @@ exports.handler = async (event) => {
         method: "DELETE",
         prefer: "return=minimal"
       });
+      // Remove the stored file too, as the media manager delete already does. Linked media has no stored file.
+      let storageDeleted = null;
+      if (existing.storage_path && safeSocialStoragePath(clientId, existing.storage_path)) {
+        storageDeleted = await deleteStoredSocialFile(existing.storage_path);
+      }
       await audit(user.id, "marketing.ai_crud.media_deleted", "brand_asset", assetId, { client_id: clientId, confirmed: true });
       return json(200, { ok: true, requires_approval: false, deleted: true, asset_id: assetId, message: "Confirmed media asset deleted." });
     }
