@@ -101,7 +101,7 @@
   schedule = "*/5 * * * *"
 
 [functions."cron-marketing-publish-worker"]
-  schedule = "* * * * *"
+  schedule = "*/5 * * * *"
 
 [functions."cron-meta-token-refresh"]
   schedule = "17 4 * * *"
@@ -110,4 +110,4 @@
   schedule = "31 5 * * *"
 
 [functions."cron-video-batch-worker"]
-  schedule = "*/2 * * * *"
+  schedule = "*/10 * * * *"

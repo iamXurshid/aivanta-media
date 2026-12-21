@@ -9,10 +9,10 @@ const {
 
 const SCHEDULED_WORKERS = Object.freeze({
   "agent-worker": "*/5 * * * *",
-  "marketing-publish-worker": "* * * * *",
+  "marketing-publish-worker": "*/5 * * * *",
   "meta-token-refresh": "17 4 * * *",
   "social-token-refresh": "31 5 * * *",
-  "video-batch-worker": "*/2 * * * *"
+  "video-batch-worker": "*/10 * * * *"
 });
 
 // Netlify Scheduled Functions have a hard 30-second execution limit.
@@ -44,16 +44,54 @@ function parseNextRun(raw) {
   return new Date(parsed).toISOString();
 }
 
-async function extractNextRun(req) {
-  if (!req || typeof req.text !== "function") return null;
-  try {
-    const text = await req.text();
-    if (!text) return null;
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? parseNextRun(parsed.next_run) : null;
-  } catch {
-    return null;
+async function validateScheduledRequest(req) {
+  if (!req || typeof req !== "object") {
+    return { ok: false, status: 400, error: "Invalid scheduled invocation request." };
   }
+  const method = String(req.method || "").toUpperCase();
+  if (method !== "POST") {
+    return { ok: false, status: 405, error: "Method not allowed." };
+  }
+  if (typeof req.url === "string" && req.url) {
+    try {
+      const parsedUrl = new URL(req.url);
+      if (parsedUrl.search && parsedUrl.search.length > 0) {
+        return { ok: false, status: 400, error: "Scheduled functions do not accept query parameters." };
+      }
+    } catch {
+      return { ok: false, status: 400, error: "Invalid request URL." };
+    }
+  }
+  if (typeof req.text !== "function") {
+    return { ok: false, status: 400, error: "Scheduled payload missing." };
+  }
+  let text = "";
+  try {
+    text = await req.text();
+  } catch {
+    return { ok: false, status: 400, error: "Unreadable scheduled payload." };
+  }
+  if (!text || !text.trim()) {
+    return { ok: false, status: 400, error: "Scheduled payload must include next_run." };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, status: 400, error: "Scheduled payload must be valid JSON." };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, status: 400, error: "Scheduled payload must be a JSON object." };
+  }
+  const keys = Object.keys(parsed);
+  if (keys.some((k) => k !== "next_run")) {
+    return { ok: false, status: 400, error: "Unexpected scheduled payload fields." };
+  }
+  const nextRun = parseNextRun(parsed.next_run);
+  if (!nextRun) {
+    return { ok: false, status: 400, error: "Valid ISO-8601 next_run is required." };
+  }
+  return { ok: true, nextRun };
 }
 
 // Primary scheduled execution path: calls the worker's shared, runtime-guarded
@@ -172,10 +210,17 @@ function dispatcherResponse(status, payload) {
 //     directly in-process with a 22s budget (under Netlify's 30s limit).
 //  3. All 6 HTTP worker endpoints remain strictly HMAC-protected via withWorkerAuth
 //     (HMAC-SHA256, timestamp, nonce, replay protection, worker name & payload binding).
+// Code-level checks below are defense-in-depth ONLY (rejecting GET/PUT/DELETE,
+// query strings, empty or non-schedule bodies), NOT authentication. External URL
+// blocking relies on Netlify Scheduled Functions platform behavior, which must be
+// verified on a deploy of this site.
 function createScheduledDispatcher(workerName, workerModule) {
   return async function scheduledDispatcherHandler(req, context) {
-    const nextRun = await extractNextRun(req);
-    const res = await dispatchScheduledWorker(workerName, workerModule, { nextRun, context });
+    const check = await validateScheduledRequest(req);
+    if (!check.ok) {
+      return dispatcherResponse(check.status, { ok: false, error: check.error });
+    }
+    const res = await dispatchScheduledWorker(workerName, workerModule, { nextRun: check.nextRun, context });
     const status = Number(res && res.statusCode) || 200;
     const body = typeof (res && res.body) === "string" ? res.body : JSON.stringify({ ok: status < 400 });
     return dispatcherResponse(status, body);
