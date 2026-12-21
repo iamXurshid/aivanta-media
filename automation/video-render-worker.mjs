@@ -49,10 +49,25 @@ async function downloadClip(clip,directory,index){
  await fs.writeFile(filename,bytes);
  return filename;
 }
+export function resolveVoiceoverMode(env = process.env) {
+  const hasKey = Boolean(env.ELEVENLABS_API_KEY && String(env.ELEVENLABS_API_KEY).trim());
+  const hasVoice = Boolean(env.AIVANTA_VOICE_ID && String(env.AIVANTA_VOICE_ID).trim());
+  if (hasKey && hasVoice) return { mode: "elevenlabs", missing: [] };
+  const missing = [];
+  if (!hasKey) missing.push("ELEVENLABS_API_KEY");
+  if (!hasVoice) missing.push("AIVANTA_VOICE_ID");
+  const allowFallback = String(env.AIVANTA_ALLOW_SILENT_VOICEOVER_FALLBACK || "").toLowerCase() === "true" || env.AIVANTA_ALLOW_SILENT_VOICEOVER_FALLBACK === "1";
+  if (allowFallback) {
+    return { mode: "fallback_no_voiceover", missing, warning: "Rendering without AI narration because " + missing.join(", ") + " is not configured and AIVANTA_ALLOW_SILENT_VOICEOVER_FALLBACK is enabled." };
+  }
+  return { mode: "error", missing, error: "Missing " + missing.join(" and ") + ". Configure these secrets for ElevenLabs AI narration, or set AIVANTA_ALLOW_SILENT_VOICEOVER_FALLBACK=true to render with original/music audio only." };
+}
 async function generateVoiceover(script,directory){
  const text=String(script||"").trim();
  if(!text)return null;
- if(!process.env.ELEVENLABS_API_KEY||!process.env.AIVANTA_VOICE_ID)throw new Error("Set ELEVENLABS_API_KEY and AIVANTA_VOICE_ID GitHub secrets to render AI narration.");
+ const voiceMode=resolveVoiceoverMode(process.env);
+ if(voiceMode.mode==="fallback_no_voiceover"){console.warn(voiceMode.warning);return null;}
+ if(voiceMode.mode==="error")throw new Error(voiceMode.error);
  const chunks=[];for(let i=0;i<text.length;i+=4500)chunks.push(text.slice(i,i+4500));
  const files=[];
  for(let i=0;i<chunks.length;i++){
@@ -210,6 +225,8 @@ async function recoverExpiredJobs(){
  }
 }
 
+import { pathToFileURL } from "node:url";
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 await recoverExpiredJobs();
 let processed=0;
 for(let i=0;i<2;i++){
@@ -218,3 +235,5 @@ for(let i=0;i<2;i++){
  processed++;
 }
 console.log("Video render worker finished. Jobs claimed: "+processed+".");
+
+}
