@@ -109,8 +109,6 @@
       ["/creative-studio.html", "Creative Studio", "▧"],
       ["/marketing-studio.html", "Marketing Studio", "◫"],
       ["/marketing-connections.html", "Connections", "◎"],
-      ["/agents.html", "AI Agents", "✧"],
-      ["/platform.html", "Platform overview", "⌁"],
       ["/social.html", "AIVANTA Social", "◉"]
     ],
     legal: [["/privacy.html", "Privacy", "§"], ["/terms.html", "Terms", "§"]]
