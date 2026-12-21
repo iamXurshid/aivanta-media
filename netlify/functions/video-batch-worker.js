@@ -25,11 +25,15 @@ async function provider(path,options={}){
 async function advanceBatch(batch,job){
  const next=batch.next_index+1,submitted=batch.submitted_count+1;
  const done=next>=batch.scene_numbers.length;
- await patch("video_generation_batches",batch.id,{
-  next_index:next,submitted_count:submitted,current_job_id:null,
-  status:done?"completed":"queued",lease_expires_at:null,last_error:null,updated_at:new Date().toISOString()
+ const updated=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&status=eq.running&next_index=eq."+encodeURIComponent(batch.next_index),{
+  method:"PATCH",body:JSON.stringify({
+   next_index:next,submitted_count:submitted,current_job_id:null,
+   status:done?"completed":"queued",lease_expires_at:null,last_error:null,updated_at:new Date().toISOString()
+  })
  });
+ if(!updated?.length)return false;
  await patch("creative_generation_jobs",job.id,{batch_id:batch.id});
+ return true;
 }
 
 async function processBatch(batch){

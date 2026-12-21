@@ -39,6 +39,7 @@ on:
       - "netlify/functions/cron-*.mjs"
       - "scripts/test-*-auth.js"
       - "scripts/test-cron-dispatcher-unauthorized.js"
+      - "scripts/test-worker-idempotency-parallel-timeout.js"
       - "netlify/functions/_shared/video-shots.js"
       - "scripts/test-video-shots.js"
       - "marketing-*.html"
@@ -164,6 +165,7 @@ jobs:
           node scripts/test-youtube-background-auth.js
           node scripts/test-internal-worker-dispatcher.js
           node scripts/test-cron-dispatcher-unauthorized.js
+          node scripts/test-worker-idempotency-parallel-timeout.js
           node scripts/test-video-batch-worker-503-causes.js
       - name: Check publish output contains only public website files
         run: |

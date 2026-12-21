@@ -630,15 +630,24 @@ async function runMarketingPublishWorker(options = {}) {
     const isScheduled = options && options.trigger === "scheduled";
     const timeBudgetMs = typeof options?.timeBudgetMs === "number" && options.timeBudgetMs > 0 ? options.timeBudgetMs : null;
     const deadline = timeBudgetMs ? Date.now() + timeBudgetMs : null;
-    // Scheduled runs have a 30s Netlify limit; claim 1 job per minute-cadence run
-    // so long media polling cannot exceed the scheduled timeout and orphan jobs.
-    const batchSize = isScheduled ? 1 : 5;
-    const jobs = await rest("rpc/aivanta_claim_marketing_publications", {
-      method: "POST", body: JSON.stringify({ batch_size: batchSize })
-    });
+    // Scheduled runs have a 30s Netlify limit (22s cooperative budget). Claim 1 job
+    // at a time (up to 2 per 5-minute run) and check remaining budget BEFORE claiming
+    // the next job so no claimed publication is ever left orphaned in publishing.
     const results = [];
-    for (const job of jobs || []) {
-      if (deadline && (deadline - Date.now()) < 4000) break;
+    const maxJobs = isScheduled ? 2 : 5;
+    const claimBatchSize = isScheduled ? 1 : maxJobs;
+    let deferred = false;
+    for (let claimedCount = 0; claimedCount < maxJobs; ) {
+      if (deadline && (deadline - Date.now()) < 6000) {
+        deferred = true;
+        break;
+      }
+      const jobs = await rest("rpc/aivanta_claim_marketing_publications", {
+        method: "POST", body: JSON.stringify({ batch_size: claimBatchSize })
+      });
+      if (!Array.isArray(jobs) || !jobs.length) break;
+      for (const job of jobs) {
+        claimedCount++;
       try {
         const policy = await clientPolicy(job);
         const requiresHold = policy.approval_required
@@ -661,8 +670,10 @@ async function runMarketingPublishWorker(options = {}) {
           : failure.outcome === "retry" && Number(job.attempt_number || 1) < MAX_PUBLISH_ATTEMPTS ? "retry_scheduled" : "failed";
         results.push({ publication_id: job.publication_id, status, platform: job.platform, code: failure.code });
       }
+      }
+      if (!isScheduled) break;
     }
-    return json(200, { processed: results.length, results });
+    return json(200, { processed: results.length, deferred, results });
   } catch (error) {
     console.error("Marketing publish worker failed:", error.message);
     return json(500, { error: "Publishing worker failed." });
