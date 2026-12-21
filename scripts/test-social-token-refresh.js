@@ -1,9 +1,11 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const code=fs.readFileSync("netlify/functions/social-token-refresh.js","utf8");
+const sharedCode=fs.readFileSync("netlify/functions/_shared/oauth-token-refresh.js","utf8");
+const combined=code+"\n"+sharedCode;
 const workflow=fs.readFileSync(".github/workflows/site-quality.yml","utf8");
-for(const provider of ["youtube","tiktok","x","linkedin","threads"])assert.ok(code.includes('provider==="'+provider+'"'),"missing "+provider+" refresh adapter");
-for(const contract of ["decryptCredentialBundle","aes-256-gcm","refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","invalid_grant"])assert.ok(code.includes(contract),"missing refresh safety contract "+contract);
+for(const provider of ["youtube","tiktok","x","linkedin","threads"])assert.ok(combined.includes('provider === "'+provider+'"')||combined.includes('provider==="'+provider+'"'),"missing "+provider+" refresh adapter");
+for(const contract of ["decryptCredentialBundle","aes-256-gcm","refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","invalid_grant"])assert.ok(combined.includes(contract),"missing refresh safety contract "+contract);
 const cronCode=fs.readFileSync("netlify/functions/cron-social-token-refresh.mjs","utf8");
 assert.ok(cronCode.includes("31 5 * * *"),"missing cron-social-token-refresh schedule 31 5 * * *");
 assert.ok(code.includes("platform=in.(youtube,tiktok,threads,linkedin,x)"),"only supported generic OAuth providers should be refreshed here");
@@ -198,7 +200,7 @@ async function runPublishTimeRefreshTests() {
         () => ensureFreshAccountCredentials({ social_account_id: "acct-temp", client_id: "client-1", platform: "youtube", credentials_ciphertext: accountRow.access_token_ciphertext }),
         (err) => err.status === 424
       );
-      assert.equal(patches[0]?.last_error_code, "OAUTH_REFRESH_TEMPORARY_FAILURE");
+      assert.equal(patches[0]?.last_error_code, "OAUTH_REFRESH_PROVIDER_5XX");
       assert.equal(patches[0]?.status, undefined, "temporary failure must not force reauthorization");
     }
 
@@ -229,7 +231,7 @@ async function runPublishTimeRefreshTests() {
       };
       const creds = await ensureFreshAccountCredentials({ social_account_id: "acct-fallback", client_id: "client-1", platform: "youtube", credentials_ciphertext: accountRow.access_token_ciphertext });
       assert.equal(creds.access_token, "nearly-expired-but-valid");
-      assert.equal(patches[0]?.last_error_code, "OAUTH_REFRESH_TEMPORARY_FAILURE");
+      assert.equal(patches[0]?.last_error_code, "OAUTH_REFRESH_PROVIDER_5XX");
       assert.equal(patches[0]?.status, undefined);
     }
   } finally {

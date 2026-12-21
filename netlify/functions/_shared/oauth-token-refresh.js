@@ -6,6 +6,86 @@ const { rest, decryptCredentialBundle } = require("./aivanta");
 const DEFAULT_REFRESH_BUFFER_MS = 10 * 60 * 1000;
 const DEFAULT_LEASE_SECONDS = 60;
 
+// Per-provider OAuth refresh recovery policies based on official provider docs:
+// - youtube (Google OAuth 2.0): refresh_token is NOT rotated on refresh; safe for bounded retry on unknown outcome.
+// - linkedin (OAuth 2.0): refresh_token is NOT rotated on refresh (365-day fixed TTL); safe for bounded retry.
+// - threads (Meta Threads API): refreshes unexpired long-lived access_token (no rotating refresh_token); safe for bounded retry.
+// - instagram (Meta Instagram Login): refreshes unexpired long-lived access_token (no rotating refresh_token); safe for bounded retry.
+// - x (X OAuth 2.0): single-use rotating refresh_token, NO provider token-recovery API.
+//   On unknown outcome (timeout / connection reset / parse error), do NOT immediately mark reauthorization_required
+//   and do NOT resend indefinitely: record OAUTH_REFRESH_OUTCOME_UNKNOWN_* and allow at most 1 bounded recovery check.
+// - tiktok (TikTok OAuth v2): rotating refresh_token (previous token stops working once a new one is issued), NO recovery API.
+//   Same strict rotating-token policy as X.
+const PROVIDER_REFRESH_POLICIES = Object.freeze({
+  youtube: Object.freeze({
+    provider: "youtube",
+    rotatesRefreshToken: false,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 2,
+    maxRetriesOnTransient5xx: 2,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  }),
+  linkedin: Object.freeze({
+    provider: "linkedin",
+    rotatesRefreshToken: false,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 2,
+    maxRetriesOnTransient5xx: 2,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  }),
+  threads: Object.freeze({
+    provider: "threads",
+    rotatesRefreshToken: false,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 2,
+    maxRetriesOnTransient5xx: 2,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  }),
+  instagram: Object.freeze({
+    provider: "instagram",
+    rotatesRefreshToken: false,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 2,
+    maxRetriesOnTransient5xx: 2,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  }),
+  x: Object.freeze({
+    provider: "x",
+    rotatesRefreshToken: true,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 0,
+    maxRetriesOnTransient5xx: 2,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  }),
+  tiktok: Object.freeze({
+    provider: "tiktok",
+    rotatesRefreshToken: true,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 0,
+    maxRetriesOnTransient5xx: 2,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  })
+});
+
+function getProviderRefreshPolicy(provider) {
+  const key = String(provider || "").toLowerCase();
+  return PROVIDER_REFRESH_POLICIES[key] || {
+    provider: key || "unknown",
+    rotatesRefreshToken: true,
+    supportsTokenRecoveryApi: false,
+    maxRetriesOnUnknownOutcome: 0,
+    maxRetriesOnTransient5xx: 1,
+    baseBackoffMs: 250,
+    maxBackoffMs: 2000
+  };
+}
+
 // In-process single-flight lock: prevents concurrent refresh calls for the same
 // account within one Node process. Cross-instance exclusion requires the DB
 // lease RPC (aivanta_claim_account_refresh) from docs/proposals/scheduled-dispatch-idempotency-proposal.sql.
@@ -116,17 +196,21 @@ function hasCredentialsChangedSinceRead(originalAccount, freshAccount) {
   return false;
 }
 
+async function readFreshAccountRow(account) {
+  const readFilter = "id=eq." + encodeURIComponent(account.id) +
+    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
+    "&select=id,status,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,last_error_code,updated_at&limit=1";
+  const rows = await rest("social_accounts?" + readFilter);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
 // Never blindly mark an account reauthorization_required after invalid_grant / permanent error.
 // Re-read the row first; if another worker already refreshed the credentials, leave the
 // healthy account untouched. Otherwise issue a fenced PATCH (by lease_token or updated_at CAS).
 async function safeMarkReauthorizationRequired(account, leaseToken = null, errorCode = "OAUTH_REAUTH_REQUIRED") {
   let fresh = null;
   try {
-    const readFilter = "id=eq." + encodeURIComponent(account.id) +
-      (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
-      "&select=id,status,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,updated_at&limit=1";
-    const rows = await rest("social_accounts?" + readFilter);
-    fresh = Array.isArray(rows) ? rows[0] || null : null;
+    fresh = await readFreshAccountRow(account);
   } catch (readErr) {
     console.warn("Could not re-read social_accounts before reauthorization_required:", readErr.message);
   }
@@ -150,6 +234,20 @@ async function safeMarkReauthorizationRequired(account, leaseToken = null, error
     return { marked: false, reason: "fence_lost", fresh };
   }
   return { marked: true, reason: "marked", fresh };
+}
+
+async function safeRecordTemporaryRefreshError(account, leaseToken, errorCode) {
+  const filter = buildFencedAccountFilter(account, leaseToken);
+  const nowIso = new Date().toISOString();
+  const updated = await rest("social_accounts?" + filter, {
+    method: "PATCH",
+    body: JSON.stringify({
+      last_error_code: errorCode,
+      updated_at: nowIso
+    }),
+    prefer: "return=representation"
+  }).catch(() => null);
+  return Array.isArray(updated) ? updated.length > 0 : true;
 }
 
 function encryptionKey() {
@@ -209,36 +307,363 @@ function isPermanentRefreshError(error) {
   return false;
 }
 
-async function postForm(url, values, headers = {}) {
+function classifyRefreshError(error, provider = null) {
+  if (!error) {
+    return {
+      kind: "transient_unknown",
+      permanent: false,
+      retryable: true,
+      outcomeUnknown: false,
+      errorCode: "OAUTH_REFRESH_TEMPORARY_FAILURE"
+    };
+  }
+
+  const explicitKind = String(error.refreshErrorKind || "").toLowerCase();
+  const status = Number(error.status || 0);
+  const codeUpper = String(error.code || "").toUpperCase();
+  const causeCodeUpper = String(error.cause?.code || "").toUpperCase();
+  const name = String(error.name || "");
+  const message = String(error.message || "");
+
+  if (codeUpper === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" || explicitKind === "rotation_retry_exhausted") {
+    return {
+      kind: "rotation_retry_exhausted",
+      permanent: false,
+      retryable: false,
+      outcomeUnknown: true,
+      errorCode: "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
+    };
+  }
+
+  if (explicitKind === "response_parse_error") {
+    return {
+      kind: "response_parse_error",
+      permanent: false,
+      retryable: true,
+      outcomeUnknown: true,
+      errorCode: "OAUTH_REFRESH_OUTCOME_UNKNOWN_PARSE"
+    };
+  }
+
+  if (
+    explicitKind === "timeout" ||
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    ["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"].includes(codeUpper) ||
+    ["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"].includes(causeCodeUpper) ||
+    status === 408 ||
+    /(timed?s*out|timeout)/i.test(message)
+  ) {
+    return {
+      kind: "timeout",
+      permanent: false,
+      retryable: true,
+      outcomeUnknown: true,
+      errorCode: "OAUTH_REFRESH_OUTCOME_UNKNOWN_TIMEOUT"
+    };
+  }
+
+  if (
+    ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"].includes(codeUpper) ||
+    ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"].includes(causeCodeUpper)
+  ) {
+    return {
+      kind: "network_preconnect",
+      permanent: false,
+      retryable: true,
+      outcomeUnknown: false,
+      errorCode: "OAUTH_REFRESH_NETWORK_ERROR"
+    };
+  }
+
+  if (
+    explicitKind === "connection_reset" ||
+    ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "ECONNABORTED", "ERR_SOCKET_CLOSED"].includes(codeUpper) ||
+    ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET", "ECONNABORTED", "ERR_SOCKET_CLOSED"].includes(causeCodeUpper) ||
+    /(econnreset|connection reset|socket hang up|other side closed|fetch failed|premature close|unexpected end of)/i.test(message)
+  ) {
+    return {
+      kind: "connection_reset",
+      permanent: false,
+      retryable: true,
+      outcomeUnknown: true,
+      errorCode: "OAUTH_REFRESH_OUTCOME_UNKNOWN_RESET"
+    };
+  }
+
+  if (status >= 500 && status <= 599) {
+    return {
+      kind: "provider_5xx",
+      permanent: false,
+      retryable: true,
+      // 502/504 gateway errors can happen after upstream processed rotation; 500/503 are explicit server errors.
+      outcomeUnknown: status === 502 || status === 504,
+      errorCode: "OAUTH_REFRESH_PROVIDER_5XX"
+    };
+  }
+
+  if (status === 429) {
+    return {
+      kind: "provider_rate_limit",
+      permanent: false,
+      retryable: true,
+      outcomeUnknown: false,
+      errorCode: "OAUTH_REFRESH_RATE_LIMITED"
+    };
+  }
+
+  // LinkedIn documents HTTP 400 invalid_request for expired/revoked refresh tokens.
+  if (
+    String(provider || "").toLowerCase() === "linkedin" &&
+    status === 400 &&
+    String(error.code || "").toLowerCase() === "invalid_request" &&
+    /(refresh token|authorization grant)/i.test(message) &&
+    /(invalid|expired|revoked)/i.test(message)
+  ) {
+    return {
+      kind: "invalid_grant",
+      permanent: true,
+      retryable: false,
+      outcomeUnknown: false,
+      errorCode: "OAUTH_REAUTH_REQUIRED"
+    };
+  }
+
+  if (isPermanentRefreshError(error)) {
+    return {
+      kind: "invalid_grant",
+      permanent: true,
+      retryable: false,
+      outcomeUnknown: false,
+      errorCode: "OAUTH_REAUTH_REQUIRED"
+    };
+  }
+
+  if (/not configured/i.test(message)) {
+    return {
+      kind: "configuration_error",
+      permanent: false,
+      retryable: false,
+      outcomeUnknown: false,
+      errorCode: "OAUTH_PROVIDER_NOT_CONFIGURED"
+    };
+  }
+
+  return {
+    kind: "transient_unknown",
+    permanent: false,
+    retryable: true,
+    outcomeUnknown: false,
+    errorCode: "OAUTH_REFRESH_TEMPORARY_FAILURE"
+  };
+}
+
+async function readJsonResponse(response) {
+  let rawText = "";
+  try {
+    if (typeof response.text === "function") {
+      rawText = await response.text();
+    } else if (typeof response.json === "function") {
+      const obj = await response.json();
+      return { data: obj && typeof obj === "object" ? obj : {}, parseError: !obj || typeof obj !== "object", rawText: "" };
+    }
+  } catch (readErr) {
+    const err = new Error(readErr?.message || "Failed reading provider token response body.");
+    err.cause = readErr;
+    err.code = readErr?.code || readErr?.cause?.code || null;
+    err.name = readErr?.name || "Error";
+    if (!err.code && err.name !== "TimeoutError" && err.name !== "AbortError") {
+      err.refreshErrorKind = "connection_reset";
+    }
+    throw err;
+  }
+
+  if (!rawText || !rawText.trim()) {
+    return { data: {}, parseError: true, rawText };
+  }
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object") {
+      return { data: {}, parseError: true, rawText };
+    }
+    return { data: parsed, parseError: false, rawText };
+  } catch {
+    return { data: {}, parseError: true, rawText };
+  }
+}
+
+async function postForm(url, values, headers = {}, options = {}) {
+  const timeoutMs = Number(options.timeoutMs || 25000);
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
     body: new URLSearchParams(values),
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
-  const data = await response.json().catch(() => ({}));
+  const { data, parseError } = await readJsonResponse(response);
   const errCode = data?.error?.code || (typeof data?.error === "string" ? data.error : null) || data?.data?.error;
   if (!response.ok || (errCode && errCode !== "ok")) {
-    const error = new Error(String(data?.error_description || data?.error?.message || errCode || "Provider token refresh failed."));
+    const error = new Error(String(data?.error_description || data?.error?.message || errCode || ("Provider token refresh failed (HTTP " + response.status + ").")));
     error.status = response.status;
     error.code = errCode || null;
-    if (response.status === 401 || ["invalid_grant", "invalid_token", "expired_token"].includes(String(errCode || "").toLowerCase())) {
+    const errLower = String(errCode || "").toLowerCase();
+    if (
+      response.status === 401 ||
+      ["invalid_grant", "invalid_token", "expired_token", "unauthorized_client"].includes(errLower)
+    ) {
       error.reauthorize = true;
     }
+    throw error;
+  }
+  if (parseError) {
+    const error = new Error("Provider returned an unreadable token refresh response.");
+    error.status = response.status;
+    error.refreshErrorKind = "response_parse_error";
     throw error;
   }
   return data;
 }
 
+async function callProviderTokenEndpoint(provider, bundle, refreshToken, options = {}) {
+  const timeoutMs = Number(options.timeoutMs || 25000);
+  let next;
+  if (provider === "youtube") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    if (!process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) {
+      throw new Error("YouTube OAuth app is not configured.");
+    }
+    next = await postForm("https://oauth2.googleapis.com/token", {
+      client_id: process.env.YOUTUBE_CLIENT_ID,
+      client_secret: process.env.YOUTUBE_CLIENT_SECRET,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token"
+    }, {}, { timeoutMs });
+  } else if (provider === "tiktok") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
+      throw new Error("TikTok OAuth app is not configured.");
+    }
+    const raw = await postForm("https://open.tiktokapis.com/v2/oauth/token/", {
+      client_key: process.env.TIKTOK_CLIENT_KEY,
+      client_secret: process.env.TIKTOK_CLIENT_SECRET,
+      grant_type: "refresh_token",
+      refresh_token: refreshToken
+    }, {}, { timeoutMs });
+    next = raw?.data || raw;
+  } else if (provider === "x") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    const id = process.env.X_CLIENT_ID;
+    const secret = process.env.X_CLIENT_SECRET || "";
+    if (!id) throw new Error("X OAuth app is not configured.");
+    const headers = secret ? { Authorization: "Basic " + Buffer.from(id + ":" + secret).toString("base64") } : {};
+    next = await postForm(
+      "https://api.x.com/2/oauth2/token",
+      { grant_type: "refresh_token", refresh_token: refreshToken, ...(!secret ? { client_id: id } : {}) },
+      headers,
+      { timeoutMs }
+    );
+  } else if (provider === "linkedin") {
+    if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    if (!process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
+      throw new Error("LinkedIn OAuth app is not configured.");
+    }
+    next = await postForm("https://www.linkedin.com/oauth/v2/accessToken", {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: process.env.LINKEDIN_CLIENT_ID,
+      client_secret: process.env.LINKEDIN_CLIENT_SECRET
+    }, {}, { timeoutMs });
+  } else if (provider === "threads") {
+    if (!bundle.access_token) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    const url = new URL("https://graph.threads.net/refresh_access_token");
+    url.searchParams.set("grant_type", "th_refresh_token");
+    url.searchParams.set("access_token", bundle.access_token);
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const { data, parseError } = await readJsonResponse(response);
+    if (!response.ok) {
+      const error = new Error(String(data?.error?.message || ("Threads token refresh failed (HTTP " + response.status + ").")));
+      error.status = response.status;
+      error.code = data?.error?.code ?? null;
+      if (isPermanentMetaRefreshFailure(response.status, data)) error.reauthorize = true;
+      throw error;
+    }
+    if (parseError || !data.access_token) {
+      const error = new Error(parseError ? "Threads returned an unreadable token refresh response." : "Threads did not return a new access token.");
+      error.status = response.status;
+      error.refreshErrorKind = "response_parse_error";
+      throw error;
+    }
+    next = data;
+  } else if (provider === "instagram" && String(bundle.login_type || "").toLowerCase() === "instagram_login") {
+    if (!bundle.access_token) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
+    const url = new URL("https://graph.instagram.com/refresh_access_token");
+    url.searchParams.set("grant_type", "ig_refresh_token");
+    url.searchParams.set("access_token", bundle.access_token);
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const { data, parseError } = await readJsonResponse(response);
+    if (!response.ok) {
+      const error = new Error(String(data?.error?.message || ("Instagram token refresh failed (HTTP " + response.status + ").")));
+      error.status = response.status;
+      error.code = data?.error?.code ?? null;
+      if (isPermanentMetaRefreshFailure(response.status, data)) error.reauthorize = true;
+      throw error;
+    }
+    if (parseError || !data.access_token) {
+      const error = new Error(parseError ? "Instagram returned an unreadable token refresh response." : "Instagram did not return a new access token.");
+      error.status = response.status;
+      error.refreshErrorKind = "response_parse_error";
+      throw error;
+    }
+    next = data;
+  } else {
+    throw Object.assign(new Error("Provider token refresh is not supported; reauthorization is required."), { reauthorize: true });
+  }
+
+  if (!next?.access_token) {
+    const err = new Error("Provider did not return a new access token.");
+    err.refreshErrorKind = "response_parse_error";
+    throw err;
+  }
+  const expiresIn = Number(next.expires_in || 0);
+  if (!expiresIn) {
+    const err = new Error("Provider did not return token expiry.");
+    err.refreshErrorKind = "response_parse_error";
+    throw err;
+  }
+  return next;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function refreshSocialAccountToken(account, options = {}) {
+  const provider = String(account.platform || "").toLowerCase();
+  const policy = getProviderRefreshPolicy(provider);
+
+  // Stop infinite retries of a potentially rotated refresh token on rotating providers.
+  if (
+    policy.rotatesRefreshToken &&
+    account.last_error_code === "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED" &&
+    !options.forceRecoveryAttempt
+  ) {
+    throw Object.assign(
+      new Error("OAuth refresh halted after repeated unknown outcomes on a rotating-token provider; verify account or reconnect."),
+      {
+        status: 424,
+        retryable: false,
+        outcomeUnknown: true,
+        refreshErrorKind: "rotation_retry_exhausted",
+        code: "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED",
+        statusRecorded: true
+      }
+    );
+  }
+
   const claim = await claimAccountRefreshLease(account.id, account.access_token_ciphertext, options);
   if (!claim.claimed) {
     // Another worker either holds the refresh lease or already rotated the token.
-    const readFilter = "id=eq." + encodeURIComponent(account.id) +
-      (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
-      "&select=id,status,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,updated_at&limit=1";
-    const rows = await rest("social_accounts?" + readFilter).catch(() => null);
-    const fresh = Array.isArray(rows) ? rows[0] || null : null;
+    const fresh = await readFreshAccountRow(account).catch(() => null);
     if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
       return {
         credentials: decryptCredentialBundle(fresh.access_token_ciphertext),
@@ -254,100 +679,67 @@ async function refreshSocialAccountToken(account, options = {}) {
     });
   }
 
+  const hadPriorUnknownOutcome = Boolean(
+    policy.rotatesRefreshToken &&
+    String(account.last_error_code || "").startsWith("OAUTH_REFRESH_OUTCOME_UNKNOWN")
+  );
+
   try {
     const bundle = decryptCredentialBundle(account.access_token_ciphertext);
     const savedRefresh = account.refresh_token_ciphertext ? decryptCredentialBundle(account.refresh_token_ciphertext) : null;
     const refreshToken = savedRefresh?.refresh_token || bundle.refresh_token || null;
-    const provider = account.platform;
 
     if (account.refresh_expires_at && isTokenExpired(account.refresh_expires_at)) {
       throw Object.assign(new Error("Refresh token has expired; reauthorization is required."), { reauthorize: true });
     }
 
-    let next;
-    if (provider === "youtube") {
-      if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-      if (!process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) {
-        throw new Error("YouTube OAuth app is not configured.");
+    const deadline = typeof options.deadline === "number" ? options.deadline : null;
+    const retryDelayOverride = typeof options.retryDelayMs === "number" ? options.retryDelayMs : null;
+    let attempt = 0;
+    let next = null;
+
+    while (true) {
+      attempt += 1;
+      const reqTimeoutMs = deadline
+        ? Math.max(1500, Math.min(Number(options.timeoutMs || 25000), deadline - Date.now() - 1000))
+        : Number(options.timeoutMs || 25000);
+      try {
+        next = await callProviderTokenEndpoint(provider, bundle, refreshToken, { timeoutMs: reqTimeoutMs });
+        break;
+      } catch (callErr) {
+        const classified = classifyRefreshError(callErr, provider);
+        callErr.refreshErrorKind = classified.kind;
+        callErr.outcomeUnknown = classified.outcomeUnknown;
+        callErr.errorCode = classified.errorCode;
+
+        if (classified.permanent || !classified.retryable) {
+          throw callErr;
+        }
+
+        const maxRetries = classified.outcomeUnknown
+          ? policy.maxRetriesOnUnknownOutcome
+          : policy.maxRetriesOnTransient5xx;
+        const allowedRetries = typeof options.maxRetries === "number"
+          ? Math.min(options.maxRetries, maxRetries)
+          : maxRetries;
+
+        if (attempt > allowedRetries) {
+          throw callErr;
+        }
+
+        const backoffMs = retryDelayOverride !== null
+          ? retryDelayOverride
+          : Math.min(policy.maxBackoffMs, policy.baseBackoffMs * Math.pow(2, attempt - 1));
+        if (deadline && (deadline - Date.now()) < backoffMs + 2000) {
+          throw callErr;
+        }
+        if (backoffMs > 0) {
+          await sleep(backoffMs);
+        }
       }
-      next = await postForm("https://oauth2.googleapis.com/token", {
-        client_id: process.env.YOUTUBE_CLIENT_ID,
-        client_secret: process.env.YOUTUBE_CLIENT_SECRET,
-        refresh_token: refreshToken,
-        grant_type: "refresh_token"
-      });
-    } else if (provider === "tiktok") {
-      if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-      if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
-        throw new Error("TikTok OAuth app is not configured.");
-      }
-      const raw = await postForm("https://open.tiktokapis.com/v2/oauth/token/", {
-        client_key: process.env.TIKTOK_CLIENT_KEY,
-        client_secret: process.env.TIKTOK_CLIENT_SECRET,
-        grant_type: "refresh_token",
-        refresh_token: refreshToken
-      });
-      next = raw?.data || raw;
-    } else if (provider === "x") {
-      if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-      const id = process.env.X_CLIENT_ID;
-      const secret = process.env.X_CLIENT_SECRET || "";
-      if (!id) throw new Error("X OAuth app is not configured.");
-      const headers = secret ? { Authorization: "Basic " + Buffer.from(id + ":" + secret).toString("base64") } : {};
-      next = await postForm(
-        "https://api.x.com/2/oauth2/token",
-        { grant_type: "refresh_token", refresh_token: refreshToken, ...(!secret ? { client_id: id } : {}) },
-        headers
-      );
-    } else if (provider === "linkedin") {
-      if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-      if (!process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
-        throw new Error("LinkedIn OAuth app is not configured.");
-      }
-      next = await postForm("https://www.linkedin.com/oauth/v2/accessToken", {
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
-        client_id: process.env.LINKEDIN_CLIENT_ID,
-        client_secret: process.env.LINKEDIN_CLIENT_SECRET
-      });
-    } else if (provider === "threads") {
-      if (!bundle.access_token) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-      const url = new URL("https://graph.threads.net/refresh_access_token");
-      url.searchParams.set("grant_type", "th_refresh_token");
-      url.searchParams.set("access_token", bundle.access_token);
-      const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.access_token) {
-        const error = new Error(String(data?.error?.message || "Threads token refresh failed."));
-        error.status = response.status;
-        error.code = data?.error?.code ?? null;
-        if (isPermanentMetaRefreshFailure(response.status, data)) error.reauthorize = true;
-        throw error;
-      }
-      next = data;
-    } else if (provider === "instagram" && String(bundle.login_type || "").toLowerCase() === "instagram_login") {
-      if (!bundle.access_token) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-      const url = new URL("https://graph.instagram.com/refresh_access_token");
-      url.searchParams.set("grant_type", "ig_refresh_token");
-      url.searchParams.set("access_token", bundle.access_token);
-      const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.access_token) {
-        const error = new Error(String(data?.error?.message || "Instagram token refresh failed."));
-        error.status = response.status;
-        error.code = data?.error?.code ?? null;
-        if (isPermanentMetaRefreshFailure(response.status, data)) error.reauthorize = true;
-        throw error;
-      }
-      next = data;
-    } else {
-      throw Object.assign(new Error("Provider token refresh is not supported; reauthorization is required."), { reauthorize: true });
     }
 
-    if (!next?.access_token) throw new Error("Provider did not return a new access token.");
     const expiresIn = Number(next.expires_in || 0);
-    if (!expiresIn) throw new Error("Provider did not return token expiry.");
-
     const updatedBundle = {
       ...bundle,
       access_token: next.access_token,
@@ -366,8 +758,9 @@ async function refreshSocialAccountToken(account, options = {}) {
     if (next.refresh_token) {
       patch.refresh_token_ciphertext = encryptCredentialBundle({ refresh_token: next.refresh_token });
     }
-    if (next.refresh_expires_in) {
-      patch.refresh_expires_at = new Date(Date.now() + Number(next.refresh_expires_in) * 1000).toISOString();
+    const refreshExpiresIn = Number(next.refresh_expires_in || next.refresh_token_expires_in || 0);
+    if (refreshExpiresIn > 0) {
+      patch.refresh_expires_at = new Date(Date.now() + refreshExpiresIn * 1000).toISOString();
     }
 
     const filter = buildFencedAccountFilter(account, claim.leaseToken);
@@ -379,11 +772,7 @@ async function refreshSocialAccountToken(account, options = {}) {
     // Fenced write matched 0 rows: the lease was lost or (fallback CAS) updated_at
     // changed since the read. The new tokens were NOT stored, so never report success.
     if (Array.isArray(updated) && updated.length === 0 && (claim.leaseToken || account.updated_at)) {
-      const readFilter = "id=eq." + encodeURIComponent(account.id) +
-        (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
-        "&select=id,status,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,updated_at&limit=1";
-      const rows = await rest("social_accounts?" + readFilter).catch(() => null);
-      const fresh = Array.isArray(rows) ? rows[0] || null : null;
+      const fresh = await readFreshAccountRow(account).catch(() => null);
       if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
         return {
           credentials: decryptCredentialBundle(fresh.access_token_ciphertext),
@@ -395,14 +784,24 @@ async function refreshSocialAccountToken(account, options = {}) {
       throw Object.assign(new Error("OAuth token refresh result was not stored because the account changed during refresh; retry shortly."), {
         status: 409,
         retryable: true,
-        code: "OAUTH_REFRESH_WRITE_SKIPPED"
+        code: "OAUTH_REFRESH_WRITE_SKIPPED",
+        statusRecorded: true
       });
     }
 
     return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
   } catch (error) {
-    if (isPermanentRefreshError(error)) {
-      const outcome = await safeMarkReauthorizationRequired(account, claim.leaseToken, "OAUTH_REAUTH_REQUIRED").catch(() => ({ marked: false, reason: "error", fresh: null }));
+    const classified = classifyRefreshError(error, provider);
+    error.refreshErrorKind = classified.kind;
+    error.outcomeUnknown = classified.outcomeUnknown;
+    error.errorCode = classified.errorCode;
+
+    if (classified.permanent) {
+      const reauthCode = hadPriorUnknownOutcome
+        ? "OAUTH_REAUTH_REQUIRED_AFTER_UNKNOWN_OUTCOME"
+        : "OAUTH_REAUTH_REQUIRED";
+      const outcome = await safeMarkReauthorizationRequired(account, claim.leaseToken, reauthCode)
+        .catch(() => ({ marked: false, reason: "error", fresh: null }));
       if (outcome.reason === "already_refreshed_by_another_worker" && outcome.fresh && outcome.fresh.status === "connected") {
         return {
           credentials: decryptCredentialBundle(outcome.fresh.access_token_ciphertext),
@@ -411,8 +810,39 @@ async function refreshSocialAccountToken(account, options = {}) {
           skipped: true
         };
       }
+      error.reauthorize = true;
       error.reauthHandled = true;
+      error.reauthMarked = Boolean(outcome.marked);
+      error.reauthReason = outcome.reason;
+      error.statusRecorded = true;
+      throw error;
     }
+
+    if (classified.outcomeUnknown && !error.statusRecorded) {
+      // Before recording unknown outcome, check if another worker already saved fresh credentials.
+      const fresh = await readFreshAccountRow(account).catch(() => null);
+      if (fresh && fresh.status === "connected" && hasCredentialsChangedSinceRead(account, fresh)) {
+        return {
+          credentials: decryptCredentialBundle(fresh.access_token_ciphertext),
+          token_expires_at: fresh.token_expires_at,
+          refreshed: false,
+          skipped: true
+        };
+      }
+      const recordedCode = (policy.rotatesRefreshToken && hadPriorUnknownOutcome)
+        ? "OAUTH_REFRESH_ROTATION_AMBIGUOUS_EXHAUSTED"
+        : classified.errorCode;
+      await safeRecordTemporaryRefreshError(account, claim.leaseToken, recordedCode);
+      error.errorCode = recordedCode;
+      error.statusRecorded = true;
+      throw error;
+    }
+
+    if (!error.statusRecorded && classified.kind !== "configuration_error") {
+      await safeRecordTemporaryRefreshError(account, claim.leaseToken, classified.errorCode);
+      error.statusRecorded = true;
+    }
+
     throw error;
   } finally {
     await releaseAccountRefreshLease(account.id, claim);
@@ -425,7 +855,7 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     const rows = await rest(
       "social_accounts?id=eq." + encodeURIComponent(job.social_account_id) +
       "&client_id=eq." + encodeURIComponent(job.client_id) +
-      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1"
+      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,last_error_code,updated_at&limit=1"
     );
     account = rows?.[0] || null;
     if (!account || account.status !== "connected") {
@@ -455,8 +885,6 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
       }
       throw error;
     }
-    const nowIso = new Date().toISOString();
-    const filter = buildFencedAccountFilter(account, null);
     if (isPermanentRefreshError(error)) {
       if (!error.reauthHandled) {
         await safeMarkReauthorizationRequired(account, null, "OAUTH_REAUTH_REQUIRED").catch(() => {});
@@ -464,14 +892,9 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
       throw Object.assign(new Error("OAuth token expired and could not be refreshed. Reconnect the account."), { status: 401 });
     }
 
-    await rest("social_accounts?" + filter, {
-      method: "PATCH",
-      body: JSON.stringify({
-        last_error_code: "OAUTH_REFRESH_TEMPORARY_FAILURE",
-        updated_at: nowIso
-      }),
-      prefer: "return=minimal"
-    }).catch(() => {});
+    if (!error.statusRecorded) {
+      await safeRecordTemporaryRefreshError(account, null, error.errorCode || "OAUTH_REFRESH_TEMPORARY_FAILURE").catch(() => {});
+    }
 
     if (!isTokenExpired(account.token_expires_at)) {
       return credentials;
@@ -482,15 +905,20 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
 
 module.exports = {
   DEFAULT_REFRESH_BUFFER_MS,
+  PROVIDER_REFRESH_POLICIES,
+  getProviderRefreshPolicy,
   encryptCredentialBundle,
   isTokenExpiringSoon,
   isTokenExpired,
   isPermanentRefreshError,
   isPermanentMetaRefreshFailure,
+  classifyRefreshError,
+  readJsonResponse,
   claimAccountRefreshLease,
   releaseAccountRefreshLease,
   buildFencedAccountFilter,
   safeMarkReauthorizationRequired,
+  safeRecordTemporaryRefreshError,
   resetRefreshLeaseStateForTests,
   refreshSocialAccountToken,
   ensureFreshAccountCredentials

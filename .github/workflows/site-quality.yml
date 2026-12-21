@@ -12,6 +12,8 @@ on:
       - "netlify/functions/social-oauth-*.js"
       - "netlify/functions/social-token-refresh.js"
       - "scripts/test-social-token-refresh.js"
+      - "scripts/test-oauth-refresh-recovery.js"
+      - "netlify/functions/_shared/oauth-token-refresh.js"
       - "scripts/test-social-oauth-status.js"
       - "docs/social-oauth-multi-tenant-architecture.md"
       - "supabase/migrations/202612200002_social_oauth_states.sql"
@@ -139,6 +141,7 @@ jobs:
           node --check netlify/functions/social-oauth-status.js
           node --check netlify/functions/social-token-refresh.js
           node scripts/test-social-token-refresh.js
+          node scripts/test-oauth-refresh-recovery.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
           node scripts/test-meta-oauth.js
