@@ -24,7 +24,12 @@ async function gemini(model,parts,generationConfig={},timeout=120000){
    body:JSON.stringify({contents:[{role:"user",parts}],generationConfig})
   });
   const p=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(p.error?.message||"AI provider request failed."),{status:r.status===429?429:502});
+  if(!r.ok){
+   // Quota / rate-limit errors get a clear, non-technical message and HTTP 429 so the UI can show it.
+   const quota=r.status===429||p.error?.status==="RESOURCE_EXHAUSTED"||/quota|rate limit|resource[_ ]exhausted/i.test(String(p.error?.message||""));
+   if(quota)throw Object.assign(new Error("The AI image provider quota is exhausted or rate-limited, so nothing was generated. Existing assets are not affected. Try again after the provider quota resets, or ask the AIVANTA operator to check the Gemini API quota."),{status:429,code:"provider_quota_exhausted"});
+   throw Object.assign(new Error(p.error?.message||"AI provider request failed."),{status:502});
+  }
   return p;
  }finally{clearTimeout(timer)}
 }
