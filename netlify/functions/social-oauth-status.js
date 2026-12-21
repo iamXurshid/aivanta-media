@@ -10,7 +10,9 @@ const PROVIDERS = {
   tiktok: () => Boolean(process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET),
   youtube: () => Boolean(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET),
   linkedin: () => Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET),
-  x: () => Boolean(process.env.X_CLIENT_ID)
+  x: () => Boolean(process.env.X_CLIENT_ID),
+  // Telegram needs no AIVANTA developer app: readiness depends only on encryption and database configuration.
+  telegram: () => true
 };
 
 // Meta callback: explicit META_OAUTH_REDIRECT_URI only if it is exactly the registered
@@ -47,11 +49,13 @@ exports.handler = async event => {
     const metaCallbackReady = Boolean(metaRedirect);
     const providers = Object.fromEntries(Object.entries(PROVIDERS).map(([name, check]) => {
       const appConfigured = check();
-      const callbackConfigured = name === "instagram" || name === "facebook" ? metaCallbackReady : genericCallbackReady;
+      // Telegram is connected with a customer-provided bot token, so it has no OAuth callback.
+      const callbackConfigured = name === "telegram" ? true : name === "instagram" || name === "facebook" ? metaCallbackReady : genericCallbackReady;
       return [name, {
         app_configured: appConfigured,
         callback_configured: callbackConfigured,
-        ready: appConfigured && callbackConfigured && encryptionKeyReady && databaseReady
+        ready: appConfigured && callbackConfigured && encryptionKeyReady && databaseReady,
+        ...(name === "telegram" ? { connection_method: "bot_token", note: "No developer app or OAuth callback is needed. Each customer connects a Telegram bot created with BotFather." } : {})
       }];
     }));
     return json(200, {
