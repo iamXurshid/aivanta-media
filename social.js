@@ -112,7 +112,8 @@ $('postForm').addEventListener('submit',async e=>{
    }
   }
   message('postMessage','Publishing your post…');
-  const{error}=await socialClient.from('social_posts').insert({author_id:state.user.id,post_type:type,body,title:title||null,media_path:mediaPath,media_url:mediaUrl,media_thumbnail_url:coverUrl,media_mime:file?.type||null,media_size:file?.size||null,source_url:$('postSource').value.trim()||null,visibility:$('postVisibility').value,status:'published'});if(error)throw error;
+  const postPayload={author_id:state.user.id,post_type:type,body,title:title||null,media_path:mediaPath,media_url:mediaUrl,media_mime:file?.type||null,media_size:file?.size||null,source_url:$('postSource').value.trim()||null,visibility:$('postVisibility').value,status:'published'};if(coverUrl)postPayload.media_thumbnail_url=coverUrl;
+  const{error}=await socialClient.from('social_posts').insert(postPayload);if(error)throw error;
   $('composerDialog').close();await loadFeed(true,true);
  }catch(error){const cleanup=[mediaPath,coverPath].filter(Boolean);if(cleanup.length)await socialClient.storage.from('aivanta-social').remove(cleanup);message('postMessage',error.message||'Upload failed. Please try again.')}
  finally{btn.disabled=false;$('uploadProgress').hidden=true}
