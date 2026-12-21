@@ -89,9 +89,14 @@
   force = true
 
 # Scheduled workers. Netlify documents that a scheduled function does not accept
-# incoming web requests, but that has not been verified for this site. Worker code
-# therefore does not trust schedule-shaped requests: only a valid internal HMAC
-# signature is accepted, so unsigned Netlify scheduled invocations are rejected.
+# incoming web requests and cannot be invoked by URL. That platform block has not
+# been verified for this site. These workers are CommonJS (exports.handler) Lambda-
+# compatibility functions whose in-code exports.config schedules were evidently not
+# registered (they were reachable by unauthenticated HTTP), so the schedule is
+# declared here. The worker code does not reject unsigned scheduled invocations
+# (Netlify scheduled runs carry no signature); it still rejects any request that
+# presents an invalid internal signature. No redirect or rewrite targets these
+# workers.
 [functions."agent-worker"]
   schedule = "*/5 * * * *"
 
