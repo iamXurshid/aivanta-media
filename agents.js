@@ -16,12 +16,28 @@
     return payload;
   }
   function showLogin(message = "") { $("login-panel").hidden = false; $("app").hidden = true; $("login-message").textContent = message; }
+  function explainAdminError(error) {
+    const code = String(error?.code || ""), message = String(error?.message || "");
+    if (code === "42P01" || code === "PGRST205" || /admin_users.*(not exist|schema cache)|relation .*admin_users/i.test(message)) return "admin_users jadvali topilmadi. Supabase’da admin_setup.sql sozlamasini tekshiring.";
+    if (/permission denied|row-level security|policy/i.test(message)) return "admin_users ruxsatlari yoki RLS policy tekshiruvdan o‘tmadi.";
+    return "Administrator ruxsatini tekshirib bo‘lmadi: " + message;
+  }
+  let authMode = "signin";
+  function setAuthMode(mode) {
+    authMode = mode === "signup" ? "signup" : "signin";
+    $("login-panel").querySelector("h2").textContent = authMode === "signup" ? "Create administrator account" : "Administrator sign in";
+    $("login-form").querySelector("button[type=submit]").textContent = authMode === "signup" ? "Create account ↗" : "Sign in ↗";
+    $("auth-mode-toggle").textContent = authMode === "signup" ? "Already have an account? Sign in" : "Create a new account";
+    $("password").autocomplete = authMode === "signup" ? "new-password" : "current-password";
+    $("login-message").textContent = "";
+  }
+  $("auth-mode-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
   async function checkSession() {
     const { data, error } = await db.auth.getSession();
     if (error || !data.session) return showLogin(error?.message || "");
     session = data.session;
     const { data: admin, error: adminError } = await db.from("admin_users").select("user_id").eq("user_id", session.user.id).maybeSingle();
-    if (adminError || !admin) { await db.auth.signOut(); return showLogin("This account is not authorized for the Agent Manager."); }
+    if (adminError || !admin) { await db.auth.signOut(); return showLogin(adminError ? explainAdminError(adminError) : "Account mavjud, lekin Agent Manager uchun administrator ruxsati yo‘q. Signup bu huquqni avtomatik bermaydi."); }
     $("login-panel").hidden = true; $("app").hidden = false; $("welcome").textContent = session.user.email || "Administrator";
     await loadWorkspaces();
   }
@@ -187,10 +203,33 @@
     finally { $("run-button").disabled = false; }
   });
   $("login-form").addEventListener("submit", async (event) => {
-    event.preventDefault(); $("login-message").textContent = "Signing in…";
-    const { error } = await db.auth.signInWithPassword({ email:$("email").value.trim(), password:$("password").value });
-    if (error) return $("login-message").textContent = error.message;
-    await checkSession();
+    event.preventDefault();
+    const email = $("email").value.trim(), password = $("password").value;
+    const submit = $("login-form").querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      if (authMode === "signup") {
+        if (password.length < 8) throw new Error("Parol kamida 8 ta belgidan iborat bo‘lishi kerak.");
+        $("login-message").textContent = "Creating account…";
+        const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+        if (error) throw error;
+        if (!data.session) {
+          setAuthMode("signin");
+          $("login-message").textContent = "Hisob yaratildi. Emailingizni tasdiqlang, keyin kiring. Agent Manager uchun administrator ruxsati alohida beriladi.";
+          return;
+        }
+        await checkSession();
+        return;
+      }
+      $("login-message").textContent = "Signing in…";
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      await checkSession();
+    } catch (error) {
+      $("login-message").textContent = error.message || "Authentication failed.";
+    } finally {
+      submit.disabled = false;
+    }
   });
   $("workspace").addEventListener("change", () => loadAll().catch(e => notice(e.message, true)));
   $("refresh").addEventListener("click", () => loadAll().catch(e => notice(e.message, true)));

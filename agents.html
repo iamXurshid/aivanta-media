@@ -17,7 +17,9 @@
     <section id="login-panel" class="panel login-panel">
       <h2>Administrator sign in</h2><p>Use the authorized AIVANTA Supabase account.</p>
       <form id="login-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in ↗</button></form>
-      <div id="login-message" class="message" role="status"></div>
+      <button type="button" id="auth-mode-toggle" class="auth-mode-toggle">Yangi administrator hisobi yaratish</button>
+      <p class="auth-security-note">Roʻyxatdan oʻtish hisob yaratadi. Agent Manager uchun administrator ruxsati alohida beriladi.</p>
+      <div id="login-message" class="message" role="status" aria-live="polite"></div>
     </section>
     <section id="app" hidden>
       <div class="toolbar"><div><span class="eyebrow">AGENT WORKSPACE</span><div id="welcome" class="welcome">Administrator</div></div><div class="toolbar-actions"><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div></div>
