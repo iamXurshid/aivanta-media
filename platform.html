@@ -29,7 +29,9 @@
         <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
         <button type="submit">Sign in <span>↗</span></button>
       </form>
-      <div id="login-message" class="message" role="status"></div>
+      <button type="button" id="auth-mode-toggle" class="auth-mode-toggle">Yangi administrator hisobi yaratish</button>
+      <p class="auth-security-note">Roʻyxatdan oʻtish hisob yaratadi. Platformaga kirish uchun administrator ruxsati alohida beriladi.</p>
+      <div id="login-message" class="message" role="status" aria-live="polite"></div>
     </section>
     <section id="dashboard" hidden>
       <div class="toolbar"><div><span class="eyebrow">SYSTEM SNAPSHOT</span><div id="welcome" class="welcome">Welcome back</div></div><div class="toolbar-actions"><a class="button secondary" href="/agents.html">Manage AI agents ↗</a><button id="refresh" class="button secondary">Refresh data</button><button id="logout" class="button secondary">Sign out</button></div></div>
