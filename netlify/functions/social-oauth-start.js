@@ -5,7 +5,7 @@ const P={
  youtube:{id:()=>process.env.YOUTUBE_CLIENT_ID,secret:()=>process.env.YOUTUBE_CLIENT_SECRET,url:"https://accounts.google.com/o/oauth2/v2/auth",scopes:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/yt-analytics.readonly"],extra:{access_type:"offline",prompt:"consent",include_granted_scopes:"true"}},
  tiktok:{id:()=>process.env.TIKTOK_CLIENT_KEY,secret:()=>process.env.TIKTOK_CLIENT_SECRET,url:"https://www.tiktok.com/v2/auth/authorize/",scopes:["user.info.basic","video.publish","video.upload"],sep:","},
  linkedin:{id:()=>process.env.LINKEDIN_CLIENT_ID,secret:()=>process.env.LINKEDIN_CLIENT_SECRET,url:"https://www.linkedin.com/oauth/v2/authorization",scopes:["openid","profile","w_member_social"]},
- x:{id:()=>process.env.X_CLIENT_ID,secret:()=>process.env.X_CLIENT_SECRET||"",url:"https://x.com/i/oauth2/authorize",scopes:["tweet.read","tweet.write","users.read","offline.access"],pkce:true},
+ x:{id:()=>process.env.X_CLIENT_ID,secret:()=>process.env.X_CLIENT_SECRET||"",url:"https://x.com/i/oauth2/authorize",scopes:["tweet.read","tweet.write","users.read","media.write","offline.access"],pkce:true},
  threads:{id:()=>process.env.THREADS_APP_ID,secret:()=>process.env.THREADS_APP_SECRET,url:"https://threads.net/oauth/authorize",scopes:["threads_basic","threads_content_publish","threads_manage_insights"],sep:","}
 };
 exports.handler=async e=>{

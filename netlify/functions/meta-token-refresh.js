@@ -1,5 +1,6 @@
 "use strict";
 const { rest, decryptCredentialBundle } = require("./_shared/aivanta");
+const { isPermanentMetaRefreshFailure } = require("./_shared/oauth-token-refresh");
 const crypto = require("node:crypto");
 
 function encrypt(value) {
@@ -29,8 +30,14 @@ exports.handler = async () => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.access_token) {
         results.failed++;
+        // Temporary provider errors (5xx, rate limits, transient API errors) must not
+        // force the user to reconnect; the next daily run tries again.
+        const permanent = isPermanentMetaRefreshFailure(response.status, data);
+        if (!permanent) results.temporary_failed = (results.temporary_failed || 0) + 1;
         await rest("social_accounts?id=eq." + encodeURIComponent(row.id), {
-          method: "PATCH", body: JSON.stringify({ status: "reauthorization_required", last_error_code: "META_TOKEN_REFRESH_FAILED", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+          method: "PATCH", body: JSON.stringify(permanent
+            ? { status: "reauthorization_required", last_error_code: "META_TOKEN_REFRESH_FAILED", updated_at: new Date().toISOString() }
+            : { last_error_code: "META_TOKEN_REFRESH_TEMPORARY_FAILURE", updated_at: new Date().toISOString() }), prefer: "return=minimal"
         });
         continue;
       }
