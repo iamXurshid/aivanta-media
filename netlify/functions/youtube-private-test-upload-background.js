@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
+const { verifyInternalTrigger } = require("./_shared/internal-trigger-auth");
 async function patchUpload(id, patch, filter = "") {
   return rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}${filter}`, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
 }
@@ -18,10 +19,14 @@ async function accessToken() {
   return token.access_token;
 }
 exports.handler = async (event) => {
-  let id = "";
+  if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method not allowed." };
+  let parsed;
+  try { parsed = JSON.parse(event.body || "{}"); } catch { return { statusCode: 400, body: "Invalid JSON." }; }
+  const id = String(parsed.upload_id || "");
+  const auth = verifyInternalTrigger(event, id);
+  if (!auth.ok) return { statusCode: auth.statusCode, body: auth.reason };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { statusCode: 400, body: "Invalid upload ID." };
   try {
-    id = String(JSON.parse(event.body || "{}").upload_id || "");
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return;
     const claimed = await patchUpload(id, { status: "uploading", error_message: null }, "&status=eq.queued");
     if (!claimed?.length) return;
     const requests = await rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}&select=video_job_id&limit=1`);

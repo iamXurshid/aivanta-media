@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const crypto = require("node:crypto");
 const { json, rest, authorize } = require("./_shared/aivanta");
+const { signInternalTrigger } = require("./_shared/internal-trigger-auth");
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
@@ -18,7 +19,10 @@ exports.handler = async (event) => {
     const origin = process.env.URL;
     if (!origin) throw new Error("The site URL is not available to this function.");
     const trigger = await fetch(new URL("/.netlify/functions/youtube-private-test-upload-background", origin), {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload_id: uploadId }), signal: AbortSignal.timeout(10000)
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...signInternalTrigger(uploadId) },
+      body: JSON.stringify({ upload_id: uploadId }),
+      signal: AbortSignal.timeout(10000)
     });
     if (!trigger.ok && trigger.status !== 202) {
       await rest(`youtube_private_test_uploads?id=eq.${uploadId}`, { method: "PATCH", body: JSON.stringify({ status: "failed", error_message: "Could not start background upload.", updated_at: new Date().toISOString() }) });
