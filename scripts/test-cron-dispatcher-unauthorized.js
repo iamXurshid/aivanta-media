@@ -4,19 +4,22 @@
 // Local/mock only: global fetch is stubbed, no network, no live endpoint is called.
 //
 // Proves locally for each of the 5 scheduled dispatchers:
-//  1. Schedule config exists in cron-*.mjs (export const config = { schedule }),
-//     has no path/excludedPath, and matches netlify.toml + SCHEDULED_WORKERS.
-//  2. Local scheduled invoke (POST {"next_run": ...}) executes worker.runWorker
-//     directly (separated from HTTP worker.handler).
-//  3. Forged x-nf-event / IP headers do not bypass anything and are not forwarded.
+//  1. Scheduled-only export: cron-*.mjs exports ONLY `default` and `config`, where
+//     `config` declares ONLY `schedule` (no path, excludedPath, method, handler, fetch),
+//     matching netlify.toml and SCHEDULED_WORKERS.
+//  2. Ordinary HTTP-shaped calls to the dispatcher handler (GET, PUT, DELETE,
+//     POST with query params, POST with empty body, POST with arbitrary JSON,
+//     POST with invalid next_run) are rejected (405/400) before runWorker executes.
+//     IMPORTANT: This local handler check is defense-in-depth ONLY, NOT proof of
+//     Netlify's platform URL blocking, which remains unverified until deployed.
+//  3. Local scheduled invoke (POST {"next_run": "<ISO-8601>"}) executes
+//     worker.runWorker directly (separated from HTTP worker.handler).
 //  4. Duplicate delivery of an already-succeeded next_run slot is skipped idempotently.
-//  5. Unauthorized HTTP calls directly to the worker's HTTP handler (GET, unsigned POST,
+//  5. Forged x-nf-event / IP headers do not bypass anything and are not forwarded.
+//  6. Unauthorized HTTP calls directly to the worker's HTTP handler (GET, unsigned POST,
 //     forged x-nf-event: schedule, forged IP headers, tampered payload/signature,
 //     cross-worker signature, expired timestamp, replayed nonce) are ALL rejected
 //     (401/405/409) before any DB/provider fetch.
-//
-// Note: Netlify's platform rule that scheduled functions cannot be invoked directly
-// by URL is documented by Netlify and must be verified on a deploy of this site.
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -54,10 +57,10 @@ console.warn = (...a) => logged.push(a.map(String).join(" "));
 const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
 const summary = [];
 
-function req(method, headers = {}, body) {
+function req(method, headers = {}, body, urlSuffix = "") {
   const init = { method, headers };
-  if (body !== undefined && method !== "GET") init.body = body;
-  return new Request("https://example.netlify.app/.netlify/functions/cron", init);
+  if (body !== undefined && method !== "GET" && method !== "HEAD") init.body = body;
+  return new Request("https://example.netlify.app/.netlify/functions/cron" + urlSuffix, init);
 }
 
 async function testDispatcher(name) {
@@ -69,9 +72,11 @@ async function testDispatcher(name) {
   const worker = require(path.join(__dirname, "..", "netlify", "functions", workerName + ".js"));
   let checks = 0;
 
-  // 1. Schedule config exists, has no public path, and matches netlify.toml
+  // 1. Scheduled-only export: ONLY `config` and `default`; `config` has ONLY `schedule`
+  assert.deepEqual(Object.keys(mod).sort(), ["config", "default"], name + " must export only config and default");
   assert.equal(typeof mod.default, "function");
-  assert.ok(mod.config && mod.config.schedule === expectedSchedule, name + " schedule mismatch");
+  assert.deepEqual(Object.keys(mod.config).sort(), ["schedule"], name + " config must declare only schedule");
+  assert.equal(mod.config.schedule, expectedSchedule, name + " schedule mismatch");
   assert.equal(mod.config.path, undefined, name + " must not declare config.path");
   assert.equal(mod.config.excludedPath, undefined, name + " must not declare config.excludedPath");
   const section = toml.split('[functions."' + name + '"]').slice(1)[0] || "";
@@ -80,7 +85,27 @@ async function testDispatcher(name) {
   assert.equal(typeof worker.runWorker, "function", workerName + " must export runWorker");
   checks++;
 
-  // 2. Local scheduled invoke runs worker.runWorker directly
+  // 2. Ordinary HTTP-shaped requests to dispatcher are rejected before runWorker runs
+  const badDispatcherRequests = [
+    ["GET", req("GET"), 405],
+    ["PUT", req("PUT", {}, JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" })), 405],
+    ["DELETE", req("DELETE"), 405],
+    ["POST with query string", req("POST", {}, JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" }), "?run=1"), 400],
+    ["POST empty body", req("POST", {}, ""), 400],
+    ["POST non-JSON body", req("POST", {}, "hello"), 400],
+    ["POST arbitrary JSON", req("POST", {}, '{"trigger":true}'), 400],
+    ["POST extra fields with next_run", req("POST", {}, '{"next_run":"2026-12-21T12:00:00.000Z","extra":1}'), 400],
+    ["POST invalid next_run", req("POST", {}, '{"next_run":"not-a-date"}'), 400]
+  ];
+  for (const [label, r, expectedStatus] of badDispatcherRequests) {
+    const before = fetchCalls;
+    const dRes = await mod.default(r, {});
+    assert.equal(dRes.status, expectedStatus, name + " dispatcher " + label + ": expected " + expectedStatus + ", got " + dRes.status);
+    assert.equal(fetchCalls, before, name + " dispatcher " + label + " must not invoke worker");
+  }
+  checks++;
+
+  // 3. Local scheduled invoke runs worker.runWorker directly
   let before = fetchCalls;
   const slot1 = JSON.stringify({ next_run: "2026-12-21T12:00:00.000Z" });
   let res = await mod.default(req("POST", {}, slot1), {});
@@ -88,7 +113,7 @@ async function testDispatcher(name) {
   assert.ok(fetchCalls > before, name + " scheduled invoke must execute worker");
   checks++;
 
-  // 3. Duplicate next_run slot is skipped idempotently
+  // 4. Duplicate next_run slot is skipped idempotently
   before = fetchCalls;
   res = await mod.default(req("POST", {}, slot1), {});
   assert.equal(res.status, 200);
@@ -97,7 +122,7 @@ async function testDispatcher(name) {
   assert.equal(fetchCalls, before, name + " duplicate next_run must not re-run worker");
   checks++;
 
-  // 4. Forged x-nf-event / IP headers on a new slot do not alter execution or leak
+  // 5. Forged x-nf-event / IP headers on a new slot do not alter execution or leak
   before = fetchCalls;
   const slot2 = JSON.stringify({ next_run: "2026-12-21T12:05:00.000Z" });
   res = await mod.default(req("POST", {
@@ -109,7 +134,7 @@ async function testDispatcher(name) {
   assert.ok(fetchCalls > before);
   checks++;
 
-  // 5-12. Unauthorized HTTP calls directly to the worker's HTTP handler all fail closed
+  // 6-14. Unauthorized HTTP calls directly to the worker's HTTP handler all fail closed
   const unauthorizedCases = [
     ["GET", { httpMethod: "GET", headers: {}, body: "" }, 405],
     ["unsigned POST", { httpMethod: "POST", headers: {}, body: "" }, 401],
@@ -129,7 +154,7 @@ async function testDispatcher(name) {
     checks++;
   }
 
-  // 13. Valid signed HTTP call succeeds and immediate replay returns 409
+  // 15. Valid signed HTTP call succeeds and immediate replay returns 409
   const validHeaders = signInternalTrigger("", { target: workerName });
   before = fetchCalls;
   const okHttp = await worker.handler({ httpMethod: "POST", headers: validHeaders, body: "" }, {});

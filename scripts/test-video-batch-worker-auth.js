@@ -16,7 +16,7 @@ process.env.ELEVENLABS_API_KEY = "test-elevenlabs-key";
 
 const WORKER_NAME = "video-batch-worker";
 const CRON_NAME = "cron-" + WORKER_NAME;
-const EXPECTED_SCHEDULE = "*/2 * * * *";
+const EXPECTED_SCHEDULE = "*/10 * * * *";
 const worker = require("../netlify/functions/" + WORKER_NAME);
 
 async function main() {

@@ -15,7 +15,7 @@ process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64"
 
 const WORKER_NAME = "marketing-publish-worker";
 const CRON_NAME = "cron-" + WORKER_NAME;
-const EXPECTED_SCHEDULE = "* * * * *";
+const EXPECTED_SCHEDULE = "*/5 * * * *";
 const worker = require("../netlify/functions/" + WORKER_NAME);
 
 async function main() {
