@@ -1,8 +1,11 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 // Publish each rendered AIVANTA short independently to YouTube Shorts, Instagram Reels and TikTok.
 // Node 20; no third-party packages. All credentials are server-side GitHub Actions secrets / private Supabase token cache.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!base || !serviceKey) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
+// Production-only: never publish to real social accounts from a non-production Supabase project.
+assertProductionSupabaseUrl("Social publishing");
 const dbHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
 const graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 

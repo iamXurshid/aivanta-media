@@ -1,3 +1,4 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 // Read-only AIVANTA integration diagnostics. Never publishes content or prints secrets.
 const timeoutMs = 12000;
 
@@ -36,6 +37,8 @@ export function credentialStatus(env, keys) {
 export async function runDiagnostics(env = process.env) {
   const results = [];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    // Production-only: do not send the service-role key to a non-production Supabase project.
+    assertProductionSupabaseUrl("Platform diagnostics", env.SUPABASE_URL);
     results.push(await probe("Supabase REST", async () => {
       const url = env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/workspaces?select=id&limit=1";
       await requestJson(url, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY } });

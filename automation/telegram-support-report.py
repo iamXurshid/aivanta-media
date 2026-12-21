@@ -5,7 +5,12 @@ from datetime import datetime, timezone, timedelta
 
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 GROUP_ID = os.environ["TELEGRAM_CHAT_ID"]
-DB = os.environ["SUPABASE_URL"].rstrip("/")
+# Production-only: the support report is posted to the real Telegram support group, so it must
+# only read the production Supabase project. Optional single root trailing slash is accepted.
+_raw_db_url = os.environ["SUPABASE_URL"]
+if (_raw_db_url[:-1] if _raw_db_url.endswith("/") and not _raw_db_url.endswith("//") else _raw_db_url) != "https://jmeiqyktdzbrcbbrbdtl.supabase.co":
+    raise SystemExit("SUPABASE_URL is not the production Supabase project. Telegram support report stopped.")
+DB = _raw_db_url.rstrip("/")
 KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 SITE = os.environ.get("AIVANTA_SITE_URL", "https://aivanta-news.netlify.app").rstrip("/")
 NEWS_CHANNEL = os.environ.get("TELEGRAM_NEWS_CHAT_ID", "@aivanta_news")

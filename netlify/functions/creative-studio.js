@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
@@ -468,3 +469,7 @@ exports.handler=async event=>{
   return json(400,{error:"Unsupported creative action."});
  }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status===500?"Creative generation failed. Check provider and storage configuration.":error.message});}
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

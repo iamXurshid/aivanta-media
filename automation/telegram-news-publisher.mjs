@@ -1,8 +1,11 @@
 import { chooseArticleImage } from "./image-quality.mjs";
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 // AIVANTA News: publish one fresh article per run as a 4-5 sentence summary + image + full link.
 // Node 20; one scheduled run every 10 minutes (maximum six posts/hour).
 const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"];
 for (const key of required) if (!process.env[key]) throw new Error("Missing required environment variable: " + key);
+// Production-only: never publish to the real Telegram channel from a non-production Supabase project.
+assertProductionSupabaseUrl("Telegram news publishing");
 
 const supabase = process.env.SUPABASE_URL.replace(/\/+$/, "");
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

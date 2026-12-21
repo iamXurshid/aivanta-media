@@ -17,12 +17,13 @@ console.log("Social OAuth contract tests passed.");
 async function runTikTokCallbackBehaviorTests() {
   const crypto = require("node:crypto");
   const key = crypto.randomBytes(32);
-  process.env.SUPABASE_URL = "https://supabase.test";
+  process.env.SUPABASE_URL = "https://jmeiqyktdzbrcbbrbdtl.supabase.co";
+  process.env.AIVANTA_RUNTIME_CONTEXT = "production";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
   process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = key.toString("base64");
   process.env.TIKTOK_CLIENT_KEY = "tt-client-key";
   process.env.TIKTOK_CLIENT_SECRET = "tt-client-secret";
-  process.env.URL = "https://aivanta-media.netlify.app";
+  process.env.URL = "https://aivanta-news.netlify.app";
 
   const { decryptCredentialBundle } = require("../netlify/functions/_shared/aivanta");
   const originalFetch = global.fetch;
@@ -40,7 +41,7 @@ async function runTikTokCallbackBehaviorTests() {
       const target = String(url);
       const method = options.method || "GET";
       if (target.includes("/rest/v1/social_oauth_states?") && method === "GET") {
-        return makeResponse([{ state_hash: "h", user_id: "user-1", client_id: "client-1", provider: "tiktok", redirect_uri: "https://aivanta-media.netlify.app/.netlify/functions/social-oauth-callback", code_verifier: "v" }]);
+        return makeResponse([{ state_hash: "h", user_id: "user-1", client_id: "client-1", provider: "tiktok", redirect_uri: "https://aivanta-news.netlify.app/.netlify/functions/social-oauth-callback", code_verifier: "v" }]);
       }
       if (target.includes("/rest/v1/social_oauth_states?") && method === "PATCH") {
         return makeResponse([{ state_hash: "h" }]);
@@ -89,6 +90,7 @@ async function runTikTokCallbackBehaviorTests() {
       token_type: "Bearer"
     });
     assert.equal(topLevel.response.statusCode, 302);
+    assert.ok(topLevel.response.headers.Location.startsWith("https://aivanta-news.netlify.app/marketing-connections.html"), "redirect must stay on the confirmed production host");
     assert.ok(topLevel.response.headers.Location.includes("social=connected"), "top-level TikTok token must succeed");
     assert.ok(topLevel.savedRow, "social account row must be saved");
     const topBundle = decryptCredentialBundle(topLevel.savedRow.access_token_ciphertext);

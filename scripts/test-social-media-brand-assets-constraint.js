@@ -3,7 +3,9 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
-process.env.SUPABASE_URL = "https://supabase.test";
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+
+process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 process.env.GEMINI_API_KEY = "gemini-test";
 process.env.YOUTUBE_CLIENT_ID = "yt-client-id";

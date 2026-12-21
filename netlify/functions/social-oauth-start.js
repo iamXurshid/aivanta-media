@@ -1,3 +1,5 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
@@ -21,7 +23,9 @@ exports.handler=async e=>{
   const member=(await rest("workspace_members?workspace_id=eq."+encodeURIComponent(client.workspace_id)+"&user_id=eq."+encodeURIComponent(auth.user.id)+"&select=role&limit=1"))?.[0];
   if(!["owner","admin","editor"].includes(member?.role))return json(403,{error:"You cannot connect accounts for this client."});
   const id=c.id(),secret=c.secret();if(!id||(!secret&&provider!=="x"))return json(503,{error:"This connection is not configured yet. Please try another platform."});
-  const base=process.env.URL||process.env.DEPLOY_PRIME_URL||"https://aivanta-media.netlify.app";
+  const site=resolveOAuthSiteOrigin();
+  if(!site.ok)return json(503,{error:"Social account connection is not available on this site.",code:site.code});
+  const base=site.origin;
   const redirectUri=new URL("/.netlify/functions/social-oauth-callback",base).toString();
   const state=crypto.randomBytes(32).toString("base64url"),hash=crypto.createHash("sha256").update(state).digest("hex");
   const verifier=c.pkce?crypto.randomBytes(48).toString("base64url"):null;
@@ -33,3 +37,7 @@ exports.handler=async e=>{
   return json(200,{authorization_url:u.toString()});
  }catch(err){console.error("Social OAuth start:",err.message);return json(500,{error:"Could not start the secure connection. Please try again."})}
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

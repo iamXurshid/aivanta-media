@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {rest}=require("./_shared/aivanta");
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
@@ -150,3 +151,7 @@ exports.handler=async()=>{
  }
 };
 exports.config={schedule:"*/2 * * * *"};
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

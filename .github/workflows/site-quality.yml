@@ -148,6 +148,10 @@ jobs:
           node scripts/test-youtube-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
           node scripts/test-multi-platform-publishing.js
+      - name: Check publish output contains only public website files
+        run: |
+          node scripts/build-public-site.js
+          node scripts/check-publish-output.js
       - name: Check marketing homepage and routes
         run: |
           grep -q 'AIVANTA — Your AI Marketing Team' index.html

@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const parse=e=>{try{return JSON.parse(e.body||"{}")}catch{return {}}};
@@ -43,3 +44,7 @@ exports.handler=async event=>{
   return json(405,{error:"Method not allowed."});
  }catch(error){console.error("Social moderation error:",error.message);return json(error.status||500,{error:error.status?error.message:"Moderation request failed."});}
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

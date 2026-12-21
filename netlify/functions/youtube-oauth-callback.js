@@ -1,3 +1,5 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 const crypto = require("node:crypto");
 const { json, rest } = require("./_shared/aivanta");
 
@@ -24,8 +26,9 @@ exports.handler = async (event) => {
   const params = new URLSearchParams(query);
   const code = params.get("code");
   const state = params.get("state");
-  const baseUrl = process.env.URL || "https://aivanta-media.netlify.app";
-  const adminUrl = new URL("/admin.html", baseUrl);
+  const site = resolveOAuthSiteOrigin();
+  if (!site.ok) return json(503, { error: "YouTube connection is not available on this site.", code: site.code });
+  const adminUrl = new URL("/admin.html", site.origin);
   if (params.get("error")) {
     adminUrl.searchParams.set("youtube", "denied");
     return redirect(adminUrl.toString());
@@ -87,3 +90,7 @@ exports.handler = async (event) => {
     return redirect(adminUrl.toString());
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

@@ -1,3 +1,5 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin, validateExplicitRedirectUri } = require("./_shared/oauth-site-url");
 "use strict";
 const { json, rest, authenticate } = require("./_shared/aivanta");
 
@@ -10,6 +12,18 @@ const PROVIDERS = {
   linkedin: () => Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET),
   x: () => Boolean(process.env.X_CLIENT_ID)
 };
+
+// Meta callback: explicit META_OAUTH_REDIRECT_URI only if it is exactly the registered
+// Meta callback on the confirmed production host; otherwise derived from the validated site origin. Never a fallback host.
+function metaRedirectUri(site) {
+  if (!site.ok) return null;
+  const explicit = process.env.META_OAUTH_REDIRECT_URI;
+  if (explicit) {
+    const checked = validateExplicitRedirectUri(explicit, "meta");
+    return checked.ok ? checked.uri : null;
+  }
+  return new URL("/.netlify/functions/meta-oauth-callback", site.origin).toString();
+}
 
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
@@ -26,10 +40,11 @@ exports.handler = async event => {
 
     const encryptionKeyReady = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64").length === 32;
     const databaseReady = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-    const oauthBase = process.env.URL || process.env.DEPLOY_PRIME_URL || "https://aivanta-media.netlify.app";
-    const genericCallbackUri = new URL("/.netlify/functions/social-oauth-callback", oauthBase).toString();
-    const genericCallbackReady = Boolean(process.env.URL || process.env.DEPLOY_PRIME_URL);
-    const metaCallbackReady = Boolean(process.env.META_OAUTH_REDIRECT_URI || process.env.URL);
+    const site = resolveOAuthSiteOrigin();
+    const genericCallbackUri = site.ok ? new URL("/.netlify/functions/social-oauth-callback", site.origin).toString() : null;
+    const genericCallbackReady = site.ok;
+    const metaRedirect = metaRedirectUri(site);
+    const metaCallbackReady = Boolean(metaRedirect);
     const providers = Object.fromEntries(Object.entries(PROVIDERS).map(([name, check]) => {
       const appConfigured = check();
       const callbackConfigured = name === "instagram" || name === "facebook" ? metaCallbackReady : genericCallbackReady;
@@ -41,7 +56,8 @@ exports.handler = async event => {
     }));
     return json(200, {
       providers,
-      callback_uris: { generic: genericCallbackUri, meta: process.env.META_OAUTH_REDIRECT_URI || (process.env.URL ? new URL("/.netlify/functions/meta-oauth-callback", process.env.URL).toString() : null) },
+      callback_uris: { generic: genericCallbackUri, meta: metaRedirect },
+      site_url: { ok: site.ok, code: site.ok ? "ok" : site.code },
       shared: { encryption_key_configured: encryptionKeyReady, database_configured: databaseReady },
       note: "These are AIVANTA developer-app settings. Each customer's social account is connected separately through OAuth consent."
     });
@@ -50,3 +66,7 @@ exports.handler = async event => {
     return json(500, { error: "Could not check social connection readiness." });
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

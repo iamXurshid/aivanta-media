@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const crypto = require("node:crypto");
@@ -418,3 +419,7 @@ exports.handler = async (event) => {
     return json(status, { error: status < 500 ? clean(error.message, 220) : "Could not manage media assets." });
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

@@ -1,8 +1,9 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
 const crypto=require("node:crypto");
 const {json,rest,audit}=require("./_shared/aivanta");
-const base=()=>process.env.URL||process.env.DEPLOY_PRIME_URL||"https://aivanta-media.netlify.app";
-function redirect(s){const u=new URL("/marketing-connections.html",base());u.searchParams.set("social",s);return{statusCode:302,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"},body:""}}
+function redirect(s){const site=resolveOAuthSiteOrigin();if(!site.ok)return json(503,{error:"Social account connection is not available on this site.",code:site.code});const u=new URL("/marketing-connections.html",site.origin);u.searchParams.set("social",s);return{statusCode:302,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"},body:""}}
 function encrypt(v){const k=Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY||"","base64");if(k.length!==32)throw Error("Encryption key missing");const iv=crypto.randomBytes(12),c=crypto.createCipheriv("aes-256-gcm",k,iv),d=Buffer.concat([c.update(JSON.stringify(v),"utf8"),c.final()]);return["v1",iv.toString("base64"),c.getAuthTag().toString("base64"),d.toString("base64")].join(".")}
 async function form(url,values,auth){const h={"Content-Type":"application/x-www-form-urlencoded"};if(auth)h.Authorization=auth;const r=await fetch(url,{method:"POST",headers:h,body:new URLSearchParams(values),signal:AbortSignal.timeout(30000)}),d=await r.json().catch(()=>({}));if(!r.ok||d.error||d.data?.error)throw Error("OAuth token exchange failed");return d}
 async function get(url,token){const r=await fetch(url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(25000)}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error("Could not read connected profile");return d}
@@ -47,3 +48,7 @@ exports.handler=async e=>{
   if(!saved?.[0])throw Error("Account save failed");await audit(s.user_id,"marketing.social_account.connected","social_account",saved[0].id,{client_id:s.client_id,platform:s.provider,auth_method:"oauth"});return redirect("connected");
  }catch(err){console.error("Social OAuth callback:",err.message);return redirect("error")}
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

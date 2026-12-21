@@ -13,7 +13,8 @@ assert.ok(migration.includes("grant execute on function public.aivanta_submit_ma
 
 // 2. Behavior tests executing marketing-publisher.js handler
 async function runDraftSubmissionBehaviorTests() {
-  process.env.SUPABASE_URL = "https://supabase.test";
+  process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+  process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
 
   const originalFetch = global.fetch;

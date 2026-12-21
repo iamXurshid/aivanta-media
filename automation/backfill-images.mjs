@@ -1,8 +1,11 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { findArticleImage } from "./image-intelligence.mjs";
 
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!base || !key) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
+// Production-only: stop before any Supabase access if SUPABASE_URL is not the production project.
+assertProductionSupabaseUrl("Image backfill");
 const apply = process.env.APPLY_IMAGES === "true";
 const batchSize = Math.max(1, Math.min(50, Number.parseInt(process.env.IMAGE_BATCH_SIZE || "20", 10) || 20));
 const headers = { apikey: key, Authorization: `Bearer ${key}` };

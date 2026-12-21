@@ -1,4 +1,43 @@
 (() => {
+  // Runs before the Supabase client is created, so the message does not depend on the SDK or config.
+  // YouTube OAuth result. youtube-oauth-callback.js redirects to /admin.html?youtube=...,
+  // which Netlify 301-redirects here and keeps the query. Values sent by the callback:
+  // connected (+channel=<channel title>), denied, invalid_state, error.
+  function showYoutubeResult() {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("youtube")) return;
+    const state = params.get("youtube");
+    const box = document.getElementById("youtube-result-msg");
+    if (!box) return;
+    const clean = value => String(value || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 100);
+    let text = "", isError = false;
+    if (state === "connected") {
+      const channel = clean(params.get("channel"));
+      text = "YouTube connected successfully" + (channel ? ": " + channel : "") + ".";
+    } else if (state === "denied") {
+      text = "YouTube was not connected: permission was not granted.";
+      isError = true;
+    } else if (state === "invalid_state") {
+      text = "YouTube connection failed: the connection request expired or was invalid. Please try again.";
+      isError = true;
+    } else {
+      // "error" and any unknown value: generic failure, never the raw query value.
+      text = "YouTube connection failed. Please try again.";
+      isError = true;
+    }
+    box.textContent = text;
+    box.classList.toggle("error", isError);
+    box.hidden = false;
+    // Remove only the YouTube result parameters; the message stays in the page.
+    try {
+      params.delete("youtube");
+      params.delete("channel");
+      const rest = params.toString();
+      history.replaceState(history.state, document.title, location.pathname + (rest ? "?" + rest : "") + location.hash);
+    } catch {}
+  }
+  // A failure while showing the result must not stop the Marketing Studio app.
+  try { showYoutubeResult(); } catch (error) { console.error("YouTube result message failed:", error && error.message); }
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));

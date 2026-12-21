@@ -1,3 +1,4 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {json,rest,authenticate}=require("./_shared/aivanta");
 exports.handler=async event=>{
  if(event.httpMethod==="OPTIONS")return {statusCode:204,headers:{"Content-Type":"application/json"},body:""};
@@ -20,3 +21,7 @@ exports.handler=async event=>{
   return json(200,{balances:[...totals.values()],entries:rows||[],note:"Ledger totals are informational. They do not represent a confirmed cash payout or withdrawable balance."});
  }catch(error){console.error("Creator earnings error:",error.message);return json(500,{error:"Creator earnings are temporarily unavailable. The reward ledger may not be configured."});}
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

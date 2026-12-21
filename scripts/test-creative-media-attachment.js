@@ -5,7 +5,9 @@
 
 const assert = require("node:assert/strict");
 
-process.env.SUPABASE_URL = "https://project.supabase.test";
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+
+process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
@@ -184,7 +186,7 @@ function lastPostWrite() { return writes.filter(w => w.table === "marketing_post
   res = await call("GET", null, { client_id: CLIENT });
   assert.equal(res.statusCode, 200, res.body);
   const listed = JSON.parse(res.body).posts[0].media;
-  assert.match(listed[0].preview_url, /^https:\/\/project\.supabase\.test\/storage\/v1\/object\/sign\/aivanta-creative-assets\/11111111-1111-4111-8111-111111111111\/img\.png\?token=fresh$/);
+  assert.match(listed[0].preview_url, /^https:\/\/avzwtwbwzbzsbaknpoxm\.supabase\.co\/storage\/v1\/object\/sign\/aivanta-creative-assets\/11111111-1111-4111-8111-111111111111\/img\.png\?token=fresh$/);
   assert.equal(listed[0].asset_status, "approved");
   assert.deepEqual(listed[1], draftMedia[1]);
 

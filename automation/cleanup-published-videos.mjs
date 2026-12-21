@@ -1,8 +1,11 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 // Delete only the Supabase MP4 object after a confirmed YouTube publication is at least 24 hours old.
 // Article rows, video_jobs, video_publications, YouTube IDs, permalinks and timestamps are retained.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!base || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
+// Production-only: stop before any Supabase access if SUPABASE_URL is not the production project.
+assertProductionSupabaseUrl("Published video cleanup");
 const headers = { apikey: key, Authorization: `Bearer ${key}` };
 async function request(path, options = {}) {
   const response = await fetch(`${base}/rest/v1/${path}`, { ...options, headers: { ...headers, ...(options.headers || {}) }, signal: AbortSignal.timeout(30000) });

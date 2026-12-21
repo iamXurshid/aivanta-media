@@ -1,3 +1,5 @@
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { resolveOAuthSiteOrigin, validateExplicitRedirectUri } = require("./_shared/oauth-site-url");
 "use strict";
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
@@ -35,8 +37,14 @@ exports.handler = async event => {
     const appId = provider === "instagram_login"
       ? (process.env.META_INSTAGRAM_APP_ID || "")
       : (process.env.META_APP_ID || "");
-    const redirectUri = process.env.META_OAUTH_REDIRECT_URI || (process.env.URL
-      ? new URL("/.netlify/functions/meta-oauth-callback", process.env.URL).toString() : "");
+    const site = resolveOAuthSiteOrigin();
+    if (!site.ok) return json(503, { error: "Meta account connection is not available on this site.", code: site.code });
+    let redirectUri = new URL("/.netlify/functions/meta-oauth-callback", site.origin).toString();
+    if (process.env.META_OAUTH_REDIRECT_URI) {
+      const explicit = validateExplicitRedirectUri(process.env.META_OAUTH_REDIRECT_URI, "meta");
+      if (!explicit.ok) return json(503, { error: "Meta OAuth callback URL is not on the confirmed production domain.", code: explicit.code });
+      redirectUri = explicit.uri;
+    }
     if (!appId || !redirectUri || !(provider === "instagram_login"
       ? (process.env.META_INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET)
       : process.env.META_APP_SECRET)) {
@@ -70,3 +78,7 @@ exports.handler = async event => {
     return json(500, { error: "Could not start Meta account connection." });
   }
 };
+
+// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
+// and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.handler = withRuntimeGuard(exports.handler);

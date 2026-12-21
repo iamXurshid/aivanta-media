@@ -1,3 +1,4 @@
+import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { startAgentRun, finishAgentRun, recordVideoAsset } from "./agent-observability.mjs";
 // AIVANTA 15-second vertical video worker.
 // Runs on GitHub Actions with Node 20 + ffmpeg. No third-party npm packages required.
@@ -12,6 +13,8 @@ for (const key of required) {
   if (!process.env[key]) throw new Error(`Missing required secret: ${key}`);
 }
 const base = process.env.SUPABASE_URL.replace(/\/+$/, "");
+// Production-only: stop before any Supabase access if SUPABASE_URL is not the production project.
+assertProductionSupabaseUrl("Video pipeline");
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
 
