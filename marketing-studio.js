@@ -489,6 +489,15 @@
     message("login-msg", "");
   }
   if ($("signup-toggle")) $("signup-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
+  if ($("forgot-password")) $("forgot-password").addEventListener("click", async () => {
+    message("login-msg", "Sending password reset email…");
+    try {
+      await onboarding.resetPassword(db, $("email").value);
+      message("login-msg", "Password reset link sent. Check your email inbox.");
+    } catch (error) {
+      message("login-msg", error.message, true);
+    }
+  });
 
   $("login-form").addEventListener("submit", async event => {
     event.preventDefault();
