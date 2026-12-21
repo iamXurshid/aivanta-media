@@ -1,7 +1,7 @@
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
-const MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
 
 function clean(value, max = 500) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
@@ -48,12 +48,18 @@ exports.handler = async event => {
     const client = await getClient(clientId, auth.user.id);
     if (!client) return json(404, { error: "Client not found or access denied." });
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
-    const [strategyRows, campaignRows, posts, publications] = await Promise.all([
+    const [strategyRows, campaignRows, posts, publications, accountRows] = await Promise.all([
       rest("marketing_strategies?client_id=eq." + encodeURIComponent(clientId) + "&select=version,strategy&order=version.desc&limit=1"),
       rest("marketing_campaigns?client_id=eq." + encodeURIComponent(clientId) + "&select=id,name,objective,brief,status,start_at,end_at&order=created_at.desc&limit=12"),
       rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=id,campaign_id,title,content_type,status,approval_status,created_at&order=created_at.desc&limit=60"),
-      rest("marketing_publications?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=post_id,platform,status,created_at,published_at,last_error_message&order=created_at.desc&limit=120")
+      rest("marketing_publications?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=post_id,platform,status,created_at,published_at,last_error_message&order=created_at.desc&limit=120"),
+      rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) + "&select=id,platform,account_name,account_handle,status,token_expires_at,last_verified_at&order=platform.asc").catch(() => [])
     ]);
+    const connectedAccounts = (Array.isArray(accountRows) ? accountRows : []).map(({ id, platform, account_name, account_handle, status, token_expires_at, last_verified_at }) => ({
+      id, platform, account_name, account_handle, status,
+      token_expired: Boolean(token_expires_at && !Number.isNaN(new Date(token_expires_at).getTime()) && new Date(token_expires_at).getTime() <= Date.now()),
+      last_verified_at
+    }));
     const strategy = compactStrategy(strategyRows?.[0]?.strategy);
     const counts = Object.create(null);
     for (const item of publications || []) counts[item.status] = (counts[item.status] || 0) + 1;
@@ -70,6 +76,7 @@ exports.handler = async event => {
         budget: client.brand_profile?.monthly_budget || ""
       },
       strategy,
+      connected_accounts: connectedAccounts,
       campaigns: (campaignRows || []).map(({ id, name, objective, brief, status, start_at, end_at }) => ({ id, name, objective, brief, status, start_at, end_at })),
       last_30_days: {
         posts_created: (posts || []).length,

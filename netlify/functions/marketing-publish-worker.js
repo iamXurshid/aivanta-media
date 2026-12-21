@@ -4,11 +4,66 @@ const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivant
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
 
+// Bounded automatic retry: at most MAX_PUBLISH_ATTEMPTS deliveries per publication
+// (the claim function increments attempt_count on every claim).
+const MAX_PUBLISH_ATTEMPTS = 3;
+const RETRY_BACKOFF_MS = [2 * 60 * 1000, 10 * 60 * 1000];
+
+function retryableError(message, status, code) {
+  return Object.assign(new Error(message), { status, retryable: true, ...(code ? { code } : {}) });
+}
+
 function errorResult(error) {
   const status = Number(error?.status || 0);
+  const message = String(error?.message || "Provider rejected the request.").slice(0, 500);
+  // Only failures that provably happened before anything could be published are retried.
+  if (error?.retryable === true && status !== 401 && status !== 403) {
+    return { outcome: "retry", code: error.code || (status ? "TEMPORARY_HTTP_" + status : "TEMPORARY_FAILURE"), message };
+  }
+  // 424 is only raised by the token refresh step, before any publish request is sent.
+  if (status === 424) return { outcome: "retry", code: error.code || "OAUTH_REFRESH_TEMPORARY_FAILURE", message };
+  if (status === 429) return { outcome: "retry", code: "PROVIDER_HTTP_429", message };
   if (status >= 500) return { outcome: "ambiguous", code: "PROVIDER_HTTP_" + status, message: "Provider returned a server error; delivery may have succeeded and must be reconciled." };
-  if (status) return { outcome: "failed", code: "PROVIDER_HTTP_" + status, message: String(error.message || "Provider rejected the request.").slice(0, 500) };
+  if (status) return { outcome: "failed", code: "PROVIDER_HTTP_" + status, message };
   return { outcome: "ambiguous", code: "PROVIDER_OUTCOME_UNKNOWN", message: "The provider request ended without a confirmed response. Reconciliation is required before retrying." };
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function pollDelayMs(defaultMs) {
+  const override = Number(process.env.AIVANTA_PUBLISH_POLL_MS);
+  return Number.isFinite(override) && override >= 0 && process.env.AIVANTA_PUBLISH_POLL_MS !== undefined && process.env.AIVANTA_PUBLISH_POLL_MS !== "" ? override : defaultMs;
+}
+
+function mediaItems(job) {
+  return Array.isArray(job.media) ? job.media.filter(item => item && item.url) : [];
+}
+
+function isVideoMedia(item) {
+  return item?.type === "video" || item?.kind === "video" || /^video\//i.test(item?.mime_type || "");
+}
+
+async function downloadPublishMedia(item, maxBytes, label) {
+  let response;
+  try {
+    response = await fetchApprovedMedia(item.url);
+  } catch (error) {
+    // Nothing has been sent to the platform yet, so a network failure here is safe to retry.
+    if (!error.status) throw retryableError("Could not download the " + label + " media before publishing.", 0, "MEDIA_DOWNLOAD_FAILED");
+    throw error;
+  }
+  if (!response.ok) {
+    const temporary = response.status >= 500 || response.status === 429 || response.status === 408;
+    const error = Object.assign(new Error("Could not retrieve the source " + label + " media (HTTP " + response.status + ")."), { status: temporary ? 424 : 422 });
+    if (temporary) error.retryable = true;
+    throw error;
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > maxBytes) throw Object.assign(new Error(label + " media must be between 1 byte and " + Math.round(maxBytes / 1024 / 1024) + " MB."), { status: 422 });
+  const mime = String(item.mime_type || response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  return { bytes, mime };
 }
 
 async function telegramPublish(job, credentials) {
@@ -124,14 +179,95 @@ async function xPublish(job, credentials) {
   const text = publicationText(job);
   if (!text) throw Object.assign(new Error("X post text is required."), { status: 422 });
   if (Array.from(text).length > 280) throw Object.assign(new Error("X post exceeds the 280-character limit. Shorten the platform-specific text."), { status: 422 });
-  if ((job.media || []).some(item => item?.url)) throw Object.assign(new Error("X media upload is not enabled yet; publish a text-only post or remove its media."), { status: 501 });
+  const media = mediaItems(job);
+  let mediaIds = [];
+  if (media.length) mediaIds = await xUploadMedia(media, token, credentials);
   const data = await providerJson("https://api.x.com/2/tweets", {
     method: "POST", headers: bearerHeaders(token, { "Content-Type": "application/json" }),
-    body: JSON.stringify({ text })
+    body: JSON.stringify(mediaIds.length ? { text, media: { media_ids: mediaIds } } : { text })
   });
   const id = data.data?.id;
   if (!id) throw new Error("X accepted the request without returning a post ID. Reconcile before retrying.");
   return { external_post_id: String(id), permalink: "https://x.com/i/web/status/" + id };
+}
+
+function grantedScopes(credentials) {
+  const raw = credentials?.scope ?? credentials?.scopes ?? "";
+  return (Array.isArray(raw) ? raw : String(raw).split(/[ ,]+/)).map(value => String(value).trim()).filter(Boolean);
+}
+
+async function xMediaRequest(url, token, options, stage) {
+  let response;
+  try {
+    response = await fetch(url, { ...options, headers: bearerHeaders(token, options.headers || {}), signal: AbortSignal.timeout(30000) });
+  } catch {
+    // Upload happens before the post is created, so nothing was published.
+    throw retryableError("X media upload " + stage + " ended without a response; the post was not created.", 0, "X_MEDIA_UPLOAD_FAILED");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || (Array.isArray(data.errors) && data.errors.length && !data.data)) {
+    const detail = data.detail || data.errors?.[0]?.detail || data.title || "X rejected the media upload.";
+    const error = Object.assign(new Error("X media upload " + stage + " failed: " + String(detail).slice(0, 300)), { status: response.ok ? 422 : response.status });
+    if (response.status >= 500) { error.status = 424; error.retryable = true; }
+    throw error;
+  }
+  return data;
+}
+
+async function xWaitForProcessing(mediaId, token, info) {
+  let state = info;
+  for (let i = 0; i < 10 && state && ["pending", "in_progress"].includes(state.state); i++) {
+    await sleep(pollDelayMs(Math.min(Math.max(Number(state.check_after_secs) || 2, 1), 5) * 1000));
+    const status = await xMediaRequest("https://api.x.com/2/media/upload?command=STATUS&media_id=" + encodeURIComponent(mediaId), token, { method: "GET" }, "status");
+    state = status.data?.processing_info || null;
+  }
+  if (state && state.state === "failed") throw Object.assign(new Error("X could not process the uploaded media."), { status: 422 });
+  if (state && ["pending", "in_progress"].includes(state.state)) throw retryableError("X media is still processing; the post was not created.", 424, "X_MEDIA_PROCESSING");
+}
+
+async function xUploadMedia(media, token, credentials) {
+  const scopes = grantedScopes(credentials);
+  if (!scopes.includes("media") && !scopes.includes("media.write")) {
+    throw Object.assign(new Error("This X connection does not record the media permission, which X requires for media upload. Reconnect X with media access, or publish a text-only post."), { status: 422 });
+  }
+  if (media.length > 4) throw Object.assign(new Error("X allows at most 4 media items per post."), { status: 422 });
+  const videos = media.filter(isVideoMedia);
+  if (videos.length && media.length > 1) throw Object.assign(new Error("X posts can include one video or up to 4 images, not both."), { status: 422 });
+  const ids = [];
+  for (const item of media) {
+    const video = isVideoMedia(item);
+    const { bytes, mime } = await downloadPublishMedia(item, video ? 64 * 1024 * 1024 : 5 * 1024 * 1024, "X");
+    const type = mime || (video ? "video/mp4" : "image/jpeg");
+    if (!video && !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(type)) throw Object.assign(new Error("X images must be JPEG, PNG, GIF or WebP."), { status: 422 });
+    let uploaded;
+    if (!video && type !== "image/gif") {
+      uploaded = await xMediaRequest("https://api.x.com/2/media/upload", token, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ media: bytes.toString("base64"), media_type: type, media_category: "tweet_image" })
+      }, "upload");
+    } else {
+      const init = await xMediaRequest("https://api.x.com/2/media/upload/initialize", token, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ media_type: type, total_bytes: bytes.length, media_category: video ? "tweet_video" : "tweet_gif" })
+      }, "initialize");
+      const id = init.data?.id;
+      if (!id) throw Object.assign(new Error("X did not return a media upload ID; the post was not created."), { status: 422 });
+      const chunk = 4 * 1024 * 1024;
+      for (let offset = 0, segment = 0; offset < bytes.length; offset += chunk, segment++) {
+        const form = new FormData();
+        form.set("segment_index", String(segment));
+        form.set("media", new Blob([bytes.subarray(offset, offset + chunk)], { type }), "chunk");
+        await xMediaRequest("https://api.x.com/2/media/upload/" + encodeURIComponent(id) + "/append", token, { method: "POST", body: form }, "append");
+      }
+      uploaded = await xMediaRequest("https://api.x.com/2/media/upload/" + encodeURIComponent(id) + "/finalize", token, { method: "POST" }, "finalize");
+      if (!uploaded.data?.id) uploaded = { data: { ...(uploaded.data || {}), id } };
+    }
+    const mediaId = uploaded.data?.id;
+    if (!mediaId) throw Object.assign(new Error("X did not return a media ID; the post was not created."), { status: 422 });
+    if (uploaded.data?.processing_info) await xWaitForProcessing(mediaId, token, uploaded.data.processing_info);
+    ids.push(String(mediaId));
+  }
+  return ids;
 }
 
 async function threadsPublish(job, credentials) {
@@ -151,6 +287,7 @@ async function threadsPublish(job, credentials) {
   });
   const creationId = created.id;
   if (!creationId) throw new Error("Threads did not return a media container ID.");
+  if (media) await waitForThreadsContainer(creationId, token);
   const published = await providerJson("https://graph.threads.net/v1.0/" + encodeURIComponent(userId) + "/threads_publish", {
     method: "POST", headers: bearerHeaders(token),
     body: new URLSearchParams({ creation_id: creationId })
@@ -164,16 +301,33 @@ async function threadsPublish(job, credentials) {
   return { external_post_id: String(published.id), permalink };
 }
 
+// Threads processes image/video containers asynchronously. Publishing before the
+// container is FINISHED fails or drops the media, so poll with a bounded wait.
+// Nothing is published while waiting, so a timeout is safe to retry later.
+async function waitForThreadsContainer(creationId, token) {
+  const maxChecks = 10;
+  for (let i = 0; i < maxChecks; i++) {
+    const status = await providerJson("https://graph.threads.net/v1.0/" + encodeURIComponent(creationId) + "?fields=status,error_message", { headers: bearerHeaders(token) });
+    const state = String(status.status || "").toUpperCase();
+    if (state === "FINISHED" || state === "PUBLISHED") return;
+    if (state === "ERROR" || state === "EXPIRED") throw Object.assign(new Error("Threads media processing failed: " + String(status.error_message || state).slice(0, 300)), { status: 422 });
+    if (i < maxChecks - 1) await sleep(pollDelayMs(2000));
+  }
+  throw retryableError("Threads media was still processing after the bounded wait; nothing was published.", 424, "THREADS_MEDIA_NOT_READY");
+}
+
 async function linkedinPublish(job, credentials) {
   const token = credentials.access_token || credentials.token;
   if (!token) throw Object.assign(new Error("LinkedIn OAuth access token is missing."), { status: 422 });
-  if ((job.media || []).some(item => item?.url)) throw Object.assign(new Error("LinkedIn media upload is not enabled in this publishing stage; use a text-only post."), { status: 501 });
+  const media = mediaItems(job);
   const authorId = String(credentials.user_id || credentials.sub || job.external_account_id || "");
   if (!authorId) throw Object.assign(new Error("LinkedIn member ID is missing. Reconnect the account."), { status: 422 });
   const version = String(process.env.LINKEDIN_API_VERSION || "");
   if (!/^\d{6}$/.test(version)) throw Object.assign(new Error("Set LINKEDIN_API_VERSION to a currently supported YYYYMM API version before enabling LinkedIn publishing."), { status: 503 });
   const text = publicationText(job);
-  if (!text) throw Object.assign(new Error("LinkedIn post text is required."), { status: 422 });
+  if (!text && !media.length) throw Object.assign(new Error("LinkedIn post text is required."), { status: 422 });
+  let imageUrn = null;
+  if (media.length) imageUrn = await linkedinUploadImage(media, token, "urn:li:person:" + authorId, version);
   const response = await fetch("https://api.linkedin.com/rest/posts", {
     method: "POST",
     headers: bearerHeaders(token, { "Content-Type": "application/json", "LinkedIn-Version": version, "X-Restli-Protocol-Version": "2.0.0" }),
@@ -183,7 +337,8 @@ async function linkedinPublish(job, credentials) {
       visibility: "PUBLIC",
       distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
       lifecycleState: "PUBLISHED",
-      isReshareDisabledByAuthor: false
+      isReshareDisabledByAuthor: false,
+      ...(imageUrn ? { content: { media: { id: imageUrn, ...(media[0].title ? { altText: String(media[0].title).slice(0, 300) } : {}) } } } : {})
     }),
     signal: AbortSignal.timeout(30000)
   });
@@ -194,6 +349,51 @@ async function linkedinPublish(job, credentials) {
   const id = data.id || response.headers.get("x-restli-id") || "";
   if (!id) throw new Error("LinkedIn accepted the request without returning a post ID. Reconcile before retrying.");
   return { external_post_id: String(id), permalink: "https://www.linkedin.com/feed/update/" + encodeURIComponent(id) };
+}
+
+function linkedinUploadHostAllowed(url) {
+  return url.protocol === "https:" && (url.hostname === "linkedin.com" || url.hostname.endsWith(".linkedin.com"));
+}
+
+async function linkedinUploadImage(media, token, owner, version) {
+  if (media.length > 1) throw Object.assign(new Error("LinkedIn publishing currently supports one image per post."), { status: 422 });
+  if (isVideoMedia(media[0])) throw Object.assign(new Error("LinkedIn video upload is not enabled yet; use an image or a text-only post."), { status: 422 });
+  const { bytes, mime } = await downloadPublishMedia(media[0], 10 * 1024 * 1024, "LinkedIn");
+  if (mime && !["image/jpeg", "image/png", "image/gif"].includes(mime)) throw Object.assign(new Error("LinkedIn images must be JPEG, PNG or GIF."), { status: 422 });
+  const headers = bearerHeaders(token, { "LinkedIn-Version": version, "X-Restli-Protocol-Version": "2.0.0" });
+  let init;
+  try {
+    init = await fetch("https://api.linkedin.com/rest/images?action=initializeUpload", {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ initializeUploadRequest: { owner } }), signal: AbortSignal.timeout(30000)
+    });
+  } catch {
+    throw retryableError("LinkedIn image upload could not be initialized; the post was not created.", 0, "LINKEDIN_MEDIA_UPLOAD_FAILED");
+  }
+  const initData = await init.json().catch(() => ({}));
+  if (!init.ok) {
+    const error = Object.assign(new Error("LinkedIn image upload initialization failed: " + String(initData.message || init.status).slice(0, 300)), { status: init.status });
+    if (init.status >= 500) { error.status = 424; error.retryable = true; }
+    throw error;
+  }
+  const uploadUrl = initData.value?.uploadUrl;
+  const urn = initData.value?.image;
+  if (!uploadUrl || !urn) throw Object.assign(new Error("LinkedIn did not return an image upload URL; the post was not created."), { status: 422 });
+  let target;
+  try { target = new URL(uploadUrl); } catch { target = null; }
+  if (!target || !linkedinUploadHostAllowed(target)) throw Object.assign(new Error("LinkedIn returned an unexpected upload host; the post was not created."), { status: 422 });
+  let put;
+  try {
+    put = await fetch(target, { method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": mime || "application/octet-stream" }, body: bytes, signal: AbortSignal.timeout(30000) });
+  } catch {
+    throw retryableError("LinkedIn image upload ended without a response; the post was not created.", 0, "LINKEDIN_MEDIA_UPLOAD_FAILED");
+  }
+  if (!put.ok) {
+    const error = Object.assign(new Error("LinkedIn image upload failed (HTTP " + put.status + "); the post was not created."), { status: put.status });
+    if (put.status >= 500 || put.status === 429) { error.status = 424; error.retryable = true; }
+    throw error;
+  }
+  return String(urn);
 }
 
 async function facebookPublish(job, credentials) {
@@ -377,12 +577,17 @@ async function holdForApproval(job) {
 async function finish(job, result) {
   const now = new Date().toISOString();
   const published = result.outcome === "published";
-  const state = published ? "published" : result.outcome === "ambiguous" ? "review_required" : "failed";
+  const attempt = Number(job.attempt_number || 1);
+  const retryLater = result.outcome === "retry" && attempt < MAX_PUBLISH_ATTEMPTS;
+  const state = published ? "published" : result.outcome === "ambiguous" ? "review_required" : retryLater ? "queued" : "failed";
+  const exhausted = result.outcome === "retry" && !retryLater;
   const filter = "id=eq." + encodeURIComponent(job.publication_id) + "&lease_token=eq." + encodeURIComponent(job.lease_token);
   const patch = {
     status: state, lease_token: null, lease_expires_at: null, updated_at: now,
     last_error_code: published ? null : result.code,
-    last_error_message: published ? null : result.message,
+    last_error_message: published ? null : exhausted ? String(result.message + " Automatic retries exhausted after " + attempt + " attempts.").slice(0, 500) : result.message,
+    ...(retryLater ? { next_attempt_at: new Date(Date.now() + RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)]).toISOString() } : {}),
+    ...(!retryLater && !published ? { next_attempt_at: null } : {}),
     ...(published ? { external_post_id: result.external_post_id, permalink: result.permalink, published_at: now } : {})
   };
   await rest("marketing_publications?" + filter, { method: "PATCH", body: JSON.stringify(patch), prefer: "return=minimal" });
@@ -390,7 +595,7 @@ async function finish(job, result) {
     "&attempt_number=eq." + encodeURIComponent(job.attempt_number), {
     method: "PATCH",
     body: JSON.stringify({
-      outcome: published ? "published" : result.outcome,
+      outcome: published ? "published" : result.outcome === "retry" ? "failed" : result.outcome,
       error_code: published ? null : result.code,
       error_message: published ? null : result.message,
       external_post_id: result.external_post_id || null,
@@ -413,7 +618,7 @@ async function finish(job, result) {
       method: "PATCH", body: JSON.stringify({ status: "published", updated_at: now }), prefer: "return=minimal"
     });
   }
-  await audit(null, "marketing.publication." + state, "marketing_publication", job.publication_id, {
+  await audit(null, "marketing.publication." + (retryLater ? "retry_scheduled" : state), "marketing_publication", job.publication_id, {
     client_id: job.client_id, platform: job.platform, attempt: job.attempt_number
   });
 }
@@ -443,7 +648,9 @@ exports.handler = async () => {
       } catch (error) {
         const failure = errorResult(error);
         await finish(job, failure);
-        results.push({ publication_id: job.publication_id, status: failure.outcome === "ambiguous" ? "review_required" : "failed", platform: job.platform, code: failure.code });
+        const status = failure.outcome === "ambiguous" ? "review_required"
+          : failure.outcome === "retry" && Number(job.attempt_number || 1) < MAX_PUBLISH_ATTEMPTS ? "retry_scheduled" : "failed";
+        results.push({ publication_id: job.publication_id, status, platform: job.platform, code: failure.code });
       }
     }
     return json(200, { processed: results.length, results });
