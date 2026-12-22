@@ -12,6 +12,7 @@ const makeKey = () => crypto.randomBytes(32).toString("base64");
 const publisherSource = readFileSync(new URL("./social-publish.mjs", import.meta.url), "utf8");
 const xPublisherSource = readFileSync(new URL("./x-news-publisher.mjs", import.meta.url), "utf8");
 const migrationSource = readFileSync(new URL("../scripts/encrypt-social-platform-tokens.mjs", import.meta.url), "utf8");
+const rotationSource = readFileSync(new URL("../scripts/rotate-social-token-encryption-key.mjs", import.meta.url), "utf8");
 
 try {
   const oldKey = makeKey();
@@ -33,6 +34,12 @@ try {
   assert.ok(migrationSource.includes("Prefer: \"return=representation\""));
   assert.ok(migrationSource.includes("updated.length !== 1"));
   assert.ok(migrationSource.includes("token row changed during migration"));
+  assert.ok(rotationSource.includes("refresh_token_ciphertext,updated_at"));
+  assert.ok(rotationSource.includes("A social account is missing updated_at"));
+  assert.ok(rotationSource.includes("&updated_at=eq."));
+  assert.ok(rotationSource.includes("Prefer: \"return=representation\""));
+  assert.ok(rotationSource.includes("updated.length !== 1"));
+  assert.ok(rotationSource.includes("A social account changed during key rotation"));
   const oldCiphertext = encryptTokenValue("old-refresh-token");
   assert.match(oldCiphertext, /^v1\./);
   assert.equal(decryptTokenValue(oldCiphertext), "old-refresh-token");
@@ -48,7 +55,7 @@ try {
   assert.equal(decryptTokenValue(newCiphertext), "new-access-token");
   assert.equal(decryptTokenValueWithKey(newCiphertext).keyIndex, 0);
 
-  console.log("Social publishing token cache crypto and migration concurrency wiring: 16 checks passed.");
+  console.log("Social publishing token crypto and migration concurrency wiring: 23 checks passed.");
 } finally {
   if (originalPrimary === undefined) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
   else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = originalPrimary;
