@@ -40,14 +40,14 @@ function planToken(value) {
 }
 
 async function main() {
-  assertProductionSupabaseUrl("YouTube platform token encryption");
+  assertProductionSupabaseUrl("social platform token encryption");
   // Validate primary encryption key before reading credentials.
   encryptTokenValue("preflight");
 
   const rows = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const page = await request(
-      "video_platform_tokens?platform=eq.youtube&select=platform,access_token,refresh_token&order=platform.asc",
+      "video_platform_tokens?select=platform,access_token,refresh_token&order=platform.asc",
       { headers: { Range: offset + "-" + (offset + PAGE_SIZE - 1), Prefer: "count=none" } }
     );
     const batch = Array.isArray(page) ? page : [];
@@ -110,6 +110,6 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error("YouTube token encryption stopped safely:", String(error?.message || error).slice(0, 200));
+  console.error("Social platform token encryption stopped safely:", String(error?.message || error).slice(0, 200));
   process.exitCode = 1;
 });
