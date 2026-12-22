@@ -44,7 +44,7 @@ try {
   assert.ok(oauthRefreshSource.includes("&updated_at=eq."));
   assert.ok(oauthRefreshSource.includes('prefer: "return=representation"'));
   assert.ok(oauthRefreshSource.includes("if (written?.length === 1)"));
-  assert.ok(oauthRefreshSource.includes("const latestRows = await rest("));
+  assert.ok(oauthRefreshSource.includes("async function readLatestConnectedCredentials(account)"));
   assert.ok(oauthRefreshSource.includes("Social account changed during token refresh"));
   const oldCiphertext = encryptTokenValue("old-refresh-token");
   assert.match(oldCiphertext, /^v1\./);
