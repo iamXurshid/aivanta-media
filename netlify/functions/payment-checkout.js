@@ -42,14 +42,14 @@ async function workspaceAccess(workspaceId, userId) {
     "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
   return ["owner","admin"].includes(rows?.[0]?.role);
 }
-async function createOrder({workspaceId,userId,planId,provider,amountMinor,currency,periodStart,periodEnd,totalUsd}) {
+async function createOrder({workspaceId,userId,planId,provider,amountMinor,currency,periodStart,periodEnd,totalUsd,expiresAt}) {
   const orderCode = crypto.randomUUID();
   const rows = await rest("aivanta_payment_orders", {
     method:"POST",
     body:JSON.stringify({
       order_code:orderCode,workspace_id:workspaceId,user_id:userId,plan_id:planId,provider,
       amount_minor:amountMinor,currency,period_start:periodStart,period_end:periodEnd,
-      metadata:{pricing_version:"billing-plans-v1",checkout_currency:currency,usd_total:Number(totalUsd).toFixed(2),usd_uzs_rate:currency==="uzs"?String(process.env.AIVANTA_USD_UZS_RATE||""):null}
+      metadata:{pricing_version:"billing-plans-v1",checkout_currency:currency,usd_total:Number(totalUsd).toFixed(2),usd_uzs_rate:currency==="uzs"?String(process.env.AIVANTA_USD_UZS_RATE||""):null},expires_at:expiresAt
     }),
     prefer:"return=representation"
   });
@@ -58,7 +58,7 @@ async function createOrder({workspaceId,userId,planId,provider,amountMinor,curre
 }
 async function stripeCheckout(order, plan, totalUsd) {
   const payload = formBody({
-    mode:"payment",
+    mode:"payment",\n    expires_at:Math.floor(new Date(order.expires_at).getTime()/1000),
     success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
     cancel_url:APP_URL+"/checkout.html?payment=cancelled&order_code="+order.order_code+"&workspace_id="+order.workspace_id,
     client_reference_id:order.order_code,
@@ -116,17 +116,26 @@ exports.handler = async event => {
     const now=new Date();
     const active=current.status==="active"&&new Date(current.current_period_end)>now;
     if(active&&current.plan_id!==planId)return json(409,{error:"Plan changes must be handled as a separate upgrade/downgrade flow.",code:"PLAN_CHANGE_REQUIRES_PREVIEW"});
-    await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&expires_at=lt."+encodeURIComponent(now.toISOString()),{
-      method:"PATCH",body:JSON.stringify({status:"expired",updated_at:now.toISOString()}),prefer:"return=minimal"
-    });
-    const pending=await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&expires_at=gt."+encodeURIComponent(now.toISOString())+"&select=order_code,provider,expires_at&limit=1");
-    if(pending?.length)return json(409,{error:"A payment order is already pending for this workspace. Finish it or wait for it to expire before starting another provider checkout.",code:"PENDING_PAYMENT_EXISTS",order_code:pending[0].order_code,provider:pending[0].provider,expires_at:pending[0].expires_at});
+    const expiredPending=await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&expires_at=lt."+encodeURIComponent(now.toISOString())+"&select=id,provider&limit=20");
+    for(const oldOrder of expiredPending||[]){
+      let prepared=false;
+      if(oldOrder.provider==="click"||oldOrder.provider==="payme"){
+        const tx=await rest("aivanta_payment_provider_transactions?payment_order_id=eq."+encodeURIComponent(oldOrder.id)+"&state=eq.1&select=id&limit=1");
+        prepared=Boolean(tx?.length);
+      }
+      if(!prepared)await rest("aivanta_payment_orders?id=eq."+encodeURIComponent(oldOrder.id)+"&status=eq.pending",{
+        method:"PATCH",body:JSON.stringify({status:"expired",updated_at:now.toISOString()}),prefer:"return=minimal"
+      });
+    }
+    const pending=await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&select=order_code,provider,expires_at&limit=1");
+    if(pending?.length)return json(409,{error:"A payment order is already pending for this workspace. Finish it or wait for the provider transaction to settle before starting another checkout.",code:"PENDING_PAYMENT_EXISTS",order_code:pending[0].order_code,provider:pending[0].provider,expires_at:pending[0].expires_at});
     const periodStart=active?new Date(current.current_period_end):now;
     const periodEnd=new Date(periodStart);periodEnd.setUTCMonth(periodEnd.getUTCMonth()+1);
     const totalUsd=Number(plan.monthly_usd)+(active?0:Number(plan.activation_usd));
     const currency=provider==="stripe"?"usd":"uzs";
     const amountMinor=provider==="stripe"?moneyMinor(totalUsd):uzsMinor(totalUsd);
-    const order=await createOrder({workspaceId,userId:auth.user.id,planId,provider,amountMinor,currency,periodStart:periodStart.toISOString(),periodEnd:periodEnd.toISOString(),totalUsd});
+    const expiresAt=new Date(now.getTime()+(provider==="stripe"?23*60*60*1000:30*60*1000));
+    const order=await createOrder({workspaceId,userId:auth.user.id,planId,provider,amountMinor,currency,periodStart:periodStart.toISOString(),periodEnd:periodEnd.toISOString(),totalUsd,expiresAt:expiresAt.toISOString()});
 
     let checkoutUrl="";
     if(provider==="click"){
