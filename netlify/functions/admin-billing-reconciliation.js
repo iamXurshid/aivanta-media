@@ -1,11 +1,9 @@
 "use strict";
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { json, rest, authorize } = require("./_shared/aivanta");
 
 const PROVIDERS = new Set(["click", "payme", "stripe"]);
 const STATUSES = new Set(["pending", "paid", "failed", "expired", "refunded"]);
-const MAX_SCAN_ORDERS = 500;
-const EXPIRY_GRACE_MS = 15 * 60 * 1000;
 
 function validDate(value) {
   if (!value) return null;
