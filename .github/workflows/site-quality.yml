@@ -32,6 +32,8 @@ on:
       - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
+      - "*.html"
+      - "scripts/test-site-i18n-coverage.mjs"
       - "brand-strategy.html"
       - "brand-strategy.js"
       - "brand-os.html"
@@ -82,6 +84,8 @@ on:
       - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
+      - "*.html"
+      - "scripts/test-site-i18n-coverage.mjs"
       - "brand-strategy.html"
       - "brand-os.html"
       - "brand-os.js"
@@ -115,6 +119,7 @@ jobs:
       - name: Check Marketing OS browser JavaScript
         run: |
           node --check i18n.js
+          node scripts/test-site-i18n-coverage.mjs
           node --check brand-strategy.js
           node --check brand-os.js
           node --check creative-studio.js
