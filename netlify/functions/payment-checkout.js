@@ -42,14 +42,14 @@ async function workspaceAccess(workspaceId, userId) {
     "&user_id=eq." + encodeURIComponent(userId) + "&select=workspace_id&limit=1");
   return Boolean(rows?.length);
 }
-async function createOrder({workspaceId,userId,planId,provider,amountMinor,currency,periodStart,periodEnd}) {
+async function createOrder({workspaceId,userId,planId,provider,amountMinor,currency,periodStart,periodEnd,totalUsd}) {
   const orderCode = crypto.randomUUID();
   const rows = await rest("aivanta_payment_orders", {
     method:"POST",
     body:JSON.stringify({
       order_code:orderCode,workspace_id:workspaceId,user_id:userId,plan_id:planId,provider,
       amount_minor:amountMinor,currency,period_start:periodStart,period_end:periodEnd,
-      metadata:{pricing_version:"billing-plans-v1",checkout_currency:currency}
+      metadata:{pricing_version:"billing-plans-v1",checkout_currency:currency,usd_total:Number(totalUsd).toFixed(2),usd_uzs_rate:currency==="uzs"?String(process.env.AIVANTA_USD_UZS_RATE||""):null}
     }),
     prefer:"return=representation"
   });
@@ -115,7 +115,7 @@ exports.handler = async event => {
     const totalUsd=Number(plan.monthly_usd)+(active?0:Number(plan.activation_usd));
     const currency=provider==="stripe"?"usd":"uzs";
     const amountMinor=provider==="stripe"?moneyMinor(totalUsd):uzsMinor(totalUsd);
-    const order=await createOrder({workspaceId,userId:auth.user.id,planId,provider,amountMinor,currency,periodStart:periodStart.toISOString(),periodEnd:periodEnd.toISOString()});
+    const order=await createOrder({workspaceId,userId:auth.user.id,planId,provider,amountMinor,currency,periodStart:periodStart.toISOString(),periodEnd:periodEnd.toISOString(),totalUsd});
 
     let checkoutUrl="";
     if(provider==="click"){
@@ -128,7 +128,7 @@ exports.handler = async event => {
       checkoutUrl="https://my.click.uz/services/pay/?"+params.toString();
     }else if(provider==="payme"){
       const packed=["m="+process.env.PAYME_MERCHANT_ID,"ac.order_id="+order.order_code,
-        "a="+String(amountMinor),"c="+APP_URL+"/billing.html?payment=return%26provider=payme","l=uz"].join(";");
+        "a="+String(amountMinor),"c="+APP_URL+"/billing.html?payment=return&provider=payme","l=uz"].join(";");
       checkoutUrl=(process.env.PAYME_CHECKOUT_BASE_URL||"https://checkout.paycom.uz/")+Buffer.from(packed).toString("base64");
     }else if(provider==="stripe"){
       checkoutUrl=await stripeCheckout(order,plan,totalUsd);
