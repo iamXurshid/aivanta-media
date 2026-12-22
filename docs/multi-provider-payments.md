@@ -81,6 +81,16 @@ Stripe availability caveat:
 - This is a normalized CSV ingestion workflow, not a direct API connection to merchant dashboards. Export the statement from the provider and map its columns to the required schema before upload.
 - Imported rows are evidence only. They never mark an order paid, activate a subscription, cancel an order or issue a refund.
 
+### Read-only Stripe Checkout status sync
+
+- The billing admin **Sync Stripe** action retrieves the latest 50 AIVANTA Stripe Checkout Sessions that have a stored `provider_checkout_id`.
+- Requires `STRIPE_SECRET_KEY` on the server. The key is never sent to the browser.
+- Each session is checked against the stored Checkout Session ID, AIVANTA `order_code`, amount and currency.
+- Session results are written to the private statement ledger as evidence. Repeated syncs update the same Stripe session row rather than creating duplicates.
+- API failures are reported per order; successful sessions from the same batch are still retained.
+- This action does not complete payment orders, activate subscriptions, refund charges or cancel invoices. Stripe webhooks remain the only automated activation path.
+- Click and Payme are not included in this pull sync: Click merchant status APIs require merchant-side credentials and a separately verified API contract; Payme Business Merchant API `GetStatement` is an inbound Payme-to-merchant method, not an outbound reporting endpoint. Use CSV imports until the relevant provider credentials and approved API access are available.
+
 ## Current boundaries
 
 - This implementation uses one-time monthly invoices. A renewal can be paid through any enabled provider; it does not yet save cards or automatically charge monthly.
