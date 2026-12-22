@@ -7,7 +7,7 @@ const {
 const rates = { input_cost_per_1m_usd: 0.5, output_cost_per_1m_usd: 2 };
 assert.equal(estimateAiCostUsd(1000, 2000, rates), 0.005625);
 assert.equal(actualAiCostUsd(1000, 2000, rates), 0.0045);
-assert.throws(() => estimateAiCostUsd(100, 1000, {}), /pricing.*configured/i);
+assert.throws(() => estimateAiCostUsd(100, 1000, {}), /priced.*configured/i);
 assert.throws(() => estimateAiCostUsd(-1, 1000, rates), /pricing.*configured/i);
 assert.throws(() => actualAiCostUsd(100, -1, rates), /pricing.*configured/i);
 
