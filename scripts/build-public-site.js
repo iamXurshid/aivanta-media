@@ -18,11 +18,11 @@ const GENERATED = "supabase-preview-config.js";
 
 const PUBLIC_FILES = [
   // pages
-  "404.html", "admin.html", "agents.html", "analytics.html", "article.html",
+  "404.html", "admin.html", "billing-admin.html", "agents.html", "analytics.html", "article.html",
   "brand-os.html", "brand-strategy.html", "creative-studio.html", "index.html",
   "marketing-connections.html", "marketing-studio.html", "platform.html",
   "privacy.html", "reset-password.html", "social.html", "terms.html",
-  // billing demo pages (demo/test mode, no payments)
+  // billing and checkout pages
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
@@ -31,7 +31,7 @@ const PUBLIC_FILES = [
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
-  "marketing-studio.js", "platform.js", "reset-password.js", "site-menu.js", "social.js",
+  "marketing-studio.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js",
   "supabase-config.js", "three-scene.js",
 ];
 
