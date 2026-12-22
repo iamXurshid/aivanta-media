@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 
 exports.config = { schedule: "*/5 * * * *" };
 
@@ -18,6 +19,7 @@ async function executeClaim(claim) {
   const model = String(agent.model || "gemini-2.5-flash");
   const prompt = String(run.input_summary?.prompt || "");
   if (!prompt) throw new Error("Queued task has no prompt.");
+  await reserveAiRequest(run.workspace_id, "agent-run:" + run.id + ":attempt:" + String(run.attempts || 1));
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000);
