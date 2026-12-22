@@ -1,9 +1,10 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
 
 async function refreshYoutubeToken() {
   const rows = await rest("video_platform_tokens?platform=eq.youtube&select=refresh_token&limit=1");
-  const refreshToken = rows?.[0]?.refresh_token;
+  const refreshToken = rows?.[0]?.refresh_token ? decryptTokenValue(rows[0].refresh_token) : null;
   if (!refreshToken || !process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) {
     throw new Error("YouTube is not connected or server OAuth credentials are missing.");
   }
@@ -25,7 +26,7 @@ async function refreshYoutubeToken() {
   await rest("video_platform_tokens?platform=eq.youtube", {
     method: "PATCH",
     body: JSON.stringify({
-      access_token: token.access_token,
+      access_token: encryptTokenValue(token.access_token),
       expires_at: new Date(Date.now() + (token.expires_in || 3600) * 1000).toISOString(),
       updated_at: new Date().toISOString()
     })
