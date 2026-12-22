@@ -105,7 +105,7 @@ async function processOne(){
  });
  if(!claimed?.length)return true;
  const outputAssetId=job.asset_id;
- let directory=null,renderCostReference=null,renderCostReserved=false,ttsCostReference=null,ttsCostReserved=false,ttsChunksCompleted=0;
+ let directory=null,renderCostReference=null,renderCostReserved=false,renderCostUncertain=false,ttsCostReference=null,ttsCostReserved=false,ttsCostUncertain=false,ttsChunksCompleted=0;
  const workerStartedAt=Date.now();
  const renderAttempt=Math.max(1,Number(job.request?.render_attempt)||1);
  let workspaceId=null,renderMode=job.request?.render_mode==="preview"?"preview":"final";
@@ -121,6 +121,7 @@ async function processOne(){
    renderCostReserved=true;
    // Runner minutes accrue even if FFmpeg later fails; keep this estimate held for billing reconciliation.
    await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION");
+   renderCostUncertain=true;
   }
   const ids=job.request?.clip_asset_ids;
   if(!Array.isArray(ids)||!ids.length||ids.length>500)throw new Error("Render job contains an invalid clip list.");
@@ -166,7 +167,7 @@ async function processOne(){
    ttsCostReserved=true;
   }
   voiceFile=await generateVoiceover(narration,directory,async()=>{ttsChunksCompleted++;});
-  if(ttsCostReserved)await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_CHARGE_AWAITING_VERIFICATION");
+  if(ttsCostReserved){await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_CHARGE_AWAITING_VERIFICATION");ttsCostUncertain=true;}
   if(voiceFile)args.push("-i",voiceFile);
   let musicFile=null;
   if(job.request.music_storage_path){
@@ -227,8 +228,12 @@ async function processOne(){
   });
   console.log("Rendered video job "+job.id+" from "+ordered.length+" approved clips.");
  }catch(error){
+  if(renderCostReserved&&!renderCostUncertain){
+   try{await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_OUTCOME_UNKNOWN");}
+   catch(costError){console.error("Render runner cost reconciliation failed:",costError.message);}
+  }
   if(ttsCostReserved){
-   try{if(ttsChunksCompleted>0||!error.providerRejected)await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_OUTCOME_UNKNOWN");
+   try{if((ttsChunksCompleted>0||!error.providerRejected)&&!ttsCostUncertain)await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_OUTCOME_UNKNOWN");
    else await releaseAiCost(workspaceId,ttsCostReference,"ELEVENLABS_TTS_REJECTED_BEFORE_BILLABLE_OUTPUT");}
    catch(costError){console.error("ElevenLabs TTS cost reconciliation failed:",costError.message);}
   }
