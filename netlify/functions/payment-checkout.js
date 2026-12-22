@@ -59,7 +59,7 @@ async function createOrder({workspaceId,userId,planId,provider,amountMinor,curre
 async function stripeCheckout(order, plan, totalUsd) {
   const payload = formBody({
     mode:"payment",
-    success_url:APP_URL+"/billing.html?payment=success&provider=stripe&session_id={CHECKOUT_SESSION_ID}",
+    success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&session_id={CHECKOUT_SESSION_ID}",
     cancel_url:APP_URL+"/billing.html?payment=cancelled",
     client_reference_id:order.order_code,
     "metadata[order_code]":order.order_code,
@@ -91,7 +91,7 @@ exports.handler = async event => {
     const workspaceId=String(event.httpMethod==="GET"?event.queryStringParameters?.workspace_id||"":body.workspace_id||"").trim();
     if(!(await workspaceAccess(workspaceId,auth.user.id)))return json(403,{error:"Workspace access denied."});
 
-    const stripe=await stripeAccount();
+    if(event.httpMethod==="GET" && event.queryStringParameters?.order_code){\n      const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(event.queryStringParameters.order_code)+"&select=order_code,workspace_id,provider,plan_id,amount_minor,currency,status,period_end,paid_at&limit=1");\n      const order=rows?.[0];\n      if(!order||order.workspace_id!==workspaceId)return json(404,{error:"Payment order not found."});\n      return json(200,{order_code:order.order_code,provider:order.provider,plan_id:order.plan_id,status:order.status,amount_minor:order.amount_minor,currency:order.currency,period_end:order.period_end,paid_at:order.paid_at});\n    }\n    const stripe=await stripeAccount();
     const available=providerAvailability(stripe);
     if(event.httpMethod==="GET")return json(200,{providers:[
       {id:"click",name:"Click",currency:"UZS",available:available.click},
@@ -123,7 +123,7 @@ exports.handler = async event => {
       const params=new URLSearchParams({
         service_id:process.env.CLICK_SERVICE_ID,merchant_id:process.env.CLICK_MERCHANT_ID,
         amount,transaction_param:order.order_code,
-        return_url:APP_URL+"/billing.html?payment=return&provider=click"
+        return_url:APP_URL+"/checkout.html?payment=return&provider=click&order_code="+order.order_code
       });
       checkoutUrl="https://my.click.uz/services/pay/?"+params.toString();
     }else if(provider==="payme"){
