@@ -152,3 +152,5 @@
 .ai-cost-event{grid-template-columns:minmax(0,1fr) auto auto}
 @media(max-width:900px){.ai-cost-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-cost-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.ai-cost-row,.ai-cost-event{grid-template-columns:minmax(0,1fr) auto}.ai-cost-row>small{grid-column:1/-1}.ai-cost-two{grid-template-columns:1fr}.ai-cost-card{padding:13px}}
+
+.ai-cost-event button{grid-column:1/-1;justify-self:start}
