@@ -1,4 +1,7 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { encryptTokenValue, decryptTokenValue } = require("../netlify/functions/_shared/token-value-crypto.js");
 // Publish each rendered AIVANTA short independently to YouTube Shorts, Instagram Reels and TikTok.
 // Node 20; no third-party packages. All credentials are server-side GitHub Actions secrets / private Supabase token cache.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -49,8 +52,8 @@ async function saveToken(platform, token) {
     headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({
       platform,
-      access_token: token.access_token,
-      ...(token.refresh_token ? { refresh_token: token.refresh_token } : {}),
+      access_token: encryptTokenValue(token.access_token),
+      ...(token.refresh_token ? { refresh_token: encryptTokenValue(token.refresh_token) } : {}),
       expires_at: token.expires_in ? new Date(Date.now() + token.expires_in * 1000).toISOString() : null,
       refresh_expires_at: token.refresh_expires_in ? new Date(Date.now() + token.refresh_expires_in * 1000).toISOString() : null,
       updated_at: new Date().toISOString(),
@@ -59,7 +62,13 @@ async function saveToken(platform, token) {
 }
 async function cachedToken(platform) {
   const rows = await db(`video_platform_tokens?platform=eq.${platform}&select=access_token,refresh_token,expires_at,refresh_expires_at`);
-  return rows?.[0] || null;
+  const row = rows?.[0];
+  if (!row) return null;
+  return {
+    ...row,
+    access_token: decryptTokenValue(row.access_token),
+    refresh_token: row.refresh_token ? decryptTokenValue(row.refresh_token) : null,
+  };
 }
 
 
