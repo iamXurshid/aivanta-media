@@ -59,7 +59,7 @@ async function createOrder({workspaceId,userId,planId,provider,amountMinor,curre
 async function stripeCheckout(order, plan, totalUsd) {
   const payload = formBody({
     mode:"payment",
-    success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&session_id={CHECKOUT_SESSION_ID}",
+    success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
     cancel_url:APP_URL+"/billing.html?payment=cancelled",
     client_reference_id:order.order_code,
     "metadata[order_code]":order.order_code,
@@ -129,12 +129,12 @@ exports.handler = async event => {
       const params=new URLSearchParams({
         service_id:process.env.CLICK_SERVICE_ID,merchant_id:process.env.CLICK_MERCHANT_ID,
         amount,transaction_param:order.order_code,
-        return_url:APP_URL+"/checkout.html?payment=return&provider=click&order_code="+order.order_code
+        return_url:APP_URL+"/checkout.html?payment=return&provider=click&order_code="+order.order_code+"&workspace_id="+order.workspace_id
       });
       checkoutUrl="https://my.click.uz/services/pay/?"+params.toString();
     }else if(provider==="payme"){
       const packed=["m="+process.env.PAYME_MERCHANT_ID,"ac.order_id="+order.order_code,
-        "a="+String(amountMinor),"c="+APP_URL+"/checkout.html?payment=return&provider=payme&order_code="+order.order_code,"l=uz"].join(";");
+        "a="+String(amountMinor),"c="+APP_URL+"/checkout.html?payment=return&provider=payme&order_code="+order.order_code+"&workspace_id="+order.workspace_id,"l=uz"].join(";");
       checkoutUrl=(process.env.PAYME_CHECKOUT_BASE_URL||"https://checkout.paycom.uz/")+Buffer.from(packed).toString("base64");
     }else if(provider==="stripe"){
       checkoutUrl=await stripeCheckout(order,plan,totalUsd);
