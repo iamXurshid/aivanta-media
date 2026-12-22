@@ -108,6 +108,34 @@
     if (!data.rows?.length) body.innerHTML = '<tr><td colspan="7" class="ba-empty">No statement transactions imported yet.</td></tr>';
     $("ba-statement-count").textContent = (data.rows || []).length + " statement rows loaded";
   }
+
+  async function syncClick() {
+    const button = $("ba-click-sync");
+    button.disabled = true;
+    button.textContent = "Syncing…";
+    message("ba-statement-result", "Checking recent Click Merchant payment statuses against AIVANTA orders…");
+    try {
+      const response = await fetch("/.netlify/functions/admin-payment-statement-import", {
+        method:"POST", headers:authHeaders(true), body:JSON.stringify({action:"sync_click"})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Click status sync failed.");
+      await loadStatementRows();
+      const counts = data.match_counts || {};
+      message("ba-statement-result",
+        "Click checked: " + data.transactions_checked + "; synced: " + data.rows_synced +
+        "; matched: " + (counts.matched || 0) + "; unmatched: " + (counts.unmatched || 0) +
+        "; amount mismatch: " + (counts.amount_mismatch || 0) +
+        "; API errors: " + (data.errors || []).length +
+        ". No payment or subscription state was changed.");
+    } catch (error) {
+      message("ba-statement-result", error.message || "Click status sync failed.", true);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Sync Click";
+    }
+  }
+
   async function syncStripe() {
     const button = $("ba-stripe-sync");
     button.disabled = true;
@@ -191,6 +219,7 @@
   $("ba-scan").addEventListener("click", runScan);
   $("ba-statement-import").addEventListener("click", importStatement);
   $("ba-stripe-sync").addEventListener("click", syncStripe);
+  $("ba-click-sync").addEventListener("click", syncClick);
   $("ba-statement-refresh").addEventListener("click", () => loadStatementRows().catch(error => message("ba-statement-result", error.message, true)));
   showSession().catch(error => message("ba-login-msg", error.message || "Billing dashboard could not start.", true));
 })();
