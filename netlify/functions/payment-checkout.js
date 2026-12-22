@@ -32,7 +32,7 @@ function providerAvailability(stripe) {
   const rateReady = Number(process.env.AIVANTA_USD_UZS_RATE || 0) > 0;
   return {
     click: Boolean(rateReady && process.env.CLICK_SERVICE_ID && process.env.CLICK_MERCHANT_ID && process.env.CLICK_SECRET_KEY),
-    payme: Boolean(rateReady && process.env.PAYME_MERCHANT_ID && process.env.PAYME_KEY),
+    payme: Boolean(rateReady && process.env.PAYME_MERCHANT_ID && process.env.PAYME_LOGIN && process.env.PAYME_KEY),
     stripe: Boolean(stripe)
   };
 }
@@ -60,7 +60,7 @@ async function stripeCheckout(order, plan, totalUsd) {
   const payload = formBody({
     mode:"payment",
     success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
-    cancel_url:APP_URL+"/billing.html?payment=cancelled",
+    cancel_url:APP_URL+"/checkout.html?payment=cancelled&order_code="+order.order_code+"&workspace_id="+order.workspace_id,
     client_reference_id:order.order_code,
     "metadata[order_code]":order.order_code,
     "metadata[workspace_id]":order.workspace_id,
