@@ -165,6 +165,11 @@ declare
   ord public.aivanta_payment_orders%rowtype;
   tx public.aivanta_payment_provider_transactions%rowtype;
 begin
+  if coalesce(trim(p_provider_transaction_id),'')='' or coalesce(trim(p_order_code),'')=''
+     or p_amount_minor is null or p_amount_minor<=0
+     or p_provider_created_at is null or p_provider_created_at<=0 then
+    return jsonb_build_object('ok',false,'reason','invalid_request');
+  end if;
   select * into ord from public.aivanta_payment_orders
    where order_code=p_order_code and provider='payme' for update;
   if not found then return jsonb_build_object('ok',false,'reason','order_not_found'); end if;
@@ -207,14 +212,15 @@ declare
   now_ms bigint := floor(extract(epoch from clock_timestamp())*1000)::bigint;
 begin
   select * into tx from public.aivanta_payment_provider_transactions
-   where provider='payme' and provider_transaction_id=p_provider_transaction_id for update;
+   where provider='payme' and provider_transaction_id=p_provider_transaction_id;
   if not found then return jsonb_build_object('ok',false,'reason','transaction_not_found'); end if;
+  select * into ord from public.aivanta_payment_orders where id=tx.payment_order_id for update;
+  select * into tx from public.aivanta_payment_provider_transactions where id=tx.id for update;
   if tx.state=2 then
     return jsonb_build_object('ok',true,'duplicate',true,'transaction',tx.id,
       'perform_time',tx.perform_time,'state',2);
   end if;
   if tx.state<>1 then return jsonb_build_object('ok',false,'reason','transaction_not_performable'); end if;
-  select * into ord from public.aivanta_payment_orders where id=tx.payment_order_id for update;
   paid := public.aivanta_complete_payment_order(ord.order_code,'payme',
     p_provider_transaction_id,tx.amount_minor,'uzs');
   if coalesce((paid->>'ok')::boolean,false) is not true then
@@ -238,11 +244,14 @@ set search_path = ''
 as $$
 declare
   tx public.aivanta_payment_provider_transactions%rowtype;
+  ord public.aivanta_payment_orders%rowtype;
   now_ms bigint := floor(extract(epoch from clock_timestamp())*1000)::bigint;
 begin
   select * into tx from public.aivanta_payment_provider_transactions
-   where provider='payme' and provider_transaction_id=p_provider_transaction_id for update;
+   where provider='payme' and provider_transaction_id=p_provider_transaction_id;
   if not found then return jsonb_build_object('ok',false,'reason','transaction_not_found'); end if;
+  select * into ord from public.aivanta_payment_orders where id=tx.payment_order_id for update;
+  select * into tx from public.aivanta_payment_provider_transactions where id=tx.id for update;
   if tx.state in (-1,-2) then
     return jsonb_build_object('ok',true,'duplicate',true,'transaction',tx.id,
       'cancel_time',tx.cancel_time,'state',tx.state);
