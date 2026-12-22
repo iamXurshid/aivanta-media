@@ -20,7 +20,7 @@ for (const p of pages) {
     assert.doesNotMatch(html, /card-number|<input[^>]+name="card/i);
   });
   if (["billing","upgrade","subscription"].includes(p)) ok(p + ": buttons disabled", () => {
-    for (const b of html.match(/<button[^>]*>/g) || []) assert.match(b, /\\sdisabled/);
+    for (const b of html.match(/<button[^>]*>/g) || []) assert.match(b, /\sdisabled/);
   });
   ok(p + ": links to other demo pages resolve to published files", () => {
     for (const m of html.matchAll(/href="\/([a-z-]+\.html)"/g)) assert.ok(PUBLIC_FILES.includes(m[1]), m[1]);
@@ -51,8 +51,10 @@ ok("plan cards lead to the selected checkout", () => {
     for (const tier of ["starter", "growth", "business"]) assert.ok(html.includes("/checkout.html?plan=" + tier), page + " " + tier);
   }
   const checkout = fs.readFileSync("checkout.html", "utf8");
-  assert.match(checkout, /new URLSearchParams\(location\.search\)/);
-  assert.match(checkout, /checkout-plan-name/);
+  const checkoutJs = fs.readFileSync("checkout.js", "utf8");
+  assert.match(checkout, /checkout-plan/);
+  assert.match(checkoutJs, /new URLSearchParams/);
+  assert.match(checkoutJs, /payment-providers/);
 });
 
 console.log("Billing demo page tests: " + passed + "/" + passed + " passed.");
