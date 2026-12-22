@@ -81,7 +81,7 @@ Stripe availability caveat:
 - This is a normalized CSV ingestion workflow, not a direct API connection to merchant dashboards. Export the statement from the provider and map its columns to the required schema before upload.
 - Imported rows are evidence only. They never mark an order paid, activate a subscription, cancel an order or issue a refund.
 
-### Read-only Stripe Checkout status sync
+### Read-only Click Merchant payment status sync\n\n- The billing admin **Sync Click** action checks up to 50 most recent Click provider transactions already recorded by AIVANTA. It uses the Click Merchant API `GET /payment/status/{service_id}/{payment_id}` lookup.\n- Requires `CLICK_MERCHANT_USER_ID`, `CLICK_SERVICE_ID` and `CLICK_SECRET_KEY` on the server. The request uses the Click Merchant API `Auth` header: `user_id:sha1(unix_timestamp + secret_key):unix_timestamp`. The user ID is not the same as `CLICK_MERCHANT_ID`.\n- Payment IDs are taken only from existing AIVANTA Click provider transaction records; no arbitrary IDs are accepted from the browser.\n- Responses are checked against the stored payment ID, order reference when returned, amount and UZS currency, then saved to the private statement ledger as evidence. Repeated syncs update the same transaction row.\n- API errors are reported per transaction. This is a per-payment status lookup, not a full Click merchant statement export.\n- The action is read-only: it does not mark an AIVANTA order paid, activate a subscription, reverse a payment or issue a refund. Verified Click callbacks remain the activation path.\n\n### Read-only Stripe Checkout status sync
 
 - The billing admin **Sync Stripe** action retrieves the latest 50 AIVANTA Stripe Checkout Sessions that have a stored `provider_checkout_id`.
 - Requires `STRIPE_SECRET_KEY` on the server. The key is never sent to the browser.
@@ -89,7 +89,7 @@ Stripe availability caveat:
 - Session results are written to the private statement ledger as evidence. Repeated syncs update the same Stripe session row rather than creating duplicates.
 - API failures are reported per order; successful sessions from the same batch are still retained.
 - This action does not complete payment orders, activate subscriptions, refund charges or cancel invoices. Stripe webhooks remain the only automated activation path.
-- Click and Payme are not included in this pull sync: Click merchant status APIs require merchant-side credentials and a separately verified API contract; Payme Business Merchant API `GetStatement` is an inbound Payme-to-merchant method, not an outbound reporting endpoint. Use CSV imports until the relevant provider credentials and approved API access are available.
+- Payme is not included in this pull sync: Payme Business Merchant API `GetStatement` is an inbound Payme-to-merchant method, not an outbound reporting endpoint. Use CSV imports for Payme until an approved outbound reporting interface is available.
 
 ## Current boundaries
 
