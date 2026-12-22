@@ -22,6 +22,7 @@ async function main() {
   let geminiMode = "ok";
   let costGuardMode = "ok";
   const costCalls = [];
+  let usageReleases = 0;
   let assetSeq = 1;
 
   globalThis.fetch = async (url, init = {}) => {
@@ -51,6 +52,8 @@ async function main() {
       return jsonRes({ Key: "aivanta-creative-assets/mock.png" }, 200);
     }
     const p = url.replace(process.env.SUPABASE_URL + "/rest/v1/", "");
+    if (p.startsWith("rpc/aivanta_reserve_usage")) return jsonRes({ ok: true });
+    if (p.startsWith("rpc/aivanta_release_usage")) { usageReleases++; return jsonRes({ ok: true }); }
     if (p.startsWith("rpc/aivanta_get_ai_provider_rate")) {
       const model = JSON.parse(init.body || "{}").p_model;
       costCalls.push({ action: "get_rate", model });
@@ -164,6 +167,7 @@ async function main() {
   const quotaBody = JSON.parse(rQuota.body);
   assert.match(quotaBody.error, /quota/i);
   assert.equal(costCalls.filter(x=>x.action==="release").length,1,"explicit Gemini 429 rejection must release the reservation");
+  assert.equal(usageReleases,1,"explicit provider rejection must release the monthly image quota");
 
   // 5. Missing pricing blocks generation before a provider call.
   const callsBeforeMissingRate = geminiRequests.length;
@@ -175,6 +179,7 @@ async function main() {
   }, {});
   assert.equal(rNoRate.statusCode, 503);
   assert.equal(geminiRequests.length, callsBeforeMissingRate, "provider must not be called without a server-managed rate");
+  assert.equal(usageReleases,2,"a pre-provider pricing block must release the image quota reservation");
 
   // 6. A successful provider response without usage metadata is held as uncertain.
   costGuardMode = "ok";
@@ -185,6 +190,7 @@ async function main() {
   }, {});
   assert.equal(rNoUsage.statusCode, 500);
   assert.ok(costCalls.some(x=>x.action==="uncertain"), "missing usage metadata must keep the reservation uncertain");
+  assert.equal(usageReleases,2,"missing provider usage must retain the monthly image quota");
 
   // 7. A workspace budget ceiling blocks provider dispatch.
   const callsBeforeBudgetBlock = geminiRequests.length;
@@ -196,6 +202,7 @@ async function main() {
   }, {});
   assert.equal(rBudget.statusCode, 429);
   assert.equal(geminiRequests.length, callsBeforeBudgetBlock, "provider must not be called after budget exhaustion");
+  assert.equal(usageReleases,3,"budget rejection before provider dispatch must release the image quota");
 
   // 8. UI HTML & JS checks: 1:1, 4:5, Download link, Edit & regenerate button
   const html = fs.readFileSync(path.join(ROOT, "creative-studio.html"), "utf8");
