@@ -29,7 +29,7 @@ global.fetch = async input => {
     access_token: encryptTokenValue("access-token"), refresh_token: encryptTokenValue("refresh-token"), expires_at: "2027-01-01T00:00:00.000Z",
     channel_id: "channel-1", channel_title: "AIVANTA", channel_url: "https://youtube.com/channel/channel-1"
   }]), { status: 200 });
-  if (url.startsWith("https://youtubeanalytics.googleapis.com/v2/reports")) { assert.equal(arguments[0], arguments[0]); return new Response(JSON.stringify({
+  if (url.startsWith("https://youtubeanalytics.googleapis.com/v2/reports")) { return new Response(JSON.stringify({
     rows: [["2026-12-19", 25, 10, 24, 2, 1]]
   }), { status: 200 }); }
   throw new Error("Unexpected request: " + url);
