@@ -1,0 +1,143 @@
+"use strict";
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { json, rest, authenticate } = require("./_shared/aivanta");
+const { PLANS } = require("./_shared/billing-plans");
+const crypto = require("node:crypto");
+
+const SUPPORTED_STRIPE_COUNTRIES = new Set(("AU AT BE BR BG CA CI HR CY CZ DK EE FI FR DE GH GI GR HK HU IN ID IE IT JP KE LV LI LT LU MY MT MX NL NZ NG NO PL PT RO SG SK SI ZA ES SE CH TH AE GB US").split(" "));
+const APP_URL = String(process.env.URL || process.env.DEPLOY_PRIME_URL || "https://aivanta-news.netlify.app").replace(/\/$/, "");
+
+function moneyMinor(usd) { return Math.round(Number(usd) * 100); }
+function uzsMinor(usd) {
+  const rate = Number(process.env.AIVANTA_USD_UZS_RATE || 0);
+  if (!Number.isFinite(rate) || rate <= 0) throw new Error("AIVANTA_USD_UZS_RATE is not configured.");
+  return Math.round(Number(usd) * rate) * 100;
+}
+function formBody(values) {
+  const p = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) p.set(key, String(value));
+  return p.toString();
+}
+async function stripeAccount() {
+  if (!process.env.STRIPE_SECRET_KEY) return null;
+  const response = await fetch("https://api.stripe.com/v1/account", {
+    headers: { Authorization: "Bearer " + process.env.STRIPE_SECRET_KEY }
+  });
+  if (!response.ok) return null;
+  const account = await response.json();
+  return account.charges_enabled && account.payouts_enabled && SUPPORTED_STRIPE_COUNTRIES.has(String(account.country || "").toUpperCase())
+    ? account : null;
+}
+function providerAvailability(stripe) {
+  const rateReady = Number(process.env.AIVANTA_USD_UZS_RATE || 0) > 0;
+  return {
+    click: Boolean(rateReady && process.env.CLICK_SERVICE_ID && process.env.CLICK_MERCHANT_ID && process.env.CLICK_SECRET_KEY),
+    payme: Boolean(rateReady && process.env.PAYME_MERCHANT_ID && process.env.PAYME_KEY),
+    stripe: Boolean(stripe)
+  };
+}
+async function workspaceAccess(workspaceId, userId) {
+  if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return false;
+  const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=workspace_id&limit=1");
+  return Boolean(rows?.length);
+}
+async function createOrder({workspaceId,userId,planId,provider,amountMinor,currency,periodStart,periodEnd}) {
+  const orderCode = crypto.randomUUID();
+  const rows = await rest("aivanta_payment_orders", {
+    method:"POST",
+    body:JSON.stringify({
+      order_code:orderCode,workspace_id:workspaceId,user_id:userId,plan_id:planId,provider,
+      amount_minor:amountMinor,currency,period_start:periodStart,period_end:periodEnd,
+      metadata:{pricing_version:"billing-plans-v1",checkout_currency:currency}
+    }),
+    prefer:"return=representation"
+  });
+  if (!rows?.[0]) throw new Error("Could not create payment order.");
+  return rows[0];
+}
+async function stripeCheckout(order, plan, totalUsd) {
+  const payload = formBody({
+    mode:"payment",
+    success_url:APP_URL+"/billing.html?payment=success&provider=stripe&session_id={CHECKOUT_SESSION_ID}",
+    cancel_url:APP_URL+"/billing.html?payment=cancelled",
+    client_reference_id:order.order_code,
+    "metadata[order_code]":order.order_code,
+    "metadata[workspace_id]":order.workspace_id,
+    "line_items[0][quantity]":1,
+    "line_items[0][price_data][currency]":"usd",
+    "line_items[0][price_data][unit_amount]":moneyMinor(totalUsd),
+    "line_items[0][price_data][product_data][name]":"AIVANTA "+plan.name+" subscription"
+  });
+  const response = await fetch("https://api.stripe.com/v1/checkout/sessions",{
+    method:"POST",
+    headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"aivanta:"+order.order_code},
+    body:payload
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.url) throw new Error("Stripe Checkout session could not be created.");
+  await rest("aivanta_payment_orders?id=eq."+encodeURIComponent(order.id),{
+    method:"PATCH",body:JSON.stringify({provider_checkout_id:result.id,updated_at:new Date().toISOString()}),prefer:"return=minimal"
+  });
+  return result.url;
+}
+
+exports.handler = async event => {
+  if(event.httpMethod==="OPTIONS") return json(204,{});
+  if(!["GET","POST"].includes(event.httpMethod)) return json(405,{error:"Method not allowed."});
+  try{
+    const auth=await authenticate(event);if(auth.error)return auth.error;
+    let body={};if(event.httpMethod==="POST"){try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Invalid JSON body."})}}
+    const workspaceId=String(event.httpMethod==="GET"?event.queryStringParameters?.workspace_id||"":body.workspace_id||"").trim();
+    if(!(await workspaceAccess(workspaceId,auth.user.id)))return json(403,{error:"Workspace access denied."});
+
+    const stripe=await stripeAccount();
+    const available=providerAvailability(stripe);
+    if(event.httpMethod==="GET")return json(200,{providers:[
+      {id:"click",name:"Click",currency:"UZS",available:available.click},
+      {id:"payme",name:"Payme",currency:"UZS",available:available.payme},
+      {id:"stripe",name:"Stripe",currency:"USD",available:available.stripe}
+    ]});
+
+    const planId=String(body.plan_id||"").trim().toLowerCase();
+    const provider=String(body.provider||"").trim().toLowerCase();
+    const plan=PLANS[planId];
+    if(!plan||!available[provider])return json(422,{error:"Selected plan or payment provider is unavailable.",code:"PROVIDER_NOT_CONFIGURED"});
+    const subscriptions=await rest("workspace_subscriptions?workspace_id=eq."+encodeURIComponent(workspaceId)+
+      "&select=plan_id,status,current_period_end&limit=1");
+    const current=subscriptions?.[0];
+    if(!current)return json(404,{error:"Workspace subscription record not found."});
+    const now=new Date();
+    const active=current.status==="active"&&new Date(current.current_period_end)>now;
+    if(active&&current.plan_id!==planId)return json(409,{error:"Plan changes must be handled as a separate upgrade/downgrade flow.",code:"PLAN_CHANGE_REQUIRES_PREVIEW"});
+    const periodStart=active?new Date(current.current_period_end):now;
+    const periodEnd=new Date(periodStart);periodEnd.setUTCMonth(periodEnd.getUTCMonth()+1);
+    const totalUsd=Number(plan.monthly_usd)+(active?0:Number(plan.activation_usd));
+    const currency=provider==="stripe"?"usd":"uzs";
+    const amountMinor=provider==="stripe"?moneyMinor(totalUsd):uzsMinor(totalUsd);
+    const order=await createOrder({workspaceId,userId:auth.user.id,planId,provider,amountMinor,currency,periodStart:periodStart.toISOString(),periodEnd:periodEnd.toISOString()});
+
+    let checkoutUrl="";
+    if(provider==="click"){
+      const amount=(amountMinor/100).toFixed(2);
+      const params=new URLSearchParams({
+        service_id:process.env.CLICK_SERVICE_ID,merchant_id:process.env.CLICK_MERCHANT_ID,
+        amount,transaction_param:order.order_code,
+        return_url:APP_URL+"/billing.html?payment=return&provider=click"
+      });
+      checkoutUrl="https://my.click.uz/services/pay/?"+params.toString();
+    }else if(provider==="payme"){
+      const packed=["m="+process.env.PAYME_MERCHANT_ID,"ac.order_id="+order.order_code,
+        "a="+String(amountMinor),"c="+APP_URL+"/billing.html?payment=return%26provider=payme","l=uz"].join(";");
+      checkoutUrl=(process.env.PAYME_CHECKOUT_BASE_URL||"https://checkout.paycom.uz/")+Buffer.from(packed).toString("base64");
+    }else if(provider==="stripe"){
+      checkoutUrl=await stripeCheckout(order,plan,totalUsd);
+    }
+    return json(200,{ok:true,order_code:order.order_code,provider,amount_minor:amountMinor,currency,
+      period_end:periodEnd.toISOString(),checkout_url:checkoutUrl});
+  }catch(error){
+    console.error("AIVANTA checkout error:",error.message);
+    return json(503,{error:"Checkout is temporarily unavailable. Please try again."});
+  }
+};
+exports.handler=withRuntimeGuard(exports.handler);
