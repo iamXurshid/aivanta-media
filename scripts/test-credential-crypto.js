@@ -84,7 +84,7 @@ test("token value helper encrypts new tokens and temporarily reads legacy plaint
   withKeys(active, null, () => {
     const { encryptTokenValue, decryptTokenValue, decryptTokenValueWithKey } = require("../netlify/functions/_shared/token-value-crypto");
     const encrypted = encryptTokenValue("youtube-refresh-token");
-    assert.match(encrypted, /^v1\\./);
+    assert.match(encrypted, /^v1\./);
     assert.equal(decryptTokenValue(encrypted), "youtube-refresh-token");
     assert.deepEqual(decryptTokenValueWithKey("legacy-plaintext-token"), {
       value: "legacy-plaintext-token", keyIndex: -1, legacyPlaintext: true
