@@ -118,27 +118,27 @@ async function syncClickPaymentStatuses(userId) {
             amount_minor: Number(tx.amount_minor), currency: "uzs", provider_status: "pending",
             occurred_at: new Date(Number(tx.provider_created_at)).toISOString(),
             match_status: "unmatched", matched_payment_order_id: null,
-            raw_fields: { click_status: Number(result.status), error_code: Number(result.error_code),
+            raw_fields: { click_status: clickStatus, error_code: Number(result.error_code),
               error_note: String(result.error_note || ""), merchant_trans_id: String(result.merchant_trans_id),
               payment_id: String(result.payment_id || tx.provider_transaction_id) },
             import_batch_id: batchId, imported_by: userId
           };
         }
         const status = clickStatus;
-        const providerStatus = status > 0 ? "paid" : status === -99 ? "failed" : "pending";
+        const providerStatus = status > 0 ? "paid" : status < 0 ? "failed" : "pending";
         const providerAmount = result.amount == null ? Number(tx.amount_minor) : Math.round(Number(result.amount) * 100);
         if (!Number.isSafeInteger(providerAmount) || providerAmount <= 0) {
           throw new Error("Click status response returned an invalid amount.");
         }
         const matchStatus = providerAmount !== Number(order.amount_minor) ? "amount_mismatch" :
           String(order.currency).toLowerCase() !== "uzs" ? "currency_mismatch" : "matched";
-        const providerDate = result.date ? new Date(result.date) : new Date(Number(tx.provider_created_at));
+        const providerDate = new Date(Number(tx.provider_created_at));
         if (!Number.isFinite(providerDate.getTime())) throw new Error("Click status response or stored transaction has an invalid date.");
         return {
           provider: "click", external_transaction_id: String(tx.provider_transaction_id),
           order_code: order.order_code, amount_minor: providerAmount, currency: "uzs",
           provider_status: providerStatus, occurred_at: providerDate.toISOString(),
-          match_status: matchStatus, matched_payment_order_id: matchStatus === "matched" ? order.id : order.id,
+          match_status: matchStatus, matched_payment_order_id: order.id,
           raw_fields: { click_payment_id: String(result.payment_id || tx.provider_transaction_id),
             click_status: status, error_code: Number(result.error_code),
             error_note: String(result.error_note || ""), merchant_trans_id: String(result.merchant_trans_id || order.order_code) },
