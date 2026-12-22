@@ -58,8 +58,8 @@ async function runGeminiWithCost(workspaceId,referenceKey,model,parts,generation
   payload=await gemini(model,parts,generationConfig,timeout);
  }catch(error){
   try{
-   if(error.providerRejected||(error.status>=400&&error.status<500))await releaseAiCost(workspaceId,referenceKey,"GEMINI_REJECTED_"+(error.status||"4XX"));
-   else await markAiCostUncertain(workspaceId,referenceKey,"GEMINI_OUTCOME_UNKNOWN");
+   if(error.providerRejected||(error.status>=400&&error.status<500)){await releaseAiCost(workspaceId,referenceKey,"GEMINI_REJECTED_"+(error.status||"4XX"));error.retainUsageReservation=false;}
+   else{await markAiCostUncertain(workspaceId,referenceKey,"GEMINI_OUTCOME_UNKNOWN");error.retainUsageReservation=true;}
   }catch(reconcileError){console.error("Creative Studio cost outcome reconciliation failed:",reconcileError.message);}
   throw error;
  }
@@ -70,6 +70,7 @@ async function runGeminiWithCost(workspaceId,referenceKey,model,parts,generation
  }catch(error){
   try{await markAiCostUncertain(workspaceId,referenceKey,error.code||"GEMINI_USAGE_RECONCILIATION_FAILED");}
   catch(reconcileError){console.error("Creative Studio uncertain cost mark failed:",reconcileError.message);}
+  error.retainUsageReservation=true;
   throw error;
  }
  return payload;
@@ -87,8 +88,10 @@ async function saveImage(clientId,userId,workspaceId,prompt,title,assetType,aspe
  const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the creative asset record.");
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:"gemini",model:IMAGE_MODEL,request:{prompt,title,asset_type:assetType,aspect_ratio:aspectRatio},created_by:userId,started_at:new Date().toISOString()})});
  const job=jobs?.[0];
+ let providerCostSettled=false;
  try{
   const payload=await runGeminiWithCost(workspaceId,"creative-image:"+job.id,IMAGE_MODEL,[{text:prompt+"\nTarget aspect ratio: "+aspectRatio}],{responseModalities:["IMAGE","TEXT"],imageConfig:{aspectRatio}},180000);
+  providerCostSettled=true;
   const parts=payload.candidates?.[0]?.content?.parts||[];
   const imagePart=parts.find(x=>x.inlineData?.data||x.inline_data?.data);
   if(!imagePart)throw new Error("The image model returned no image. Check model availability and try again.");
@@ -109,6 +112,7 @@ async function saveImage(clientId,userId,workspaceId,prompt,title,assetType,aspe
   await audit(userId,"creative.image.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,model:IMAGE_MODEL});
   return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,preview_url:await signedUrl(path)},job_id:job.id,message:"Image generated and saved privately. Review it before use."};
  }catch(error){
+  if(providerCostSettled)error.retainUsageReservation=true;
   await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{generation_model:IMAGE_MODEL,error:clean(error.message,500)}});
   if(job)await dbPatch("creative_generation_jobs",job.id,{status:"failed",error_message:clean(error.message,500),completed_at:new Date().toISOString()});
   throw error;
@@ -525,8 +529,8 @@ exports.handler=async event=>{
    try{
     result=await saveImage(clientId,user.id,client.workspace_id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    }catch(error){
-    try{await releaseUsage(client.workspace_id,"monthly_images",imageUsageKey);}
-    catch(releaseError){console.error("Could not release failed image quota reservation:",releaseError.message);}
+    if(!error.retainUsageReservation){try{await releaseUsage(client.workspace_id,"monthly_images",imageUsageKey);}
+    catch(releaseError){console.error("Could not release failed image quota reservation:",releaseError.message);}}
     throw error;
    }
    return json(201,result);
@@ -534,9 +538,16 @@ exports.handler=async event=>{
   if(action==="create_video_plan"){
    if(!clean(body.brief,5000))return json(400,{error:"Add a video brief first."});
    if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
-   await reserveAiRequest(client.workspace_id, "creative-video-plan:" + crypto.randomUUID());
-   const result=await createVideoPlan(clientId,user.id,client.workspace_id,body,client.brand_profile||{});
-   return json(201,result);
+   const videoPlanUsageKey="creative-video-plan:"+crypto.randomUUID();
+   await reserveAiRequest(client.workspace_id,videoPlanUsageKey);
+   try{
+    const result=await createVideoPlan(clientId,user.id,client.workspace_id,body,client.brand_profile||{});
+    return json(201,result);
+   }catch(error){
+    if(!error.retainUsageReservation){try{await releaseUsage(client.workspace_id,"monthly_ai_requests",videoPlanUsageKey);}
+     catch(releaseError){console.error("Could not release failed video-plan AI request reservation:",releaseError.message);}}
+    throw error;
+   }
   }
   return json(400,{error:"Unsupported creative action."});
  }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status===500?"Creative generation failed. Check provider and storage configuration.":error.message});}
