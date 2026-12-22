@@ -102,7 +102,15 @@ begin
     end if;
     return jsonb_build_object('ok',false,'reason','already_paid');
   end if;
-  if ord.status <> 'pending' or ord.expires_at < now() then
+  if ord.status <> 'pending' then
+    return jsonb_build_object('ok',false,'reason','order_not_payable');
+  end if;
+  if ord.expires_at < now() and not exists(
+    select 1 from public.aivanta_payment_provider_transactions
+     where provider=p_provider and provider_transaction_id=p_provider_transaction_id
+       and payment_order_id=ord.id and state=1
+       and to_timestamp(provider_created_at/1000.0) <= ord.expires_at
+  ) then
     update public.aivanta_payment_orders set status='expired',updated_at=now()
       where id=ord.id and status='pending' and expires_at < now();
     return jsonb_build_object('ok',false,'reason','order_not_payable');
