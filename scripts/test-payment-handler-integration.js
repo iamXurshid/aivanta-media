@@ -76,6 +76,7 @@ async function main() {
 
   setRest(async () => [{ order_code: "ORD-CLICK", amount_minor: 1000, currency: "uzs", status: "pending",
     expires_at: "2099-01-01T00:00:00.000Z", click_prepare_id: 42, metadata: {} }]);
+  // Strict decimal validation must reject extra precision and non-decimal representations.
   for (const malformed of ["10.001", "10.000", "1e1", "-10.00", "10."]) {
     const invalidAmount = await click(clickEvent({ click_trans_id: "c-bad", service_id: "svc-123",
       merchant_trans_id: "ORD-CLICK", amount: malformed, action: "0", sign_time: "2026-12-22" }));
