@@ -50,6 +50,15 @@ for (const h of PROD_HOSTS) {
 }
 let r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD });
 check(r.ok && r.context === "production", "no event (scheduled/background) keeps env behaviour");
+// Explicit Netlify deploy contexts must remain isolated even when a scheduled/background invocation has no request Host.
+r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "deploy-preview", SUPABASE_URL: TEST });
+check(r.ok && r.context === "deploy-preview", "deploy-preview context without request Host stays on test project");
+r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "branch-deploy", SUPABASE_URL: TEST });
+check(r.ok && r.context === "branch-deploy", "branch-deploy context without request Host stays on test project");
+r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "deploy-preview", SUPABASE_URL: PROD });
+check(!r.ok && r.code === "preview_points_to_production_supabase", "deploy-preview background invocation blocks production URL");
+r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "branch-deploy", SUPABASE_URL: PROD });
+check(!r.ok && r.code === "preview_points_to_production_supabase", "branch-deploy background invocation blocks production URL");
 r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: TEST }, ev("aivanta-news.netlify.app"));
 check(!r.ok && r.code === "production_points_to_test_supabase", "production host + test URL still blocked");
 
