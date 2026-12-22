@@ -98,6 +98,18 @@ async function releaseAiCost(workspaceId, referenceKey, errorCode) {
   });
 }
 
+async function releaseConfirmedVideoCost(workspaceId, referenceKey) {
+  const result = await rpc("aivanta_release_confirmed_elevenlabs_video_cost", {
+    p_workspace_id: workspaceId, p_reference_key: referenceKey
+  });
+  if (!result?.ok) {
+    const error = new Error("Provider confirmed a terminal video failure, but the cost reservation could not be released.");
+    error.code = "ELEVENLABS_VIDEO_COST_RELEASE_FAILED";
+    throw error;
+  }
+  return result;
+}
+
 async function markAiCostUncertain(workspaceId, referenceKey, errorCode) {
   return rpc("aivanta_mark_ai_cost_uncertain", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey, p_error_code: errorCode
@@ -118,5 +130,5 @@ function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
 
 module.exports = {
   estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, getElevenLabsVideoRate, reserveAiCost, settleAiCost,
-  releaseAiCost, markAiCostUncertain
+  releaseAiCost, releaseConfirmedVideoCost, markAiCostUncertain
 };
