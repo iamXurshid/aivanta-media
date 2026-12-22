@@ -47,8 +47,17 @@
     else message("Choose any available provider. Your workspace will be activated only after its verified payment callback.");
   }
   async function checkPaymentReturn(){
-    const orderCode=params.get("order_code"),workspaceId=params.get("workspace_id");
-    if(params.get("payment")!=="return"||!orderCode||!workspaceId)return;
+    const state=params.get("payment"),orderCode=params.get("order_code"),workspaceId=params.get("workspace_id");
+    if(!orderCode||!workspaceId)return;
+    if(state==="cancelled"&&params.get("session_id")){
+      try{
+        const result=await api("POST",{action:"cancel_stripe_checkout",workspace_id:workspaceId,order_code:orderCode,session_id:params.get("session_id")});
+        message(result.message||"Checkout cancelled. You can choose another payment provider.");
+      }catch(error){message(error.message||"Could not safely cancel the Stripe checkout.",true);}
+      history.replaceState({},document.title,location.pathname+"?plan="+encodeURIComponent(params.get("plan")||"starter"));
+      return;
+    }
+    if(state!=="return")return;
     $("payment-status").hidden=false;
     $("payment-confirmation").hidden=true;
     await refreshPaymentStatus(orderCode,workspaceId);
