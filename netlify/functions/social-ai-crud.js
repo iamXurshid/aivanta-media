@@ -9,6 +9,7 @@ function isSocialMediaAsset(row) {
 }
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 const { isTokenExpired, isTokenExpiringSoon } = require("./_shared/oauth-token-refresh");
 const { BUCKET } = require("./_shared/creative-media");
 
@@ -151,7 +152,8 @@ async function loadTenantContext(clientId) {
   };
 }
 
-async function callGeminiJson(prompt) {
+async function callGeminiJson(prompt, workspaceId) {
+  await reserveAiRequest(workspaceId, "social-ai:" + require("node:crypto").randomUUID());
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY is not configured." };
   let lastError = "AI service unavailable.";
@@ -327,7 +329,7 @@ exports.handler = async (event) => {
         "User brief: " + brief
       ].join("\n\n");
 
-      const ai = await callGeminiJson(prompt);
+      const ai = await callGeminiJson(prompt, client.workspace_id);
       let draft;
       let model = ai.model || "Rules-based fallback";
       let fallback = false;
@@ -404,7 +406,7 @@ exports.handler = async (event) => {
         "Instruction: " + instruction
       ].join("\n\n");
 
-      const ai = await callGeminiJson(prompt);
+      const ai = await callGeminiJson(prompt, client.workspace_id);
       let nextTitle = existing.title;
       let nextContent = existing.content;
       let model = ai.model || "Rules-based fallback";
@@ -471,7 +473,7 @@ exports.handler = async (event) => {
           "Current account: " + JSON.stringify(safeAccount(account)),
           "Instruction: " + instruction
         ].join("\n\n");
-        const ai = await callGeminiJson(prompt);
+        const ai = await callGeminiJson(prompt, client.workspace_id);
         if (ai.ok && ai.data && typeof ai.data === "object") {
           candidateChanges = ai.data;
           model = ai.model;
@@ -631,7 +633,7 @@ exports.handler = async (event) => {
         "Target account: " + JSON.stringify(account || { platform: body.platform || "social" }),
         "Brief: " + brief
       ].join("\n\n");
-      const ai = await callGeminiJson(prompt);
+      const ai = await callGeminiJson(prompt, client.workspace_id);
       const title = clean((ai.ok && ai.data?.title) || body.title || brief, 160);
       const altText = clean((ai.ok && ai.data?.alt_text) || body.alt_text || (title + " for " + client.name), 400);
       const caption = clean((ai.ok && ai.data?.caption) || body.caption || brief, 2000);
@@ -694,7 +696,7 @@ exports.handler = async (event) => {
         "Current media: " + JSON.stringify({ title: existing.title, alt_text: existing.metadata?.alt_text || "", caption: existing.metadata?.caption || "" }),
         "Instruction: " + instruction
       ].join("\n\n");
-      const ai = await callGeminiJson(prompt);
+      const ai = await callGeminiJson(prompt, client.workspace_id);
       const nextTitle = clean((ai.ok && ai.data?.title) || body.title || existing.title, 160);
       const nextAlt = clean((ai.ok && ai.data?.alt_text) || body.alt_text || existing.metadata?.alt_text || "", 400) || null;
       const nextCaption = clean((ai.ok && ai.data?.caption) || body.caption || existing.metadata?.caption || instruction, 2000) || null;
