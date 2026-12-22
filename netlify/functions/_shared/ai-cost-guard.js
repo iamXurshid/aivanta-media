@@ -38,6 +38,21 @@ async function getAiProviderRate(provider, model) {
   return result;
 }
 
+async function getElevenLabsVideoRate(model, resolution, durationSecs, generateAudio) {
+  const result = await rpc("aivanta_get_elevenlabs_video_rate", {
+    p_model: model, p_resolution: resolution, p_duration_secs: durationSecs,
+    p_generate_audio: Boolean(generateAudio)
+  });
+  const estimate = Number(result?.estimated_usd);
+  if (!result || !Number.isFinite(estimate) || estimate <= 0 || estimate > 100) {
+    const error = new Error("This ElevenLabs video configuration has no active administrator-verified USD estimate. Generation was blocked.");
+    error.status = 503;
+    error.code = "ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED";
+    throw error;
+  }
+  return result;
+}
+
 async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model) {
   const result = await rpc("aivanta_reserve_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey,
@@ -102,6 +117,6 @@ function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
 }
 
 module.exports = {
-  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
+  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, getElevenLabsVideoRate, reserveAiCost, settleAiCost,
   releaseAiCost, markAiCostUncertain
 };
