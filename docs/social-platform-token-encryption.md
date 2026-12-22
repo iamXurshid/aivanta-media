@@ -7,13 +7,14 @@ The server-side social publishing credential rows in `video_platform_tokens` are
 1. Deploy the dual-read / encrypted-write code while the existing `AIVANTA_TOKEN_ENCRYPTION_KEY` remains unchanged. Ensure every runtime executing `automation/social-publish.mjs` or `automation/x-news-publisher.mjs` receives that key through its secret environment; never fall back to plaintext writes if it is missing.
 2. Confirm the YouTube analytics, automated publishing, and Facebook/Instagram/TikTok publishing flows work.
 3. Take and verify a restorable backup of all affected rows in `video_platform_tokens`.
-4. Run the migration in dry-run mode with production `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the active encryption key configured:
+4. Configure GitHub repository Actions secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `AIVANTA_TOKEN_ENCRYPTION_KEY` (the same current primary key already used by Netlify; do not rotate it). `AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS` is optional and should be set only if a previous key is actively needed. Then run **Actions → AIVANTA Social Token Encryption Dry Run → Run workflow**. This workflow is read-only and cannot apply changes.
+5. For a local dry-run, use the production environment variables and run:
    `node scripts/encrypt-social-platform-tokens.mjs`
-5. Review the aggregate counts. The script validates/decrypts every non-empty access and refresh token before performing any write.
-6. Only after explicit operational approval, run:
+6. Review the aggregate counts. The script validates/decrypts every non-empty access and refresh token before performing any write.
+7. Only after explicit operational approval, run:
    `node scripts/encrypt-social-platform-tokens.mjs --apply`
-7. Run dry-run again. It should report zero rows requiring encryption or key rotation.
-8. Verify YouTube analytics, scheduled social publishing, and X news publishing again before planning any future key rotation.
+8. Run dry-run again. It should report zero rows requiring encryption or key rotation.
+9. Verify YouTube analytics, scheduled social publishing, and X news publishing again before planning any future key rotation.
 
 ## Safety properties
 
