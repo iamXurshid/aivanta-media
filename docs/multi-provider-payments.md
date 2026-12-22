@@ -69,6 +69,18 @@ Stripe availability caveat:
 - The dashboard supports an administrator-triggered scan. A Netlify Scheduled Function also runs the same bounded scan every 15 minutes (UTC) on published production deploys; scheduled functions do not run on deploy previews or branch deploys.
 - The scheduled scan checks the latest 500 orders, batches related lookups, and logs a summary. It does not fetch merchant statements directly or call provider mutation APIs.
 
+## Provider statement CSV import
+
+- Open `/billing-admin.html` as an AIVANTA administrator and use **Import merchant CSV**.
+- Select the provider, then upload a normalized CSV with these exact columns: `provider_transaction_id,order_code,amount_minor,currency,occurred_at,status`.
+- `amount_minor` must be an integer in the currency's smallest unit (UZS tiyin or USD cents); currency is `uzs` or `usd`; status is `paid`, `pending`, `failed`, `cancelled` or `refunded`.
+- Each import is limited to 1 MB and 500 rows. Provider + external transaction ID is the idempotency key, so repeated imports skip duplicates.
+- Rows are compared with the matching AIVANTA order by provider, amount and currency. The result reports matched, unmatched, amount mismatch, currency mismatch and provider mismatch counts.
+- Raw source fields, import batch, importing administrator and match evidence are retained in the private `aivanta_payment_statement_lines` table.
+- Apply migration `202612220016_payment_statement_imports.sql` after migrations `202612220012` through `202612220015`.
+- This is a normalized CSV ingestion workflow, not a direct API connection to merchant dashboards. Export the statement from the provider and map its columns to the required schema before upload.
+- Imported rows are evidence only. They never mark an order paid, activate a subscription, cancel an order or issue a refund.
+
 ## Current boundaries
 
 - This implementation uses one-time monthly invoices. A renewal can be paid through any enabled provider; it does not yet save cards or automatically charge monthly.
