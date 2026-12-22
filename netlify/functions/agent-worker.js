@@ -73,12 +73,13 @@ exports.handler = async () => {
     } catch (error) {
       const attempts = Number(claim.run.attempts || 1);
       const maxAttempts = Number(claim.run.max_attempts || 1);
-      const retry = attempts < maxAttempts;
+      const quotaBlocked = ["limit_exceeded", "subscription_inactive"].includes(error.code);
+      const retry = !quotaBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, {
         status: retry ? "queued" : "failed",
-        error_code: error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED",
+        error_code: error.code || (error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED"),
         error_message: String(error.message || "Agent execution failed.").slice(0, 1000),
-        next_run_at: retry ? new Date(Date.now() + Math.min(30, attempts * 5) * 60000).toISOString() : new Date().toISOString(),
+        next_run_at: retry ? new Date(Date.now() + Math.min(30, attempts * 5) * 60000).toISOString() : null,
         finished_at: retry ? null : new Date().toISOString()
       });
     }
