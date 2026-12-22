@@ -66,7 +66,8 @@ Stripe availability caveat:
 - The scan flags paid orders missing references/events, stale pending invoices, performed provider transactions not reflected as paid, provider/amount mismatches, and cancelled transactions on paid orders.
 - Repeated scans refresh the last-seen timestamp and reopen a finding if it reappears. Findings are not automatically marked resolved when they disappear from the scan window.
 - Review each finding in the provider merchant dashboard and the underlying order evidence. This workflow does not mark invoices paid, activate subscriptions, cancel plans, or issue refunds.
-- The scan is administrator-triggered; no scheduled polling or provider-side statement import is enabled.
+- The dashboard supports an administrator-triggered scan. A Netlify Scheduled Function also runs the same bounded scan every 15 minutes (UTC) on published production deploys; scheduled functions do not run on deploy previews or branch deploys.
+- The scheduled scan checks the latest 500 orders, batches related lookups, and logs a summary. It does not fetch merchant statements directly or call provider mutation APIs.
 
 ## Current boundaries
 
