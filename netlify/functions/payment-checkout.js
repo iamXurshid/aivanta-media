@@ -58,7 +58,8 @@ async function createOrder({workspaceId,userId,planId,provider,amountMinor,curre
 }
 async function stripeCheckout(order, plan, totalUsd) {
   const payload = formBody({
-    mode:"payment",\n    expires_at:Math.floor(new Date(order.expires_at).getTime()/1000),
+    mode:"payment",
+    expires_at:Math.floor(new Date(order.expires_at).getTime()/1000),
     success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
     cancel_url:APP_URL+"/checkout.html?payment=cancelled&order_code="+order.order_code+"&workspace_id="+order.workspace_id,
     client_reference_id:order.order_code,
