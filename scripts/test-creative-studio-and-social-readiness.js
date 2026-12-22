@@ -20,6 +20,8 @@ const socialOAuthStatus = require("../netlify/functions/social-oauth-status");
 async function main() {
   const geminiRequests = [];
   let geminiMode = "ok";
+  let costGuardMode = "ok";
+  const costCalls = [];
   let assetSeq = 1;
 
   globalThis.fetch = async (url, init = {}) => {
@@ -38,7 +40,8 @@ async function main() {
       }
       const tinyPng = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
       return jsonRes({
-        candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPng } }] } }]
+        candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPng } }] } }],
+        ...(geminiMode === "no_usage" ? {} : { usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1120, thoughtsTokenCount: 10, totalTokenCount: 1230 } })
       });
     }
     if (url.includes("/storage/v1/object/sign/")) {
@@ -48,8 +51,31 @@ async function main() {
       return jsonRes({ Key: "aivanta-creative-assets/mock.png" }, 200);
     }
     const p = url.replace(process.env.SUPABASE_URL + "/rest/v1/", "");
+    if (p.startsWith("rpc/aivanta_get_ai_provider_rate")) {
+      const model = JSON.parse(init.body || "{}").p_model;
+      costCalls.push({ action: "get_rate", model });
+      if (costGuardMode === "no_rate") return jsonRes(null);
+      return jsonRes({ provider: "gemini", model, input_cost_per_1m_usd: model === "gemini-3.1-flash-image" ? 0.5 : 0.75, output_cost_per_1m_usd: model === "gemini-3.1-flash-image" ? 60 : 3.75, max_output_tokens: model === "gemini-3.1-flash-image" ? 2520 : 4096 });
+    }
+    if (p.startsWith("rpc/aivanta_reserve_ai_cost")) {
+      costCalls.push({ action: "reserve", ...JSON.parse(init.body || "{}") });
+      if (costGuardMode === "budget_exceeded") return jsonRes({ ok: false, reason: "cost_budget_exceeded" });
+      return jsonRes({ ok: true });
+    }
+    if (p.startsWith("rpc/aivanta_settle_ai_cost")) {
+      costCalls.push({ action: "settle", ...JSON.parse(init.body || "{}") });
+      return jsonRes({ ok: true });
+    }
+    if (p.startsWith("rpc/aivanta_release_ai_cost")) {
+      costCalls.push({ action: "release", ...JSON.parse(init.body || "{}") });
+      return jsonRes({ ok: true });
+    }
+    if (p.startsWith("rpc/aivanta_mark_ai_cost_uncertain")) {
+      costCalls.push({ action: "uncertain", ...JSON.parse(init.body || "{}") });
+      return jsonRes({ ok: true });
+    }
     if (p.startsWith("workspace_clients?")) {
-      return jsonRes([{ id: "00000000-0000-4000-8000-000000000011", workspace_id: "ws-1", name: "Demo Client", status: "active", brand_profile: {} }]);
+      return jsonRes([{ id: "00000000-0000-4000-8000-000000000011", workspace_id: "00000000-0000-4000-8000-000000000099", name: "Demo Client", status: "active", brand_profile: {} }]);
     }
     if (p.startsWith("workspace_members?")) {
       return jsonRes([{ role: "owner" }]);
@@ -99,6 +125,9 @@ async function main() {
   }, {});
   assert.equal(r2.statusCode, 201);
   assert.equal(geminiRequests[1].generationConfig.imageConfig.aspectRatio, "4:5");
+  assert.equal(costCalls.filter(x=>x.action==="reserve").length,2,"each image request must reserve provider cost first");
+  assert.equal(costCalls.filter(x=>x.action==="settle").length,2,"each successful image response must settle from usage metadata");
+  assert.equal(costCalls.find(x=>x.action==="settle").p_output_tokens,1130,"billable thinking tokens must be included");
 
   // 3. Invalid aspect ratio rejected with 400 (0 Gemini calls)
   const callsBeforeBadRatio = geminiRequests.length;
@@ -134,8 +163,41 @@ async function main() {
   assert.equal(rQuota.statusCode, 429);
   const quotaBody = JSON.parse(rQuota.body);
   assert.match(quotaBody.error, /quota/i);
+  assert.equal(costCalls.filter(x=>x.action==="release").length,1,"explicit Gemini 429 rejection must release the reservation");
 
-  // 5. UI HTML & JS checks: 1:1, 4:5, Download link, Edit & regenerate button
+  // 5. Missing pricing blocks generation before a provider call.
+  const callsBeforeMissingRate = geminiRequests.length;
+  costGuardMode = "no_rate";
+  geminiMode = "ok";
+  const rNoRate = await creativeStudio.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({ client_id: "client-1", action: "generate_image", title: "Missing Rate", asset_type: "ad_creative", aspect_ratio: "1:1", prompt: "A sufficiently long prompt to exercise missing server-side model pricing" })
+  }, {});
+  assert.equal(rNoRate.statusCode, 503);
+  assert.equal(geminiRequests.length, callsBeforeMissingRate, "provider must not be called without a server-managed rate");
+
+  // 6. A successful provider response without usage metadata is held as uncertain.
+  costGuardMode = "ok";
+  geminiMode = "no_usage";
+  const rNoUsage = await creativeStudio.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({ client_id: "client-1", action: "generate_image", title: "Usage Missing", asset_type: "ad_creative", aspect_ratio: "1:1", prompt: "A sufficiently long prompt to exercise missing provider usage metadata" })
+  }, {});
+  assert.equal(rNoUsage.statusCode, 500);
+  assert.ok(costCalls.some(x=>x.action==="uncertain"), "missing usage metadata must keep the reservation uncertain");
+
+  // 7. A workspace budget ceiling blocks provider dispatch.
+  const callsBeforeBudgetBlock = geminiRequests.length;
+  geminiMode = "ok";
+  costGuardMode = "budget_exceeded";
+  const rBudget = await creativeStudio.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({ client_id: "client-1", action: "generate_image", title: "Budget Block", asset_type: "ad_creative", aspect_ratio: "1:1", prompt: "A sufficiently long prompt to exercise workspace cost budget enforcement" })
+  }, {});
+  assert.equal(rBudget.statusCode, 429);
+  assert.equal(geminiRequests.length, callsBeforeBudgetBlock, "provider must not be called after budget exhaustion");
+
+  // 8. UI HTML & JS checks: 1:1, 4:5, Download link, Edit & regenerate button
   const html = fs.readFileSync(path.join(ROOT, "creative-studio.html"), "utf8");
   const js = fs.readFileSync(path.join(ROOT, "creative-studio.js"), "utf8");
   assert.match(html, /value="1:1"/);
@@ -146,7 +208,7 @@ async function main() {
   assert.doesNotMatch(js, /Edit &amp; regenerate/);
   assert.match(js, /Reuse prompt \(new image\)/);
 
-  // 6. Social OAuth status: Telegram bot-token readiness + YouTube OAuth preserved + other platforms documented/safe
+  // 9. Social OAuth status: Telegram bot-token readiness + YouTube OAuth preserved + other platforms documented/safe
   const rOAuth = await socialOAuthStatus.handler({
     httpMethod: "GET",
     headers: { ...authHeaders, host: "aivanta-news.netlify.app" },
@@ -160,13 +222,13 @@ async function main() {
   assert.equal(oauthBody.providers.youtube.app_configured, true, "YouTube OAuth preserved");
   assert.equal(oauthBody.providers.tiktok.app_configured, false, "Unconfigured platform stays false without invented credentials");
 
-  // 7. Social integrations readiness doc covers all 8 platforms
+  // 10. Social integrations readiness doc covers all 8 platforms
   const doc = fs.readFileSync(path.join(ROOT, "docs/social-integrations-readiness.md"), "utf8");
   for (const plat of ["YouTube", "Instagram", "Facebook", "Threads", "TikTok", "LinkedIn", "X", "Telegram"]) {
     assert.ok(doc.includes(plat), "docs/social-integrations-readiness.md must document " + plat);
   }
 
-  console.log("PASS: Creative Studio (1:1, 4:5, quota 429, download, regenerate) & Social readiness (Telegram, YouTube, 8-platform docs) tests (7/7)");
+  console.log("PASS: Creative Studio (image cost reservation/settlement, missing-rate fail-closed, uncertain usage, budget cap, quota release, aspect ratios) & Social readiness tests passed.");
 }
 
 main().catch((err) => {
