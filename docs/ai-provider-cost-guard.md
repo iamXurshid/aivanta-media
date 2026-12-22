@@ -40,6 +40,20 @@ on conflict (workspace_id) do update set
 
 Apply the migration and test these statements only in an isolated Supabase test project first. Do not paste provider secrets into SQL or GitHub.
 
+## Creative Studio Gemini model rates
+
+Creative Studio's direct Gemini calls are guarded by the same workspace budget ledger:
+- Image generation uses the configured `AIVANTA_IMAGE_MODEL` (default `gemini-3.1-flash-image`). The current official Gemini Developer API Standard price is $0.50 input and $60 image output per 1M tokens. For the default model, configure a conservative output cap of 2,520 tokens to cover the documented 4K image size. This yields a worst-case image-output reserve of about $0.1512 before the 25% safety margin and prompt input.
+- Video storyboard planning uses `AIVANTA_STRATEGY_MODEL` (default `gemini-3.8-flash`). Standard pricing is $0.75 input and $3.75 output per 1M tokens through December 31, 2026; it doubles to $1.50 / $7.50 on January 1, 2027. Update the model rate catalog before that date if this model remains in use.
+
+These are published Standard prices, not an assumption about the account's free/paid tier or negotiated discounts. Confirm the actual billing tier and any pricing changes before saving rates. The image model's output price is set to the image-token rate; the cost ledger intentionally errs on the safe side if the response combines image and text output tokens.
+
+Official references:
+- Gemini Developer API pricing: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini 3.1 Flash Image token counts by resolution: https://docs.cloud.google.com/gemini/platform/models/gemini/3-1-flash-image
+
+ElevenLabs video generation is not yet covered by the token-based ledger. Its cost varies by model, resolution, duration and account credit conversion, and the provider shows the charge before submission. Do not enter an invented per-token rate or claim the video-generation path is cost-guarded. It needs a separate provider-credit/USD pricing and reservation model before integration.
+
 ## Reconciliation
 
 Inspect current-period events:
