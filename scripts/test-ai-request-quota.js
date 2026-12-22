@@ -16,7 +16,7 @@ for (const [plan, allowance] of [["starter",100],["growth",400],["business",1200
 assert.match(limits, /async function reserveAiRequest/);
 assert.match(limits, /monthly_ai_requests/);
 assert.match(migration, /for update/);
-assert.match(migration.replace(/\\s+/g, " "), /on conflict\\s*\\(workspace_id,metric,reference_key\\) do nothing/i);
+assert.ok(migration.includes("on conflict(workspace_id,metric,reference_key) do nothing"), "reservation must be idempotent");
 assert.match(summary, /monthly_ai_requests/);
 assert.match(menu, /monthly_ai_requests/);
 
