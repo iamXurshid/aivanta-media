@@ -49,9 +49,13 @@ on:
       - "scripts/test-marketing-analytics.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/_shared/runtime-supabase-guard.js"
+      - "netlify/functions/status.js"
+      - "scripts/test-preview-runtime-isolation.js"
+      - "scripts/test-function-runtime-positive.js"
       - ".github/workflows/site-quality.yml"
   push:
-    branches: [main]
+    branches: [main, "security/preview-isolation-phase1"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -87,6 +91,10 @@ on:
       - "netlify/functions/marketing-*.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/_shared/runtime-supabase-guard.js"
+      - "netlify/functions/status.js"
+      - "scripts/test-preview-runtime-isolation.js"
+      - "scripts/test-function-runtime-positive.js"
       - ".github/workflows/site-quality.yml"
 jobs:
   syntax-and-contract:
@@ -148,6 +156,10 @@ jobs:
           node scripts/test-youtube-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
           node scripts/test-multi-platform-publishing.js
+      - name: Check Deploy Preview runtime isolation (offline, mocked fetch)
+        run: |
+          node scripts/test-preview-runtime-isolation.js
+          node scripts/test-function-runtime-positive.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js
