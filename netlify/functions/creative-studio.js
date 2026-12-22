@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage, releaseUsage } = require("./_shared/usage-limits");
+const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usage-limits");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
@@ -477,6 +477,7 @@ exports.handler=async event=>{
    return json(201,result);
   }
   if(action==="create_video_plan"){
+   await reserveAiRequest(client.workspace_id, "creative-video-plan:" + crypto.randomUUID());
    const result=await createVideoPlan(clientId,user.id,body,client.brand_profile||{});
    return json(201,result);
   }
