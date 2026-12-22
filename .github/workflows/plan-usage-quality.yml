@@ -29,6 +29,7 @@ on:
       - "billing.css"
       - "scripts/test-multi-provider-payments.js"
       - "scripts/test-payme-statement.js"
+      - "scripts/test-payment-callback-safety.js"
       - "scripts/test-admin-subscription-activation.js"
       - "site-menu.js"
       - "site-menu.css"
@@ -83,6 +84,8 @@ jobs:
         run: node scripts/test-multi-provider-payments.js
       - name: Run Payme statement pagination integration checks
         run: node scripts/test-payme-statement.js
+      - name: Run payment callback safety contract checks
+        run: node scripts/test-payment-callback-safety.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
       - name: Run billing demo page checks
