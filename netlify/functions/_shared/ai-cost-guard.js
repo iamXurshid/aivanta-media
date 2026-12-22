@@ -170,9 +170,15 @@ async function releaseConfirmedVideoCost(workspaceId, referenceKey) {
 }
 
 async function markAiCostUncertain(workspaceId, referenceKey, errorCode) {
-  return rpc("aivanta_mark_ai_cost_uncertain", {
+  const result = await rpc("aivanta_mark_ai_cost_uncertain", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey, p_error_code: errorCode
   });
+  if (!result?.ok) {
+    const error = new Error("The provider outcome could not be marked uncertain; keep the reservation held and reconcile before retrying.");
+    error.code = "AI_COST_UNCERTAIN_MARK_FAILED";
+    throw error;
+  }
+  return result;
 }
 
 function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
