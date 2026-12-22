@@ -1,0 +1,80 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+
+const helperPath = "../netlify/functions/_shared/credential-crypto";
+
+function key() {
+  return crypto.randomBytes(32).toString("base64");
+}
+function withKeys(current, previous, fn) {
+  const oldCurrent = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+  const oldPrevious = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+  if (current == null) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+  else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = current;
+  if (previous == null) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+  else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS = previous;
+  try { return fn(); }
+  finally {
+    if (oldCurrent == null) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+    else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = oldCurrent;
+    if (oldPrevious == null) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+    else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS = oldPrevious;
+  }
+}
+
+test("round-trips v1 credentials with the active key", () => {
+  const active = key();
+  withKeys(active, null, () => {
+    const cryptoHelper = require(helperPath);
+    const envelope = cryptoHelper.encryptCredentialBundle({ access_token: "test-access", scope: ["publish"] });
+    assert.equal(cryptoHelper.decryptCredentialBundle(envelope).access_token, "test-access");
+    assert.equal(cryptoHelper.decryptCredentialBundleWithKey(envelope).keyIndex, 0);
+  });
+});
+
+test("dual-key rotation reads legacy ciphertext and writes only with the new primary key", () => {
+  const oldKey = key();
+  const newKey = key();
+  let oldEnvelope;
+  withKeys(oldKey, null, () => {
+    const cryptoHelper = require(helperPath);
+    oldEnvelope = cryptoHelper.encryptCredentialBundle({ refresh_token: "legacy-refresh" });
+  });
+  withKeys(newKey, oldKey, () => {
+    const cryptoHelper = require(helperPath);
+    const decoded = cryptoHelper.decryptCredentialBundleWithKey(oldEnvelope);
+    assert.equal(decoded.value.refresh_token, "legacy-refresh");
+    assert.equal(decoded.keyIndex, 1);
+    const rewritten = cryptoHelper.encryptCredentialBundle(decoded.value);
+    assert.equal(cryptoHelper.decryptCredentialBundleWithKey(rewritten).keyIndex, 0);
+    assert.equal(cryptoHelper.decryptCredentialBundle(rewritten).refresh_token, "legacy-refresh");
+  });
+});
+
+test("rejects malformed keys, unsupported envelopes, and tampered ciphertext", () => {
+  withKeys("not-a-valid-key", null, () => {
+    const cryptoHelper = require(helperPath);
+    assert.throws(() => cryptoHelper.encryptCredentialBundle({ access_token: "x" }), /configuration is invalid/);
+  });
+  withKeys(null, null, () => {
+    const cryptoHelper = require(helperPath);
+    assert.throws(() => cryptoHelper.decryptCredentialBundle("v2.a.b.c"), /Unsupported credential envelope/);
+  });
+  const active = key();
+  withKeys(active, null, () => {
+    const cryptoHelper = require(helperPath);
+    const envelope = cryptoHelper.encryptCredentialBundle({ access_token: "tamper-test" });
+    const parts = envelope.split(".");
+    parts[3] = Buffer.from("tampered").toString("base64");
+    assert.throws(() => cryptoHelper.decryptCredentialBundle(parts.join(".")), /could not be decrypted/);
+  });
+});
+
+test("requires an active primary key for new encryption even when previous key exists", () => {
+  withKeys(null, key(), () => {
+    const cryptoHelper = require(helperPath);
+    assert.throws(() => cryptoHelper.encryptCredentialBundle({ access_token: "x" }), /not configured/);
+  });
+});
