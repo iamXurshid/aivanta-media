@@ -1,0 +1,15 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const migration = fs.readFileSync("supabase/migrations/202612220005_atomic_brand_quota.sql", "utf8");
+const manager = fs.readFileSync("netlify/functions/social-account-manager.js", "utf8");
+const creative = fs.readFileSync("netlify/functions/creative-studio.js", "utf8");
+assert.match(migration, /aivanta_create_workspace_client/);
+assert.match(migration, /for update/i);
+assert.match(migration, /when 'starter' then 1 when 'growth' then 3 when 'business' then 10/);
+assert.match(migration, /grant execute on function public\.aivanta_create_workspace_client[\s\S]*to service_role/i);
+assert.match(manager, /rpc\/aivanta_create_workspace_client/);
+assert.match(manager, /brand limit has been reached/i);
+assert.match(creative, /reserveUsage\(workspaceId,"monthly_videos",1,idempotencyKey\)/);
+assert.doesNotMatch(creative, /video-batch:"\+crypto\.randomUUID\(\)/);
+console.log("Plan usage enforcement static tests: 8/8 passed.");
