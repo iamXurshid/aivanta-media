@@ -53,7 +53,9 @@ exports.handler=async event=>{
         await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click&status=eq.pending",{
           method:"PATCH",body:JSON.stringify({status:"failed",updated_at:new Date().toISOString()}),prefer:"return=minimal"
         });
-        await rest("aivanta_payment_provider_transactions?provider=eq.click&provider_transaction_id=eq."+encodeURIComponent(String(p.click_trans_id)),{
+        // A late negative callback must never downgrade a prepared-and-performed transaction.
+        await rest("aivanta_payment_provider_transactions?provider=eq.click&provider_transaction_id=eq."+
+          encodeURIComponent(String(p.click_trans_id))+"&state=eq.1",{
           method:"PATCH",body:JSON.stringify({state:-1,reason:Number(p.error)||1,cancel_time:Date.now(),updated_at:new Date().toISOString()}),prefer:"return=minimal"
         });
         return json(200,reply(p,-9,"Transaction cancelled",Number(p.merchant_prepare_id)));
