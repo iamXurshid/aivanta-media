@@ -1,6 +1,8 @@
 "use strict";
 
+import { createRequire } from "node:module";
 import { assertProductionSupabaseUrl } from "../automation/production-supabase-origin.mjs";
+const require = createRequire(import.meta.url);
 const { decryptCredentialBundleWithKey, encryptCredentialBundle } = require("../netlify/functions/_shared/credential-crypto");
 
 const PAGE_SIZE = 500;
