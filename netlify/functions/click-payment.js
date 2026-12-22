@@ -38,12 +38,26 @@ exports.handler=async event=>{
       if(order.status==="paid")return json(200,reply(p,-4,"Already paid"));
       if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json(200,reply(p,-9,"Transaction cancelled"));
       const received=Math.round(Number(p.amount)*100);
-      if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs")
-        return json(200,reply(p,-2,"Incorrect parameter amount"));
-      return json(200,reply(p,0,"Success",Number(order.click_prepare_id)));
+      if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs"){
+        console.error("CLICK charged amount mismatch; manual reconciliation required:",p.merchant_trans_id);
+        await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click",{
+          method:"PATCH",body:JSON.stringify({metadata:{reconciliation_required:true,provider_callback_error:"amount_mismatch"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
+        });
+        return json(200,reply(p,0,"Success",undefined,Number(order.click_prepare_id)));
+      }
+      const prepared=await rest("rpc/aivanta_click_prepare_transaction",{
+        method:"POST",body:JSON.stringify({p_click_transaction_id:String(p.click_trans_id),
+          p_order_code:order.order_code,p_amount_minor:received,p_provider_created_at:Date.now()})
+      });
+      const prep=Array.isArray(prepared)?prepared[0]:prepared;
+      if(!prep?.ok)return json(200,reply(p,prep?.reason==="order_not_found"?-5:-8,"Error in request from click"));
+      return json(200,reply(p,0,"Success",Number(prep.prepare_id)));
     }
     if(action===1){
       if(Number(p.error)<0){
+        await rest("aivanta_payment_provider_transactions?provider=eq.click&provider_transaction_id=eq."+encodeURIComponent(String(p.click_trans_id)),{
+          method:"PATCH",body:JSON.stringify({state:-1,reason:Number(p.error)||1,cancel_time:Date.now(),updated_at:new Date().toISOString()}),prefer:"return=minimal"
+        });
         await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click&status=eq.pending",{
           method:"PATCH",body:JSON.stringify({status:"failed",updated_at:new Date().toISOString()}),prefer:"return=minimal"
         });
