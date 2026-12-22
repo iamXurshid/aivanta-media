@@ -32,13 +32,6 @@ async function request(path, options = {}) {
   return response.json().catch(() => null);
 }
 
-function planToken(value) {
-  if (!value) return null;
-  const decoded = decryptTokenValueWithKey(value);
-  if (!decoded.legacyPlaintext && decoded.keyIndex === 0) return null;
-  return encryptTokenValue(decoded.value);
-}
-
 async function main() {
   assertProductionSupabaseUrl("social platform token encryption");
   // Validate primary encryption key before reading credentials.
