@@ -3,6 +3,7 @@ const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usag
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
+const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,reserveAiCost,settleAiCost,releaseAiCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
 const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
 const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
@@ -30,10 +31,48 @@ async function gemini(model,parts,generationConfig={},timeout=120000){
    // Quota / rate-limit errors get a clear, non-technical message and HTTP 429 so the UI can show it.
    const quota=r.status===429||p.error?.status==="RESOURCE_EXHAUSTED"||/quota|rate limit|resource[_ ]exhausted/i.test(String(p.error?.message||""));
    if(quota)throw Object.assign(new Error("The AI image provider quota is exhausted or rate-limited, so nothing was generated. Existing assets are not affected. Try again after the provider quota resets, or ask the AIVANTA operator to check the Gemini API quota."),{status:429,code:"provider_quota_exhausted"});
-   throw Object.assign(new Error(p.error?.message||"AI provider request failed."),{status:502});
+   throw Object.assign(new Error(p.error?.message||"AI provider request failed."),{status:r.status,providerRejected:r.status>=400&&r.status<500});
   }
   return p;
- }finally{clearTimeout(timer)}
+ }catch(error){error.providerRequestStarted=true;throw error;}finally{clearTimeout(timer)}
+}
+function geminiUsage(payload){
+ const usage=payload?.usageMetadata||payload?.usage_metadata;
+ const input=Number(usage?.promptTokenCount??usage?.prompt_token_count);
+ const output=Number(usage?.candidatesTokenCount??usage?.candidates_token_count);
+ const thoughts=Number(usage?.thoughtsTokenCount??usage?.thoughts_token_count??0);
+ if(!Number.isSafeInteger(input)||input<0||!Number.isSafeInteger(output)||output<0||!Number.isSafeInteger(thoughts)||thoughts<0){
+  throw Object.assign(new Error("Gemini did not return complete billable token usage. The reservation will be held for reconciliation."),{code:"AI_USAGE_METADATA_MISSING"});
+ }
+ return {inputTokens:input,outputTokens:output+thoughts};
+}
+async function runGeminiWithCost(workspaceId,referenceKey,model,parts,generationConfig={},timeout=120000){
+ const rate=await getAiProviderRate("gemini",model);
+ const serialized=JSON.stringify(parts||[]);
+ const inputEstimate=Math.ceil(serialized.length/2);
+ const outputCap=Math.max(1,Math.min(8192,Number(rate.max_output_tokens||2048)));
+ const estimate=estimateAiCostUsd(inputEstimate,outputCap,rate);
+ await reserveAiCost(workspaceId,referenceKey,estimate,"gemini",model);
+ let payload;
+ try{
+  payload=await gemini(model,parts,generationConfig,timeout);
+ }catch(error){
+  try{
+   if(error.providerRejected||(error.status>=400&&error.status<500))await releaseAiCost(workspaceId,referenceKey,"GEMINI_REJECTED_"+(error.status||"4XX"));
+   else await markAiCostUncertain(workspaceId,referenceKey,"GEMINI_OUTCOME_UNKNOWN");
+  }catch(reconcileError){console.error("Creative Studio cost outcome reconciliation failed:",reconcileError.message);}
+  throw error;
+ }
+ try{
+  const usage=geminiUsage(payload);
+  const actual=actualAiCostUsd(usage.inputTokens,usage.outputTokens,rate);
+  await settleAiCost(workspaceId,referenceKey,actual,usage.inputTokens,usage.outputTokens);
+ }catch(error){
+  try{await markAiCostUncertain(workspaceId,referenceKey,error.code||"GEMINI_USAGE_RECONCILIATION_FAILED");}
+  catch(reconcileError){console.error("Creative Studio uncertain cost mark failed:",reconcileError.message);}
+  throw error;
+ }
+ return payload;
 }
 async function signedUrl(path){
  const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/"+BUCKET+"/"+path,{
@@ -43,13 +82,13 @@ async function signedUrl(path){
  const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.message||"Could not create a private media link.");
  return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
 }
-async function saveImage(clientId,userId,prompt,title,assetType,aspectRatio="1:1"){
+async function saveImage(clientId,userId,workspaceId,prompt,title,assetType,aspectRatio="1:1"){
  const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:"gemini",metadata:{generation_model:IMAGE_MODEL,aspect_ratio:aspectRatio}})});
  const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the creative asset record.");
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"image_generation",status:"running",provider:"gemini",model:IMAGE_MODEL,request:{prompt,title,asset_type:assetType,aspect_ratio:aspectRatio},created_by:userId,started_at:new Date().toISOString()})});
  const job=jobs?.[0];
  try{
-  const payload=await gemini(IMAGE_MODEL,[{text:prompt+"\nTarget aspect ratio: "+aspectRatio}],{responseModalities:["IMAGE","TEXT"],imageConfig:{aspectRatio}},180000);
+  const payload=await runGeminiWithCost(workspaceId,"creative-image:"+job.id,IMAGE_MODEL,[{text:prompt+"\nTarget aspect ratio: "+aspectRatio}],{responseModalities:["IMAGE","TEXT"],imageConfig:{aspectRatio}},180000);
   const parts=payload.candidates?.[0]?.content?.parts||[];
   const imagePart=parts.find(x=>x.inlineData?.data||x.inline_data?.data);
   if(!imagePart)throw new Error("The image model returned no image. Check model availability and try again.");
@@ -75,7 +114,7 @@ async function saveImage(clientId,userId,prompt,title,assetType,aspectRatio="1:1
   throw error;
  }
 }
-async function createVideoPlan(clientId,userId,body,profile){
+async function createVideoPlan(clientId,userId,workspaceId,body,profile){
  const title=clean(body.title,160)||"Untitled video";
  const duration=Math.max(1,Math.min(60,Number(body.duration_minutes)||1));
  const format=clean(body.format,60)||"YouTube long-form";
@@ -88,7 +127,7 @@ async function createVideoPlan(clientId,userId,body,profile){
  try{
   const contentLanguage=clean(profile?.language,80)||"Uzbek";
   const prompt="Create a compact production storyboard, not a finished video. Return JSON only with keys title, logline, audience, objective, format, total_duration_seconds, script_outline (5-20 sections with title, duration_seconds, narration, on_screen_text), scenes (5-20 narrative scenes with scene_number, duration_seconds, visual_description, image_or_video_prompt, voiceover, sound_design, transition), production_notes, editing_checklist. The section and narrative-scene durations must each total "+(duration*60)+" seconds. Do NOT create hundreds of shots. Each narrative scene is a story beat; AIVANTA expands it into exact 4/8-second provider clips. Write all human-readable storyboard text in "+contentLanguage+" while keeping JSON keys in English. Brand profile: "+JSON.stringify(profile||{})+". Format: "+format+". Video title: "+title+". Brief: "+brief;
-  const p=await gemini(MODEL,[{text:prompt}],{temperature:.45,responseMimeType:"application/json"});
+  const p=await runGeminiWithCost(workspaceId,"creative-video-plan:"+job.id,MODEL,[{text:prompt}],{temperature:.45,responseMimeType:"application/json"});
   const raw=(p.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
   const plan=JSON.parse(raw);
   if(!Array.isArray(plan.scenes)||!plan.scenes.length||!Array.isArray(plan.script_outline))throw new Error("AI returned an incomplete video plan.");
@@ -484,7 +523,7 @@ exports.handler=async event=>{
    await reserveUsage(client.workspace_id,"monthly_images",1,imageUsageKey);
    let result;
    try{
-    result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
+    result=await saveImage(clientId,user.id,client.workspace_id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    }catch(error){
     try{await releaseUsage(client.workspace_id,"monthly_images",imageUsageKey);}
     catch(releaseError){console.error("Could not release failed image quota reservation:",releaseError.message);}
@@ -496,7 +535,7 @@ exports.handler=async event=>{
    if(!clean(body.brief,5000))return json(400,{error:"Add a video brief first."});
    if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
    await reserveAiRequest(client.workspace_id, "creative-video-plan:" + crypto.randomUUID());
-   const result=await createVideoPlan(clientId,user.id,body,client.brand_profile||{});
+   const result=await createVideoPlan(clientId,user.id,client.workspace_id,body,client.brand_profile||{});
    return json(201,result);
   }
   return json(400,{error:"Unsupported creative action."});
