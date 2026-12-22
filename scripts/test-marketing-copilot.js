@@ -24,6 +24,7 @@ global.fetch = async (input, options = {}) => {
       missing_information: ["Audience performance analytics"], next_7_days: ["Review failed delivery", "Prepare a reel", "Check the calendar"]
     }) }] } }] }), { status: 200 });
   }
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage")) return new Response(JSON.stringify({ ok: true }), { status: 200 });
   if (url.includes("/rest/v1/audit_events")) return new Response("[]", { status: 201 });
   throw new Error("Unexpected request: " + url);
 };
