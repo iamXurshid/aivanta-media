@@ -9,18 +9,39 @@
     return new Intl.NumberFormat(currency === "uzs" ? "uz-UZ" : "en-US", {style:"currency",currency:String(currency).toUpperCase(),maximumFractionDigits:currency === "uzs" ? 0 : 2}).format(Number(minor) / 100);
   }
   function date(value) { return value ? new Date(value).toLocaleString() : "—"; }
-  function authHeaders() { return {Authorization:"Bearer " + session.access_token}; }
+  function authHeaders(json = false) {
+    return {Authorization:"Bearer " + session.access_token, ...(json ? {"Content-Type":"application/json"} : {})};
+  }
+  function renderIncidents(incidents) {
+    const body = $("ba-incidents");
+    body.replaceChildren();
+    for (const incident of incidents || []) {
+      const tr = document.createElement("tr");
+      const evidence = JSON.stringify(incident.evidence || {});
+      tr.innerHTML =
+        '<td><strong>' + escapeHtml(incident.order_code) + '</strong><div class="ba-detail">' + escapeHtml(incident.provider) + '</div><div class="ba-detail">' + escapeHtml(incident.workspace_id) + '</div></td>' +
+        '<td><strong>' + escapeHtml(incident.issue_code.replaceAll("_", " ")) + '</strong><div class="ba-detail">' + escapeHtml(incident.summary) + '</div></td>' +
+        '<td><span class="ba-pill ' + (incident.severity === "critical" ? "review" : "") + '">' + escapeHtml(incident.severity) + '</span></td>' +
+        '<td><span class="ba-pill">' + escapeHtml(incident.status) + '</span></td>' +
+        '<td>' + escapeHtml(date(incident.first_seen_at)) + '<div class="ba-detail">Last seen: ' + escapeHtml(date(incident.last_seen_at)) + '</div></td>' +
+        '<td><code>' + escapeHtml(evidence) + '</code></td>';
+      body.appendChild(tr);
+    }
+    if (!incidents?.length) body.innerHTML = '<tr><td colspan="6" class="ba-empty">No persisted findings. Run a scan to check recent orders.</td></tr>';
+    $("ba-incident-count").textContent = (incidents || []).filter(item => item.status !== "resolved").length + " open / acknowledged findings · " + (incidents || []).length + " shown";
+  }
   async function load() {
     message("ba-message", "Loading verified payment records…");
     const params = new URLSearchParams();
     for (const [key, id] of [["provider","ba-provider"],["status","ba-status"],["from","ba-from"],["to","ba-to"],["q","ba-search"]]) {
-      const value = $(id).value.trim(); if (value) params.set(key, key === "from" ? value + "T00:00:00.000Z" : key === "to" ? value + "T23:59:59.999Z" : value);
+      const value = $(id).value.trim();
+      if (value) params.set(key, key === "from" ? value + "T00:00:00.000Z" : key === "to" ? value + "T23:59:59.999Z" : value);
     }
     const response = await fetch("/.netlify/functions/admin-billing-reconciliation?" + params.toString(), {headers:authHeaders()});
     const data = await response.json().catch(() => ({}));
     if (response.status === 403) throw new Error("This account is not listed as an AIVANTA administrator.");
     if (!response.ok) throw new Error(data.error || "Could not load billing records.");
-    for (const key of ["pending","paid","failed","expired","needs_attention"]) $(key === "needs_attention" ? "ba-review" : "ba-" + key).textContent = data.summary?.[key] ?? 0;
+    for (const key of ["pending","paid","failed","expired","needs_attention"]) $("ba-" + (key === "needs_attention" ? "review" : key)).textContent = data.summary?.[key] ?? 0;
     const body = $("ba-orders");
     body.replaceChildren();
     for (const order of data.orders || []) {
@@ -42,7 +63,29 @@
     if (!data.orders?.length) body.innerHTML = '<tr><td colspan="7" class="ba-empty">No payment orders match these filters.</td></tr>';
     $("ba-count").textContent = (data.count || 0) + " orders returned" + (data.truncated ? " · showing latest 100" : "");
     $("ba-generated").textContent = "Updated " + date(data.generated_at);
-    message("ba-message", "Records loaded. This dashboard is read-only; it never marks a payment as paid or issues a refund.");
+    renderIncidents(data.incidents || []);
+    message("ba-message", "Records loaded. Reconciliation findings are review tasks only; payment state is never changed by this dashboard.");
+  }
+  async function runScan() {
+    const button = $("ba-scan");
+    button.disabled = true;
+    button.textContent = "Scanning…";
+    message("ba-message", "Comparing recent AIVANTA orders with provider transaction and billing-event records…");
+    try {
+      const response = await fetch("/.netlify/functions/admin-billing-reconciliation", {
+        method:"POST", headers:authHeaders(true), body:JSON.stringify({action:"scan"})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Reconciliation scan failed.");
+      const scan = data.scan || {};
+      await load();
+      message("ba-message", "Scan complete: " + scan.scanned_orders + " orders checked, " + scan.findings + " findings detected. No payment or subscription state was changed.");
+    } catch (error) {
+      message("ba-message", error.message || "Reconciliation scan failed.", true);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Run reconciliation scan";
+    }
   }
   async function showSession() {
     const {data,error} = await db.auth.getSession();
@@ -65,5 +108,6 @@
   $("ba-logout").addEventListener("click", async () => { await db.auth.signOut(); session = null; await showSession(); });
   $("ba-filters").addEventListener("submit", async event => { event.preventDefault(); try { await load(); } catch (error) { message("ba-message", error.message, true); } });
   $("ba-refresh").addEventListener("click", async () => { try { await load(); } catch (error) { message("ba-message", error.message, true); } });
+  $("ba-scan").addEventListener("click", runScan);
   showSession().catch(error => message("ba-login-msg", error.message || "Billing dashboard could not start.", true));
 })();
