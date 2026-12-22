@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
 const PERIODS = new Set([7, 28, 90]);
 const ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -51,7 +52,7 @@ async function refreshAccessToken(row) {
   }
   const expiresAt = new Date(Date.now() + (Number(data.expires_in) || 3600) * 1000).toISOString();
   await rest("video_platform_tokens?platform=eq.youtube", {
-    method: "PATCH", body: JSON.stringify({ access_token: data.access_token, expires_at: expiresAt, updated_at: new Date().toISOString() }),
+    method: "PATCH", body: JSON.stringify({ access_token: encryptTokenValue(data.access_token), expires_at: expiresAt, updated_at: new Date().toISOString() }),
     prefer: "return=minimal"
   });
   return { ...row, access_token: data.access_token, expires_at: expiresAt };
@@ -82,6 +83,7 @@ exports.handler = async event => {
     const rows = await rest("video_platform_tokens?platform=eq.youtube&select=access_token,refresh_token,expires_at,channel_id,channel_title,channel_url,connected_by&limit=1");
     let row = rows?.[0];
     if (!row) return json(404, { connected: false, error: "Connect a YouTube channel first." });
+    row = { ...row, access_token: decryptTokenValue(row.access_token), refresh_token: decryptTokenValue(row.refresh_token) };
     const expiry = row.expires_at ? new Date(row.expires_at).getTime() : 0;
     if (!row.access_token || !expiry || expiry <= Date.now() + 120000) {
       if (!row.refresh_token || !process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET)
