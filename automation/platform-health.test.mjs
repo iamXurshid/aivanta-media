@@ -24,6 +24,13 @@ test("treats provider app configuration separately from per-user account tokens"
   assert.doesNotMatch(JSON.stringify(missing), /private-value|secret/);
 });
 
+test("accepts the shared Meta secret fallback for Instagram Login", () => {
+  const result = oauthAppStatus({ META_INSTAGRAM_APP_ID: "ig-id", META_APP_SECRET: "meta-secret" }, "Instagram", ["META_INSTAGRAM_APP_ID"], {
+    anyOf: ["META_INSTAGRAM_APP_SECRET", "META_APP_SECRET"],
+  });
+  assert.equal(result.status, "app_configured");
+});
+
 test("renders account-scoped OAuth explanation and publishing limitation", () => {
   const report = renderReport([{ name: "YouTube OAuth app configuration", status: "app_configured", detail: "Developer app credentials are present." }], new Date("2026-12-16T00:00:00Z"));
   assert.match(report, /AIVANTA Integration Diagnostics/);
