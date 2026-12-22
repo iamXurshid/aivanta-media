@@ -14,6 +14,7 @@ on:
       - "netlify/functions/_shared/credential-crypto.js"
       - "netlify/functions/_shared/token-value-crypto.js"
       - "automation/social-publish.mjs"
+      - "automation/x-news-publisher.mjs"
       - "automation/token-cache-crypto.test.mjs"
       - "scripts/encrypt-social-platform-tokens.mjs"
       - "netlify/functions/_shared/aivanta.js"
@@ -67,6 +68,7 @@ on:
       - "netlify/functions/youtube-*.js"
       - "netlify/functions/_shared/token-value-crypto.js"
       - "automation/social-publish.mjs"
+      - "automation/x-news-publisher.mjs"
       - "automation/token-cache-crypto.test.mjs"
       - "scripts/encrypt-social-platform-tokens.mjs"
       - "scripts/test-credential-crypto.js"
@@ -135,6 +137,7 @@ jobs:
           node --check netlify/functions/_shared/token-value-crypto.js
           node --check scripts/encrypt-social-platform-tokens.mjs
           node --check automation/social-publish.mjs
+          node --check automation/x-news-publisher.mjs
           node automation/token-cache-crypto.test.mjs
           node --check netlify/functions/_shared/oauth-token-refresh.js
           node --check scripts/rotate-social-token-encryption-key.mjs
