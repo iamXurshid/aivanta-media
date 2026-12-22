@@ -1,0 +1,86 @@
+"use strict";
+const { rest } = require("./aivanta");
+
+function estimateAiCostUsd(inputTokens, maxOutputTokens, rates = {}) {
+  const inputRate = Number(rates.input_cost_per_1m_usd);
+  const outputRate = Number(rates.output_cost_per_1m_usd);
+  const input = Number(inputTokens);
+  const output = Number(maxOutputTokens);
+  if (![inputRate, outputRate, input, output].every(Number.isFinite) ||
+      inputRate <= 0 || outputRate <= 0 || input < 0 || output < 1) {
+    const error = new Error("AI provider pricing and max output tokens must be configured before generation.");
+    error.status = 503;
+    error.code = "AI_COST_RATES_NOT_CONFIGURED";
+    throw error;
+  }
+  // Reserve the full configured output ceiling plus a 25% safety margin.
+  const estimate = (input * inputRate + output * outputRate) / 1000000;
+  return Math.max(0.000001, Math.ceil(estimate * 1.25 * 100000000) / 100000000);
+}
+
+async function rpc(name, body) {
+  const result = await rest("rpc/" + name, { method: "POST", body: JSON.stringify(body) });
+  return Array.isArray(result) ? result[0] : result;
+}
+
+async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model) {
+  const result = await rpc("aivanta_reserve_ai_cost", {
+    p_workspace_id: workspaceId, p_reference_key: referenceKey,
+    p_provider: provider, p_model: model, p_estimated_usd: estimatedUsd
+  });
+  if (!result || result.ok !== true) {
+    const reason = result?.reason || "cost_reservation_failed";
+    const error = new Error(reason === "cost_budget_exceeded"
+      ? "This workspace has reached its monthly AI provider cost budget."
+      : reason === "budget_not_configured"
+        ? "AI generation is temporarily unavailable until an administrator configures this workspace's monthly AI cost budget."
+        : "Could not reserve AI provider cost. Generation was blocked for safety.");
+    error.status = reason === "cost_budget_exceeded" ? 429 : 503;
+    error.code = reason.toUpperCase();
+    error.details = result || null;
+    throw error;
+  }
+  return result;
+}
+
+async function settleAiCost(workspaceId, referenceKey, actualUsd, inputTokens, outputTokens) {
+  const result = await rpc("aivanta_settle_ai_cost", {
+    p_workspace_id: workspaceId, p_reference_key: referenceKey,
+    p_actual_usd: actualUsd, p_input_tokens: inputTokens, p_output_tokens: outputTokens
+  });
+  if (!result?.ok) {
+    const error = new Error("Provider usage was returned, but cost settlement failed; the reservation remains held for reconciliation.");
+    error.code = "AI_COST_SETTLEMENT_FAILED";
+    throw error;
+  }
+  return result;
+}
+
+async function releaseAiCost(workspaceId, referenceKey, errorCode) {
+  return rpc("aivanta_release_ai_cost", {
+    p_workspace_id: workspaceId, p_reference_key: referenceKey, p_error_code: errorCode
+  });
+}
+
+async function markAiCostUncertain(workspaceId, referenceKey, errorCode) {
+  return rpc("aivanta_mark_ai_cost_uncertain", {
+    p_workspace_id: workspaceId, p_reference_key: referenceKey, p_error_code: errorCode
+  });
+}
+
+function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
+  const inputRate = Number(rates.input_cost_per_1m_usd);
+  const outputRate = Number(rates.output_cost_per_1m_usd);
+  if (![inputRate, outputRate, inputTokens, outputTokens].every(Number.isFinite) ||
+      inputRate <= 0 || outputRate <= 0 || inputTokens < 0 || outputTokens < 0) {
+    const error = new Error("Actual AI usage cannot be priced with the configured provider rates.");
+    error.code = "AI_COST_RATES_NOT_CONFIGURED";
+    throw error;
+  }
+  return (inputTokens * inputRate + outputTokens * outputRate) / 1000000;
+}
+
+module.exports = {
+  estimateAiCostUsd, actualAiCostUsd, reserveAiCost, settleAiCost,
+  releaseAiCost, markAiCostUncertain
+};
