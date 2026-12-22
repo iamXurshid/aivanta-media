@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
+const crypto=require("node:crypto");
 const {json,rest,audit}=require("./_shared/aivanta");
 const {encryptCredentialBundle}=require("./_shared/credential-crypto");
 function redirect(s){const site=resolveOAuthSiteOrigin();if(!site.ok)return json(503,{error:"Social account connection is not available on this site.",code:site.code});const u=new URL("/marketing-connections.html",site.origin);u.searchParams.set("social",s);return{statusCode:302,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"},body:""}}
