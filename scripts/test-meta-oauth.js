@@ -38,7 +38,7 @@ assert.match(callback, /grant_type=ig_exchange_token|ig_exchange_token/);
 assert.match(callback, /fb_exchange_token/);
 assert.match(callback, /me\/accounts/);
 assert.match(callback, /instagram_business_account/);
-assert.match(callback, /aes-256-gcm/);
+assert.match(cryptoHelper, /aes-256-gcm/);
 assert.match(callback, /access_token_ciphertext/);
 assert.match(callback, /Cache-Control.*no-store/);
 assert.match(callback, /Referrer-Policy.*no-referrer/);
