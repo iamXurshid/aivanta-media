@@ -80,3 +80,38 @@ Do not manually release an uncertain event based only on a timeout or missing re
 - There is no workspace budget/rate administration UI yet.
 - Automated concurrent-reservation and migration tests against an isolated Supabase database are still required.
 - This change does not enable live payments and does not alter production data.
+
+
+## ElevenLabs video credit-to-USD guard
+
+Creative Studio video-scene submissions use ElevenLabs Image & Video credits, not Gemini tokens. The API create/status response does not provide a definitive billed credit amount. The guard therefore requires an exact administrator-configured rate tuple and keeps accepted or ambiguous submissions as `uncertain` until provider billing is checked.
+
+1. Confirm the actual ElevenLabs workspace plan and credit conversion (subscription allowance, PAYG, or enterprise terms).
+2. In the ElevenLabs UI, use the generation settings to view the displayed credit charge for the exact model, resolution, duration and audio setting.
+3. Convert that displayed credit amount to a conservative USD estimate using the actual workspace's effective credit value. Do not use another plan's list-price ratio or infer video credit prices from TTS.
+4. Configure the exact tuple in `public.elevenlabs_video_cost_rates`. Example only — replace every placeholder with values verified for your account:
+
+```sql
+insert into public.elevenlabs_video_cost_rates
+  (model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled)
+values
+  ('<EXACT_MODEL_ID>','720p',8,true,<VERIFIED_CONSERVATIVE_USD>,
+   '<PLAN_AND_CREDIT_CONVERSION_USED>','<OPTIONAL_PROVIDER_PRICING_REFERENCE>',true)
+on conflict (model,resolution,duration_secs,generate_audio) do update set
+  estimated_usd=excluded.estimated_usd,
+  billing_basis=excluded.billing_basis,
+  source_reference=excluded.source_reference,
+  enabled=excluded.enabled,
+  updated_at=now();
+```
+
+5. Configure each supported duration separately. No wildcard or fallback rate is used. Missing exact tuples block the provider request.
+6. After a provider submission is accepted, its estimate remains committed as uncertain. A provider-confirmed terminal failure releases it because ElevenLabs documents that failed generations are not charged. A completed generation stays uncertain until an administrator verifies the actual charge and reconciles the event in the AI cost management API using action `settle_video_event` and reference key `creative-video-scene:<job-id>`.
+7. Never reconcile from the estimate alone. Use the actual billed amount from the provider account.
+
+The final montage step uses local FFmpeg and does not make a paid ElevenLabs generation request. The cost guard in this phase covers ElevenLabs scene generation only; it does not meter external compute infrastructure or other future provider integrations.
+
+Official provider references:
+- Image & Video API lifecycle and credit pricing: https://elevenlabs.io/docs/eleven-api/guides/cookbooks/image-and-video
+- Image & Video plan / account pricing: https://elevenlabs.io/pricing
+- API availability and plan requirements: https://elevenlabs.io/docs/overview/capabilities/image-video
