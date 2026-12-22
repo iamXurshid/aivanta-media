@@ -47,12 +47,8 @@ exports.handler = async event => {
     const clientId = clean(body.client_id, 80);
     const client = await getClient(clientId, user.id);
     if (!client) return json(404, { error: "Client not found or you do not have editor access." });
-    await reserveAiRequest(client.workspace_id, "marketing-content:" + require("node:crypto").randomUUID());
     const contentType = clean(body.content_type || "post", 20);
     if (!CONTENT_TYPES.has(contentType)) return json(400, { error: "Unsupported content type." });
-    if (contentType === "story") {
-      await reserveUsage(client.workspace_id, "monthly_stories", 1, "story:" + require("node:crypto").randomUUID());
-    }
 
     const accountIds = Array.isArray(body.account_ids) ? [...new Set(body.account_ids.map(x => clean(x, 80)))].slice(0, 10) : [];
     let platforms = [];
@@ -118,6 +114,9 @@ exports.handler = async event => {
       "Selected 30-day calendar entry:", calendarItem ? JSON.stringify(calendarItem) : "No calendar day selected.",
       "Additional user direction:", brief || "Choose a useful topic consistent with the strategy and campaign."
     ].join("\n\n");
+
+    await reserveAiRequest(client.workspace_id, "marketing-content:" + require("node:crypto").randomUUID());
+    if (contentType === "story") await reserveUsage(client.workspace_id, "monthly_stories", 1, "story:" + require("node:crypto").randomUUID());
 
     let draft = null, usedModel = null, lastError = "AI provider temporarily unavailable.", lastStatus = 503;
     for (const model of MODELS) {
