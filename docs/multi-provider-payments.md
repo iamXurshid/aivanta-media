@@ -82,7 +82,16 @@ Stripe availability caveat:
 - This is a normalized CSV ingestion workflow, not a direct API connection to merchant dashboards. Export the statement from the provider and map its columns to the required schema before upload.
 - Imported rows are evidence only. They never mark an order paid, activate a subscription, cancel an order or issue a refund.
 
-### Read-only Click Merchant payment status sync\n\n- The billing admin **Sync Click** action checks up to 50 most recent Click provider transactions already recorded by AIVANTA. It uses the Click Merchant API `GET /payment/status/{service_id}/{payment_id}` lookup.\n- Requires `CLICK_MERCHANT_USER_ID`, `CLICK_SERVICE_ID` and `CLICK_SECRET_KEY` on the server. The request uses the Click Merchant API `Auth` header: `user_id:sha1(unix_timestamp + secret_key):unix_timestamp`. The user ID is not the same as `CLICK_MERCHANT_ID`.\n- Payment IDs are taken only from existing AIVANTA Click provider transaction records; no arbitrary IDs are accepted from the browser.\n- Responses are checked against the stored payment ID, order reference when returned, amount and UZS currency, then saved to the private statement ledger as evidence. Repeated syncs update the same transaction row.\n- API errors are reported per transaction. This is a per-payment status lookup, not a full Click merchant statement export.\n- The action is read-only: it does not mark an AIVANTA order paid, activate a subscription, reverse a payment or issue a refund. Verified Click callbacks remain the activation path.\n\n### Read-only Stripe Checkout status sync
+### Read-only Click Merchant payment status sync
+
+- The billing admin **Sync Click** action checks up to 50 most recent Click provider transactions already recorded by AIVANTA. It uses the Click Merchant API `GET /payment/status/{service_id}/{payment_id}` lookup.
+- Requires `CLICK_MERCHANT_USER_ID`, `CLICK_SERVICE_ID` and `CLICK_SECRET_KEY` on the server. The request uses the Click Merchant API `Auth` header: `user_id:sha1(unix_timestamp + secret_key):unix_timestamp`. The user ID is not the same as `CLICK_MERCHANT_ID`.
+- Payment IDs are taken only from existing AIVANTA Click provider transaction records; no arbitrary IDs are accepted from the browser.
+- Responses are checked against the stored payment ID, order reference when returned, amount and UZS currency, then saved to the private statement ledger as evidence. Repeated syncs update the same transaction row.
+- API errors are reported per transaction. This is a per-payment status lookup, not a full Click merchant statement export.
+- The action is read-only: it does not mark an AIVANTA order paid, activate a subscription, reverse a payment or issue a refund. Verified Click callbacks remain the activation path.
+
+### Read-only Stripe Checkout status sync
 
 - The billing admin **Sync Stripe** action retrieves the latest 50 AIVANTA Stripe Checkout Sessions that have a stored `provider_checkout_id`.
 - Requires `STRIPE_SECRET_KEY` on the server. The key is never sent to the browser.
