@@ -91,7 +91,13 @@ exports.handler = async event => {
     const workspaceId=String(event.httpMethod==="GET"?event.queryStringParameters?.workspace_id||"":body.workspace_id||"").trim();
     if(!(await workspaceAccess(workspaceId,auth.user.id)))return json(403,{error:"Workspace access denied."});
 
-    if(event.httpMethod==="GET" && event.queryStringParameters?.order_code){\n      const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(event.queryStringParameters.order_code)+"&select=order_code,workspace_id,provider,plan_id,amount_minor,currency,status,period_end,paid_at&limit=1");\n      const order=rows?.[0];\n      if(!order||order.workspace_id!==workspaceId)return json(404,{error:"Payment order not found."});\n      return json(200,{order_code:order.order_code,provider:order.provider,plan_id:order.plan_id,status:order.status,amount_minor:order.amount_minor,currency:order.currency,period_end:order.period_end,paid_at:order.paid_at});\n    }\n    const stripe=await stripeAccount();
+    if(event.httpMethod==="GET" && event.queryStringParameters?.order_code){
+      const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(event.queryStringParameters.order_code)+"&select=order_code,workspace_id,provider,plan_id,amount_minor,currency,status,period_end,paid_at&limit=1");
+      const order=rows?.[0];
+      if(!order||order.workspace_id!==workspaceId)return json(404,{error:"Payment order not found."});
+      return json(200,{order_code:order.order_code,provider:order.provider,plan_id:order.plan_id,status:order.status,amount_minor:order.amount_minor,currency:order.currency,period_end:order.period_end,paid_at:order.paid_at});
+    }
+    const stripe=await stripeAccount();
     const available=providerAvailability(stripe);
     if(event.httpMethod==="GET")return json(200,{providers:[
       {id:"click",name:"Click",currency:"UZS",available:available.click},
@@ -128,7 +134,7 @@ exports.handler = async event => {
       checkoutUrl="https://my.click.uz/services/pay/?"+params.toString();
     }else if(provider==="payme"){
       const packed=["m="+process.env.PAYME_MERCHANT_ID,"ac.order_id="+order.order_code,
-        "a="+String(amountMinor),"c="+APP_URL+"/billing.html?payment=return&provider=payme","l=uz"].join(";");
+        "a="+String(amountMinor),"c="+APP_URL+"/checkout.html?payment=return&provider=payme&order_code="+order.order_code,"l=uz"].join(";");
       checkoutUrl=(process.env.PAYME_CHECKOUT_BASE_URL||"https://checkout.paycom.uz/")+Buffer.from(packed).toString("base64");
     }else if(provider==="stripe"){
       checkoutUrl=await stripeCheckout(order,plan,totalUsd);
