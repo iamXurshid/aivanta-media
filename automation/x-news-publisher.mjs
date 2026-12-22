@@ -1,4 +1,7 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { encryptTokenValue, decryptTokenValue } = require("../netlify/functions/_shared/token-value-crypto.js");
 // AIVANTA X News Publisher Agent
 // Publishes one image-led news teaser with a link to the full AIVANTA article.
 // Required GitHub secrets: GEMINI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
@@ -23,7 +26,7 @@ async function startAgentRun(){
 async function finish(ctx,status,output,error){if(!ctx?.runId)return;try{await db("agent_runs?id=eq."+ctx.runId,{method:"PATCH",body:JSON.stringify({status,output_summary:output,error_code:error?"X_PUBLISH_FAILED":null,error_message:error?String(error).slice(0,900):null,finished_at:new Date().toISOString()})})}catch(e){console.warn("Agent run tracking failed:",e.message)}}
 async function xToken(){
  const cached=await db("video_platform_tokens?platform=eq.x&select=access_token,refresh_token,expires_at&limit=1");
- let token=cached?.[0],access=token?.access_token,refresh=token?.refresh_token||process.env.X_REFRESH_TOKEN;
+ let token=cached?.[0],access=token?.access_token?decryptTokenValue(token.access_token):null,refresh=token?.refresh_token?decryptTokenValue(token.refresh_token):process.env.X_REFRESH_TOKEN;
  if(!access||!token?.expires_at||Date.parse(token.expires_at)<Date.now()+5*60*1000){
   const body=new URLSearchParams({grant_type:"refresh_token",refresh_token:refresh,client_id:process.env.X_CLIENT_ID});
   const auth=process.env.X_CLIENT_SECRET?"Basic "+Buffer.from(process.env.X_CLIENT_ID+":"+process.env.X_CLIENT_SECRET).toString("base64"):null;
@@ -31,7 +34,7 @@ async function xToken(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.access_token)throw new Error("X token refresh failed: "+JSON.stringify(data).slice(0,700));
   access=data.access_token;refresh=data.refresh_token||refresh;
-  await db("video_platform_tokens?on_conflict=platform",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({platform:"x",access_token:access,refresh_token:refresh,expires_at:new Date(Date.now()+(data.expires_in||7200)*1000).toISOString(),updated_at:new Date().toISOString()})});
+  await db("video_platform_tokens?on_conflict=platform",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({platform:"x",access_token:encryptTokenValue(access),refresh_token:encryptTokenValue(refresh),expires_at:new Date(Date.now()+(data.expires_in||7200)*1000).toISOString(),updated_at:new Date().toISOString()})});
  }
  return access;
 }
