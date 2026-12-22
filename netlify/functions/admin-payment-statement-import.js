@@ -58,6 +58,117 @@ function normalizeRow(row, provider, index) {
 }
 
 
+
+async function syncClickPaymentStatuses(userId) {
+  const merchantUserId = process.env.CLICK_MERCHANT_USER_ID || "";
+  const secret = process.env.CLICK_SECRET_KEY || "";
+  const serviceId = process.env.CLICK_SERVICE_ID || "";
+  if (!merchantUserId || !secret || !serviceId) {
+    return { statusCode: 503, body: { error: "CLICK_MERCHANT_USER_ID, CLICK_SECRET_KEY and CLICK_SERVICE_ID are required; Click status sync is unavailable." } };
+  }
+
+  const transactions = await rest("aivanta_payment_provider_transactions?provider=eq.click&state=in.(1,2)&select=provider_transaction_id,payment_order_id,amount_minor,provider_created_at,state&order=created_at.desc&limit=50");
+  if (!transactions?.length) {
+    return { statusCode: 200, body: { ok: true, provider: "click", transactions_checked: 0, rows_synced: 0,
+      errors: [], match_counts: { matched: 0, unmatched: 0, amount_mismatch: 0, currency_mismatch: 0, provider_mismatch: 0 },
+      note: "Click status lookup was read only. No AIVANTA payment or subscription state was changed." } };
+  }
+  const orderIds = [...new Set(transactions.map(tx => tx.payment_order_id).filter(Boolean))];
+  const orderMap = new Map();
+  for (let i = 0; i < orderIds.length; i += 100) {
+    const ids = orderIds.slice(i, i + 100).map(id => encodeURIComponent(id)).join(",");
+    const orders = await rest("aivanta_payment_orders?id=in.(" + ids + ")&provider=eq.click&select=id,order_code,amount_minor,currency,status");
+    for (const order of orders || []) orderMap.set(order.id, order);
+  }
+
+  const batchId = crypto.randomUUID();
+  const records = [];
+  const errors = [];
+  for (let i = 0; i < transactions.length; i += 5) {
+    const batch = transactions.slice(i, i + 5);
+    const results = await Promise.all(batch.map(async tx => {
+      const order = orderMap.get(tx.payment_order_id);
+      if (!order) {
+        errors.push({ payment_id: tx.provider_transaction_id, error: "Linked AIVANTA Click order was not found." });
+        return null;
+      }
+      try {
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const digest = crypto.createHash("sha1").update(timestamp + secret).digest("hex");
+        const authHeader = merchantUserId + ":" + digest + ":" + timestamp;
+        const url = "https://api.click.uz/v2/merchant/payment/status/" +
+          encodeURIComponent(serviceId) + "/" + encodeURIComponent(tx.provider_transaction_id);
+        const response = await fetch(url, {
+          method: "GET",
+          headers: { Accept: "application/json", Auth: authHeader },
+          signal: AbortSignal.timeout(10000)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error_note || result.message || "Click returned HTTP " + response.status);
+        if (Number(result.error_code) !== 0) throw new Error(result.error_note || "Click status lookup returned error_code " + result.error_code);
+        if (!Number.isInteger(Number(result.status))) throw new Error("Click status response did not contain a valid numeric status.");
+        if (result.payment_id != null && String(result.payment_id) !== String(tx.provider_transaction_id)) {
+          throw new Error("Click payment_id did not match the stored transaction.");
+        }
+        if (result.merchant_trans_id != null && String(result.merchant_trans_id) !== String(order.order_code)) {
+          return {
+            provider: "click", external_transaction_id: String(tx.provider_transaction_id),
+            order_code: String(result.merchant_trans_id || order.order_code),
+            amount_minor: Number(tx.amount_minor), currency: "uzs", provider_status: "pending",
+            occurred_at: new Date(Number(tx.provider_created_at)).toISOString(),
+            match_status: "unmatched", matched_payment_order_id: null,
+            raw_fields: { click_status: Number(result.status), error_code: Number(result.error_code),
+              error_note: String(result.error_note || ""), merchant_trans_id: String(result.merchant_trans_id),
+              payment_id: String(result.payment_id || tx.provider_transaction_id) },
+            import_batch_id: batchId, imported_by: userId
+          };
+        }
+        const status = Number(result.status);
+        const providerStatus = status > 0 ? "paid" : status === -99 ? "failed" : "pending";
+        const providerAmount = result.amount == null ? Number(tx.amount_minor) : Math.round(Number(result.amount) * 100);
+        if (!Number.isSafeInteger(providerAmount) || providerAmount <= 0) {
+          throw new Error("Click status response returned an invalid amount.");
+        }
+        const matchStatus = providerAmount !== Number(order.amount_minor) ? "amount_mismatch" :
+          String(order.currency).toLowerCase() !== "uzs" ? "currency_mismatch" : "matched";
+        const providerDate = result.date ? new Date(result.date) : new Date(Number(tx.provider_created_at));
+        if (!Number.isFinite(providerDate.getTime())) throw new Error("Click status response or stored transaction has an invalid date.");
+        return {
+          provider: "click", external_transaction_id: String(tx.provider_transaction_id),
+          order_code: order.order_code, amount_minor: providerAmount, currency: "uzs",
+          provider_status: providerStatus, occurred_at: providerDate.toISOString(),
+          match_status: matchStatus, matched_payment_order_id: matchStatus === "matched" ? order.id : order.id,
+          raw_fields: { click_payment_id: String(result.payment_id || tx.provider_transaction_id),
+            click_status: status, error_code: Number(result.error_code),
+            error_note: String(result.error_note || ""), merchant_trans_id: String(result.merchant_trans_id || order.order_code) },
+          import_batch_id: batchId, imported_by: userId
+        };
+      } catch (error) {
+        errors.push({ order_code: order.order_code, payment_id: tx.provider_transaction_id, error: error.message });
+        return null;
+      }
+    }));
+    records.push(...results.filter(Boolean));
+  }
+
+  let savedCount = 0;
+  for (let i = 0; i < records.length; i += 100) {
+    const saved = await rest("aivanta_payment_statement_lines?on_conflict=provider,external_transaction_id", {
+      method: "POST", body: JSON.stringify(records.slice(i, i + 100)),
+      prefer: "resolution=merge-duplicates,return=representation"
+    });
+    savedCount += Array.isArray(saved) ? saved.length : 0;
+  }
+  const counts = { matched: 0, unmatched: 0, amount_mismatch: 0, currency_mismatch: 0, provider_mismatch: 0 };
+  for (const row of records) counts[row.match_status]++;
+  await audit(userId, "billing.statement.click_synced", "payment_statement", batchId, {
+    transactions_checked: transactions.length, rows_saved: savedCount, errors: errors.length, match_counts: counts
+  });
+  return { statusCode: 200, body: { ok: true, provider: "click", batch_id: batchId,
+    transactions_checked: transactions.length, rows_synced: savedCount, errors, match_counts: counts,
+    note: "Click payment status was read only. No AIVANTA payment or subscription state was changed." } };
+}
+
 async function syncStripeCheckoutSessions(userId) {
   const secret = process.env.STRIPE_SECRET_KEY || "";
   if (!secret) return { statusCode: 503, body: { error: "STRIPE_SECRET_KEY is not configured; Stripe sync is unavailable." } };
@@ -146,6 +257,10 @@ exports.handler = async event => {
       body = JSON.parse(raw);
     } catch {
       return json(400, { error: "Send a JSON body containing provider and csv." });
+    }
+    if (body.action === "sync_click") {
+      const result = await syncClickPaymentStatuses(auth.user.id);
+      return json(result.statusCode, result.body);
     }
     if (body.action === "sync_stripe") {
       const result = await syncStripeCheckoutSessions(auth.user.id);
