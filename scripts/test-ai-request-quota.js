@@ -50,7 +50,10 @@ assert.match(creative, /releaseUsage\(workspaceId,"monthly_videos",idempotencyKe
 assert.match(creative, /providerRequestStarted:r\.status===408\|\|r\.status>=500/, "direct video provider timeouts must remain reserved for reconciliation");
 assert.match(videoBatch, /providerRequestStarted:r\.status===408\|\|r\.status>=500/, "batch video provider timeouts must remain reserved for reconciliation");
 assert.match(creative, /const uncertain=Boolean\(providerJobId\)\|\|error\.providerRequestStarted===true/);
-assert.match(videoBatch, /const uncertain=error\.providerRequestStarted===true/);
+assert.match(videoBatch, /const uncertain=providerAccepted\|\|error\.providerRequestStarted===true/);
+assert.match(videoBatch, /getElevenLabsVideoRate\(VIDEO_MODEL/);
+assert.match(videoBatch, /reserveAiCost\(workspaceId,videoCostReference/);
+assert.match(videoBatch, /markAiCostUncertain\(workspaceId,videoCostReference/);
 assert.match(marketingContent, /releaseStoryReservation\(\)/, "failed story generation must release its story quota");
 assert.match(marketingContent, /releaseUsage\(storyWorkspaceId, "monthly_stories", key\)/, "story quota release must target the reserved workspace and metric");
 console.log("Monthly AI request quota wiring checks passed for " + metered.length + " server functions.");
