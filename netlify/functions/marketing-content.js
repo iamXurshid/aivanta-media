@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage, reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usage-limits");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
@@ -38,6 +38,15 @@ exports.handler = async event => {
   const auth = await authenticate(event);
   if (auth.error) return auth.error;
   const user = auth.user;
+  let storyReservationKey = null;
+  let storyWorkspaceId = null;
+  const releaseStoryReservation = async () => {
+    if (!storyReservationKey || !storyWorkspaceId) return;
+    const key = storyReservationKey;
+    storyReservationKey = null;
+    try { await releaseUsage(storyWorkspaceId, "monthly_stories", key); }
+    catch (releaseError) { console.error("Could not release failed story quota reservation:", releaseError.message); }
+  };
   let body;
   try { body = event.body ? JSON.parse(event.body) : {}; }
   catch { return json(400, { error: "Request body must be valid JSON." }); }
@@ -115,8 +124,12 @@ exports.handler = async event => {
       "Additional user direction:", brief || "Choose a useful topic consistent with the strategy and campaign."
     ].join("\n\n");
 
+    if (contentType === "story") {
+      storyWorkspaceId = client.workspace_id;
+      storyReservationKey = "story:" + require("node:crypto").randomUUID();
+      await reserveUsage(storyWorkspaceId, "monthly_stories", 1, storyReservationKey);
+    }
     await reserveAiRequest(client.workspace_id, "marketing-content:" + require("node:crypto").randomUUID());
-    if (contentType === "story") await reserveUsage(client.workspace_id, "monthly_stories", 1, "story:" + require("node:crypto").randomUUID());
 
     let draft = null, usedModel = null, lastError = "AI provider temporarily unavailable.", lastStatus = 503;
     for (const model of MODELS) {
@@ -156,6 +169,7 @@ exports.handler = async event => {
         lastError = payload.error?.message || ("HTTP " + response.status);
         if (response.status === 404 || (response.status === 400 && /model|not found|not available/i.test(lastError))) continue;
         if ([408, 429, 500, 502, 503, 504].includes(response.status)) continue;
+        await releaseStoryReservation();
         return json(502, { error: "AI provider error: " + clean(lastError, 220) });
       }
       try {
@@ -172,12 +186,14 @@ exports.handler = async event => {
         lastError = clean(error.message, 220);
       }
     }
-    if (!draft) return json(lastStatus === 429 ? 429 : 502, { error: "AI draft could not be completed. " + clean(lastError, 180) });
+    if (!draft) { await releaseStoryReservation(); return json(lastStatus === 429 ? 429 : 502, { error: "AI draft could not be completed. " + clean(lastError, 180) }); }
     await audit(user.id, "marketing.ai_draft.generated", "workspace_client", clientId, {
       campaign_id: campaign?.id || null, calendar_day: calendarItem?.day || null, content_type: contentType, platforms, model: usedModel
     });
+    storyReservationKey = null;
     return json(200, { draft, model: usedModel, platforms, message: "AI draft generated. Review and edit it before publishing." });
   } catch (error) {
+    await releaseStoryReservation();
     console.error("Marketing AI draft failed:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, {
       error: error.status && error.status < 500 ? clean(error.message, 220) : "Marketing AI draft generation failed."
