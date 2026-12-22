@@ -36,9 +36,12 @@ for (const file of metered) {
 const creative = fs.readFileSync("netlify/functions/creative-studio.js", "utf8");
 const copilot = fs.readFileSync("netlify/functions/marketing-copilot.js", "utf8");
 const worker = fs.readFileSync("netlify/functions/agent-worker.js", "utf8");
+const videoBatch = fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8");
 assert.ok(creative.indexOf("if(!clean(body.brief,5000))") < creative.indexOf("await reserveAiRequest(client.workspace_id,"), "video plan brief must be validated before quota reservation");
 assert.ok(copilot.indexOf("const prompt = [") < copilot.indexOf("await reserveAiRequest(client.workspace_id,"), "copilot must build its snapshot and prompt before reserving quota");
 assert.match(worker, /quotaBlocked = \["limit_exceeded", "subscription_inactive"\]/, "agent worker must not retry plan-quota denials");
 assert.match(summary, /async function fetchAllRows/);
 assert.match(summary, /refusing to show partial totals/);
+assert.match(videoBatch, /reserveUsage\(workspaceId,"monthly_videos",1,idempotency\)/, "video batch worker must reserve each clip before provider submission");
+assert.match(videoBatch, /releaseUsage\(workspaceId,"monthly_videos",idempotency\)/, "confirmed rejected video submissions must release the reservation");
 console.log("Monthly AI request quota wiring checks passed for " + metered.length + " server functions.");
