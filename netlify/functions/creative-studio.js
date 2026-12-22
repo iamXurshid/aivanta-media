@@ -380,7 +380,7 @@ async function startVideoBatch(clientId,userId,workspaceId,body){
  const remaining=plan.scenes.map(x=>Number(x.scene_number)).filter(x=>Number.isInteger(x)&&x>0&&!already.has(x)).sort((a,b)=>a-b);
  if(!remaining.length)throw Object.assign(new Error("Every scene already has a generation job. Refresh or review existing clips first."),{status:409});
  const sceneNumbers=remaining.slice(0,maxClips);
- await reserveUsage(workspaceId,"monthly_videos",sceneNumbers.length,"video-batch:"+crypto.randomUUID());
+ // Each scene reserves one video immediately before its provider request in generateVideoScene().
  const created=await rest("video_generation_batches",{method:"POST",body:JSON.stringify({
   client_id:clientId,plan_asset_id:planId,scene_numbers:sceneNumbers,next_index:0,
   clip_limit:sceneNumbers.length,submitted_count:0,status:"queued",created_by:userId
