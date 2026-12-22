@@ -99,7 +99,7 @@ Stripe availability caveat:
 - Session results are written to the private statement ledger as evidence. Repeated syncs update the same Stripe session row rather than creating duplicates.
 - API failures are reported per order; successful sessions from the same batch are still retained.
 - This action does not complete payment orders, activate subscriptions, refund charges or cancel invoices. Stripe webhooks remain the only automated activation path.
-- Payme is not included in this pull sync: Payme Business Merchant API `GetStatement` is an inbound Payme-to-merchant method, not an outbound reporting endpoint. Use CSV imports for Payme until an approved outbound reporting interface is available.
+- Payme is not included in this admin-initiated pull sync: Payme Business Merchant API `GetStatement` is an inbound Payme-to-merchant method. AIVANTA already implements this method at `/.netlify/functions/payme-payment`, so Payme can request its statement from AIVANTA. The endpoint paginates in 500-row pages, batches linked order lookups, and refuses to silently truncate periods exceeding 10,000 transactions. It does not let AIVANTA pull an arbitrary provider-wide statement from Payme. For manual reconciliation, administrators can still import an exported Payme CSV.
 
 ## Current boundaries
 
