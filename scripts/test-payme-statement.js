@@ -7,13 +7,13 @@ const calls = { statement: 0, orderBatches: 0 };
 async function mockRest(path) {
   if (path.startsWith("aivanta_payment_provider_transactions?")) {
     calls.statement++;
-    const offset = Number(path.match(/&offset=(\\d+)/)?.[1] || 0);
-    const limit = Number(path.match(/&limit=(\\d+)/)?.[1] || 1000);
+    const offset = Number(path.match(/&offset=(\d+)/)?.[1] || 0);
+    const limit = Number(path.match(/&limit=(\d+)/)?.[1] || 1000);
     return dataset.slice(offset, offset + limit);
   }
   if (path.startsWith("aivanta_payment_orders?id=in.(")) {
     calls.orderBatches++;
-    const ids = path.match(/id=in\\.\\((.*?)\\)&select=/)?.[1] || "";
+    const ids = path.match(/id=in\.\\((.*?)\\)&select=/)?.[1] || "";
     return ids.split(",").filter(Boolean).map(id => ({
       id: decodeURIComponent(id),
       order_code: "ORDER-" + decodeURIComponent(id)
