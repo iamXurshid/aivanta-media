@@ -3,7 +3,7 @@ const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usag
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
-const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,reserveAiCost,settleAiCost,releaseAiCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
+const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,getElevenLabsVideoRate,reserveAiCost,settleAiCost,releaseAiCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
 const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
 const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
@@ -215,6 +215,11 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   })});
   job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
   await dbPatch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:"submitting"}});
+  const videoRate=await getElevenLabsVideoRate(VIDEO_MODEL,"720p",Number(scene.duration_seconds)||8,true);
+  const videoCostReference="creative-video-scene:"+job.id;
+  const videoCostModel=VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio";
+  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",videoCostModel);
+  videoCostReserved=true;
   const result=await elevenlabs("",{method:"POST",body:{
    model_id:VIDEO_MODEL,
    prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000)+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
@@ -228,7 +233,10 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   providerStatus=result.status||"pending";
   await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_job_id:providerJobId,provider_status:providerStatus});
   await dbPatch("brand_assets",asset.id,{provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}});
-  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:providerJobId,model:VIDEO_MODEL});
+  // ElevenLabs does not return the exact billed credit amount from create/status.
+  // Keep the USD estimate committed as uncertain until an admin verifies the provider invoice.
+  await markAiCostUncertain(workspaceId,videoCostReference,"ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
+  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:providerJobId,model:VIDEO_MODEL,estimated_usd:Number(videoRate.estimated_usd)});
   return {asset:{...asset,status:"generating",provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}},job_id:job.id,provider_status:providerStatus,message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
  }catch(error){
   const uncertain=Boolean(providerJobId)||error.providerRequestStarted===true;
