@@ -4,15 +4,26 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate } = require("./_shared/aivanta");
 const { PLANS } = require("./_shared/billing-plans");
 
+async function fetchAllRows(path, pageSize = 1000, maxPages = 100) {
+  const rows = [];
+  for (let page = 0; page < maxPages; page++) {
+    const batch = await rest(path + "&limit=" + pageSize + "&offset=" + (page * pageSize));
+    if (!Array.isArray(batch)) throw new Error("Usage query returned an invalid page.");
+    rows.push(...batch);
+    if (batch.length < pageSize) return rows;
+  }
+  throw new Error("Usage query exceeded the safe pagination ceiling; refusing to show partial totals.");
+}
+
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
   try {
     const auth = await authenticate(event);
     if (auth.error) return auth.error;
-    const memberships = await rest("workspace_members?user_id=eq." +
-      encodeURIComponent(auth.user.id) + "&select=workspace_id,role&limit=20");
-    if (!memberships?.length) return json(200, { workspaces: [] });
+    const memberships = await fetchAllRows("workspace_members?user_id=eq." +
+      encodeURIComponent(auth.user.id) + "&select=workspace_id,role", 500, 20);
+    if (!memberships.length) return json(200, { workspaces: [] });
 
     const workspaces = await Promise.all(memberships.map(async membership => {
       const id = membership.workspace_id;
@@ -27,16 +38,16 @@ exports.handler = async event => {
 
       const plan = PLANS[subscription.plan_id] || null;
       const [events, brands] = await Promise.all([
-        rest("workspace_usage_events?workspace_id=eq." + encodeURIComponent(id) +
+        fetchAllRows("workspace_usage_events?workspace_id=eq." + encodeURIComponent(id) +
           "&created_at=gte." + encodeURIComponent(subscription.current_period_start) +
-          "&select=metric,units&limit=5000"),
-        rest("workspace_clients?workspace_id=eq." + encodeURIComponent(id) + "&select=id&limit=100")
+          "&select=metric,units", 1000, 100),
+        fetchAllRows("workspace_clients?workspace_id=eq." + encodeURIComponent(id) + "&select=id", 1000, 100)
       ]);
       const used = { monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 0 };
-      for (const row of events || []) {
+      for (const row of events) {
         if (Object.prototype.hasOwnProperty.call(used, row.metric)) used[row.metric] += Number(row.units) || 0;
       }
-      used.brands = (brands || []).length;
+      used.brands = brands.length;
       const limits = plan?.limits || { monthly_videos: null, monthly_images: null, monthly_stories: null, monthly_ai_requests: null, brands: null };
       return {
         id, name: workspace.name || "Workspace", role: membership.role,
