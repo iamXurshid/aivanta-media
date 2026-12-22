@@ -37,10 +37,13 @@ jobs:
           node --check netlify/functions/_shared/usage-limits.js
           node --check netlify/functions/plan-usage-summary.js
           node --check site-menu.js
+          node --check scripts/payment-env-preflight.js
       - name: Run pricing and quota unit tests
         run: node scripts/test-billing-calculations.js
       - name: Run plan usage enforcement checks
         run: node scripts/test-plan-usage-enforcement.js
+      - name: Run payment environment preflight checks
+        run: node scripts/test-payment-env-preflight.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
       - name: Run billing demo page checks
