@@ -50,16 +50,16 @@ exports.handler=async event=>{
     }
     if(action===1){
       if(Number(p.error)<0){
-        await rest("aivanta_payment_provider_transactions?provider=eq.click&provider_transaction_id=eq."+encodeURIComponent(String(p.click_trans_id)),{
-          method:"PATCH",body:JSON.stringify({state:-1,reason:Number(p.error)||1,cancel_time:Date.now(),updated_at:new Date().toISOString()}),prefer:"return=minimal"
-        });
         await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click&status=eq.pending",{
           method:"PATCH",body:JSON.stringify({status:"failed",updated_at:new Date().toISOString()}),prefer:"return=minimal"
+        });
+        await rest("aivanta_payment_provider_transactions?provider=eq.click&provider_transaction_id=eq."+encodeURIComponent(String(p.click_trans_id)),{
+          method:"PATCH",body:JSON.stringify({state:-1,reason:Number(p.error)||1,cancel_time:Date.now(),updated_at:new Date().toISOString()}),prefer:"return=minimal"
         });
         return json(200,reply(p,-9,"Transaction cancelled",Number(p.merchant_prepare_id)));
       }
       const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+
-        "&provider=eq.click&select=id,amount_minor,currency,status,click_prepare_id&limit=1");
+        "&provider=eq.click&select=id,amount_minor,currency,status,click_prepare_id,metadata&limit=1");
       const order=rows?.[0];
       if(!order)return json(200,reply(p,-6,"Transaction does not exist"));
       if(Number(order.click_prepare_id)!==Number(p.merchant_prepare_id))return json(200,reply(p,-6,"Transaction does not exist"));
@@ -67,7 +67,7 @@ exports.handler=async event=>{
       if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs"){
         console.error("CLICK charged amount mismatch; manual reconciliation required:",p.merchant_trans_id);
         await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click",{
-          method:"PATCH",body:JSON.stringify({metadata:{reconciliation_required:true,provider_callback_error:"amount_mismatch"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
+          method:"PATCH",body:JSON.stringify({metadata:{...(order.metadata||{}),reconciliation_required:true,provider_callback_error:"amount_mismatch"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
         });
         return json(200,reply(p,0,"Success",undefined,Number(order.click_prepare_id)));
       }
@@ -80,7 +80,7 @@ exports.handler=async event=>{
         console.error("CLICK Complete reconciliation requires review:",paid?.reason||"unknown");
         // CLICK has already charged the customer; acknowledge delivery and retain the incident for reconciliation.
         await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click",{
-          method:"PATCH",body:JSON.stringify({metadata:{reconciliation_required:true,provider_callback_error:paid?.reason||"unknown"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
+          method:"PATCH",body:JSON.stringify({metadata:{...(order.metadata||{}),reconciliation_required:true,provider_callback_error:paid?.reason||"unknown"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
         });
         return json(200,reply(p,0,"Success",undefined,Number(order.click_prepare_id)));
       }
