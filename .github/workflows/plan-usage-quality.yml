@@ -10,6 +10,16 @@ on:
       - "netlify/functions/_shared/billing-plans.js"
       - "netlify/functions/plan-usage-summary.js"
       - "netlify/functions/admin-subscription-management.js"
+      - "netlify/functions/payment-checkout.js"
+      - "netlify/functions/click-payment.js"
+      - "netlify/functions/payme-payment.js"
+      - "netlify/functions/stripe-webhook.js"
+      - "checkout.js"
+      - "checkout.html"
+      - "pricing.html"
+      - "plans.html"
+      - "billing.css"
+      - "scripts/test-multi-provider-payments.js"
       - "scripts/test-admin-subscription-activation.js"
       - "site-menu.js"
       - "site-menu.css"
@@ -39,6 +49,11 @@ jobs:
           node --check netlify/functions/_shared/usage-limits.js
           node --check netlify/functions/plan-usage-summary.js
           node --check netlify/functions/admin-subscription-management.js
+          node --check netlify/functions/payment-checkout.js
+          node --check netlify/functions/click-payment.js
+          node --check netlify/functions/payme-payment.js
+          node --check netlify/functions/stripe-webhook.js
+          node --check checkout.js
           node --check site-menu.js
       - name: Run pricing and quota unit tests
         run: node scripts/test-billing-calculations.js
@@ -46,6 +61,8 @@ jobs:
         run: node scripts/test-plan-usage-enforcement.js
       - name: Run admin subscription activation checks
         run: node scripts/test-admin-subscription-activation.js
+      - name: Run multi-provider payment checks
+        run: node scripts/test-multi-provider-payments.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
       - name: Run billing demo page checks
