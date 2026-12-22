@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage } = require("./_shared/usage-limits");
+const { reserveUsage, releaseUsage } = require("./_shared/usage-limits");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
@@ -182,9 +182,9 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   throw Object.assign(new Error(uncertain?"The provider submission outcome is unknown. Do not submit this scene again; contact support to reconcile it.":error.message),{status:uncertain?502:(error.status||502)});
  }
 }
-async function refreshVideoScene(clientId,userId,body){
+async function refreshVideoScene(clientId,userId,workspaceId,body){
  const jobId=clean(body.job_id,80);if(!jobId)throw Object.assign(new Error("job_id is required."),{status:400});
- const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_scene_generation&select=id,asset_id,provider_job_id,provider_status,status,last_polled_at,request,model&limit=1");
+ const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_scene_generation&select=id,asset_id,provider_job_id,provider_status,status,last_polled_at,request,model,idempotency_key&limit=1");
  const job=rows?.[0];if(!job)throw Object.assign(new Error("Video scene job not found."),{status:404});
  if(!job.provider_job_id)throw Object.assign(new Error("Provider submission has no confirmed job ID. Do not retry automatically; reconcile with the provider first."),{status:409});
  const last=job.last_polled_at?Date.parse(job.last_polled_at):0;
@@ -196,6 +196,8 @@ async function refreshVideoScene(clientId,userId,body){
   const message=clean(result.error_message||result.failure_reason||"Video generation failed.",500);
   await dbPatch("creative_generation_jobs",job.id,{status:"failed",provider_status:state,error_message:message,completed_at:new Date().toISOString()});
   await dbPatch("brand_assets",job.asset_id,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
+  // Refund the plan quota only after the provider confirms a terminal failure.
+  if(job.idempotency_key) await releaseUsage(workspaceId,"monthly_videos",job.idempotency_key);
   return {status:"failed",message};
  }
  if(state!=="completed"){
@@ -458,7 +460,7 @@ exports.handler=async event=>{
    return json(202,result);
   }
   if(action==="refresh_video_scene"){
-   const result=await refreshVideoScene(clientId,user.id,body);
+   const result=await refreshVideoScene(clientId,user.id,client.workspace_id,body);
    return json(200,result);
   }
   if(action==="upload_music"){
