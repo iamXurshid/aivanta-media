@@ -24,6 +24,7 @@ Click:
 - `CLICK_SERVICE_ID`
 - `CLICK_MERCHANT_ID`
 - `CLICK_SECRET_KEY`
+- `CLICK_MERCHANT_USER_ID` (Merchant API user ID issued by Click; separate from `CLICK_MERCHANT_ID`)
 
 Register callback URLs:
 - `https://YOUR_DOMAIN/.netlify/functions/click-payment`
