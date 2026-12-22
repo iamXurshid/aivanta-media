@@ -13,7 +13,7 @@ async function mockRest(path) {
   }
   if (path.startsWith("aivanta_payment_orders?id=in.(")) {
     calls.orderBatches++;
-    const ids = path.match(/id=in\.\\((.*?)\\)&select=/)?.[1] || "";
+    const ids = path.match(/id=in\.\((.*?)\)&select=/)?.[1] || "";
     return ids.split(",").filter(Boolean).map(id => ({
       id: decodeURIComponent(id),
       order_code: "ORDER-" + decodeURIComponent(id)
