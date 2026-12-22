@@ -8,6 +8,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
 const originalFetch = global.fetch;
 const calls = [];
 let isAdmin = true;
+let eventStatus = "uncertain";
 global.fetch = async (url, options = {}) => {
   const target = String(url);
   calls.push({ url: target, options });
@@ -21,7 +22,9 @@ global.fetch = async (url, options = {}) => {
   if (target.includes("/rest/v1/workspaces?")) return new Response(JSON.stringify([{ id: "22222222-2222-4222-8222-222222222222", name: "Test workspace", slug: "test" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_budgets?")) return new Response(JSON.stringify([{ workspace_id: "22222222-2222-4222-8222-222222222222", monthly_budget_usd: 25, enabled: true }]), { status: 200 });
   if (target.includes("/rest/v1/ai_provider_model_rates?")) return new Response(JSON.stringify([{ provider: "gemini", model: "gemini-test", input_cost_per_1m_usd: 1, output_cost_per_1m_usd: 2, max_output_tokens: 2048, enabled: true }]), { status: 200 });
-  if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, status: "uncertain", created_at: new Date().toISOString() }]), { status: 200 });
+  if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status")) return new Response(JSON.stringify([{ status: eventStatus }]), { status: 200 });
+  if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, status: eventStatus, created_at: new Date().toISOString() }]), { status: 200 });
+  if (target.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) return new Response(JSON.stringify({ ok: true, actual_usd: 0.3 }), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_budgets?on_conflict=") || target.includes("/rest/v1/ai_provider_model_rates?on_conflict=")) return new Response(JSON.stringify([{ ok: true }]), { status: 201 });
   if (target.includes("/rest/v1/audit_events")) return new Response("[]", { status: 201 });
   return new Response(JSON.stringify({ message: "Unexpected test fetch: " + target }), { status: 500 });
@@ -48,6 +51,19 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].uncertain_count, 1);
 
     response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
+      action: "settle_event", workspace_id: "22222222-2222-4222-8222-222222222222",
+      reference_key: "agent-run:test:1", actual_usd: 0.3, input_tokens: 1200, output_tokens: 800
+    }) });
+    assert.equal(response.statusCode, 200, "uncertain provider event should reconcile with verified usage");
+    eventStatus = "reserved";
+    response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
+      action: "settle_event", workspace_id: "22222222-2222-4222-8222-222222222222",
+      reference_key: "agent-run:test:1", actual_usd: 0.3, input_tokens: 1200, output_tokens: 800
+    }) });
+    assert.equal(response.statusCode, 409, "active reservations must not be reconciled early");
+    eventStatus = "uncertain";
+
+    response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
       action: "save_budget", workspace_id: "22222222-2222-4222-8222-222222222222", monthly_budget_usd: 50, enabled: true
     }) });
     assert.equal(response.statusCode, 200, "valid budget update should succeed");
@@ -72,7 +88,7 @@ global.fetch = async (url, options = {}) => {
     const writes = calls.filter(c => c.options.method === "POST" && (c.url.includes("on_conflict=") || c.url.includes("audit_events")));
     assert.ok(writes.some(c => c.url.includes("workspace_ai_cost_budgets?on_conflict=")));
     assert.ok(writes.some(c => c.url.includes("ai_provider_model_rates?on_conflict=")));
-    console.log("AI cost management API tests passed: auth, admin gate, dashboard aggregation, budget/rate validation and audited writes.");
+    console.log("AI cost management API tests passed: auth, admin gate, dashboard aggregation, budget/rate validation, verified-event reconciliation and audited writes.");
   } finally {
     global.fetch = originalFetch;
   }
