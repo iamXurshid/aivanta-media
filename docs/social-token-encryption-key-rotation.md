@@ -21,15 +21,17 @@ Never paste either value into chat, a pull request, issue, log, or source file.
 6. Run `node scripts/rotate-social-token-encryption-key.mjs` with the production `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and both key variables. The default is a dry run; it decrypts every eligible row before reporting the number that needs rotation.
 7. Review the dry-run result and backup status. Only then run `node scripts/rotate-social-token-encryption-key.mjs --apply`. The script updates only ciphertext columns and is safe to rerun after a partial failure.
 8. Run the script again without `--apply`. It should report zero accounts requiring rotation. Verify login, social account status, and token refresh with a controlled test account.
-9. Keep the previous key configured for a recovery window. Remove it only after a separate audit confirms no other production table, function, background job, or stored artifact depends on it.
+9. Keep the previous key configured for a recovery window. Remove it only after a separate audit confirms no other production table, function, background job, or stored artifact depends on the old key.
 
 ## Safety properties
 
 - Decryption tries the primary key first, then the explicitly configured previous key.
 - New ciphertext is always encrypted with the primary key.
 - The rotation script is production-origin guarded, dry-run by default, and performs a complete decrypt pass before the first write.
+- Before writing, the script requires a non-null `updated_at` for every account in scope.
+- Each write is compare-and-swap guarded by the row's original `updated_at`; it also updates that timestamp and requires exactly one returned row. If OAuth refresh or another writer changes the row after it was read, rotation stops instead of overwriting the newer credentials. Rerun the dry-run after resolving the concurrent update.
 - Logs contain aggregate counts only, never token values, ciphertext, keys, or account identifiers.
-- If any row cannot be decrypted, the script stops before writing any row.
+- If any row cannot be decrypted, or a row changes during rotation, the script stops safely. Earlier successful rows remain valid under the primary key, so rerunning is safe.
 - Do not rotate the key by changing the primary value alone. Without the previous key, existing social account tokens become unreadable.
 
 ## Not yet authorized or performed
