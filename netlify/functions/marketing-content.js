@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage } = require("./_shared/usage-limits");
+const { reserveUsage, reserveAiRequest } = require("./_shared/usage-limits");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
@@ -47,6 +47,7 @@ exports.handler = async event => {
     const clientId = clean(body.client_id, 80);
     const client = await getClient(clientId, user.id);
     if (!client) return json(404, { error: "Client not found or you do not have editor access." });
+    await reserveAiRequest(client.workspace_id, "marketing-content:" + require("node:crypto").randomUUID());
     const contentType = clean(body.content_type || "post", 20);
     if (!CONTENT_TYPES.has(contentType)) return json(400, { error: "Unsupported content type." });
     if (contentType === "story") {
