@@ -331,7 +331,7 @@
           const used = Number(workspace.used?.[key] || 0);
           const limit = workspace.limits?.[key];
           const unlimited = workspace.unlimited === true;
-          const validLimit = Number.isFinite(Number(limit)) && Number(limit) >= 0;
+          const validLimit = limit !== null && limit !== undefined && limit !== "" && Number.isFinite(Number(limit)) && Number(limit) >= 0;
           const row = document.createElement("div");
           row.className = "avm-usage-row";
           const top = document.createElement("div");
