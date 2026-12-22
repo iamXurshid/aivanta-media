@@ -83,7 +83,7 @@
     $("checkout-login").hidden=true;$("checkout-app").hidden=false;
     const {data:members,error:memberError}=await db.from("workspace_members").select("workspace_id,role,workspaces(id,name,slug)").eq("user_id",session.user.id);
     if(memberError)throw memberError;
-    workspaces=(members||[]).map(m=>m.workspaces).filter(Boolean);
+    workspaces=(members||[]).filter(m=>["owner","admin"].includes(m.role)).map(m=>m.workspaces).filter(Boolean);
     if(!workspaces.length){message("No workspace found. Create one before purchasing a plan.",true);return;}
     $("checkout-workspace").innerHTML=workspaces.map(w=>'<option value="'+w.id+'">'+String(w.name||"Workspace").replace(/[<>]/g,"")+'</option>').join("");
     const wanted=params.get("workspace_id");
