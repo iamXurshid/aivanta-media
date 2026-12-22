@@ -1,11 +1,12 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
+const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
 async function patchUpload(id, patch, filter = "") {
   return rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}${filter}`, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
 }
 async function accessToken() {
   const rows = await rest("video_platform_tokens?platform=eq.youtube&select=refresh_token&limit=1");
-  const refresh = rows?.[0]?.refresh_token;
+  const refresh = rows?.[0]?.refresh_token ? decryptTokenValue(rows[0].refresh_token) : null;
   if (!refresh || !process.env.YOUTUBE_CLIENT_ID || !process.env.YOUTUBE_CLIENT_SECRET) throw new Error("YouTube OAuth credentials are unavailable. Reconnect YouTube in Admin.");
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -14,7 +15,7 @@ async function accessToken() {
   });
   const token = await response.json().catch(() => ({}));
   if (!response.ok || !token.access_token) throw new Error("Google could not refresh the YouTube connection. Reconnect YouTube in Admin.");
-  await rest("video_platform_tokens?platform=eq.youtube", { method: "PATCH", body: JSON.stringify({ access_token: token.access_token, expires_at: new Date(Date.now() + (token.expires_in || 3600) * 1000).toISOString(), updated_at: new Date().toISOString() }) });
+  await rest("video_platform_tokens?platform=eq.youtube", { method: "PATCH", body: JSON.stringify({ access_token: encryptTokenValue(token.access_token), expires_at: new Date(Date.now() + (token.expires_in || 3600) * 1000).toISOString(), updated_at: new Date().toISOString() }) });
   return token.access_token;
 }
 exports.handler = async (event) => {
