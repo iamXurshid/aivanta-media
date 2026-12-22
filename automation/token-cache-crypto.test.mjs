@@ -10,6 +10,7 @@ const originalPrimary = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
 const originalPrevious = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
 const makeKey = () => crypto.randomBytes(32).toString("base64");
 const publisherSource = readFileSync(new URL("./social-publish.mjs", import.meta.url), "utf8");
+const xPublisherSource = readFileSync(new URL("./x-news-publisher.mjs", import.meta.url), "utf8");
 
 try {
   const oldKey = makeKey();
@@ -22,6 +23,10 @@ try {
   assert.ok(publisherSource.includes("access_token: encryptTokenValue(token.access_token)"));
   assert.ok(publisherSource.includes("access_token: decryptTokenValue(row.access_token)"));
   assert.ok(publisherSource.includes("refresh_token: row.refresh_token ? decryptTokenValue(row.refresh_token) : null"));
+  assert.ok(xPublisherSource.includes("access_token:encryptTokenValue(access)"));
+  assert.ok(xPublisherSource.includes("refresh_token:encryptTokenValue(refresh)"));
+  assert.ok(xPublisherSource.includes("decryptTokenValue(token.access_token)"));
+  assert.ok(xPublisherSource.includes("decryptTokenValue(token.refresh_token)"));
   const oldCiphertext = encryptTokenValue("old-refresh-token");
   assert.match(oldCiphertext, /^v1\./);
   assert.equal(decryptTokenValue(oldCiphertext), "old-refresh-token");
@@ -37,7 +42,7 @@ try {
   assert.equal(decryptTokenValue(newCiphertext), "new-access-token");
   assert.equal(decryptTokenValueWithKey(newCiphertext).keyIndex, 0);
 
-  console.log("Social publishing token cache crypto and wiring: 7 checks passed.");
+  console.log("Social publishing token cache crypto and wiring: 11 checks passed.");
 } finally {
   if (originalPrimary === undefined) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
   else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = originalPrimary;
