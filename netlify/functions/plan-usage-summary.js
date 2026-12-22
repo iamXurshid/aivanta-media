@@ -11,7 +11,7 @@ exports.handler = async event => {
     const auth = await authenticate(event);
     if (auth.error) return auth.error;
     const memberships = await rest("workspace_members?user_id=eq." +
-      encodeURIComponent(auth.user.id) + "&select=workspace_id,role&order=created_at.asc&limit=20");
+      encodeURIComponent(auth.user.id) + "&select=workspace_id,role&limit=20");
     if (!memberships?.length) return json(200, { workspaces: [] });
 
     const workspaces = await Promise.all(memberships.map(async membership => {
