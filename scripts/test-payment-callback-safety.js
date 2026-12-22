@@ -49,7 +49,7 @@ assert.match(click, /function parseUzsAmountMinor\(value\)/,
   "Click amount conversion must use strict decimal parsing");
 assert.match(click, /BigInt\(match\[1\]\)/,
   "Click amount conversion must avoid floating-point rounding");
-assert.doesNotMatch(click, /Math\.round\(Number\(p\.amount\)\\*100\)/,
+assert.equal(click.includes("Math.round(Number(p.amount)*100)"), false,
   "Click callbacks must not round malformed amounts into valid minor units");
 
 // Click prepare retries are idempotent; conflicting transaction reuse is rejected.
