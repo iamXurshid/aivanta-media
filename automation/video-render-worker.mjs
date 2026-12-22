@@ -107,21 +107,20 @@ async function processOne(){
  const outputAssetId=job.asset_id;
  let directory=null,renderCostReference=null,renderCostReserved=false,ttsCostReference=null,ttsCostReserved=false,ttsChunksCompleted=0;
  const workerStartedAt=Date.now();
- const renderMode=job.request?.render_mode==="preview"?"preview":"final";
- const workspaceRows=await supabase("workspace_clients?id=eq."+encodeURIComponent(job.client_id)+"&select=workspace_id&limit=1");
- const workspaceId=workspaceRows?.[0]?.workspace_id;
- if(!workspaceId)throw new Error("Could not verify the workspace for final render cost reservation.");
- const renderRate=await getVideoRenderRate(RENDER_RUNNER_LABEL,renderMode);
- const renderEstimate=estimateVideoRenderCostUsd(Number(job.request?.duration_seconds),renderRate);
- if(renderEstimate>0){
-  renderCostReference="creative-video-render:"+job.id;
-  await reserveAiCost(workspaceId,renderCostReference,renderEstimate,"github_actions",RENDER_RUNNER_LABEL+"|"+renderMode+"|ffmpeg-libx264");
-  renderCostReserved=true;
-  // Runner minutes accrue even if FFmpeg later fails; keep this estimate held for billing reconciliation.
-  await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION");
- }
- let directory=null;
+ let workspaceId=null,renderMode=job.request?.render_mode==="preview"?"preview":"final";
  try{
+  const workspaceRows=await supabase("workspace_clients?id=eq."+encodeURIComponent(job.client_id)+"&select=workspace_id&limit=1");
+  workspaceId=workspaceRows?.[0]?.workspace_id;
+  if(!workspaceId)throw new Error("Could not verify the workspace for final render cost reservation.");
+  const renderRate=await getVideoRenderRate(RENDER_RUNNER_LABEL,renderMode);
+  const renderEstimate=estimateVideoRenderCostUsd(Number(job.request?.duration_seconds),renderRate);
+  if(renderEstimate>0){
+   renderCostReference="creative-video-render:"+job.id;
+   await reserveAiCost(workspaceId,renderCostReference,renderEstimate,"github_actions",RENDER_RUNNER_LABEL+"|"+renderMode+"|ffmpeg-libx264");
+   renderCostReserved=true;
+   // Runner minutes accrue even if FFmpeg later fails; keep this estimate held for billing reconciliation.
+   await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION");
+  }
   const ids=job.request?.clip_asset_ids;
   if(!Array.isArray(ids)||!ids.length||ids.length>500)throw new Error("Render job contains an invalid clip list.");
   const inList="("+ids.map(x=>String(x)).join(",")+")";
