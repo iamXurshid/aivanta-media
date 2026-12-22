@@ -32,7 +32,7 @@ create index if not exists aivanta_payment_orders_workspace_created_idx
 
 create table if not exists public.aivanta_payment_provider_transactions (
   id uuid primary key default gen_random_uuid(),
-  provider text not null check (provider in ('payme')),
+  provider text not null check (provider in ('payme','click')),
   provider_transaction_id text not null,
   payment_order_id uuid not null references public.aivanta_payment_orders(id) on delete cascade,
   amount_minor bigint not null check (amount_minor > 0),
@@ -86,10 +86,10 @@ declare
   sub public.workspace_subscriptions%rowtype;
   start_at timestamptz;
 begin
-  if coalesce(trim(p_order_code),'') = '' or p_provider not in ('click','payme','stripe')
+  if coalesce(trim(p_order_code),'') = '' or p_provider is null or p_provider not in ('click','payme','stripe')
      or coalesce(trim(p_provider_transaction_id),'') = ''
      or p_amount_minor is null or p_amount_minor <= 0
-     or p_currency not in ('uzs','usd') then
+     or p_currency is null or p_currency not in ('uzs','usd') then
     return jsonb_build_object('ok',false,'reason','invalid_request');
   end if;
 
@@ -110,6 +110,10 @@ begin
   if ord.amount_minor <> p_amount_minor or ord.currency <> lower(p_currency) then
     return jsonb_build_object('ok',false,'reason','amount_mismatch');
   end if;
+  if p_provider in ('click','payme') and not exists(select 1 from public.aivanta_payment_provider_transactions
+    where provider=p_provider and provider_transaction_id=p_provider_transaction_id and payment_order_id=ord.id and state=1) then
+    return jsonb_build_object('ok',false,'reason','provider_transaction_not_prepared');
+  end if;
   if exists(select 1 from public.aivanta_payment_orders
     where provider=p_provider and provider_transaction_id=p_provider_transaction_id and id<>ord.id) then
     return jsonb_build_object('ok',false,'reason','provider_transaction_reused');
@@ -129,6 +133,10 @@ begin
          provider=p_provider,provider_subscription_id=p_order_code,
          activated_at=coalesce(activated_at,now()),updated_at=now()
    where workspace_id=ord.workspace_id;
+
+  update public.aivanta_payment_provider_transactions
+     set state=2,perform_time=coalesce(perform_time,floor(extract(epoch from clock_timestamp())*1000)::bigint),updated_at=now()
+   where provider=p_provider and provider_transaction_id=p_provider_transaction_id and payment_order_id=ord.id and state=1;
 
   insert into public.aivanta_billing_events(
     workspace_id,payment_order_id,provider,provider_transaction_id,plan_id,
