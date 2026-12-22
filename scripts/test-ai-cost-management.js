@@ -44,6 +44,7 @@ global.fetch = async (url, options = {}) => {
     isAdmin = true;
     response = await handler({ httpMethod: "GET", headers: { authorization: "Bearer valid-session" } });
     assert.equal(response.statusCode, 200);
+    assert.match(response.headers["Cache-Control"], /no-store/);
     let payload = JSON.parse(response.body);
     assert.equal(payload.workspaces.length, 1);
     assert.equal(payload.rates[0].model, "gemini-test");
