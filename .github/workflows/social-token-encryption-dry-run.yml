@@ -1,0 +1,48 @@
+name: AIVANTA Social Token Encryption Dry Run
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/social-token-encryption-dry-run.yml"
+      - "scripts/encrypt-social-platform-tokens.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate migration script
+        run: node --check scripts/encrypt-social-platform-tokens.mjs
+
+  dry-run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      AIVANTA_TOKEN_ENCRYPTION_KEY: ${{ secrets.AIVANTA_TOKEN_ENCRYPTION_KEY }}
+      AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS: ${{ secrets.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify required secret names are configured
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" || { echo "Missing repository secret: SUPABASE_URL"; exit 1; }
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "Missing repository secret: SUPABASE_SERVICE_ROLE_KEY"; exit 1; }
+          test -n "$AIVANTA_TOKEN_ENCRYPTION_KEY" || { echo "Missing repository secret: AIVANTA_TOKEN_ENCRYPTION_KEY"; exit 1; }
+      - name: Run read-only token encryption dry run
+        run: node scripts/encrypt-social-platform-tokens.mjs
