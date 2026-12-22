@@ -35,7 +35,7 @@ declare
   clean_reference text := trim(coalesce(p_payment_reference, ''));
 begin
   if p_workspace_id is null or p_actor_user_id is null
-     or p_plan_id not in ('starter','growth','business')
+     or p_plan_id is null or p_plan_id not in ('starter','growth','business')
      or length(clean_reference) < 8 or length(clean_reference) > 180
      or p_period_end is null or p_period_end <= now()
      or p_period_end > now() + interval '366 days' then
