@@ -15,11 +15,13 @@ on:
       - "netlify/functions/payme-payment.js"
       - "netlify/functions/stripe-webhook.js"
       - "netlify/functions/admin-billing-reconciliation.js"
+      - "netlify/functions/admin-payment-statement-import.js"
       - "netlify/functions/_shared/payment-reconciliation.js"
       - "netlify/functions/payment-reconciliation-scheduled.js"
       - "billing-admin.html"
       - "billing-admin.js"
       - "scripts/test-admin-billing-reconciliation.js"
+      - "scripts/test-payment-statement-import.js"
       - "checkout.js"
       - "checkout.html"
       - "pricing.html"
@@ -60,6 +62,7 @@ jobs:
           node --check netlify/functions/payme-payment.js
           node --check netlify/functions/stripe-webhook.js
           node --check netlify/functions/admin-billing-reconciliation.js
+          node --check netlify/functions/admin-payment-statement-import.js
           node --check netlify/functions/_shared/payment-reconciliation.js
           node --check netlify/functions/payment-reconciliation-scheduled.js
           node --check billing-admin.js
@@ -73,6 +76,8 @@ jobs:
         run: node scripts/test-admin-subscription-activation.js
       - name: Run admin billing reconciliation checks
         run: node scripts/test-admin-billing-reconciliation.js
+      - name: Run payment statement import checks
+        run: node scripts/test-payment-statement-import.js
       - name: Run multi-provider payment checks
         run: node scripts/test-multi-provider-payments.js
       - name: Run global plan usage menu checks
