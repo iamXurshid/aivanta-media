@@ -38,4 +38,21 @@ async function reserveUsage(workspaceId, metric, units = 1, referenceKey) {
   return reservation;
 }
 
-module.exports = { reserveUsage };
+/**
+ * Releases a reservation only after the provider reports a terminal failure.
+ * Unknown/pending provider outcomes must never be released.
+ */
+async function releaseUsage(workspaceId, metric, referenceKey) {
+  if (!workspaceId || !referenceKey) return { ok: false, reason: "invalid_request" };
+  const result = await rest("rpc/aivanta_release_usage", {
+    method: "POST",
+    body: JSON.stringify({
+      p_workspace_id: workspaceId,
+      p_metric: metric,
+      p_reference_key: String(referenceKey).slice(0, 200)
+    })
+  });
+  return Array.isArray(result) ? result[0] : result;
+}
+
+module.exports = { reserveUsage, releaseUsage };

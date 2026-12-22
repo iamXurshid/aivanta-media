@@ -141,7 +141,7 @@
         if (!user) continue;
         const expires = Number(session.expires_at || 0);
         if (expires && expires * 1000 < Date.now() - 7 * 864e5) continue;
-        return { email: typeof user.email === "string" ? user.email : "" };
+        return { email: typeof user.email === "string" ? user.email : "", accessToken: typeof session.access_token === "string" ? session.access_token : "" };
       }
     } catch (_) {}
     return null;
@@ -279,11 +279,13 @@
       const initial = (user.email || "A").trim().charAt(0).toUpperCase();
       box.innerHTML =
         '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">' + esc(initial) + '</span><span><small>Signed in as</small><b class="avm-email" data-no-translate>' + esc(user.email || "AIVANTA") + '</b></span></div>' +
+        '<div class="avm-plan-usage" id="avm-plan-usage" aria-live="polite"><small>Plan & monthly usage</small><span>Loading your plan…</span></div>' +
         '<div class="avm-account-actions">' +
         '<a class="avm-btn primary" href="/marketing-studio.html">My account</a>' +
         '<a class="avm-btn" href="/marketing-connections.html">My social connections</a>' +
         '<button type="button" class="avm-btn" id="avm-signout">Sign out</button></div>';
       document.getElementById("avm-signout").addEventListener("click", signOut);
+      loadPlanUsage(user);
     } else {
       box.innerHTML =
         '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">?</span><span>You are not signed in</span></div>' +
@@ -293,6 +295,140 @@
     }
     renderHomeAccount(user);
     renderHeaderAccount(user);
+  }
+
+  async function loadPlanUsage(user) {
+    const box = document.getElementById("avm-plan-usage");
+    if (!box || !user?.accessToken) return;
+    box.innerHTML = '<small>Plan & monthly usage</small><span>Loading your plan…</span>';
+    try {
+      const response = await fetch("/.netlify/functions/plan-usage-summary", {
+        headers: { Authorization: "Bearer " + user.accessToken }
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Usage unavailable");
+      const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : [];
+      if (!workspaces.length) {
+        box.innerHTML = '<small>Plan & monthly usage</small><span>No workspace subscription found.</span><a href="/pricing.html">View plans ↗</a>';
+        return;
+      }
+      const renderWorkspace = workspace => {
+        box.replaceChildren();
+        const heading = document.createElement("small");
+        heading.textContent = workspace.name + " · " + String(workspace.plan_id || "no plan").toUpperCase();
+        box.appendChild(heading);
+        const status = document.createElement("span");
+        status.className = "avm-plan-status";
+        status.textContent = workspace.status === "active" ? "Active plan" :
+          workspace.status === "trialing" ? "Trial" :
+          workspace.unlimited ? "Internal workspace · unlimited" : "Plan inactive";
+        box.appendChild(status);
+        const metrics = [
+          ["monthly_videos", "AI videos"],
+          ["monthly_images", "AI images"],
+          ["monthly_stories", "Stories"],
+          ["brands", "Brands"]
+        ];
+        metrics.forEach(([key, label]) => {
+          const used = Number(workspace.used?.[key] || 0);
+          const limit = workspace.limits?.[key];
+          const unlimited = workspace.unlimited || limit == null;
+          const row = document.createElement("div");
+          row.className = "avm-usage-row";
+          const top = document.createElement("div");
+          top.className = "avm-usage-top";
+          const name = document.createElement("span");
+          name.textContent = label;
+          const count = document.createElement("b");
+          count.textContent = unlimited ? used + " · Unlimited" : used + " / " + limit;
+          top.append(name, count);
+          row.appendChild(top);
+          if (!unlimited) {
+            const track = document.createElement("span");
+            track.className = "avm-usage-track";
+            const fill = document.createElement("span");
+            fill.style.width = Math.min(100, limit > 0 ? used / limit * 100 : 0) + "%";
+            if (limit > 0 && used >= limit) fill.classList.add("is-full");
+            track.appendChild(fill);
+            row.appendChild(track);
+          }
+          box.appendChild(row);
+        });
+        const footer = document.createElement("div");
+        footer.className = "avm-plan-footer";
+        const link = document.createElement("a");
+        link.href = "/plans.html";
+        link.textContent = "Plan details ↗";
+        footer.appendChild(link);
+        if (workspace.current_period_end) {
+          const end = document.createElement("span");
+          end.textContent = "Resets " + new Date(workspace.current_period_end).toLocaleDateString();
+          footer.appendChild(end);
+        }
+        box.appendChild(footer);
+      };
+      if (workspaces.length > 1) {
+        const select = document.createElement("select");
+        select.className = "avm-workspace-select";
+        workspaces.forEach((workspace, index) => {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = workspace.name;
+          select.appendChild(option);
+        });
+        box.appendChild(select);
+        const content = document.createElement("div");
+        content.className = "avm-usage-content";
+        box.appendChild(content);
+        const original = box;
+        const draw = workspace => {
+          const saved = original;
+          const previous = saved.querySelector(".avm-workspace-select");
+          const selectNode = previous;
+          const holder = saved.querySelector(".avm-usage-content");
+          holder.replaceChildren();
+          const temp = document.createElement("div");
+          temp.className = "avm-plan-usage-inner";
+          saved.appendChild(temp);
+          renderWorkspaceInto(workspace, temp);
+          while (temp.firstChild) holder.appendChild(temp.firstChild);
+          temp.remove();
+          saved.insertBefore(selectNode, holder);
+        };
+        select.addEventListener("change", () => draw(workspaces[Number(select.value)]));
+        draw(workspaces[0]);
+      } else {
+        renderWorkspace(workspaces[0]);
+      }
+    } catch (_) {
+      box.innerHTML = '<small>Plan & monthly usage</small><span>Could not load plan usage.</span><a href="/plans.html">View plan limits ↗</a>';
+    }
+  }
+
+  function renderWorkspaceInto(workspace, box) {
+    const heading = document.createElement("small");
+    heading.textContent = workspace.name + " · " + String(workspace.plan_id || "no plan").toUpperCase();
+    box.appendChild(heading);
+    const status = document.createElement("span");
+    status.className = "avm-plan-status";
+    status.textContent = workspace.status === "active" ? "Active plan" :
+      workspace.status === "trialing" ? "Trial" :
+      workspace.unlimited ? "Internal workspace · unlimited" : "Plan inactive";
+    box.appendChild(status);
+    [["monthly_videos","AI videos"],["monthly_images","AI images"],["monthly_stories","Stories"],["brands","Brands"]].forEach(([key,label]) => {
+      const used = Number(workspace.used?.[key] || 0), limit = workspace.limits?.[key], unlimited = workspace.unlimited || limit == null;
+      const row = document.createElement("div"); row.className = "avm-usage-row";
+      const top = document.createElement("div"); top.className = "avm-usage-top";
+      const name = document.createElement("span"); name.textContent = label;
+      const count = document.createElement("b"); count.textContent = unlimited ? used + " · Unlimited" : used + " / " + limit;
+      top.append(name,count); row.appendChild(top);
+      if (!unlimited) { const track=document.createElement("span");track.className="avm-usage-track";const fill=document.createElement("span");fill.style.width=Math.min(100,limit>0?used/limit*100:0)+"%";if(limit>0&&used>=limit)fill.classList.add("is-full");track.appendChild(fill);row.appendChild(track); }
+      box.appendChild(row);
+    });
+    const footer=document.createElement("div");footer.className="avm-plan-footer";
+    const link=document.createElement("a");link.href="/plans.html";link.textContent="Plan details ↗";footer.appendChild(link);
+    if(workspace.current_period_end){const end=document.createElement("span");end.textContent="Resets "+new Date(workspace.current_period_end).toLocaleDateString();footer.appendChild(end);}
+    box.appendChild(footer);
   }
 
   /* Tablet/desktop header account control (phones use the drawer instead). */

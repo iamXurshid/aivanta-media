@@ -117,3 +117,18 @@ html.avm-clip,html:has(> body .avm-panel){overflow-x:clip}
   header.topbar.avm-header .top-create-button{margin-left:auto}
   header.topbar.avm-header .avm-toggle{margin-left:0}
 }
+
+.avm-plan-usage{display:grid;gap:8px;margin:10px 0 12px;padding:12px;border:1px solid #9272ff44;border-radius:12px;background:linear-gradient(145deg,#19152a,#11111b)}
+.avm-plan-usage>small,.avm-plan-usage .avm-plan-usage-inner>small{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#bda9ff}
+.avm-plan-usage>span,.avm-plan-usage .avm-plan-usage-inner>span{font-size:12px;color:#c9c5da}
+.avm-plan-status{color:#9fe4bb!important}
+.avm-usage-row{display:grid;gap:5px}
+.avm-usage-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#c9c5da}
+.avm-usage-top b{font-variant-numeric:tabular-nums;color:#fff;font-size:11px}
+.avm-usage-track{height:5px;border-radius:99px;background:#ffffff17;overflow:hidden}
+.avm-usage-track>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#9272ff,#b8a4ff)}
+.avm-usage-track>span.is-full{background:#fb7185}
+.avm-plan-footer{display:flex;justify-content:space-between;gap:8px;align-items:center;padding-top:5px;border-top:1px solid #ffffff12;font-size:10px;color:#8f8aa8}
+.avm-plan-footer a,.avm-plan-usage>a{color:#c4b5fd;text-decoration:none;font-weight:700}
+.avm-workspace-select{width:100%;min-height:34px;padding:6px 8px;border:1px solid #ffffff20;border-radius:8px;background:#0d0c16;color:#fff;font:600 12px "DM Sans",system-ui,sans-serif}
+.avm-usage-content{display:grid;gap:8px}
