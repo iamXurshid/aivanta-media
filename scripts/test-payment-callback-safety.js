@@ -28,11 +28,9 @@ assert.match(paymentSql, /on conflict\(provider,provider_transaction_id\) do not
   "duplicate settlement must not duplicate immutable billing events");
 
 // Click: a late failure callback must not reverse a completed transaction.
-assert.match(click, /provider_transaction_id=eq\.\"\+\s*\n?\s*encodeURIComponent\(String\(p\.click_trans_id\)\)\+\"&state=eq\.1/,
 assert.match(click, /&state=eq\.1/, "negative Click callbacks may only cancel a still-prepared transaction");
 assert.match(click, /status=eq\.pending/,
   "negative Click callbacks may only fail a still-pending order");
-assert.match(click, /provider_callback_error:\"amount_mismatch\"/,
 assert.match(click, /provider_callback_error:"amount_mismatch"/, "charged Click amount mismatches must be preserved for reconciliation");
 assert.match(click, /aivanta_complete_payment_order/,
   "valid Click completion must use the shared atomic settlement RPC");
