@@ -1,9 +1,11 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const code=fs.readFileSync("netlify/functions/social-token-refresh.js","utf8");
+const cryptoHelper=fs.readFileSync("netlify/functions/_shared/credential-crypto.js","utf8");
 const workflow=fs.readFileSync(".github/workflows/site-quality.yml","utf8");
 for(const provider of ["youtube","tiktok","x","linkedin","threads"])assert.ok(code.includes('provider==="'+provider+'"'),"missing "+provider+" refresh adapter");
-for(const contract of ["decryptCredentialBundle","aes-256-gcm","refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","invalid_grant","31 5 * * *"])assert.ok(code.includes(contract),"missing refresh safety contract "+contract);
+for(const contract of ["decryptCredentialBundle","refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","invalid_grant","31 5 * * *"])assert.ok(code.includes(contract),"missing refresh safety contract "+contract);
+assert.ok(cryptoHelper.includes("aes-256-gcm"),"shared credential helper must use authenticated AES-256-GCM");
 assert.ok(code.includes("platform=in.(youtube,tiktok,threads,linkedin,x)"),"only supported generic OAuth providers should be refreshed here");
 assert.ok(!code.includes("console.log(JSON.stringify(bundle))"),"never log credentials");
 assert.ok(workflow.includes("social-token-refresh.js")||workflow.includes("test-social-token-refresh.js"),"workflow must include refresh tests");
