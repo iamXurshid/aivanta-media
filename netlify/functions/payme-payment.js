@@ -68,17 +68,40 @@ exports.handler=async event=>{
     }
     if(method==="GetStatement"){
       const from=Number(p.from),to=Number(p.to);
-      if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return json(200,rpcError(id,-31008,"Invalid statement period."));
-      const rows=await rest("aivanta_payment_provider_transactions?provider=eq.payme&provider_created_at=gte."+from+
-        "&provider_created_at=lte."+to+"&select=provider_transaction_id,amount_minor,provider_created_at,perform_time,cancel_time,state,reason,payment_order_id&order=provider_created_at.asc&limit=1000");
-      const transactions=await Promise.all((rows||[]).map(async tx=>{
-        const orders=await rest("aivanta_payment_orders?id=eq."+encodeURIComponent(tx.payment_order_id)+
-          "&select=order_code&limit=1");
+      if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<=0||to<from){
+        return json(200,rpcError(id,-31008,"Invalid statement period."));
+      }
+      const statementQuery="aivanta_payment_provider_transactions?provider=eq.payme&provider_created_at=gte."+from+
+        "&provider_created_at=lte."+to+
+        "&select=id,provider_transaction_id,amount_minor,provider_created_at,perform_time,cancel_time,state,reason,payment_order_id";
+      const pageSize=500,maxTransactions=10000;
+      const rows=[];
+      for(let offset=0;offset<maxTransactions;offset+=pageSize){
+        const page=await rest(statementQuery+"&order=provider_created_at.asc,id.asc&limit="+pageSize+"&offset="+offset);
+        rows.push(...(page||[]));
+        if(!page||page.length<pageSize)break;
+      }
+      if(rows.length===maxTransactions){
+        const overflow=await rest(statementQuery+"&order=provider_created_at.asc,id.asc&limit=1&offset="+maxTransactions);
+        if(overflow?.length){
+          return json(200,rpcError(id,-32400,"Statement period contains too many transactions; request a narrower period."));
+        }
+      }
+      const orderIds=[...new Set(rows.map(tx=>tx.payment_order_id).filter(Boolean))];
+      const orderCodes=new Map();
+      for(let offset=0;offset<orderIds.length;offset+=100){
+        const ids=orderIds.slice(offset,offset+100).map(value=>encodeURIComponent(value)).join(",");
+        const orders=await rest("aivanta_payment_orders?id=in.("+ids+")&select=id,order_code");
+        for(const order of orders||[])orderCodes.set(order.id,order.order_code);
+      }
+      const transactions=rows.map(tx=>{
+        const orderCode=orderCodes.get(tx.payment_order_id);
+        if(!orderCode)throw new Error("Payme statement transaction has no linked AIVANTA order.");
         return {id:tx.provider_transaction_id,time:Number(tx.provider_created_at),amount:Number(tx.amount_minor),
-          account:{order_id:orders?.[0]?.order_code||""},create_time:Number(tx.provider_created_at),
+          account:{order_id:orderCode},create_time:Number(tx.provider_created_at),
           perform_time:Number(tx.perform_time||0),cancel_time:Number(tx.cancel_time||0),
           transaction:String(tx.id),state:Number(tx.state),reason:tx.reason??null};
-      }));
+      });
       return json(200,ok(id,{transactions}));
     }
     return json(200,rpcError(id,-32601,"Method not found."));
