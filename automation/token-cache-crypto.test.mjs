@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -8,6 +9,7 @@ const { encryptTokenValue, decryptTokenValue, decryptTokenValueWithKey } = requi
 const originalPrimary = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
 const originalPrevious = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
 const makeKey = () => crypto.randomBytes(32).toString("base64");
+const publisherSource = readFileSync(new URL("./social-publish.mjs", import.meta.url), "utf8");
 
 try {
   const oldKey = makeKey();
@@ -17,6 +19,9 @@ try {
   delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
 
   assert.equal(decryptTokenValue("legacy-plaintext-access-token"), "legacy-plaintext-access-token");
+  assert.match(publisherSource, /access_token:\\s*encryptTokenValue\\(token\\.access_token\\)/);
+  assert.match(publisherSource, /access_token:\\s*decryptTokenValue\\(row\\.access_token\\)/);
+  assert.match(publisherSource, /refresh_token:\\s*decryptTokenValue\\(row\\.refresh_token\\)/);
   const oldCiphertext = encryptTokenValue("old-refresh-token");
   assert.match(oldCiphertext, /^v1\./);
   assert.equal(decryptTokenValue(oldCiphertext), "old-refresh-token");
@@ -32,7 +37,7 @@ try {
   assert.equal(decryptTokenValue(newCiphertext), "new-access-token");
   assert.equal(decryptTokenValueWithKey(newCiphertext).keyIndex, 0);
 
-  console.log("Social publishing token cache crypto: 4 checks passed.");
+  console.log("Social publishing token cache crypto and wiring: 7 checks passed.");
 } finally {
   if (originalPrimary === undefined) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
   else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = originalPrimary;
