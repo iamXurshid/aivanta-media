@@ -51,7 +51,7 @@ Stripe availability caveat:
 
 ## Deployment / release gates
 
-1. Apply migrations `202612220012`, `202612220013`, `202612220014` and `202612220015` after the plan-usage and admin-subscription migrations.
+1. Apply migrations `202612220004`, `202612220005`, `202612220006`, `202612220011`, and `202612220012` through `202612220017` in the exact order documented in `docs/payment-staging-runbook.md`.
 2. Configure and validate each provider merchant account and its test credentials.
 3. Set and verify `AIVANTA_USD_UZS_RATE` with the finance owner; the quote is snapshotted into every order.
 4. Configure the exact `PAYME_LOGIN` issued by Payme Business; do not assume a default login.
@@ -79,6 +79,7 @@ Stripe availability caveat:
 - Rows are compared with the matching AIVANTA order by provider, amount and currency. The result reports matched, unmatched, amount mismatch, currency mismatch and provider mismatch counts.
 - Raw source fields, import batch, importing administrator and match evidence are retained in the private `aivanta_payment_statement_lines` table.
 - Apply migration `202612220016_payment_statement_imports.sql` after migrations `202612220012` through `202612220015`.
+- Apply migration `202612220017_click_cancel_transaction_safety.sql` after the Click callback safety changes; it atomically cancels only the exact prepared transaction bound to its pending order.
 - This is a normalized CSV ingestion workflow, not a direct API connection to merchant dashboards. Export the statement from the provider and map its columns to the required schema before upload.
 - Imported rows are evidence only. They never mark an order paid, activate a subscription, cancel an order or issue a refund.
 
