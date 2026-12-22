@@ -15,7 +15,7 @@ function required(name) {
 }
 
 async function request(path, options = {}) {
-  const base = required("SUPABASE_URL").replace(/\\/+$/, "");
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const serviceKey = required("SUPABASE_SERVICE_ROLE_KEY");
   const response = await fetch(base + "/rest/v1/" + path, {
     ...options,
