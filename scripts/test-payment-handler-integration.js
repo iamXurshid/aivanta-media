@@ -20,7 +20,7 @@ require.cache[guardPath] = {
 
 function responseBody(response) { return JSON.parse(response.body); }
 function loadHandler(file) {
-  const resolved = path.resolve(file);
+  const resolved = path.resolve(__dirname, file);
   delete require.cache[resolved];
   return require(resolved).handler;
 }
