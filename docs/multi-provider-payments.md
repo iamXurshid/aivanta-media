@@ -6,7 +6,7 @@ The checkout API exposes three independent methods: Click, Payme Business and St
 
 ## Payment lifecycle
 
-- A workspace member creates a server-priced payment order. The server snapshots plan, amount, currency and billing period.
+- A workspace owner or admin creates a server-priced payment order. The server snapshots plan, amount, currency and billing period.
 - Click and Payme receive UZS amounts; Stripe receives USD.
 - Provider callbacks are signature/authentication checked and idempotent.
 - Only a verified successful provider callback calls the service-role-only SQL RPC that marks the order paid and activates the workspace subscription.
@@ -51,7 +51,7 @@ Stripe availability caveat:
 
 1. Apply migration `202612220012_multi_provider_payments.sql` after the plan-usage and admin-subscription migrations.
 2. Configure and validate each provider's own merchant account and test credentials.
-3. Set and verify `AIVANTA_USD_UZS_RATE` with the finance owner; the quote is snapshotted into every order.
+3. Set and verify `AIVANTA_USD_UZS_RATE` with the finance owner; the quote is snapshotted into every order.\n4. Configure `PAYME_LOGIN` using the exact login issued by Payme Business; do not assume a default login.\n5. Confirm the one-pending-invoice-per-workspace behavior and provider duplicate/replay cases.
 4. Complete provider sandbox callbacks and duplicate/replay tests.
 5. Deploy functions and configure callback URLs in merchant dashboards.
 6. Switch to live credentials only after test reconciliation and merchant onboarding.
