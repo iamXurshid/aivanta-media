@@ -40,6 +40,37 @@ exports.handler = async (event) => {
     try { body = JSON.parse(event.body || "{}"); }
     catch { return json(400, { error: "Request body must be valid JSON." }); }
 
+    if (body.action === "settle_event") {
+      const workspaceId = String(body.workspace_id || "");
+      const referenceKey = String(body.reference_key || "");
+      const actualUsd = numberIn(body.actual_usd, 0, 1000);
+      const inputTokens = numberIn(body.input_tokens, 0, 10000000000);
+      const outputTokens = numberIn(body.output_tokens, 0, 10000000000);
+      if (!UUID.test(workspaceId) || referenceKey.length < 8 || referenceKey.length > 200 ||
+          actualUsd === null || inputTokens === null || outputTokens === null ||
+          !Number.isSafeInteger(inputTokens) || !Number.isSafeInteger(outputTokens)) {
+        return json(400, { error: "A valid workspace/event reference, provider-reported USD cost, and integer token counts are required." });
+      }
+      const matches = await rest("workspace_ai_cost_events?workspace_id=eq." + encodeURIComponent(workspaceId) +
+        "&reference_key=eq." + encodeURIComponent(referenceKey) + "&select=status&limit=1");
+      if (!matches?.length || matches[0].status !== "uncertain") {
+        return json(409, { error: "Only an event marked uncertain can be reconciled from the admin panel." });
+      }
+      const settled = await rest("rpc/aivanta_settle_ai_cost", {
+        method: "POST",
+        body: JSON.stringify({
+          p_workspace_id: workspaceId, p_reference_key: referenceKey,
+          p_actual_usd: actualUsd, p_input_tokens: inputTokens, p_output_tokens: outputTokens
+        })
+      });
+      const result = Array.isArray(settled) ? settled[0] : settled;
+      if (!result?.ok) return json(409, { error: "The provider charge could not be reconciled; the reservation remains held." });
+      await audit(auth.user.id, "ai_cost.uncertain_event_reconciled", "workspace_ai_cost_event", referenceKey, {
+        workspace_id: workspaceId, actual_usd: actualUsd, input_tokens: inputTokens, output_tokens: outputTokens
+      });
+      return json(200, { ok: true, actual_usd: actualUsd });
+    }
+
     if (body.action === "save_budget") {
       const workspaceId = String(body.workspace_id || "");
       const amount = numberIn(body.monthly_budget_usd, 0.01, 1000000);
