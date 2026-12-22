@@ -553,7 +553,7 @@ exports.handler=async event=>{
    }
   }
   return json(400,{error:"Unsupported creative action."});
- }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status===500?"Creative generation failed. Check provider and storage configuration.":error.message});}
+ }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:500;const safeCostError=["AI_MODEL_RATE_NOT_CONFIGURED","AI_COST_RATES_NOT_CONFIGURED","BUDGET_NOT_CONFIGURED","COST_BUDGET_EXCEEDED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE"].includes(error.code);return json(status,{error:status>=500&&!safeCostError?"Creative generation failed. Check provider and storage configuration.":error.message});}
 };
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
