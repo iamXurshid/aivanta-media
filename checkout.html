@@ -30,6 +30,26 @@
     <nav class="billing-tabs" aria-label="Billing demo pages"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a><a href="/billing.html">Billing</a><a href="/upgrade.html">Upgrade</a><a href="/checkout.html" aria-current="page">Checkout</a><a href="/subscription.html">Subscription</a></nav>
 
     
+    <section class="bill-card" id="checkout-plan-summary" aria-live="polite">
+      <small>SELECTED PLAN</small>
+      <b id="checkout-plan-name">Choose a plan first</b>
+      <p id="checkout-plan-price">Open Pricing & plans to compare Starter, Growth and Business.</p>
+      <a href="/pricing.html">Compare all plans</a>
+    </section>
+    <script>
+      (() => {
+        const plans = {
+          starter: { name: "Starter", activation: "$99 one-time", monthly: "$49 / month" },
+          growth: { name: "Growth", activation: "$199 one-time", monthly: "$99 / month" },
+          business: { name: "Business", activation: "$399 one-time", monthly: "$249 / month" }
+        };
+        const selected = plans[new URLSearchParams(location.search).get("plan")];
+        if (!selected) return;
+        document.getElementById("checkout-plan-name").textContent = selected.name;
+        document.getElementById("checkout-plan-price").textContent = selected.activation + " + " + selected.monthly;
+      })();
+    </script>
+
     <h2>Checkout is disabled</h2>
     <div class="notice-box"><b>Demo / test mode.</b> No payment can be started or completed here. There is no payment provider connected and no card form.</div>
     <p><button class="btn" type="button" disabled aria-disabled="true">Pay (disabled in demo)</button></p>

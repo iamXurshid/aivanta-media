@@ -20,4 +20,25 @@ for (const p of pages) {
 ok("billing.css published", () => assert.ok(PUBLIC_FILES.includes("billing.css")));
 ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$99", "$49", "$199", "$99", "$399", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
 ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
+
+ok("global site menu exposes pricing on every public HTML page", () => {
+  const htmlFiles = fs.readdirSync(".").filter(name => name.endsWith(".html"));
+  for (const name of htmlFiles) {
+    const html = fs.readFileSync(name, "utf8");
+    assert.match(html, /site-menu\.js/, name + " must load the shared menu");
+  }
+  const menu = fs.readFileSync("site-menu.js", "utf8");
+  assert.match(menu, /\/pricing\.html/);
+  assert.match(menu, /Pricing & plans/);
+});
+ok("plan cards lead to the selected demo checkout", () => {
+  for (const [page, plan] of [["pricing.html", "starter"], ["plans.html", "starter"]]) {
+    const html = fs.readFileSync(page, "utf8");
+    for (const tier of ["starter", "growth", "business"]) assert.ok(html.includes("/checkout.html?plan=" + tier), page + " " + tier);
+  }
+  const checkout = fs.readFileSync("checkout.html", "utf8");
+  assert.match(checkout, /new URLSearchParams\(location\.search\)/);
+  assert.match(checkout, /checkout-plan-name/);
+});
+
 console.log("Billing demo page tests: " + passed + "/" + passed + " passed.");

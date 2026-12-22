@@ -13,6 +13,7 @@
     ["Open menu", "Menyuni ochish", "Открыть меню"],
     ["Site menu", "Sayt menyusi", "Меню сайта"],
     ["Main pages", "Asosiy sahifalar", "Основные страницы"],
+    ["Pricing & plans", "Narxlar va tariflar", "Цены и тарифы"],
     ["Workspace", "Ish maydoni", "Рабочее пространство"],
     ["Legal", "Huquqiy", "Правовая информация"],
     ["My account", "Mening akkauntim", "Мой аккаунт"],
@@ -101,7 +102,8 @@
       ["/#platform", "Platform", "✦"],
       ["/#modules", "Modules", "▦"],
       ["/#how-it-works", "How it works", "↻"],
-      ["/#faq", "FAQ", "?"]
+      ["/#faq", "FAQ", "?"],
+      ["/pricing.html", "Pricing & plans", "$"]
     ],
     workspace: [
       ["/brand-strategy.html", "Brand Strategy", "✦"],
@@ -298,8 +300,8 @@
     const box = document.querySelector(".avm-tools-account");
     if (!box) return;
     box.innerHTML = user
-      ? '<a class="avm-tool-btn" href="/marketing-studio.html" title="' + esc(user.email || "") + '">My account</a><a class="avm-tool-btn primary" href="/marketing-connections.html">My social connections</a>'
-      : '<a class="avm-tool-btn primary" href="/marketing-connections.html">Sign in</a>';
+      ? '<a class="avm-tool-btn primary" href="/pricing.html">Pricing</a><a class="avm-tool-btn" href="/marketing-studio.html" title="' + esc(user.email || "") + '">My account</a><a class="avm-tool-btn" href="/marketing-connections.html">My social connections</a>'
+      : '<a class="avm-tool-btn primary" href="/pricing.html">Pricing</a><a class="avm-tool-btn" href="/marketing-connections.html">Sign in</a>';
   }
 
   /* Homepage account card: same local-session rule, links only to the user's own workspace pages. */
