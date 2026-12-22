@@ -35,8 +35,14 @@ async function executeClaim(claim) {
   const estimateUsd = estimateAiCostUsd(estimatedInputTokens, maxOutputTokens, rates);
   const attempt = Math.max(1, Number(run.attempts || 1));
   const costReference = "agent-run:" + run.id + ":attempt:" + String(attempt);
-  await reserveAiRequest(run.workspace_id, costReference);
   await reserveAiCost(run.workspace_id, costReference, estimateUsd, "gemini", model);
+  try {
+    await reserveAiRequest(run.workspace_id, costReference);
+  } catch (error) {
+    // No provider request has been sent, so this reservation is safe to release.
+    await releaseAiCost(run.workspace_id, costReference, "AI_REQUEST_QUOTA_REJECTED");
+    throw error;
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000);
@@ -66,8 +72,13 @@ async function executeClaim(claim) {
       const output = (payload.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
       if (!output) throw new Error("Gemini returned an empty response; provider usage may be uncertain.");
       const usage = payload.usageMetadata || {};
-      const inputTokens = Number(usage.promptTokenCount || 0);
-      const outputTokens = Number(usage.candidatesTokenCount || 0);
+      if (!Number.isFinite(Number(usage.promptTokenCount)) ||
+          !Number.isFinite(Number(usage.candidatesTokenCount)) ||
+          Number(usage.promptTokenCount) <= 0 || Number(usage.candidatesTokenCount) <= 0) {
+        throw new Error("Gemini response did not include billable token usage; provider cost remains reserved for reconciliation.");
+      }
+      const inputTokens = Number(usage.promptTokenCount);
+      const outputTokens = Number(usage.candidatesTokenCount);
       const actualCost = actualAiCostUsd(inputTokens, outputTokens, rates);
       await settleAiCost(run.workspace_id, costReference, actualCost, inputTokens, outputTokens);
       await updateRun(run.id, {
