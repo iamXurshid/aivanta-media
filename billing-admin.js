@@ -108,6 +108,33 @@
     if (!data.rows?.length) body.innerHTML = '<tr><td colspan="7" class="ba-empty">No statement transactions imported yet.</td></tr>';
     $("ba-statement-count").textContent = (data.rows || []).length + " statement rows loaded";
   }
+  async function syncStripe() {
+    const button = $("ba-stripe-sync");
+    button.disabled = true;
+    button.textContent = "Syncing…";
+    message("ba-statement-result", "Reading recent Stripe Checkout Sessions and comparing them with AIVANTA orders…");
+    try {
+      const response = await fetch("/.netlify/functions/admin-payment-statement-import", {
+        method:"POST", headers:authHeaders(true), body:JSON.stringify({action:"sync_stripe"})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Stripe status sync failed.");
+      await loadStatementRows();
+      const counts = data.match_counts || {};
+      message("ba-statement-result",
+        "Stripe checked: " + data.orders_checked + "; synced: " + data.rows_synced +
+        "; matched: " + (counts.matched || 0) + "; unmatched: " + (counts.unmatched || 0) +
+        "; amount mismatch: " + (counts.amount_mismatch || 0) +
+        "; currency mismatch: " + (counts.currency_mismatch || 0) +
+        "; API errors: " + (data.errors || []).length +
+        ". No payment or subscription state was changed.");
+    } catch (error) {
+      message("ba-statement-result", error.message || "Stripe status sync failed.", true);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Sync Stripe";
+    }
+  }
   async function importStatement() {
     const button = $("ba-statement-import");
     const file = $("ba-statement-file").files?.[0];
@@ -163,6 +190,7 @@
   $("ba-refresh").addEventListener("click", async () => { try { await load(); } catch (error) { message("ba-message", error.message, true); } });
   $("ba-scan").addEventListener("click", runScan);
   $("ba-statement-import").addEventListener("click", importStatement);
+  $("ba-stripe-sync").addEventListener("click", syncStripe);
   $("ba-statement-refresh").addEventListener("click", () => loadStatementRows().catch(error => message("ba-statement-result", error.message, true)));
   showSession().catch(error => message("ba-login-msg", error.message || "Billing dashboard could not start.", true));
 })();
