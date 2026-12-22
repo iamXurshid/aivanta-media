@@ -477,6 +477,8 @@ exports.handler=async event=>{
    return json(201,result);
   }
   if(action==="create_video_plan"){
+   if(!clean(body.brief,5000))return json(400,{error:"Add a video brief first."});
+   if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
    await reserveAiRequest(client.workspace_id, "creative-video-plan:" + crypto.randomUUID());
    const result=await createVideoPlan(clientId,user.id,body,client.brand_profile||{});
    return json(201,result);
