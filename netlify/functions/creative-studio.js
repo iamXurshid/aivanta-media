@@ -53,9 +53,14 @@ async function runGeminiWithCost(workspaceId,referenceKey,model,parts,generation
  const outputCap=Math.max(1,Math.min(8192,Number(rate.max_output_tokens||2048)));
  const estimate=estimateAiCostUsd(inputEstimate,outputCap,rate);
  await reserveAiCost(workspaceId,referenceKey,estimate,"gemini",model);
+ const config={...(generationConfig||{})};
+ if(!Array.isArray(config.responseModalities)||!config.responseModalities.includes("IMAGE")){
+  const requested=Number(config.maxOutputTokens||outputCap);
+  config.maxOutputTokens=Math.max(1,Math.min(outputCap,Number.isFinite(requested)?requested:outputCap));
+ }
  let payload;
  try{
-  payload=await gemini(model,parts,generationConfig,timeout);
+  payload=await gemini(model,parts,config,timeout);
  }catch(error){
   try{
    if(error.providerRejected||(error.status>=400&&error.status<500)){await releaseAiCost(workspaceId,referenceKey,"GEMINI_REJECTED_"+(error.status||"4XX"));error.retainUsageReservation=false;}
