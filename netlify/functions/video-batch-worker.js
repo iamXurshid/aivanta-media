@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {rest}=require("./_shared/aivanta");
 const {reserveUsage,releaseUsage}=require("./_shared/usage-limits");
+const {getElevenLabsVideoRate,reserveAiCost,markAiCostUncertain,releaseAiCost}=require("./_shared/ai-cost-guard");
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const clean=(v,n=4000)=>String(v??"").trim().slice(0,n);
