@@ -149,6 +149,35 @@
               </form>
               <div id="aiCostRateList" class="ai-cost-list"><div class="empty">No model pricing loaded.</div></div>
             </section>
+            <section class="surface-card ai-cost-card">
+              <div class="surface-heading"><div><h2>ElevenLabs voiceover pricing</h2><p>Use the exact TTS model and output format. Enter a verified account-specific USD rate per 1,000 characters.</p></div></div>
+              <form id="aiCostTtsRateForm" class="ai-cost-form">
+                <label for="aiCostTtsModel">Exact TTS model ID</label><input id="aiCostTtsModel" maxlength="160" placeholder="eleven_multilingual_v2" required>
+                <label for="aiCostTtsFormat">Exact output format</label><input id="aiCostTtsFormat" maxlength="80" value="mp3_44100_128" required>
+                <label for="aiCostTtsRate">USD / 1,000 characters</label><input id="aiCostTtsRate" type="number" min="0.000001" max="1000" step="0.000001" required>
+                <label for="aiCostTtsBasis">Verified billing basis</label><input id="aiCostTtsBasis" maxlength="240" placeholder="Account plan and credit conversion checked" required>
+                <label for="aiCostTtsSource">Pricing reference URL (optional)</label><input id="aiCostTtsSource" type="url" maxlength="500" placeholder="https://...">
+                <label class="ai-cost-check"><input id="aiCostTtsEnabled" type="checkbox" checked> TTS pricing enabled</label>
+                <button class="admin-primary-button" type="submit">Save TTS pricing</button>
+              </form>
+              <div id="aiCostTtsRateList" class="ai-cost-list"><div class="empty">No TTS pricing loaded.</div></div>
+            </section>
+            <section class="surface-card ai-cost-card">
+              <div class="surface-heading"><div><h2>Final render infrastructure</h2><p>Configure GitHub Actions runner cost from your actual plan. Runtime multiplier must come from measured render benchmarks; zero price is valid for verified included minutes.</p></div></div>
+              <form id="aiCostRenderRateForm" class="ai-cost-form">
+                <label for="aiCostRenderRunner">Runner label</label><input id="aiCostRenderRunner" maxlength="80" value="ubuntu-latest" required>
+                <label for="aiCostRenderMode">Render mode</label><select id="aiCostRenderMode"><option value="final">Final</option><option value="preview">Preview</option></select>
+                <div class="ai-cost-two">
+                  <div><label for="aiCostRenderMinuteRate">USD / runner minute</label><input id="aiCostRenderMinuteRate" type="number" min="0" max="100" step="0.00000001" required></div>
+                  <div><label for="aiCostRenderFactor">Runner minutes / output minute</label><input id="aiCostRenderFactor" type="number" min="0.01" max="120" step="0.01" required></div>
+                </div>
+                <label for="aiCostRenderBasis">Verified billing / benchmark basis</label><input id="aiCostRenderBasis" maxlength="240" placeholder="GitHub plan rate and measured benchmark" required>
+                <label for="aiCostRenderSource">Pricing reference URL (optional)</label><input id="aiCostRenderSource" type="url" maxlength="500" placeholder="https://...">
+                <label class="ai-cost-check"><input id="aiCostRenderEnabled" type="checkbox" checked> Render cost guard enabled</label>
+                <button class="admin-primary-button" type="submit">Save render pricing</button>
+              </form>
+              <div id="aiCostRenderRateList" class="ai-cost-list"><div class="empty">No render pricing loaded.</div></div>
+            </section>
           </div>
           <section class="surface-card ai-cost-card ai-cost-events">
             <div class="surface-heading"><div><h2>Uncertain provider charges</h2><p>Timeouts and ambiguous outcomes stay reserved until verified. Do not release these based on a timeout alone.</p></div></div>
