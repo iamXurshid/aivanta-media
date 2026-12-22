@@ -128,10 +128,12 @@ async function createVideoPlan(clientId,userId,workspaceId,body,profile){
  const asset=rows?.[0];
  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({client_id:clientId,asset_id:asset.id,operation:"video_plan",status:"running",provider:"gemini",model:MODEL,request:{title,duration_minutes:duration,format,brief},created_by:userId,started_at:new Date().toISOString()})});
  const job=jobs?.[0];
+ let providerCostSettled=false;
  try{
   const contentLanguage=clean(profile?.language,80)||"Uzbek";
   const prompt="Create a compact production storyboard, not a finished video. Return JSON only with keys title, logline, audience, objective, format, total_duration_seconds, script_outline (5-20 sections with title, duration_seconds, narration, on_screen_text), scenes (5-20 narrative scenes with scene_number, duration_seconds, visual_description, image_or_video_prompt, voiceover, sound_design, transition), production_notes, editing_checklist. The section and narrative-scene durations must each total "+(duration*60)+" seconds. Do NOT create hundreds of shots. Each narrative scene is a story beat; AIVANTA expands it into exact 4/8-second provider clips. Write all human-readable storyboard text in "+contentLanguage+" while keeping JSON keys in English. Brand profile: "+JSON.stringify(profile||{})+". Format: "+format+". Video title: "+title+". Brief: "+brief;
   const p=await runGeminiWithCost(workspaceId,"creative-video-plan:"+job.id,MODEL,[{text:prompt}],{temperature:.45,responseMimeType:"application/json"});
+  providerCostSettled=true;
   const raw=(p.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
   const plan=JSON.parse(raw);
   if(!Array.isArray(plan.scenes)||!plan.scenes.length||!Array.isArray(plan.script_outline))throw new Error("AI returned an incomplete video plan.");
@@ -149,6 +151,7 @@ async function createVideoPlan(clientId,userId,workspaceId,body,profile){
   await audit(userId,"creative.video_plan.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,duration_minutes:duration});
   return {asset:{...asset,status:"review",metadata:{duration_minutes:duration,format,video_plan:plan,render_status:"not_connected"}},job_id:job.id,message:"Video plan and scene breakdown saved. Video rendering is not connected yet."};
  }catch(error){
+  if(providerCostSettled)error.retainUsageReservation=true;
   await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{duration_minutes:duration,format,error:clean(error.message,500)}});
   if(job)await dbPatch("creative_generation_jobs",job.id,{status:"failed",error_message:clean(error.message,500),completed_at:new Date().toISOString()});
   throw error;
