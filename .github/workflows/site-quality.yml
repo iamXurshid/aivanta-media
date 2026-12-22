@@ -11,6 +11,11 @@ on:
       - "netlify/functions/meta-token-refresh.js"
       - "netlify/functions/social-oauth-*.js"
       - "netlify/functions/social-token-refresh.js"
+      - "netlify/functions/_shared/credential-crypto.js"
+      - "netlify/functions/_shared/aivanta.js"
+      - "netlify/functions/_shared/oauth-token-refresh.js"
+      - "scripts/test-credential-crypto.js"
+      - "scripts/rotate-social-token-encryption-key.mjs"
       - "scripts/test-social-token-refresh.js"
       - "scripts/test-social-oauth-status.js"
       - "docs/social-oauth-multi-tenant-architecture.md"
@@ -117,6 +122,10 @@ jobs:
           node --check automation/video-render-worker.mjs
           node --check netlify/functions/sitemap.js
           node --check netlify/functions/_shared/aivanta.js
+          node --check netlify/functions/_shared/credential-crypto.js
+          node --check netlify/functions/_shared/oauth-token-refresh.js
+          node --check scripts/rotate-social-token-encryption-key.mjs
+          node scripts/test-credential-crypto.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/marketing-publisher.js
           node --check netlify/functions/marketing-campaigns.js
