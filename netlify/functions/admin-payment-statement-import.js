@@ -57,6 +57,78 @@ function normalizeRow(row, provider, index) {
     amount_minor: amount, currency, provider_status: status, occurred_at: date.toISOString(), raw_fields: row };
 }
 
+
+async function syncStripeCheckoutSessions(userId) {
+  const secret = process.env.STRIPE_SECRET_KEY || "";
+  if (!secret) return { statusCode: 503, body: { error: "STRIPE_SECRET_KEY is not configured; Stripe sync is unavailable." } };
+  const orders = await rest("aivanta_payment_orders?provider=eq.stripe&provider_checkout_id=not.is.null&select=id,order_code,provider_checkout_id,amount_minor,currency,status&order=created_at.desc&limit=50");
+  const batchId = crypto.randomUUID();
+  const records = [];
+  const errors = [];
+  for (let i = 0; i < (orders || []).length; i += 5) {
+    const batch = orders.slice(i, i + 5);
+    const results = await Promise.all(batch.map(async order => {
+      try {
+        const response = await fetch("https://api.stripe.com/v1/checkout/sessions/" + encodeURIComponent(order.provider_checkout_id), {
+          headers: { Authorization: "Bearer " + secret, "Stripe-Version": "2024-06-20" },
+          signal: AbortSignal.timeout(10000)
+        });
+        const session = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(session.error?.message || "Stripe returned HTTP " + response.status);
+        if (session.id !== order.provider_checkout_id) throw new Error("Stripe session ID did not match the stored checkout ID.");
+        const clientOrderCode = String(session.client_reference_id || "");
+        const amount = Number(session.amount_total);
+        const currency = String(session.currency || "").toLowerCase();
+        const providerStatus = session.payment_status === "paid" ? "paid" :
+          session.status === "expired" ? "cancelled" : "pending";
+        const occurredAt = new Date(Number(session.created) * 1000);
+        if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isFinite(occurredAt.getTime())) {
+          throw new Error("Stripe session returned invalid amount or creation time.");
+        }
+        let matchStatus = "matched", matchedId = order.id;
+        if (clientOrderCode !== order.order_code) { matchStatus = "unmatched"; matchedId = null; }
+        else if (amount !== Number(order.amount_minor)) matchStatus = "amount_mismatch";
+        else if (currency !== String(order.currency).toLowerCase()) matchStatus = "currency_mismatch";
+        return {
+          provider: "stripe", external_transaction_id: session.id,
+          order_code: clientOrderCode || order.order_code, amount_minor: amount,
+          currency: currency || String(order.currency).toLowerCase(),
+          provider_status: providerStatus, occurred_at: occurredAt.toISOString(),
+          match_status: matchStatus, matched_payment_order_id: matchedId,
+          raw_fields: {
+            stripe_session_id: session.id, stripe_payment_intent: session.payment_intent || null,
+            checkout_status: session.status || null, payment_status: session.payment_status || null,
+            livemode: Boolean(session.livemode)
+          },
+          import_batch_id: batchId, imported_by: userId
+        };
+      } catch (error) {
+        errors.push({ order_code: order.order_code, error: error.message });
+        return null;
+      }
+    }));
+    records.push(...results.filter(Boolean));
+  }
+  let inserted = 0;
+  for (let i = 0; i < records.length; i += 100) {
+    const saved = await rest("aivanta_payment_statement_lines?on_conflict=provider,external_transaction_id", {
+      method: "POST", body: JSON.stringify(records.slice(i, i + 100)),
+      prefer: "resolution=merge-duplicates,return=representation"
+    });
+    inserted += Array.isArray(saved) ? saved.length : 0;
+  }
+  const counts = { matched: 0, unmatched: 0, amount_mismatch: 0, currency_mismatch: 0, provider_mismatch: 0 };
+  for (const row of records) counts[row.match_status]++;
+  await audit(userId, "billing.statement.stripe_synced", "payment_statement", batchId, {
+    orders_checked: (orders || []).length, rows_saved: inserted, errors: errors.length, match_counts: counts
+  });
+  return { statusCode: 200, body: {
+    ok: true, batch_id: batchId, provider: "stripe", orders_checked: (orders || []).length,
+    rows_synced: inserted, errors, match_counts: counts,
+    note: "Stripe checkout status was read only. No AIVANTA payment or subscription state was changed."
+  } };
+}
+
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (!["GET", "POST"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
@@ -74,6 +146,10 @@ exports.handler = async event => {
       body = JSON.parse(raw);
     } catch {
       return json(400, { error: "Send a JSON body containing provider and csv." });
+    }
+    if (body.action === "sync_stripe") {
+      const result = await syncStripeCheckoutSessions(auth.user.id);
+      return json(result.statusCode, result.body);
     }
     const provider = String(body.provider || "").toLowerCase();
     if (!PROVIDERS.has(provider)) return json(400, { error: "Choose Click, Payme or Stripe." });
