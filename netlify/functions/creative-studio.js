@@ -1,4 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { reserveUsage } = require("./_shared/usage-limits");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
@@ -126,7 +127,7 @@ async function elevenlabs(path,options={}){
   return payload;
  }finally{clearTimeout(timer)}
 }
-async function generateVideoScene(clientId,userId,body){
+async function generateVideoScene(clientId,userId,workspaceId,body){
  if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured on the server."),{status:503});
  const planId=clean(body.asset_id,80),sceneNo=Number(body.scene_number);
  if(!planId||!Number.isInteger(sceneNo)||sceneNo<1)throw Object.assign(new Error("A video plan and valid scene number are required."),{status:400});
@@ -144,6 +145,7 @@ async function generateVideoScene(clientId,userId,body){
   if(body.retry_failed!==true||!retryable)throw Object.assign(new Error("This scene already has a generation job. Refresh it, or retry only after the provider confirms a terminal failure."),{status:409});
   idempotencyKey=planId+":scene:"+sceneNo+":retry:"+existing.length;
  }
+ await reserveUsage(workspaceId,"monthly_videos",1,idempotencyKey);
  const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
  const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
   client_id:clientId,asset_type:"other",title,status:"generating",
@@ -364,7 +366,7 @@ async function retryVideoRender(clientId,userId,body){
 }
 
 
-async function startVideoBatch(clientId,userId,body){
+async function startVideoBatch(clientId,userId,workspaceId,body){
  const planId=clean(body.asset_id,80);
  const maxClips=Number(body.max_clips);
  if(!planId||!Number.isInteger(maxClips)||maxClips<1||maxClips>10)throw Object.assign(new Error("Choose a batch size from 1 to 10 clips."),{status:400});
@@ -378,6 +380,7 @@ async function startVideoBatch(clientId,userId,body){
  const remaining=plan.scenes.map(x=>Number(x.scene_number)).filter(x=>Number.isInteger(x)&&x>0&&!already.has(x)).sort((a,b)=>a-b);
  if(!remaining.length)throw Object.assign(new Error("Every scene already has a generation job. Refresh or review existing clips first."),{status:409});
  const sceneNumbers=remaining.slice(0,maxClips);
+ // Each scene reserves one video immediately before its provider request in generateVideoScene().
  const created=await rest("video_generation_batches",{method:"POST",body:JSON.stringify({
   client_id:clientId,plan_asset_id:planId,scene_numbers:sceneNumbers,next_index:0,
   clip_limit:sceneNumbers.length,submitted_count:0,status:"queued",created_by:userId
@@ -431,7 +434,7 @@ exports.handler=async event=>{
   }
   const action=String(body.action||"");
   if(action==="start_video_batch"){
-   const result=await startVideoBatch(clientId,user.id,body);
+   const result=await startVideoBatch(clientId,user.id,client.workspace_id,body);
    return json(202,result);
   }
   if(action==="pause_video_batch"||action==="resume_video_batch"){
@@ -451,7 +454,7 @@ exports.handler=async event=>{
    return json(202,result);
   }
   if(action==="generate_video_scene"){
-   const result=await generateVideoScene(clientId,user.id,body);
+   const result=await generateVideoScene(clientId,user.id,client.workspace_id,body);
    return json(202,result);
   }
   if(action==="refresh_video_scene"){
@@ -467,6 +470,7 @@ exports.handler=async event=>{
    const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
    const aspectRatio=body.aspect_ratio===undefined||body.aspect_ratio===""?"1:1":clean(body.aspect_ratio,16);
    if(!IMAGE_ASPECT_RATIOS.has(aspectRatio))return json(400,{error:"Unsupported aspect ratio. Use 1:1, 4:5, 9:16, or 16:9."});
+   await reserveUsage(client.workspace_id,"monthly_images",1,"image:"+crypto.randomUUID());
    const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    return json(201,result);
   }

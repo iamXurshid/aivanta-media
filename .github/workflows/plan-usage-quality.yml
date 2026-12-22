@@ -1,0 +1,39 @@
+name: AIVANTA plan usage enforcement
+on:
+  pull_request:
+    paths:
+      - "netlify/functions/creative-studio.js"
+      - "netlify/functions/marketing-content.js"
+      - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/_shared/usage-limits.js"
+      - "netlify/functions/_shared/aivanta.js"
+      - "netlify/functions/_shared/billing-plans.js"
+      - "supabase/migrations/**"
+      - "scripts/test-billing-*.js"
+      - "scripts/test-plan-usage-enforcement.js"
+      - ".github/workflows/plan-usage-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-billing-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check changed server function syntax
+        run: |
+          node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/marketing-content.js
+          node --check netlify/functions/social-account-manager.js
+          node --check netlify/functions/_shared/usage-limits.js
+      - name: Run pricing and quota unit tests
+        run: node scripts/test-billing-calculations.js
+      - name: Run plan usage enforcement checks
+        run: node scripts/test-plan-usage-enforcement.js
+      - name: Run billing demo page checks
+        run: node scripts/test-billing-demo-pages.js

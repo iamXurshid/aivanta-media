@@ -213,20 +213,35 @@ exports.handler = async (event) => {
       }
       if (!(await membership(workspaceId, user.id, true))) return json(403, { error: "Workspace owner, admin or editor access is required." });
       const brandProfile = sanitizeBrandProfile(body.brand_profile) || {};
-      const rows = await rest("workspace_clients", {
+      const result = await rest("rpc/aivanta_create_workspace_client", {
         method: "POST",
         body: JSON.stringify({
-          workspace_id: workspaceId,
-          name,
-          slug,
-          timezone: cleanText(body.timezone || "UTC", 80) || "UTC",
-          brand_profile: brandProfile,
-          approval_required: body.approval_required !== false,
-          created_by: user.id
+          p_workspace_id: workspaceId,
+          p_name: name,
+          p_slug: slug,
+          p_timezone: cleanText(body.timezone || "UTC", 80) || "UTC",
+          p_brand_profile: brandProfile,
+          p_approval_required: body.approval_required !== false,
+          p_created_by: user.id
         })
       });
-      await audit(user.id, "marketing.client.created", "workspace_client", rows[0]?.id, { workspace_id: workspaceId });
-      return json(201, { client: rows[0] });
+      const created = Array.isArray(result) ? result[0] : result;
+      if (!created || created.ok !== true) {
+        const status = created?.reason === "limit_exceeded" ? 429 :
+          created?.reason === "subscription_inactive" ? 402 : 503;
+        return json(status, {
+          error: created?.reason === "limit_exceeded"
+            ? "Your plan's brand limit has been reached. Upgrade to add another brand."
+            : created?.reason === "subscription_inactive"
+              ? "An active AIVANTA plan is required to add a brand."
+              : "Could not verify your plan. The brand was not created.",
+          code: created?.reason || "BRAND_CREATION_FAILED",
+          usage: created || null
+        });
+      }
+      const client = created.client;
+      await audit(user.id, "marketing.client.created", "workspace_client", client?.id, { workspace_id: workspaceId });
+      return json(201, { client });
     }
 
     if (event.httpMethod === "POST" && body.action === "update_client") {
