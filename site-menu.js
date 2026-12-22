@@ -416,7 +416,7 @@
       workspace.unlimited ? "Internal workspace · unlimited" : "Plan inactive";
     box.appendChild(status);
     [["monthly_videos","AI videos"],["monthly_images","AI images"],["monthly_stories","Stories"],["brands","Brands"]].forEach(([key,label]) => {
-      const used = Number(workspace.used?.[key] || 0), limit = workspace.limits?.[key], unlimited = workspace.unlimited || limit == null;
+      const used = Number(workspace.used?.[key] || 0), limit = workspace.limits?.[key], unlimited = workspace.unlimited === true, validLimit = limit !== null && limit !== undefined && limit !== "" && Number.isFinite(Number(limit)) && Number(limit) >= 0;
       const row = document.createElement("div"); row.className = "avm-usage-row";
       const top = document.createElement("div"); top.className = "avm-usage-top";
       const name = document.createElement("span"); name.textContent = label;
