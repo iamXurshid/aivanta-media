@@ -8,6 +8,7 @@ on:
       - "netlify/functions/marketing-copilot.js"
       - "netlify/functions/social-ai-crud.js"
       - "netlify/functions/agent-worker.js"
+      - "netlify/functions/video-batch-worker.js"
       - "netlify/functions/marketing-content.js"
       - "netlify/functions/social-account-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
@@ -43,6 +44,7 @@ jobs:
           node --check netlify/functions/marketing-copilot.js
           node --check netlify/functions/social-ai-crud.js
           node --check netlify/functions/agent-worker.js
+          node --check netlify/functions/video-batch-worker.js
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/social-account-manager.js
