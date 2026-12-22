@@ -12,6 +12,7 @@ const makeKey = () => crypto.randomBytes(32).toString("base64");
 const publisherSource = readFileSync(new URL("./social-publish.mjs", import.meta.url), "utf8");
 const xPublisherSource = readFileSync(new URL("./x-news-publisher.mjs", import.meta.url), "utf8");
 const migrationSource = readFileSync(new URL("../scripts/encrypt-social-platform-tokens.mjs", import.meta.url), "utf8");
+const oauthRefreshSource = readFileSync(new URL("../netlify/functions/_shared/oauth-token-refresh.js", import.meta.url), "utf8");
 
 try {
   const oldKey = makeKey();
@@ -33,6 +34,11 @@ try {
   assert.ok(migrationSource.includes("Prefer: \"return=representation\""));
   assert.ok(migrationSource.includes("updated.length !== 1"));
   assert.ok(migrationSource.includes("token row changed during migration"));
+  assert.ok(oauthRefreshSource.includes("&updated_at=eq."));
+  assert.ok(oauthRefreshSource.includes('prefer: "return=representation"'));
+  assert.ok(oauthRefreshSource.includes("if (written?.length === 1)"));
+  assert.ok(oauthRefreshSource.includes("const latestRows = await rest("));
+  assert.ok(oauthRefreshSource.includes("Social account changed during token refresh"));
   const oldCiphertext = encryptTokenValue("old-refresh-token");
   assert.match(oldCiphertext, /^v1\./);
   assert.equal(decryptTokenValue(oldCiphertext), "old-refresh-token");
@@ -48,7 +54,7 @@ try {
   assert.equal(decryptTokenValue(newCiphertext), "new-access-token");
   assert.equal(decryptTokenValueWithKey(newCiphertext).keyIndex, 0);
 
-  console.log("Social publishing token cache crypto and migration concurrency wiring: 16 checks passed.");
+  console.log("Social publishing token cache crypto and migration concurrency wiring: 21 checks passed.");
 } finally {
   if (originalPrimary === undefined) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
   else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = originalPrimary;
