@@ -165,6 +165,7 @@ function navigateAdmin(section){
  document.querySelectorAll('[data-admin-nav]').forEach(button=>button.classList.toggle('active',button.dataset.adminNav===section));
  document.querySelectorAll('[data-section]').forEach(panel=>{panel.hidden=panel.dataset.section!==target});
  if(section==='moderation')loadModeration();
+ if(section==='ai-cost')loadAiCostManagement();
  if(section==='videos')document.querySelector('[data-tab="videos"]')?.click();
  else if(section==='library')document.querySelector('[data-tab="articles"]')?.click();
  const panel=document.querySelector('[data-section="'+target+'"]');
@@ -183,3 +184,66 @@ async function loadModeration(){
  }catch(error){$('moderationList').innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
 }
 $('refreshModeration')?.addEventListener('click',loadModeration);$('moderationStatus')?.addEventListener('change',loadModeration);
+
+
+let aiCostSnapshot = null;
+const moneyUsd = value => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:4}).format(Number(value||0));
+async function loadAiCostManagement(){
+ const message=$('aiCostMessage'); if(!message)return;
+ message.textContent='Loading secure AI cost controls…';
+ ['aiCostBudgetList','aiCostRateList','aiCostEventList'].forEach(id=>{if($(id))$(id).innerHTML='<div class="empty">Loading…</div>'});
+ try{
+  const data=await api('/.netlify/functions/ai-cost-management');
+  aiCostSnapshot=data;
+  const workspaces=data.workspaces||[],budgets=data.budgets||[],rates=data.rates||[],events=data.events||[],totals=data.totals||{};
+  const workspaceById=Object.fromEntries(workspaces.map(w=>[w.id,w]));
+  const budgetById=Object.fromEntries(budgets.map(b=>[b.workspace_id,b]));
+  $('aiCostWorkspaceCount').textContent=workspaces.length.toLocaleString();
+  $('aiCostBudgetCount').textContent=budgets.filter(b=>b.enabled).length.toLocaleString();
+  $('aiCostCommitted').textContent=moneyUsd(Object.values(totals).reduce((sum,row)=>sum+Number(row.committed_usd||0),0));
+  $('aiCostUncertain').textContent=events.filter(e=>e.status==='uncertain').length.toLocaleString();
+  const select=$('aiCostWorkspace'),selected=select.value;
+  select.innerHTML='<option value="">Select workspace</option>'+workspaces.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name||w.slug||w.id)+'</option>').join('');
+  if(selected&&workspaces.some(w=>w.id===selected))select.value=selected;
+  $('aiCostBudgetList').innerHTML=workspaces.map(w=>{
+   const b=budgetById[w.id],t=totals[w.id]||{},spent=Number(t.committed_usd||0),limit=Number(b?.monthly_budget_usd||0),pct=limit?Math.min(100,spent/limit*100):0;
+   return '<article class="ai-cost-row"><div><strong>'+esc(w.name||w.slug||w.id)+'</strong><small>'+esc(w.slug||w.id)+'</small></div><div class="ai-cost-row-meta"><b>'+(b?moneyUsd(limit):'Not configured')+'</b><small>'+(b?(b.enabled?'Enforced':'Disabled'):'No budget')+' · '+moneyUsd(spent)+' committed</small></div><div class="ai-cost-progress"><span style="width:'+pct.toFixed(1)+'%"></span></div><button type="button" class="admin-secondary-button" data-ai-budget="'+esc(w.id)+'">Edit</button></article>';
+  }).join('')||'<div class="empty">No workspaces found.</div>';
+  $('aiCostRateList').innerHTML=rates.map(r=>'<article class="ai-cost-row"><div><strong>'+esc(r.provider)+' · '+esc(r.model)+'</strong><small>Input '+moneyUsd(r.input_cost_per_1m_usd)+' / 1M · Output '+moneyUsd(r.output_cost_per_1m_usd)+' / 1M</small></div><div class="ai-cost-row-meta"><b>'+(r.enabled?'Enabled':'Disabled')+'</b><small>Max output '+Number(r.max_output_tokens).toLocaleString()+'</small></div><button type="button" class="admin-secondary-button" data-ai-rate="'+esc(r.provider)+'" data-ai-model="'+esc(r.model)+'">Edit</button></article>').join('')||'<div class="empty">No provider model prices configured.</div>';
+  const openEvents=events.filter(e=>['uncertain','reserved'].includes(e.status));
+  $('aiCostEventList').innerHTML=openEvents.map(e=>{
+   const w=workspaceById[e.workspace_id];
+   return '<article class="ai-cost-row ai-cost-event"><div><strong>'+esc(e.provider)+' · '+esc(e.model)+'</strong><small>'+esc(w?.name||e.workspace_id)+' · '+esc(e.reference_key)+'</small></div><div class="ai-cost-row-meta"><b>'+moneyUsd(e.reserved_usd)+'</b><small>'+esc(e.status.toUpperCase())+' · '+esc(e.error_code||'Awaiting outcome')+'</small></div><small>'+esc(new Date(e.updated_at||e.created_at).toLocaleString())+'</small></article>';
+  }).join('')||'<div class="empty">No reserved or uncertain provider events this month.</div>';
+  message.textContent='Loaded '+workspaces.length+' workspaces, '+rates.length+' model rates and '+events.length+' current-month cost events.'+(data.events_truncated?' Event history reached the 1,000-row display cap; totals may be incomplete.':'');
+  $('aiCostBudgetList').querySelectorAll('[data-ai-budget]').forEach(button=>button.addEventListener('click',()=>{
+   const w=button.dataset.aiBudget,b=budgetById[w];select.value=w;$('aiCostBudgetAmount').value=b?.monthly_budget_usd||'';$('aiCostBudgetEnabled').checked=b?.enabled!==false;
+   $('aiCostBudgetForm').scrollIntoView({behavior:'smooth',block:'center'});
+  }));
+  $('aiCostRateList').querySelectorAll('[data-ai-rate]').forEach(button=>button.addEventListener('click',()=>{
+   const r=rates.find(x=>x.provider===button.dataset.aiRate&&x.model===button.dataset.aiModel);if(!r)return;
+   $('aiCostProvider').value=r.provider;$('aiCostModel').value=r.model;$('aiCostInputRate').value=r.input_cost_per_1m_usd;$('aiCostOutputRate').value=r.output_cost_per_1m_usd;$('aiCostMaxOutput').value=r.max_output_tokens;$('aiCostRateEnabled').checked=r.enabled;
+   $('aiCostRateForm').scrollIntoView({behavior:'smooth',block:'center'});
+  }));
+ }catch(error){
+  message.textContent='Could not load AI cost controls: '+error.message;
+  ['aiCostBudgetList','aiCostRateList','aiCostEventList'].forEach(id=>{if($(id))$(id).innerHTML='<div class="empty">'+esc(error.message)+'</div>'});
+ }
+}
+$('aiCostBudgetForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();const button=$('aiCostBudgetForm').querySelector('button[type="submit"]');button.disabled=true;
+ try{
+  await api('/.netlify/functions/ai-cost-management',{method:'POST',body:JSON.stringify({action:'save_budget',workspace_id:$('aiCostWorkspace').value,monthly_budget_usd:Number($('aiCostBudgetAmount').value),enabled:$('aiCostBudgetEnabled').checked})});
+  $('aiCostMessage').textContent='Workspace budget saved.';await loadAiCostManagement();
+ }catch(error){$('aiCostMessage').textContent='Budget save failed: '+error.message}
+ finally{button.disabled=false}
+});
+$('aiCostRateForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();const button=$('aiCostRateForm').querySelector('button[type="submit"]');button.disabled=true;
+ try{
+  await api('/.netlify/functions/ai-cost-management',{method:'POST',body:JSON.stringify({action:'save_rate',provider:$('aiCostProvider').value.trim(),model:$('aiCostModel').value.trim(),input_cost_per_1m_usd:Number($('aiCostInputRate').value),output_cost_per_1m_usd:Number($('aiCostOutputRate').value),max_output_tokens:Number($('aiCostMaxOutput').value),enabled:$('aiCostRateEnabled').checked})});
+  $('aiCostMessage').textContent='Provider model pricing saved.';await loadAiCostManagement();
+ }catch(error){$('aiCostMessage').textContent='Pricing save failed: '+error.message}
+ finally{button.disabled=false}
+});
+$('refreshAiCosts')?.addEventListener('click',loadAiCostManagement);
