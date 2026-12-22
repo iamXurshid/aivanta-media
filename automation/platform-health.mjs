@@ -37,13 +37,17 @@ export function credentialStatus(env, keys) {
 // OAuth app credentials are shared developer configuration. They are distinct from
 // each customer's per-user access/refresh tokens stored in AIVANTA's database.
 export function oauthAppStatus(env, platform, keys, options = {}) {
-  const present = keys.every(key => Boolean(env[key]));
+  const requiredPresent = keys.every(key => Boolean(env[key]));
+  const alternativePresent = !options.anyOf?.length || options.anyOf.some(key => Boolean(env[key]));
+  const present = requiredPresent && alternativePresent;
+  const missing = keys.filter(key => !env[key]);
+  if (!alternativePresent) missing.push("one of " + options.anyOf.join(" or "));
   return {
     name: platform + " OAuth app configuration",
     status: present ? "app_configured" : "missing_app_configuration",
     detail: present
       ? "Developer app credentials are present; each user's account connection is separate and is not checked here."
-      : "Missing developer app configuration: " + keys.filter(key => !env[key]).join(", ") + ". User account tokens are not required as global environment variables.",
+      : "Missing developer app configuration: " + missing.join(", ") + ". User account tokens are not required as global environment variables.",
     ...(options.note ? { note: options.note } : {}),
   };
 }
@@ -80,8 +84,9 @@ export async function runDiagnostics(env = process.env) {
     credentialStatus(env, ["GEMINI_API_KEY"]),
     oauthAppStatus(env, "YouTube", ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"]),
     oauthAppStatus(env, "Facebook", ["META_APP_ID", "META_APP_SECRET"]),
-    oauthAppStatus(env, "Instagram", ["META_INSTAGRAM_APP_ID", "META_INSTAGRAM_APP_SECRET"], {
-      note: "Instagram Login app credentials; the Meta OAuth handler may use META_APP_SECRET as the shared secret fallback."
+    oauthAppStatus(env, "Instagram", ["META_INSTAGRAM_APP_ID"], {
+      anyOf: ["META_INSTAGRAM_APP_SECRET", "META_APP_SECRET"],
+      note: "Instagram Login app credentials; META_APP_SECRET is supported as the shared secret fallback."
     }),
     oauthAppStatus(env, "TikTok", ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"]),
     oauthAppStatus(env, "LinkedIn", ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"]),
