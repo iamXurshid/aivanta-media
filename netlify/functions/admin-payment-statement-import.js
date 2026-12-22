@@ -106,7 +106,8 @@ async function syncClickPaymentStatuses(userId) {
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error_note || result.message || "Click returned HTTP " + response.status);
         if (Number(result.error_code) !== 0) throw new Error(result.error_note || "Click status lookup returned error_code " + result.error_code);
-        if (!Number.isInteger(Number(result.status))) throw new Error("Click status response did not contain a valid numeric status.");
+        const clickStatus = Number(result.status ?? result.payment_status);
+        if (!Number.isInteger(clickStatus)) throw new Error("Click status response did not contain a valid numeric status.");
         if (result.payment_id != null && String(result.payment_id) !== String(tx.provider_transaction_id)) {
           throw new Error("Click payment_id did not match the stored transaction.");
         }
@@ -123,7 +124,7 @@ async function syncClickPaymentStatuses(userId) {
             import_batch_id: batchId, imported_by: userId
           };
         }
-        const status = Number(result.status);
+        const status = clickStatus;
         const providerStatus = status > 0 ? "paid" : status === -99 ? "failed" : "pending";
         const providerAmount = result.amount == null ? Number(tx.amount_minor) : Math.round(Number(result.amount) * 100);
         if (!Number.isSafeInteger(providerAmount) || providerAmount <= 0) {
