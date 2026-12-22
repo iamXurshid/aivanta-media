@@ -17,7 +17,7 @@ async function provider(path,options={}){
    body:options.body?JSON.stringify(options.body):undefined
   });}catch(error){error.providerRequestStarted=true;throw error;}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRequestStarted:r.status>=500});
+  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRequestStarted:r.status===408||r.status>=500});
   return data;
  }finally{clearTimeout(timer)}
 }
@@ -119,7 +119,7 @@ async function processBatch(batch){
   await advanceBatch(live,job);
   return true;
  }catch(error){
-  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
+  const uncertain=error.providerRequestStarted===true;
   if(!uncertain&&error.code!=="workspace_missing"){
    const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
    const workspaceId=clientRows?.[0]?.workspace_id;
