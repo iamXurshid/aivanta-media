@@ -11,7 +11,7 @@ function signature(p,secret){
   return crypto.createHash("md5").update(parts.join("")).digest("hex");
 }
 function parseUzsAmountMinor(value){
-  const match=String(value??"").match(/^(\\d+)(?:\\.(\\d{1,2}))?$/);
+  const match=String(value??"").match(/^(\d+)(?:\.(\d{1,2}))?$/);
   if(!match)return null;
   try{
     const whole=BigInt(match[1]);
