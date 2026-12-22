@@ -153,6 +153,69 @@ async function runPublishTimeRefreshTests() {
       assert.ok(patches[0].url.includes("updated_at=eq.2026-12-22T10%3A00%3A00.000Z"));
     }
 
+
+    // 8. A stale invalid_grant cannot mark a concurrently reconnected account as revoked.
+    {
+      const accountRow = {
+        id: "acct-reconnected", client_id: "client-1", platform: "youtube", status: "connected", auth_method: "oauth",
+        access_token_ciphertext: encryptCredentialBundle({ access_token: "old-revoked-token", provider: "youtube" }),
+        refresh_token_ciphertext: encryptCredentialBundle({ refresh_token: "old-revoked-refresh" }),
+        token_expires_at: new Date(Date.now() - 60 * 1000).toISOString(),
+        refresh_expires_at: null, updated_at: "2026-12-22T10:00:00.000Z"
+      };
+      const latestRow = {
+        status: "connected",
+        access_token_ciphertext: encryptCredentialBundle({ access_token: "reconnected-token", provider: "youtube" }),
+        token_expires_at: new Date(Date.now() + 3600 * 1000).toISOString()
+      };
+      global.fetch = async (url, options = {}) => {
+        const target = String(url);
+        if (target.includes("/rest/v1/social_accounts?") && options.method !== "PATCH") {
+          return makeResponse(target.includes("select=access_token_ciphertext") ? [latestRow] : [accountRow]);
+        }
+        if (target === "https://oauth2.googleapis.com/token") {
+          return makeResponse({ error: "invalid_grant", error_description: "Old refresh token revoked." }, 400);
+        }
+        if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") return makeResponse([]);
+        throw new Error("Unexpected fetch: " + target);
+      };
+      const creds = await ensureFreshAccountCredentials({
+        social_account_id: "acct-reconnected", client_id: "client-1", platform: "youtube",
+        credentials_ciphertext: accountRow.access_token_ciphertext
+      });
+      assert.equal(creds.access_token, "reconnected-token");
+    }
+
+    // 9. If the account was disconnected during refresh, never fall back to its stale token.
+    {
+      const accountRow = {
+        id: "acct-disconnected", client_id: "client-1", platform: "youtube", status: "connected", auth_method: "oauth",
+        access_token_ciphertext: encryptCredentialBundle({ access_token: "stale-disconnected-token", provider: "youtube" }),
+        refresh_token_ciphertext: encryptCredentialBundle({ refresh_token: "disconnect-refresh" }),
+        token_expires_at: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+        refresh_expires_at: null, updated_at: "2026-12-22T10:00:00.000Z"
+      };
+      const latestRow = { status: "disconnected", access_token_ciphertext: accountRow.access_token_ciphertext, token_expires_at: accountRow.token_expires_at };
+      global.fetch = async (url, options = {}) => {
+        const target = String(url);
+        if (target.includes("/rest/v1/social_accounts?") && options.method !== "PATCH") {
+          return makeResponse(target.includes("select=access_token_ciphertext") ? [latestRow] : [accountRow]);
+        }
+        if (target === "https://oauth2.googleapis.com/token") {
+          return makeResponse({ access_token: "late-stale-token", expires_in: 3600 }, 200);
+        }
+        if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") return makeResponse([]);
+        throw new Error("Unexpected fetch: " + target);
+      };
+      await assert.rejects(
+        () => ensureFreshAccountCredentials({
+          social_account_id: "acct-disconnected", client_id: "client-1", platform: "youtube",
+          credentials_ciphertext: accountRow.access_token_ciphertext
+        }),
+        (err) => err.status === 409
+      );
+    }
+
     // 3. Unexpired token is used directly without calling provider refresh endpoint
     {
       let providerCalled = false;
