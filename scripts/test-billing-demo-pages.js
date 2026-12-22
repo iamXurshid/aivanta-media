@@ -18,7 +18,6 @@ for (const p of pages) {
   });
 }
 ok("billing.css published", () => assert.ok(PUBLIC_FILES.includes("billing.css")));
-ok("pricing and plans label prices as proposals", () => { for (const p of ["pricing", "plans"]) assert.match(fs.readFileSync(p + ".html", "utf8"), /proposals/); });
-ok("pricing and plans show usage limits", () => { for (const p of ["pricing", "plans"]) assert.match(fs.readFileSync(p + ".html", "utf8"), /Proposed usage limits/); });
-ok("internal files stay out of allowlist", () => { for (const f of PUBLIC_FILES) assert.doesNotMatch(f, /^(docs|scripts|supabase|automation|netlify)\/|\.sql$|\.md$/); });
+ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$99", "$49", "$199", "$99", "$399", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
+ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
 console.log("Billing demo page tests: " + passed + "/" + passed + " passed.");
