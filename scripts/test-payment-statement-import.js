@@ -10,6 +10,12 @@ assert.match(endpoint, /authorize\(event\)/, "statement import must require admi
 assert.match(endpoint, /MAX_BYTES = 1024 \* 1024/, "CSV upload must be size-bounded");
 assert.match(endpoint, /MAX_ROWS = 500/, "CSV row count must be bounded");
 assert.match(endpoint, /parseCsv/, "CSV must be parsed server-side");
+assert.match(endpoint, /syncStripeCheckoutSessions/, "Stripe Checkout status sync must exist");
+assert.match(endpoint, /https:\\/\\/api\\.stripe\\.com\\/v1\\/checkout\\/sessions\\//, "Stripe sync must retrieve Checkout Sessions from the official API");
+assert.match(endpoint, /STRIPE_SECRET_KEY/, "Stripe sync must require a server-side secret");
+assert.match(endpoint, /client_reference_id/, "Stripe sync must verify the AIVANTA order reference");
+assert.match(endpoint, /Stripe checkout status was read only/, "Stripe sync must not claim to settle payments");
+
 assert.match(endpoint, /provider_transaction_id/, "transaction identifiers must be required");
 assert.match(endpoint, /amount_mismatch/, "amount mismatches must be reported");
 assert.match(endpoint, /currency_mismatch/, "currency mismatches must be reported");
@@ -20,7 +26,9 @@ assert.match(migration, /unique\(provider, external_transaction_id\)/i, "provide
 assert.match(migration, /enable row level security/i, "statement lines must enable RLS");
 assert.match(migration, /revoke all .* from public, anon, authenticated/i, "statement lines must be private to service role");
 assert.match(page, /id="ba-statement-file"/, "admin page must expose a CSV upload");
+assert.match(page, /id="ba-stripe-sync"/, "admin page must expose Stripe status sync");
 assert.match(client, /admin-payment-statement-import/, "admin client must call the protected import endpoint");
+assert.match(client, /sync_stripe/, "admin client must call Stripe status sync");
 assert.match(client, /No payment or subscription state was changed/, "client must communicate read-only import behavior");
 assert.match(workflow, /test-payment-statement-import\.js/, "CI must run statement import contract checks");
 console.log("Payment statement import checks passed.");
