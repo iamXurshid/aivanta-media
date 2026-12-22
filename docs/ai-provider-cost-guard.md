@@ -115,3 +115,32 @@ Official provider references:
 - Image & Video API lifecycle and credit pricing: https://elevenlabs.io/docs/eleven-api/guides/cookbooks/image-and-video
 - Image & Video plan / account pricing: https://elevenlabs.io/pricing
 - API availability and plan requirements: https://elevenlabs.io/docs/overview/capabilities/image-video
+
+
+## Complete video pipeline cost guard
+
+The ElevenLabs scene-generation guard also applies to the scheduled video batch worker. Batch jobs use the same exact model/resolution/duration/audio rate tuple and reserve workspace budget before the paid API request. A missing tuple blocks the batch before provider dispatch.
+
+### ElevenLabs final-render voiceover (TTS)
+
+The final MP4 worker can generate narration through ElevenLabs Text-to-Speech. This is a separate paid API from Image & Video generation and is now guarded independently.
+
+- Configure an exact (model, output_format) rate in public.elevenlabs_tts_cost_rates through Admin → AI Cost Management.
+- Enter the verified account-specific USD amount per 1,000 characters and billing basis. No default price is seeded.
+- The worker reserves the character-based estimate plus a 25% safety margin before the first TTS request.
+- ElevenLabs TTS responses do not provide a verified final USD invoice amount. The event stays uncertain until an administrator checks the actual provider usage/billing record and reconciles the exact event.
+- If a request is rejected before any billable audio is returned, the reservation can be released. Ambiguous outcomes and partial multi-chunk successes remain reserved.
+
+### FFmpeg / GitHub Actions render infrastructure
+
+FFmpeg is local open-source processing, not a paid ElevenLabs generation. The final MP4 worker runs on GitHub Actions, where runner-minute billing depends on the repository visibility, account plan, included allowance and runner class.
+
+- Configure an exact (runner_label, render_mode) rate in public.video_render_cost_rates.
+- Set USD per runner minute from the actual GitHub billing plan. A zero rate is valid only when included minutes have been verified.
+- Set the runner-minutes-per-output-minute multiplier from measured AIVANTA render benchmarks; do not guess it.
+- The worker reserves the computed render estimate before FFmpeg work. Billable runner usage stays uncertain until reconciled against GitHub Actions billing. Failed renders may still consume runner minutes and are not automatically released.
+- Render retries receive distinct cost references so every attempt is accounted for separately.
+
+### Migration and rollout
+
+Apply 202612220010_video_render_cost_rates.sql after the workspace cost guard and ElevenLabs video rate migrations, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
