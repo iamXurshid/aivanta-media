@@ -11,7 +11,7 @@ The checkout API exposes three independent methods: Click, Payme Business and St
 - Provider callbacks are signature/authentication checked and idempotent.
 - Only a verified successful provider callback calls the service-role-only SQL RPC that marks the order paid and activates the workspace subscription.
 - A browser redirect never activates a subscription.
-- Payment orders expire after 30 minutes.
+- Click and Payme invoices expire after 30 minutes unless a provider transaction was prepared before expiry; those prepared transactions can finish safely. Stripe Checkout sessions expire after 23 hours.
 - The first invoice includes activation + first month. A renewal invoice includes the monthly amount only.
 - Active plan changes are rejected until a separate proration/upgrade flow is implemented.
 
@@ -30,6 +30,7 @@ Register callback URLs:
 
 Payme Business:
 - `PAYME_MERCHANT_ID`
+- `PAYME_LOGIN` (login supplied by Payme Business technical support)
 - `PAYME_KEY` (cashbox key; use the test key in sandbox)
 - optional `PAYME_CHECKOUT_BASE_URL` (default `https://checkout.paycom.uz/`)
 
@@ -49,12 +50,13 @@ Stripe availability caveat:
 
 ## Deployment / release gates
 
-1. Apply migration `202612220012_multi_provider_payments.sql` after the plan-usage and admin-subscription migrations.
-2. Configure and validate each provider's own merchant account and test credentials.
-3. Set and verify `AIVANTA_USD_UZS_RATE` with the finance owner; the quote is snapshotted into every order.\n4. Configure `PAYME_LOGIN` using the exact login issued by Payme Business; do not assume a default login.\n5. Confirm the one-pending-invoice-per-workspace behavior and provider duplicate/replay cases.
-4. Complete provider sandbox callbacks and duplicate/replay tests.
-5. Deploy functions and configure callback URLs in merchant dashboards.
-6. Switch to live credentials only after test reconciliation and merchant onboarding.
+1. Apply migrations `202612220012`, `202612220013` and `202612220014` after the plan-usage and admin-subscription migrations.
+2. Configure and validate each provider merchant account and its test credentials.
+3. Set and verify `AIVANTA_USD_UZS_RATE` with the finance owner; the quote is snapshotted into every order.
+4. Configure the exact `PAYME_LOGIN` issued by Payme Business; do not assume a default login.
+5. Complete sandbox callbacks, duplicate/replay tests and expiry-boundary tests.
+6. Deploy functions and configure callback URLs in merchant dashboards.
+7. Switch to live credentials only after test reconciliation and merchant onboarding.
 
 ## Current boundaries
 
