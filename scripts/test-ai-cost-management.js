@@ -22,10 +22,12 @@ global.fetch = async (url, options = {}) => {
   if (target.includes("/rest/v1/workspaces?")) return new Response(JSON.stringify([{ id: "22222222-2222-4222-8222-222222222222", name: "Test workspace", slug: "test" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_budgets?")) return new Response(JSON.stringify([{ workspace_id: "22222222-2222-4222-8222-222222222222", monthly_budget_usd: 25, enabled: true }]), { status: 200 });
   if (target.includes("/rest/v1/ai_provider_model_rates?")) return new Response(JSON.stringify([{ provider: "gemini", model: "gemini-test", input_cost_per_1m_usd: 1, output_cost_per_1m_usd: 2, max_output_tokens: 2048, enabled: true }]), { status: 200 });
+  if (target.includes("/rest/v1/elevenlabs_video_cost_rates?")) return new Response(JSON.stringify([{ model: "veo-3.1-fast-generate-001", resolution: "720p", duration_secs: 8, generate_audio: true, estimated_usd: 0.2, billing_basis: "Pro plan verified" }]), { status: 200 });
+  if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status,provider")) return new Response(JSON.stringify([{ status: eventStatus, provider: "elevenlabs" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status")) return new Response(JSON.stringify([{ status: eventStatus }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, status: eventStatus, created_at: new Date().toISOString() }]), { status: 200 });
   if (target.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) return new Response(JSON.stringify({ ok: true, actual_usd: 0.3 }), { status: 200 });
-  if (target.includes("/rest/v1/workspace_ai_cost_budgets?on_conflict=") || target.includes("/rest/v1/ai_provider_model_rates?on_conflict=")) return new Response(JSON.stringify([{ ok: true }]), { status: 201 });
+  if (target.includes("/rest/v1/workspace_ai_cost_budgets?on_conflict=") || target.includes("/rest/v1/ai_provider_model_rates?on_conflict=") || target.includes("/rest/v1/elevenlabs_video_cost_rates?on_conflict=")) return new Response(JSON.stringify([{ ok: true }]), { status: 201 });
   if (target.includes("/rest/v1/audit_events")) return new Response("[]", { status: 201 });
   return new Response(JSON.stringify({ message: "Unexpected test fetch: " + target }), { status: 500 });
 };
@@ -48,6 +50,7 @@ global.fetch = async (url, options = {}) => {
     let payload = JSON.parse(response.body);
     assert.equal(payload.workspaces.length, 1);
     assert.equal(payload.rates[0].model, "gemini-test");
+    assert.equal(payload.video_rates[0].billing_basis, "Pro plan verified");
     assert.equal(payload.events[0].status, "uncertain");
     assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].uncertain_count, 1);
 
@@ -86,9 +89,35 @@ global.fetch = async (url, options = {}) => {
     }) });
     assert.equal(response.statusCode, 400, "invalid model pricing must be rejected");
 
+    response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
+      action: "save_video_rate", model: "veo-3.1-fast-generate-001", resolution: "720p",
+      duration_secs: 8, generate_audio: true, estimated_usd: 0.2,
+      billing_basis: "ElevenLabs Pro plan; verified account conversion", source_reference: "https://elevenlabs.io/pricing", enabled: true
+    }) });
+    assert.equal(response.statusCode, 200, "valid ElevenLabs video rate should save");
+    response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
+      action: "save_video_rate", model: "veo", resolution: "8k", duration_secs: 8,
+      generate_audio: true, estimated_usd: 0, billing_basis: "bad", enabled: true
+    }) });
+    assert.equal(response.statusCode, 400, "invalid video rate must be rejected");
+
+    response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
+      action: "settle_video_event", workspace_id: "22222222-2222-4222-8222-222222222222",
+      reference_key: "creative-video-scene:job-123", actual_usd: 0.18
+    }) });
+    assert.equal(response.statusCode, 200, "uncertain ElevenLabs event should settle with verified actual USD");
+    eventStatus = "reserved";
+    response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
+      action: "settle_video_event", workspace_id: "22222222-2222-4222-8222-222222222222",
+      reference_key: "creative-video-scene:job-123", actual_usd: 0.18
+    }) });
+    assert.equal(response.statusCode, 409, "active video reservation must not reconcile early");
+    eventStatus = "uncertain";
+
     const writes = calls.filter(c => c.options.method === "POST" && (c.url.includes("on_conflict=") || c.url.includes("audit_events")));
     assert.ok(writes.some(c => c.url.includes("workspace_ai_cost_budgets?on_conflict=")));
     assert.ok(writes.some(c => c.url.includes("ai_provider_model_rates?on_conflict=")));
+    assert.ok(writes.some(c => c.url.includes("elevenlabs_video_cost_rates?on_conflict=")));
     console.log("AI cost management API tests passed: auth, admin gate, dashboard aggregation, budget/rate validation, verified-event reconciliation and audited writes.");
   } finally {
     global.fetch = originalFetch;
