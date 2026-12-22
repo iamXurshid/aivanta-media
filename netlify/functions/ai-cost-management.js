@@ -24,10 +24,11 @@ exports.handler = async (event) => {
     if (auth.error) return auth.error;
 
     if (event.httpMethod === "GET") {
-      const [workspaces, budgets, rates, events] = await Promise.all([
+      const [workspaces, budgets, rates, videoRates, events] = await Promise.all([
         rest("workspaces?select=id,name,slug&order=name.asc&limit=500"),
         rest("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&order=updated_at.desc&limit=500"),
         rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at&order=provider.asc,model.asc&limit=1000"),
+        rest("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at&order=model.asc,resolution.asc,duration_secs.asc&limit=1000"),
         rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte.${encodeURIComponent(new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString())}&order=created_at.desc&limit=1000")
       ]);
       const totals = {};
@@ -39,7 +40,7 @@ exports.handler = async (event) => {
         if (row.status === "uncertain") item.uncertain_count += 1;
         if (row.status === "reserved" || row.status === "uncertain") item.open_count += 1;
       }
-      return noStoreJson(200, { ok: true, workspaces, budgets, rates, events, totals, period_start: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString(), events_truncated: (events || []).length === 1000 });
+      return noStoreJson(200, { ok: true, workspaces, budgets, rates, video_rates: videoRates, events, totals, period_start: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString(), events_truncated: (events || []).length === 1000 });
     }
 
     let body;
@@ -106,6 +107,53 @@ exports.handler = async (event) => {
       });
       await audit(auth.user.id, "ai_cost.model_rate_updated", "ai_provider_model_rate", provider + ":" + model, { input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled });
       return noStoreJson(200, { ok: true, rate: rows?.[0] || null });
+    }
+
+    if (body.action === "save_video_rate") {
+      const model = String(body.model || "").trim();
+      const resolution = String(body.resolution || "").trim().toLowerCase();
+      const duration = numberIn(body.duration_secs, 1, 60);
+      const estimatedUsd = numberIn(body.estimated_usd, 0.000001, 100);
+      const billingBasis = String(body.billing_basis || "").trim().slice(0, 240);
+      const sourceReference = String(body.source_reference || "").trim().slice(0, 500);
+      if (!MODEL_ID.test(model) || !["480p","720p","1080p","4k"].includes(resolution) ||
+          duration === null || !Number.isInteger(duration) || estimatedUsd === null ||
+          typeof body.generate_audio !== "boolean" || billingBasis.length < 5 ||
+          (sourceReference && !/^https:\/\//i.test(sourceReference)) || typeof body.enabled !== "boolean") {
+        return noStoreJson(400, { error: "Model, supported resolution, integer duration (1–60s), audio flag, verified USD estimate, billing basis and enabled state are required." });
+      }
+      const rows = await rest("elevenlabs_video_cost_rates?on_conflict=model,resolution,duration_secs,generate_audio", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: JSON.stringify({ model, resolution, duration_secs: duration, generate_audio: body.generate_audio,
+          estimated_usd: estimatedUsd, billing_basis: billingBasis, source_reference: sourceReference || null,
+          enabled: body.enabled, updated_at: new Date().toISOString() })
+      });
+      await audit(auth.user.id, "ai_cost.elevenlabs_video_rate_updated", "elevenlabs_video_cost_rate",
+        model + ":" + resolution + ":" + duration + ":" + body.generate_audio,
+        { estimated_usd: estimatedUsd, billing_basis: billingBasis, source_reference: sourceReference || null, enabled: body.enabled });
+      return noStoreJson(200, { ok: true, video_rate: rows?.[0] || null });
+    }
+
+    if (body.action === "settle_video_event") {
+      const workspaceId = String(body.workspace_id || "");
+      const referenceKey = String(body.reference_key || "");
+      const actualUsd = numberIn(body.actual_usd, 0, 1000);
+      if (!UUID.test(workspaceId) || referenceKey.length < 8 || referenceKey.length > 200 || actualUsd === null) {
+        return noStoreJson(400, { error: "A valid workspace/event reference and provider-verified actual USD charge are required." });
+      }
+      const matches = await rest("workspace_ai_cost_events?workspace_id=eq." + encodeURIComponent(workspaceId) +
+        "&reference_key=eq." + encodeURIComponent(referenceKey) + "&select=status,provider&limit=1");
+      if (!matches?.length || matches[0].status !== "uncertain" || matches[0].provider !== "elevenlabs") {
+        return noStoreJson(409, { error: "Only an uncertain ElevenLabs video event can be reconciled here." });
+      }
+      const settled = await rest("rpc/aivanta_settle_ai_cost", { method: "POST",
+        body: JSON.stringify({ p_workspace_id: workspaceId, p_reference_key: referenceKey,
+          p_actual_usd: actualUsd, p_input_tokens: 0, p_output_tokens: 0 }) });
+      const result = Array.isArray(settled) ? settled[0] : settled;
+      if (!result?.ok) return noStoreJson(409, { error: "The provider charge could not be reconciled; the reservation remains held." });
+      await audit(auth.user.id, "ai_cost.elevenlabs_video_event_reconciled", "workspace_ai_cost_event", referenceKey,
+        { workspace_id: workspaceId, actual_usd: actualUsd });
+      return noStoreJson(200, { ok: true, actual_usd: actualUsd });
     }
 
     return noStoreJson(400, { error: "Unsupported AI cost management action." });
