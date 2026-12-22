@@ -66,6 +66,7 @@
         <button class="admin-nav-item" type="button" data-admin-nav="videos"><span>▶</span> Video library</button>
         <button class="admin-nav-item" type="button" data-admin-nav="social"><span>◎</span> Social accounts</button>
         <button class="admin-nav-item" type="button" data-admin-nav="moderation"><span>⚑</span> Moderation queue</button>
+        <button class="admin-nav-item" type="button" data-admin-nav="ai-cost"><span>$</span> AI cost management</button>
         <div class="sidebar-bottom">
           <div class="sidebar-status"><span class="admin-live-dot"></span><span>LIVE DATABASE</span></div>
           <a href="/platform.html">Platform control ↗</a>
@@ -110,6 +111,50 @@
           </div>
         </section>
 
+        <section id="ai-cost" class="admin-section" data-section="ai-cost">
+          <div class="admin-page-heading">
+            <div><div class="eyebrow">AIVANTA / FINANCE CONTROL</div><h1>AI cost <em>management.</em></h1><p>Workspace budgets, provider pricing and unresolved AI charges.</p></div>
+            <button id="refreshAiCosts" class="admin-secondary-button" type="button">↻ Refresh costs</button>
+          </div>
+          <div id="aiCostMessage" class="admin-msg" role="status" aria-live="polite">Load cost controls to view current usage.</div>
+          <div class="ai-cost-metrics">
+            <article class="admin-metric"><div class="metric-label">Workspaces <span>◫</span></div><strong id="aiCostWorkspaceCount">—</strong><small>Available workspaces</small></article>
+            <article class="admin-metric"><div class="metric-label">Configured budgets <span>$</span></div><strong id="aiCostBudgetCount">—</strong><small>Enabled monthly limits</small></article>
+            <article class="admin-metric"><div class="metric-label">Current committed <span>↗</span></div><strong id="aiCostCommitted">$—</strong><small>Reserved + settled this month</small></article>
+            <article class="admin-metric"><div class="metric-label">Uncertain events <span>!</span></div><strong id="aiCostUncertain">—</strong><small>Require provider reconciliation</small></article>
+          </div>
+          <div class="ai-cost-grid">
+            <section class="surface-card ai-cost-card">
+              <div class="surface-heading"><div><h2>Workspace monthly budget</h2><p>Set a hard USD ceiling before agent dispatch.</p></div></div>
+              <form id="aiCostBudgetForm" class="ai-cost-form">
+                <label for="aiCostWorkspace">Workspace</label><select id="aiCostWorkspace" required><option value="">Select workspace</option></select>
+                <label for="aiCostBudgetAmount">Monthly budget (USD)</label><input id="aiCostBudgetAmount" type="number" min="0.01" max="1000000" step="0.01" placeholder="100.00" required>
+                <label class="ai-cost-check"><input id="aiCostBudgetEnabled" type="checkbox" checked> Budget enforcement enabled</label>
+                <button class="admin-primary-button" type="submit">Save workspace budget</button>
+              </form>
+              <div id="aiCostBudgetList" class="ai-cost-list"><div class="empty">No budget data loaded.</div></div>
+            </section>
+            <section class="surface-card ai-cost-card">
+              <div class="surface-heading"><div><h2>Provider model pricing</h2><p>Rates are USD per 1 million tokens. Verify provider pricing before saving.</p></div></div>
+              <form id="aiCostRateForm" class="ai-cost-form">
+                <label for="aiCostProvider">Provider key</label><input id="aiCostProvider" maxlength="40" placeholder="gemini" required>
+                <label for="aiCostModel">Exact model ID</label><input id="aiCostModel" maxlength="160" placeholder="gemini-..." required>
+                <div class="ai-cost-two">
+                  <div><label for="aiCostInputRate">Input USD / 1M</label><input id="aiCostInputRate" type="number" min="0.00000001" step="0.00000001" required></div>
+                  <div><label for="aiCostOutputRate">Output USD / 1M</label><input id="aiCostOutputRate" type="number" min="0.00000001" step="0.00000001" required></div>
+                </div>
+                <label for="aiCostMaxOutput">Max output tokens (1–8192)</label><input id="aiCostMaxOutput" type="number" min="1" max="8192" step="1" value="2048" required>
+                <label class="ai-cost-check"><input id="aiCostRateEnabled" type="checkbox" checked> Model pricing enabled</label>
+                <button class="admin-primary-button" type="submit">Save model pricing</button>
+              </form>
+              <div id="aiCostRateList" class="ai-cost-list"><div class="empty">No model pricing loaded.</div></div>
+            </section>
+          </div>
+          <section class="surface-card ai-cost-card ai-cost-events">
+            <div class="surface-heading"><div><h2>Uncertain provider charges</h2><p>Timeouts and ambiguous outcomes stay reserved until verified. Do not release these based on a timeout alone.</p></div></div>
+            <div id="aiCostEventList" class="ai-cost-list"><div class="empty">No cost events loaded.</div></div>
+          </section>
+        </section>
         <section id="editor-section" class="admin-section" data-section="editor">
           <div class="admin-section-heading"><div><div class="eyebrow">EDITORIAL WORKFLOW</div><h2 id="editorTitle">Create article</h2><p>Prepare, review and publish a story.</p></div><span class="status-pill">CONTENT STUDIO</span></div>
           <div class="admin-surface editor-surface">
