@@ -56,13 +56,49 @@
     return { client: payload.client, created: true };
   }
 
+  function getOrigin() {
+    if (typeof window !== "undefined" && window.location && /^https?:\/\//i.test(window.location.origin || "")) {
+      return window.location.origin;
+    }
+    return "https://aivanta-news.netlify.app";
+  }
+
+  function getConfirmationRedirectUrl() {
+    const origin = getOrigin();
+    const pathname = (typeof window !== "undefined" && window.location && window.location.pathname) ? window.location.pathname : "/marketing-studio.html";
+    return origin + pathname;
+  }
+
+  function getPasswordRecoveryRedirectUrl() {
+    return getOrigin() + "/reset-password.html";
+  }
+
   async function signUp(db, email, password) {
     const cleanEmail = String(email || "").trim();
     if (String(password || "").length < MIN_PASSWORD) throw new Error("Password must be at least 8 characters.");
-    const { data, error } = await db.auth.signUp({ email: cleanEmail, password, options: { data: { display_name: cleanEmail.split("@")[0] } } });
+    const { data, error } = await db.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        emailRedirectTo: getConfirmationRedirectUrl(),
+        data: { display_name: cleanEmail.split("@")[0] }
+      }
+    });
     if (error) throw error;
     return { session: data?.session || null, needsConfirmation: !data?.session };
   }
 
-  window.AIVANTA_MARKETING_ONBOARDING = { slugify, loadMemberships, ensureWorkspace, listClients, ensureFirstClient, signUp };
+  async function resetPassword(db, email) {
+    const cleanEmail = String(email || "").trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error("Enter your email address first to receive a password reset link.");
+    }
+    const { error } = await db.auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: getPasswordRecoveryRedirectUrl()
+    });
+    if (error) throw error;
+    return { sent: true, redirectTo: getPasswordRecoveryRedirectUrl() };
+  }
+
+  window.AIVANTA_MARKETING_ONBOARDING = { slugify, loadMemberships, ensureWorkspace, listClients, ensureFirstClient, signUp, resetPassword, getConfirmationRedirectUrl, getPasswordRecoveryRedirectUrl };
 })();

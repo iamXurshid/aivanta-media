@@ -17,9 +17,17 @@
     <section id="login-panel" class="panel login-panel">
       <h2>Administrator sign in</h2><p>Use the authorized AIVANTA Supabase account.</p>
       <form id="login-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Sign in ↗</button></form>
-      <button type="button" id="auth-mode-toggle" class="auth-mode-toggle">Yangi administrator hisobi yaratish</button>
-      <p class="auth-security-note">Roʻyxatdan oʻtish hisob yaratadi. Agent Manager uchun administrator ruxsati alohida beriladi.</p>
+      <p class="auth-security-note">Administrator access is granted separately. Regular users can continue in <a href="/marketing-studio.html">Marketing Studio</a>.</p>
       <div id="login-message" class="message" role="status" aria-live="polite"></div>
+    </section>
+    <section id="access-denied" class="panel login-panel" hidden>
+      <h2>Administrator access required</h2>
+      <p id="access-denied-message">Your account is signed in, but does not have AI Agent Manager administrator permissions. Your active session has been preserved.</p>
+      <div class="toolbar-actions" style="margin-top:16px">
+        <a class="button secondary" href="/marketing-studio.html">Go to Marketing Studio ↗</a>
+        <a class="button secondary" href="/">Back to home</a>
+        <button type="button" id="access-denied-logout" class="secondary">Switch account (Sign out)</button>
+      </div>
     </section>
     <section id="app" hidden>
       <div class="toolbar"><div><span class="eyebrow">AGENT WORKSPACE</span><div id="welcome" class="welcome">Administrator</div></div><div class="toolbar-actions"><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div></div>

@@ -15,30 +15,29 @@
     if (!response.ok) throw new Error(payload.error || "Agent Manager request failed.");
     return payload;
   }
-  function showLogin(message = "") { $("login-panel").hidden = false; $("app").hidden = true; $("login-message").textContent = message; }
+  function showLogin(message = "") { $("login-panel").hidden = false; if ($("access-denied")) $("access-denied").hidden = true; $("app").hidden = true; $("login-message").textContent = message; }
+  function showAccessDenied(message) {
+    $("login-panel").hidden = true; $("app").hidden = true;
+    if ($("access-denied")) {
+      $("access-denied").hidden = false;
+      if ($("access-denied-message")) $("access-denied-message").textContent = message;
+    } else {
+      showLogin(message);
+    }
+  }
   function explainAdminError(error) {
     const code = String(error?.code || ""), message = String(error?.message || "");
-    if (code === "42P01" || code === "PGRST205" || /admin_users.*(not exist|schema cache)|relation .*admin_users/i.test(message)) return "admin_users jadvali topilmadi. Supabase’da admin_setup.sql sozlamasini tekshiring.";
-    if (/permission denied|row-level security|policy/i.test(message)) return "admin_users ruxsatlari yoki RLS policy tekshiruvdan o‘tmadi.";
-    return "Administrator ruxsatini tekshirib bo‘lmadi: " + message;
+    if (code === "42P01" || code === "PGRST205" || /admin_users.*(not exist|schema cache)|relation .*admin_users/i.test(message)) return "Administrator table is unavailable. Please contact the system owner.";
+    if (/permission denied|row-level security|policy/i.test(message)) return "Administrator permission check failed. Your session has been preserved.";
+    return "Unable to verify administrator access: " + message;
   }
-  let authMode = "signin";
-  function setAuthMode(mode) {
-    authMode = mode === "signup" ? "signup" : "signin";
-    $("login-panel").querySelector("h2").textContent = authMode === "signup" ? "Create administrator account" : "Administrator sign in";
-    $("login-form").querySelector("button[type=submit]").textContent = authMode === "signup" ? "Create account ↗" : "Sign in ↗";
-    $("auth-mode-toggle").textContent = authMode === "signup" ? "Already have an account? Sign in" : "Create a new account";
-    $("password").autocomplete = authMode === "signup" ? "new-password" : "current-password";
-    $("login-message").textContent = "";
-  }
-  $("auth-mode-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
   async function checkSession() {
     const { data, error } = await db.auth.getSession();
     if (error || !data.session) return showLogin(error?.message || "");
     session = data.session;
     const { data: admin, error: adminError } = await db.from("admin_users").select("user_id").eq("user_id", session.user.id).maybeSingle();
-    if (adminError || !admin) { await db.auth.signOut(); return showLogin(adminError ? explainAdminError(adminError) : "Account mavjud, lekin Agent Manager uchun administrator ruxsati yo‘q. Signup bu huquqni avtomatik bermaydi."); }
-    $("login-panel").hidden = true; $("app").hidden = false; $("welcome").textContent = session.user.email || "Administrator";
+    if (adminError || !admin) { return showAccessDenied(adminError ? explainAdminError(adminError) : "Your account is signed in, but does not have AI Agent Manager administrator permissions. Your active session has been preserved."); }
+    $("login-panel").hidden = true; if ($("access-denied")) $("access-denied").hidden = true; $("app").hidden = false; $("welcome").textContent = session.user.email || "Administrator";
     await loadWorkspaces();
   }
   async function loadWorkspaces() {
@@ -214,19 +213,6 @@
     const submit = $("login-form").querySelector("button[type=submit]");
     submit.disabled = true;
     try {
-      if (authMode === "signup") {
-        if (password.length < 8) throw new Error("Parol kamida 8 ta belgidan iborat bo‘lishi kerak.");
-        $("login-message").textContent = "Creating account…";
-        const { data, error } = await db.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
-        if (error) throw error;
-        if (!data.session) {
-          setAuthMode("signin");
-          $("login-message").textContent = "Hisob yaratildi. Emailingizni tasdiqlang, keyin kiring. Agent Manager uchun administrator ruxsati alohida beriladi.";
-          return;
-        }
-        await checkSession();
-        return;
-      }
       $("login-message").textContent = "Signing in…";
       const { error } = await db.auth.signInWithPassword({ email, password });
       if (error) throw error;
@@ -241,6 +227,7 @@
   $("refresh").addEventListener("click", () => loadAll().catch(e => notice(e.message, true)));
   $("new-agent").addEventListener("click", () => { resetForm(); $("agent-key").disabled = false; });
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); session = null; showLogin("Signed out."); });
+  $("access-denied-logout")?.addEventListener("click", async () => { await db.auth.signOut(); session = null; showLogin("Signed out."); });
   db.auth.onAuthStateChange((_event, next) => { session = next; if (!next) showLogin(); });
   checkSession().catch(e => showLogin(e.message));
 })();

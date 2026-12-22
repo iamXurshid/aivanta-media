@@ -119,20 +119,34 @@ exports.handler=async event=>{
    "Logo prompts must describe original, simple, scalable vector-like marks on clean backgrounds and must not imitate existing brands.",
    "Business profile:",JSON.stringify(profile)
   ].join("\n\n");
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);
-  let payload;
-  try{
-   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-    method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,responseMimeType:"application/json",responseSchema:schema()}})
-   });
-   payload=await response.json().catch(()=>({}));
-   if(!response.ok){
-    const providerMessage=payload.error?.message||payload.message||"Brand identity provider request failed.";
-    console.error("AIVANTA Brand OS provider error:",response.status,providerMessage);
-    return json(response.status===429?429:502,{error:providerMessage,code:payload.error?.status||"PROVIDER_ERROR"});
-   }
-  }finally{clearTimeout(timer)}
+  const maxAttempts=3;
+  let payload=null,lastStatus=502,lastProviderCode="PROVIDER_ERROR",lastProviderMessage="Brand identity provider request failed.";
+  for(let attempt=1;attempt<=maxAttempts;attempt++){
+   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);
+   try{
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+     method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,responseMimeType:"application/json",responseSchema:schema()}})
+    });
+    payload=await response.json().catch(()=>({}));
+    if(response.ok){lastStatus=response.status;break;}
+    lastStatus=response.status;
+    lastProviderCode=payload.error?.status||"PROVIDER_ERROR";
+    lastProviderMessage=payload.error?.message||payload.message||"Brand identity provider request failed.";
+    console.error("AIVANTA Brand OS provider error (attempt "+attempt+"/"+maxAttempts+"):",response.status,lastProviderMessage);
+    const isTransient=(response.status===502||response.status===503||response.status===504||lastProviderCode==="UNAVAILABLE");
+    if(response.status===429||!isTransient||attempt===maxAttempts){
+     if(response.status===429){
+      return json(429,{error:"The AI brand generator quota is currently exhausted or rate-limited. Please try again later after quota resets.",code:"PROVIDER_QUOTA_EXHAUSTED",retryable:false});
+     }
+     if(isTransient){
+      return json(503,{error:"The AI brand generator is temporarily experiencing high demand. Please wait a moment and try again.",code:"PROVIDER_TEMPORARILY_UNAVAILABLE",retryable:true});
+     }
+     return json(502,{error:"Brand identity generation could not be completed right now. Please try again.",code:lastProviderCode,retryable:false});
+    }
+    await new Promise(resolve=>setTimeout(resolve,attempt*1000));
+   }finally{clearTimeout(timer)}
+  }
   const raw=(payload.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
   let identity;try{identity=JSON.parse(raw)}catch{return json(502,{error:"AI returned an invalid brand identity format. Please retry."})}
   if(!Array.isArray(identity.color_palette)||identity.color_palette.length<4||!Array.isArray(identity.logo_generation_prompts))
