@@ -11,7 +11,7 @@ assert.match(endpoint, /MAX_BYTES = 1024 \* 1024/, "CSV upload must be size-boun
 assert.match(endpoint, /MAX_ROWS = 500/, "CSV row count must be bounded");
 assert.match(endpoint, /parseCsv/, "CSV must be parsed server-side");
 assert.match(endpoint, /syncStripeCheckoutSessions/, "Stripe Checkout status sync must exist");
-assert.match(endpoint, /https:\\/\\/api\\.stripe\\.com\\/v1\\/checkout\\/sessions\\//, "Stripe sync must retrieve Checkout Sessions from the official API");
+assert.match(endpoint, /https:\/\/api\.stripe\.com\/v1\/checkout\/sessions\//, "Stripe sync must retrieve Checkout Sessions from the official API");
 assert.match(endpoint, /STRIPE_SECRET_KEY/, "Stripe sync must require a server-side secret");
 assert.match(endpoint, /client_reference_id/, "Stripe sync must verify the AIVANTA order reference");
 assert.match(endpoint, /Stripe checkout status was read only/, "Stripe sync must not claim to settle payments");
