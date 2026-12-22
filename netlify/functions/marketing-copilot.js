@@ -49,7 +49,6 @@ exports.handler = async event => {
   try {
     const client = await getClient(clientId, auth.user.id);
     if (!client) return json(404, { error: "Client not found or access denied." });
-    await reserveAiRequest(client.workspace_id, "marketing-copilot:" + require("node:crypto").randomUUID());
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
     const [strategyRows, campaignRows, posts, publications, accountRows] = await Promise.all([
       rest("marketing_strategies?client_id=eq." + encodeURIComponent(clientId) + "&select=version,strategy&order=version.desc&limit=1"),
@@ -97,6 +96,7 @@ exports.handler = async event => {
       "CLIENT SNAPSHOT:", JSON.stringify(snapshot)
     ].join("\n\n");
 
+    await reserveAiRequest(client.workspace_id, "marketing-copilot:" + require("node:crypto").randomUUID());
     let result = null, model = null, lastError = "Provider temporarily unavailable.";
     for (const candidate of MODELS) {
       const controller = new AbortController();
