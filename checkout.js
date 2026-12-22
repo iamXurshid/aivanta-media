@@ -49,9 +49,9 @@
   async function checkPaymentReturn(){
     const state=params.get("payment"),orderCode=params.get("order_code"),workspaceId=params.get("workspace_id");
     if(!orderCode||!workspaceId)return;
-    if(state==="cancelled"&&params.get("session_id")){
+    if(state==="cancelled"){
       try{
-        const result=await api("POST",{action:"cancel_stripe_checkout",workspace_id:workspaceId,order_code:orderCode,session_id:params.get("session_id")});
+        const result=await api("POST",{action:"cancel_stripe_checkout",workspace_id:workspaceId,order_code:orderCode});
         message(result.message||"Checkout cancelled. You can choose another payment provider.");
       }catch(error){message(error.message||"Could not safely cancel the Stripe checkout.",true);}
       history.replaceState({},document.title,location.pathname+"?plan="+encodeURIComponent(params.get("plan")||"starter"));
