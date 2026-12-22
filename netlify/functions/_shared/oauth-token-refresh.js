@@ -187,14 +187,34 @@ async function refreshSocialAccountToken(account) {
   }
 
   const filter = "id=eq." + encodeURIComponent(account.id) +
-    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "");
-  await rest("social_accounts?" + filter, {
+    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
+    (account.updated_at ? "&updated_at=eq." + encodeURIComponent(account.updated_at) : "&updated_at=is.null");
+  const written = await rest("social_accounts?" + filter, {
     method: "PATCH",
     body: JSON.stringify(patch),
-    prefer: "return=minimal"
+    prefer: "return=representation"
   });
 
-  return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
+  if (written?.length === 1) {
+    return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
+  }
+
+  // A concurrent refresh or reconnect won the compare-and-swap. Use the latest
+  // connected credentials instead of returning or persisting this stale response.
+  const latestRows = await rest(
+    "social_accounts?id=eq." + encodeURIComponent(account.id) +
+    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
+    "&select=access_token_ciphertext,token_expires_at,status&limit=1"
+  );
+  const latest = latestRows?.[0];
+  if (!latest || latest.status !== "connected") {
+    throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
+  }
+  return {
+    credentials: decryptCredentialBundle(latest.access_token_ciphertext),
+    token_expires_at: latest.token_expires_at,
+    refreshed: true
+  };
 }
 
 async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUFFER_MS) {
@@ -203,7 +223,7 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     const rows = await rest(
       "social_accounts?id=eq." + encodeURIComponent(job.social_account_id) +
       "&client_id=eq." + encodeURIComponent(job.client_id) +
-      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1"
+      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1"
     );
     account = rows?.[0] || null;
     if (!account || account.status !== "connected") {

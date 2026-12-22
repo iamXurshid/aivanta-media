@@ -1,7 +1,7 @@
 name: AIVANTA Marketing OS Quality
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "fix/oauth-refresh-cas-mainline"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -74,6 +74,8 @@ on:
       - "automation/token-cache-crypto.test.mjs"
       - "scripts/encrypt-social-platform-tokens.mjs"
       - "scripts/test-credential-crypto.js"
+      - "scripts/test-social-token-refresh.js"
+      - "netlify/functions/_shared/oauth-token-refresh.js"
       - "netlify/functions/meta-oauth-*.js"
       - "netlify/functions/social-oauth-*.js"
       - "scripts/test-social-oauth-status.js"

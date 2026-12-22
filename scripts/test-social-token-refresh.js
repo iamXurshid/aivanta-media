@@ -49,7 +49,8 @@ async function runPublishTimeRefreshTests() {
         access_token_ciphertext: encryptCredentialBundle({ access_token: "old-yt-token", provider: "youtube", scope: "youtube.upload" }),
         refresh_token_ciphertext: encryptCredentialBundle({ refresh_token: "yt-refresh-1" }),
         token_expires_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-        refresh_expires_at: null
+        refresh_expires_at: null,
+        updated_at: "2026-12-22T10:00:00.000Z"
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
@@ -60,8 +61,9 @@ async function runPublishTimeRefreshTests() {
           return makeResponse({ access_token: "fresh-yt-token", expires_in: 3600, token_type: "Bearer" });
         }
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push({ url: target, body: JSON.parse(options.body) });
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push({ url: target, body: patch });
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
@@ -69,6 +71,7 @@ async function runPublishTimeRefreshTests() {
       assert.equal(creds.access_token, "fresh-yt-token");
       assert.equal(patches.length, 1);
       assert.ok(patches[0].url.includes("client_id=eq.client-1"), "token update must be tenant-scoped");
+      assert.ok(patches[0].url.includes("updated_at=eq.2026-12-22T10%3A00%3A00.000Z"), "token update must compare-and-swap the source version");
       const savedBundle = decryptCredentialBundle(patches[0].body.access_token_ciphertext);
       assert.equal(savedBundle.access_token, "fresh-yt-token");
       assert.equal(savedBundle.provider, "youtube");
@@ -87,7 +90,8 @@ async function runPublishTimeRefreshTests() {
         access_token_ciphertext: encryptCredentialBundle({ access_token: "old-x-token", provider: "x" }),
         refresh_token_ciphertext: encryptCredentialBundle({ refresh_token: "x-refresh-1" }),
         token_expires_at: new Date(Date.now() + 3 * 60 * 1000).toISOString(),
-        refresh_expires_at: null
+        refresh_expires_at: null,
+        updated_at: "2026-12-22T10:00:00.000Z"
       };
       global.fetch = async (url, options = {}) => {
         const target = String(url);
@@ -98,8 +102,9 @@ async function runPublishTimeRefreshTests() {
           return makeResponse({ access_token: "fresh-x-token", refresh_token: "x-refresh-2", expires_in: 7200, token_type: "bearer" });
         }
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push({ url: target, body: JSON.parse(options.body) });
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push({ url: target, body: patch });
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
@@ -107,6 +112,45 @@ async function runPublishTimeRefreshTests() {
       assert.equal(creds.access_token, "fresh-x-token");
       const savedRefresh = decryptCredentialBundle(patches[0].body.refresh_token_ciphertext);
       assert.equal(savedRefresh.refresh_token, "x-refresh-2");
+    }
+
+
+    // 7. A stale provider response loses CAS and must use the newer stored token.
+    {
+      const patches = [];
+      const accountRow = {
+        id: "acct-race", client_id: "client-1", platform: "youtube", status: "connected", auth_method: "oauth",
+        access_token_ciphertext: encryptCredentialBundle({ access_token: "old-race-token", provider: "youtube" }),
+        refresh_token_ciphertext: encryptCredentialBundle({ refresh_token: "race-refresh" }),
+        token_expires_at: new Date(Date.now() - 60 * 1000).toISOString(),
+        refresh_expires_at: null, updated_at: "2026-12-22T10:00:00.000Z"
+      };
+      const latestRow = {
+        status: "connected",
+        access_token_ciphertext: encryptCredentialBundle({ access_token: "winner-token", provider: "youtube" }),
+        token_expires_at: new Date(Date.now() + 3600 * 1000).toISOString()
+      };
+      global.fetch = async (url, options = {}) => {
+        const target = String(url);
+        if (target.includes("/rest/v1/social_accounts?") && options.method !== "PATCH") {
+          return makeResponse(target.includes("select=access_token_ciphertext") ? [latestRow] : [accountRow]);
+        }
+        if (target === "https://oauth2.googleapis.com/token") {
+          return makeResponse({ access_token: "stale-provider-token", expires_in: 3600, token_type: "Bearer" });
+        }
+        if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
+          patches.push({ url: target, body: JSON.parse(options.body) });
+          return makeResponse([]); // CAS lost: another request changed updated_at.
+        }
+        throw new Error("Unexpected fetch: " + target);
+      };
+      const creds = await ensureFreshAccountCredentials({
+        social_account_id: "acct-race", client_id: "client-1", platform: "youtube",
+        credentials_ciphertext: accountRow.access_token_ciphertext
+      });
+      assert.equal(creds.access_token, "winner-token", "must return the concurrent winner, never stale provider credentials");
+      assert.equal(patches.length, 1);
+      assert.ok(patches[0].url.includes("updated_at=eq.2026-12-22T10%3A00%3A00.000Z"));
     }
 
     // 3. Unexpired token is used directly without calling provider refresh endpoint
