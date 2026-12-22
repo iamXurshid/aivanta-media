@@ -28,7 +28,7 @@ async function executeClaim(claim) {
   const systemPrompt = String(config.system_prompt || "You are an AIVANTA AI agent. Follow the user's task carefully and return a useful result.");
   const providerRate = await getAiProviderRate("gemini", model);
   const maxOutputTokens = Math.max(1, Math.min(8192, Number(providerRate.max_output_tokens || 2048)));
-  const estimatedInputTokens = Math.ceil((prompt.length + systemPrompt.length) / 4);
+  const estimatedInputTokens = Math.ceil((prompt.length + systemPrompt.length) / 2);
   const rates = {
     input_cost_per_1m_usd: providerRate.input_cost_per_1m_usd,
     output_cost_per_1m_usd: providerRate.output_cost_per_1m_usd
@@ -79,7 +79,7 @@ async function executeClaim(claim) {
         throw new Error("Gemini response did not include billable token usage; provider cost remains reserved for reconciliation.");
       }
       const inputTokens = Number(usage.promptTokenCount);
-      const outputTokens = Number(usage.candidatesTokenCount);
+      const outputTokens = Number(usage.candidatesTokenCount) + Number(usage.thoughtsTokenCount || 0);
       const actualCost = actualAiCostUsd(inputTokens, outputTokens, rates);
       await settleAiCost(run.workspace_id, costReference, actualCost, inputTokens, outputTokens);
       await updateRun(run.id, {
