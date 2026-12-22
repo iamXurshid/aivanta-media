@@ -60,8 +60,12 @@ async function runPublishTimeRefreshTests() {
           return makeResponse({ access_token: "fresh-yt-token", expires_in: 3600, token_type: "Bearer" });
         }
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push({ url: target, body: JSON.parse(options.body) });
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push({ url: target, body: patch });
+          // PostgREST Prefer: return=representation returns the row when the
+          // updated_at compare-and-swap fence succeeds. Model that successful
+          // write so the test verifies the fresh token is used immediately.
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
@@ -98,8 +102,12 @@ async function runPublishTimeRefreshTests() {
           return makeResponse({ access_token: "fresh-x-token", refresh_token: "x-refresh-2", expires_in: 7200, token_type: "bearer" });
         }
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push({ url: target, body: JSON.parse(options.body) });
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push({ url: target, body: patch });
+          // PostgREST Prefer: return=representation returns the row when the
+          // updated_at compare-and-swap fence succeeds. Model that successful
+          // write so the test verifies the fresh token is used immediately.
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
