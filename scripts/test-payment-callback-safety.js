@@ -72,4 +72,9 @@ assert.match(stripe, /Payment received; subscription activation requires reconci
 
 assert.match(workflow, /scripts\/test-payment-callback-safety\.js/,
   "billing quality CI must include callback safety checks");
+assert.match(workflow, /scripts\/test-payment-handler-integration\.js/,
+  "billing quality CI must include payment handler integration tests");
+assert(fs.existsSync("scripts/test-payment-handler-integration.js"),
+  "payment handler integration test file must be present");
+execFileSync(process.execPath, ["scripts/test-payment-handler-integration.js"], { stdio: "inherit" });
 console.log("Payment callback safety contract checks passed: duplicate delivery, transaction reuse, amount/currency mismatch, cancelled/performed state and Stripe session binding.");
