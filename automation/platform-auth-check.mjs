@@ -1,4 +1,5 @@
-// Read-only OAuth identity checks. No publishing, token refresh rotation, or secret output.
+// Read-only OAuth identity checks for optional legacy/shared channel credentials.
+// No publishing, token refresh rotation, or secret output. Per-user OAuth tokens live in AIVANTA's database.
 const timeoutMs = 12000;
 const graphVersion = process.env.META_GRAPH_API_VERSION || "v27.0";
 
@@ -33,11 +34,15 @@ async function check(name, fn) {
   }
 }
 
+function optionalSharedCredential(name, detail) {
+  return { name, status: "not_configured_optional", detail: detail || "No shared channel token is configured. This is not a failure: customer OAuth connections are stored per account in AIVANTA and are not checked by this shared-credential diagnostic." };
+}
+
 export async function runPlatformAuthChecks(env = process.env, request = { getJson, postForm }) {
   const results = [];
 
   if (env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN) {
-    results.push(await check("YouTube OAuth + channel identity", async () => {
+    results.push(await check("Optional shared YouTube OAuth + channel identity", async () => {
       const token = await request.postForm("https://oauth2.googleapis.com/token", {
         client_id: env.YOUTUBE_CLIENT_ID,
         client_secret: env.YOUTUBE_CLIENT_SECRET,
@@ -46,44 +51,44 @@ export async function runPlatformAuthChecks(env = process.env, request = { getJs
       });
       if (!token.access_token) throw new Error("Google did not issue an access token.");
       const channel = await request.getJson("https://www.googleapis.com/youtube/v3/channels?part=id%2Csnippet&mine=true", token.access_token);
-      if (!channel.items?.length) throw new Error("No YouTube channel is accessible for this account.");
-      return "OAuth valid; channel identity read successfully.";
+      if (!channel.items?.length) throw new Error("No YouTube channel is accessible for this shared account.");
+      return "Shared OAuth credential valid; channel identity read successfully.";
     }));
   } else {
-    results.push({ name: "YouTube OAuth + channel identity", status: "missing_credentials", detail: "Client ID, client secret or refresh token is missing." });
+    results.push(optionalSharedCredential("Optional shared YouTube channel identity"));
   }
 
   const graph = "https://graph.facebook.com/" + graphVersion;
   if (env.FACEBOOK_PAGE_ID && env.FACEBOOK_PAGE_ACCESS_TOKEN) {
-    results.push(await check("Facebook Page token + identity", async () => {
+    results.push(await check("Optional shared Facebook Page token + identity", async () => {
       const page = await request.getJson(graph + "/" + encodeURIComponent(env.FACEBOOK_PAGE_ID) + "?fields=id%2Cname", env.FACEBOOK_PAGE_ACCESS_TOKEN);
       if (!page.id) throw new Error("Facebook did not return the configured Page identity.");
-      return "Page token valid; Page identity read successfully.";
+      return "Shared Page token valid; Page identity read successfully.";
     }));
   } else {
-    results.push({ name: "Facebook Page token + identity", status: "missing_credentials", detail: "Page ID or Page access token is missing." });
+    results.push(optionalSharedCredential("Optional shared Facebook Page identity"));
   }
 
   if (env.INSTAGRAM_USER_ID && env.INSTAGRAM_ACCESS_TOKEN) {
-    results.push(await check("Instagram token + account identity", async () => {
+    results.push(await check("Optional shared Instagram token + account identity", async () => {
       const account = await request.getJson(graph + "/" + encodeURIComponent(env.INSTAGRAM_USER_ID) + "?fields=id%2Cusername%2Caccount_type", env.INSTAGRAM_ACCESS_TOKEN);
       if (!account.id) throw new Error("Instagram did not return the configured account identity.");
-      return "Instagram token valid; account identity read successfully.";
+      return "Shared Instagram token valid; account identity read successfully.";
     }));
   } else {
-    results.push({ name: "Instagram token + account identity", status: "missing_credentials", detail: "Instagram user ID or access token is missing." });
+    results.push(optionalSharedCredential("Optional shared Instagram account identity"));
   }
 
   if (env.TIKTOK_ACCESS_TOKEN) {
-    results.push(await check("TikTok access token + user identity", async () => {
+    results.push(await check("Optional shared TikTok access token + user identity", async () => {
       const user = await request.getJson("https://open.tiktokapis.com/v2/user/info/?fields=open_id%2Cdisplay_name", env.TIKTOK_ACCESS_TOKEN);
       if (!user.data?.user?.open_id) throw new Error("TikTok did not return a user identity.");
-      return "Access token valid; user identity read successfully.";
+      return "Shared access token valid; user identity read successfully.";
     }));
   } else if (env.TIKTOK_REFRESH_TOKEN) {
-    results.push({ name: "TikTok access token + user identity", status: "credentials_present_unverified", detail: "Only a refresh token is configured. Refresh is intentionally skipped to avoid rotating credentials during diagnostics." });
+    results.push({ name: "Optional shared TikTok account identity", status: "credentials_present_unverified", detail: "Only a shared refresh token is configured. Refresh is intentionally skipped to avoid rotating credentials during diagnostics." });
   } else {
-    results.push({ name: "TikTok access token + user identity", status: "missing_credentials", detail: "TikTok access and refresh tokens are missing." });
+    results.push(optionalSharedCredential("Optional shared TikTok account identity"));
   }
 
   return results;
@@ -91,13 +96,13 @@ export async function runPlatformAuthChecks(env = process.env, request = { getJs
 
 export function renderAuthReport(results) {
   return [
-    "# AIVANTA OAuth Identity Checks",
+    "# AIVANTA Optional Shared OAuth Identity Checks",
     "",
-    "| Platform | Status | Details |",
+    "| Check | Status | Details |",
     "|---|---|---|",
     ...results.map(item => "| " + item.name + " | " + item.status + " | " + String(item.detail).replace(/\|/g, "/") + " |"),
     "",
-    "These checks only read account identity. They do not publish, create media, or rotate TikTok refresh tokens.",
+    "These checks only inspect optional shared/legacy channel credentials. They do not determine whether a customer has connected their own account; per-user OAuth connections are stored separately in AIVANTA. They do not publish or rotate credentials.",
   ].join("\n");
 }
 
