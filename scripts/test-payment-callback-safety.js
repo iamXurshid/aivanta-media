@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
 
 const click = fs.readFileSync("netlify/functions/click-payment.js", "utf8");
 const payme = fs.readFileSync("netlify/functions/payme-payment.js", "utf8");
