@@ -59,7 +59,7 @@ on:
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
   push:
-    branches: [main]
+    branches: [main, "feat/ai-provider-cost-guard"]
     paths:
       - "admin.html"
       - "admin.js"
