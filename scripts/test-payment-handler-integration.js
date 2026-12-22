@@ -84,6 +84,14 @@ async function main() {
       "malformed amount must never reach Click Prepare");
   }
 
+  setRest(async (url) => {
+    if (url.startsWith("aivanta_payment_orders?")) return [{ order_code: "ORD-CLICK", amount_minor: 1000,
+      currency: "uzs", status: "pending", expires_at: "2099-01-01T00:00:00.000Z",
+      click_prepare_id: 42, metadata: {} }];
+    if (url === "rpc/aivanta_click_prepare_transaction") return { ok: true, prepare_id: 42 };
+    if (url === "rpc/aivanta_complete_payment_order") return { ok: true, duplicate: true, status: "paid" };
+    return [];
+  });
   const prepared = await click(clickEvent({ click_trans_id: "c-1", service_id: "svc-123",
     merchant_trans_id: "ORD-CLICK", amount: "10.00", action: "0", sign_time: "2026-12-22" }));
   assert.equal(responseBody(prepared).merchant_prepare_id, 42, "Click Prepare returns provider prepare ID");
