@@ -23,7 +23,7 @@ create or replace function public.aivanta_get_ai_provider_rate(
 language sql
 security definer
 set search_path = ''
-as $
+as $fn$
   select case when r.enabled then jsonb_build_object(
     'provider',r.provider,'model',r.model,
     'input_cost_per_1m_usd',r.input_cost_per_1m_usd,
@@ -33,7 +33,7 @@ as $
   from public.ai_provider_model_rates r
   where r.provider=p_provider and r.model=p_model
   limit 1;
-$;
+$fn$;
 revoke all on function public.aivanta_get_ai_provider_rate(text,text) from public, anon, authenticated;
 grant execute on function public.aivanta_get_ai_provider_rate(text,text) to service_role;
 
