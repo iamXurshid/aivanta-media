@@ -63,6 +63,7 @@ on:
       - "scripts/test-ai-cost-management.js"
       - "netlify/functions/ai-cost-management.js"
       - "admin.css"
+      - "scripts/test-creative-studio-and-social-readiness.js"
   push:
     branches: [main, "feat/ai-provider-cost-guard"]
     paths:
@@ -110,6 +111,7 @@ on:
       - "scripts/test-ai-cost-management.js"
       - "netlify/functions/ai-cost-management.js"
       - "admin.css"
+      - "scripts/test-creative-studio-and-social-readiness.js"
 jobs:
   syntax-and-contract:
     runs-on: ubuntu-latest
@@ -159,6 +161,7 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node scripts/test-ai-provider-cost-guard.js
           node scripts/test-ai-cost-management.js
+          node scripts/test-creative-studio-and-social-readiness.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
           node scripts/test-meta-oauth.js
