@@ -12,7 +12,7 @@ assert.match(checkout,/STRIPE_SECRET_KEY/);
 assert.match(checkout,/charges_enabled\s*&&\s*account\.payouts_enabled/);
 assert.match(checkout,/provider_checkout_id/);
 assert.match(click,/timingSafeEqual/);
-assert.match(click,/createHash\('md5'\)/);
+assert.match(click,/createHash\("md5"\)/);
 assert.match(click,/aivanta_complete_payment_order/);
 assert.match(click,/aivanta_click_prepare_transaction/);
 assert.match(payme,/CheckPerformTransaction/);
