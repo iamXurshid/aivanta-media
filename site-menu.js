@@ -282,7 +282,8 @@
         '<a class="avm-btn primary" href="/marketing-studio.html">My account</a>' +
         '<a class="avm-btn" href="/marketing-connections.html">My social connections</a>' +
         '<button type="button" class="avm-btn" id="avm-signout">Sign out</button></div>';
-      document.getElementById("avm-signout").addEventListener("click", signOut);\n      loadPlanUsage(user);
+      document.getElementById("avm-signout").addEventListener("click", signOut);
+      loadPlanUsage(user);
     } else {
       box.innerHTML =
         '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">?</span><span>You are not signed in</span></div>' +
