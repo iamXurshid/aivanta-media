@@ -10,6 +10,7 @@ const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const WRITE_ROLES=new Set(["owner","admin","editor"]);
 const IMAGE_ASPECT_RATIOS=new Set(["1:1","4:5","9:16","16:9"]);
+const FAILED_VIDEO_STATES=new Set(["failed","timeout","model_error","moderated","invalid_parameters","dependency_failed","charging_failed","internal_error"]);
 async function getClient(id,userId,write=false){
  const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(id)+"&select=id,workspace_id,name,brand_profile&limit=1");
  const c=rows?.[0];if(!c)return null;
@@ -265,7 +266,7 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
  await dbPatch("creative_generation_jobs",job.id,{last_polled_at:new Date().toISOString()});
  const result=await elevenlabs("/"+encodeURIComponent(job.provider_job_id));
  const state=String(result.status||"").toLowerCase();
- if(state==="failed"){
+ if(FAILED_VIDEO_STATES.has(state)){
   const message=clean(result.error_message||result.failure_reason||"Video generation failed.",500);
   await dbPatch("creative_generation_jobs",job.id,{status:"failed",provider_status:state,error_message:message,completed_at:new Date().toISOString()});
   await dbPatch("brand_assets",job.asset_id,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
