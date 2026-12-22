@@ -100,10 +100,10 @@ export function renderAuthReport(results) {
     "",
     "| Check | Status | Details |",
     "|---|---|---|",
-    ...results.map(item => "| " + item.name + " | " + item.status + " | " + String(item.detail).replace(/\\|/g, "/") + " |"),
+    ...results.map(item => "| " + item.name + " | " + item.status + " | " + String(item.detail).replace(/\|/g, "/") + " |"),
     "",
     "These checks only inspect optional shared/legacy channel credentials. They do not determine whether a customer has connected their own account; per-user OAuth connections are stored separately in AIVANTA. They do not publish or rotate credentials.",
-  ].join("\\n");
+  ].join("\n");
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").href) {
@@ -112,7 +112,7 @@ if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").hre
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const fs = await import("node:fs/promises");
-    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\\n");
+    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\n");
   }
   if (results.some(item => item.status === "unhealthy")) process.exitCode = 1;
 }
