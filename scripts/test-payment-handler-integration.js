@@ -3,7 +3,6 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const path = require("node:path");
 
-const originalEnv = { ...process.env };
 const calls = [];
 let restMock = async () => [];
 const aivantaPath = require.resolve("../netlify/functions/_shared/aivanta");
@@ -97,9 +96,11 @@ async function main() {
   // PAYME handler: Basic auth, amount validation, duplicate Create/Perform, performed cancel rejection.
   const payme = loadHandler("../netlify/functions/payme-payment.js");
   setRest(async (url, options) => {
-    if (url.startsWith("rpc/aivanta_payme_create_transaction")) return {
-      ok: true, duplicate: true, transaction: "tx-9", create_time: 1766400000000, state: 1
-    };
+    if (url.startsWith("rpc/aivanta_payme_create_transaction")) {
+      const input = JSON.parse(options.body);
+      if (input.p_amount_minor !== 1000) return { ok: false, reason: "amount_mismatch" };
+      return { ok: true, duplicate: true, transaction: "tx-9", create_time: 1766400000000, state: 1 };
+    }
     if (url.startsWith("rpc/aivanta_payme_perform_transaction")) return {
       ok: true, duplicate: true, transaction: "tx-9", perform_time: 1766400000100, state: 2
     };
@@ -110,6 +111,9 @@ async function main() {
   });
   const unauthorized = await payme(paymeEvent("CreateTransaction", { id: "tx-9" }, "Basic wrong"));
   assert.equal(responseBody(unauthorized).error.code, -32504, "Payme rejects invalid Merchant API credentials");
+  const wrongPaymeAmount = await payme(paymeEvent("CreateTransaction", { id: "tx-9", time: 1766400000000,
+    amount: 999, account: { order_id: "ORD-PAYME" } }));
+  assert.equal(responseBody(wrongPaymeAmount).error.code, -31001, "Payme rejects amount mismatch");
   const created = await payme(paymeEvent("CreateTransaction", { id: "tx-9", time: 1766400000000,
     amount: 1000, account: { order_id: "ORD-PAYME" } }));
   assert.equal(responseBody(created).result.transaction, "tx-9", "Payme duplicate Create returns existing transaction");
