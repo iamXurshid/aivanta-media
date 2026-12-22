@@ -89,7 +89,7 @@ set search_path = ''
 as $$
 declare
   budget public.workspace_ai_cost_budgets%rowtype;
-  period_start timestamptz := date_trunc('month', now());
+  v_period_start timestamptz := date_trunc('month', now());
   committed numeric(14,8);
   inserted_id uuid;
 begin
@@ -138,7 +138,7 @@ begin
   insert into public.workspace_ai_cost_events(
     workspace_id,reference_key,provider,model,period_start,reserved_usd,status
   ) values (
-    p_workspace_id,p_reference_key,p_provider,p_model,period_start,p_estimated_usd,'reserved'
+    p_workspace_id,p_reference_key,p_provider,p_model,v_period_start,p_estimated_usd,'reserved'
   ) returning id into inserted_id;
 
   return jsonb_build_object('ok',true,'event_id',inserted_id,
