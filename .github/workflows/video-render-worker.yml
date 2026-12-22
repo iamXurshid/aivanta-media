@@ -1,10 +1,14 @@
 name: AIVANTA Video Render Worker
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feat/elevenlabs-video-cost-guard"]
     paths:
       - "automation/video-render-worker.mjs"
       - "automation/video-render-smoke-test.mjs"
+      - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/video-batch-worker.js"
+      - "scripts/test-elevenlabs-video-cost-guard.js"
+      - "supabase/migrations/202612220010_video_render_cost_rates.sql"
       - "supabase/migrations/202612180012_audio_assets.sql"
       - ".github/workflows/video-render-worker.yml"
   schedule:
@@ -32,6 +36,8 @@ jobs:
         run: node --check automation/video-render-worker.mjs
       - name: Run FFmpeg integration smoke test
         run: node automation/video-render-smoke-test.mjs
+      - name: Run video generation and final render cost guard tests
+        run: node scripts/test-elevenlabs-video-cost-guard.js
   render:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
