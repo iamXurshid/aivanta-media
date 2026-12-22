@@ -260,8 +260,9 @@ async function runPublishTimeRefreshTests() {
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
         if (target === "https://oauth2.googleapis.com/token") return makeResponse({ error: "invalid_grant", error_description: "Token has been revoked." }, 400);
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push(JSON.parse(options.body));
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push(patch);
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
@@ -292,8 +293,9 @@ async function runPublishTimeRefreshTests() {
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
         if (target === "https://oauth2.googleapis.com/token") return makeResponse({ error: "temporarily_unavailable" }, 503);
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push(JSON.parse(options.body));
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push(patch);
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };
@@ -324,8 +326,9 @@ async function runPublishTimeRefreshTests() {
         if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
         if (target === "https://oauth2.googleapis.com/token") return makeResponse({ error: "temporarily_unavailable" }, 503);
         if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
-          patches.push(JSON.parse(options.body));
-          return makeResponse([]);
+          const patch = JSON.parse(options.body);
+          patches.push(patch);
+          return makeResponse([{ ...accountRow, ...patch }]);
         }
         throw new Error("Unexpected fetch: " + target);
       };

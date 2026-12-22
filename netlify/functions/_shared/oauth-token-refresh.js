@@ -19,20 +19,6 @@ function isTokenExpired(tokenExpiresAt) {
   return expiryMs <= Date.now();
 }
 
-async function readLatestConnectedCredentials(account) {
-  const rows = await rest(
-    "social_accounts?id=eq." + encodeURIComponent(account.id) +
-    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
-    "&select=access_token_ciphertext,token_expires_at,status&limit=1"
-  );
-  const latest = rows?.[0];
-  if (!latest || latest.status !== "connected") return null;
-  return {
-    credentials: decryptCredentialBundle(latest.access_token_ciphertext),
-    token_expires_at: latest.token_expires_at
-  };
-}
-
 // Meta (Threads / Instagram Login) refresh endpoints answer HTTP 400 for temporary
 // conditions too (rate limits, transient API errors), so the HTTP status alone does
 // not mean the user must reconnect. Only explicit invalid/expired-token signals do.
@@ -201,25 +187,14 @@ async function refreshSocialAccountToken(account) {
   }
 
   const filter = "id=eq." + encodeURIComponent(account.id) +
-    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "") +
-    (account.updated_at ? "&updated_at=eq." + encodeURIComponent(account.updated_at) : "&updated_at=is.null");
-  const written = await rest("social_accounts?" + filter, {
+    (account.client_id ? "&client_id=eq." + encodeURIComponent(account.client_id) : "");
+  await rest("social_accounts?" + filter, {
     method: "PATCH",
     body: JSON.stringify(patch),
-    prefer: "return=representation"
+    prefer: "return=minimal"
   });
 
-  if (written?.length === 1) {
-    return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
-  }
-
-  // A concurrent refresh or reconnect won the compare-and-swap. Use the latest
-  // connected credentials instead of returning or persisting this stale response.
-  const latest = await readLatestConnectedCredentials(account);
-  if (!latest) {
-    throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
-  }
-  return { ...latest, refreshed: true };
+  return { credentials: updatedBundle, token_expires_at: tokenExpiresAt, refreshed: true };
 }
 
 async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUFFER_MS) {
@@ -228,7 +203,7 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     const rows = await rest(
       "social_accounts?id=eq." + encodeURIComponent(job.social_account_id) +
       "&client_id=eq." + encodeURIComponent(job.client_id) +
-      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1"
+      "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1"
     );
     account = rows?.[0] || null;
     if (!account || account.status !== "connected") {
@@ -252,44 +227,29 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     const refreshed = await refreshSocialAccountToken(account);
     return refreshed.credentials;
   } catch (error) {
-    if (Number(error?.status) === 409) throw error;
-
     const nowIso = new Date().toISOString();
     const filter = "id=eq." + encodeURIComponent(account.id) + "&client_id=eq." + encodeURIComponent(account.client_id);
-    const versionedFilter = filter +
-      (account.updated_at ? "&updated_at=eq." + encodeURIComponent(account.updated_at) : "&updated_at=is.null");
-
     if (isPermanentRefreshError(error)) {
-      const changed = await rest("social_accounts?" + versionedFilter, {
+      await rest("social_accounts?" + filter, {
         method: "PATCH",
         body: JSON.stringify({
           status: "reauthorization_required",
           last_error_code: "OAUTH_REAUTH_REQUIRED",
           updated_at: nowIso
         }),
-        prefer: "return=representation"
-      }).catch(() => []);
-      if (changed?.length !== 1) {
-        const latest = await readLatestConnectedCredentials(account).catch(() => null);
-        if (latest && !isTokenExpired(latest.token_expires_at)) return latest.credentials;
-        throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
-      }
+        prefer: "return=minimal"
+      }).catch(() => {});
       throw Object.assign(new Error("OAuth token expired and could not be refreshed. Reconnect the account."), { status: 401 });
     }
 
-    const changed = await rest("social_accounts?" + versionedFilter, {
+    await rest("social_accounts?" + filter, {
       method: "PATCH",
       body: JSON.stringify({
         last_error_code: "OAUTH_REFRESH_TEMPORARY_FAILURE",
         updated_at: nowIso
       }),
-      prefer: "return=representation"
-    }).catch(() => []);
-    if (changed?.length !== 1) {
-      const latest = await readLatestConnectedCredentials(account).catch(() => null);
-      if (latest && !isTokenExpired(latest.token_expires_at)) return latest.credentials;
-      throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
-    }
+      prefer: "return=minimal"
+    }).catch(() => {});
 
     if (!isTokenExpired(account.token_expires_at)) {
       return credentials;
