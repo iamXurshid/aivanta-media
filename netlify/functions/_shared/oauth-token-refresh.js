@@ -1,22 +1,9 @@
 "use strict";
 
-const crypto = require("node:crypto");
 const { rest, decryptCredentialBundle } = require("./aivanta");
+const { encryptCredentialBundle } = require("./credential-crypto");
 
 const DEFAULT_REFRESH_BUFFER_MS = 10 * 60 * 1000;
-
-function encryptionKey() {
-  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
-  if (key.length !== 32) throw new Error("Token encryption key is not configured.");
-  return key;
-}
-
-function encryptCredentialBundle(value) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(), iv);
-  const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
-  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
-}
 
 function isTokenExpiringSoon(tokenExpiresAt, bufferMs = DEFAULT_REFRESH_BUFFER_MS) {
   if (!tokenExpiresAt) return false;
