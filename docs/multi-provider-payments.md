@@ -50,13 +50,23 @@ Stripe availability caveat:
 
 ## Deployment / release gates
 
-1. Apply migrations `202612220012`, `202612220013` and `202612220014` after the plan-usage and admin-subscription migrations.
+1. Apply migrations `202612220012`, `202612220013`, `202612220014` and `202612220015` after the plan-usage and admin-subscription migrations.
 2. Configure and validate each provider merchant account and its test credentials.
 3. Set and verify `AIVANTA_USD_UZS_RATE` with the finance owner; the quote is snapshotted into every order.
 4. Configure the exact `PAYME_LOGIN` issued by Payme Business; do not assume a default login.
 5. Complete sandbox callbacks, duplicate/replay tests and expiry-boundary tests.
 6. Deploy functions and configure callback URLs in merchant dashboards.
 7. Switch to live credentials only after test reconciliation and merchant onboarding.
+
+## Administrator reconciliation workflow
+
+- Open `/billing-admin.html` with an account present in `admin_users`.
+- Choose **Run reconciliation scan** to inspect the latest 500 payment orders against provider transaction rows and immutable billing events.
+- Findings are persisted in `aivanta_payment_reconciliation_incidents`, deduplicated by payment order and issue code, and recorded in the audit log.
+- The scan flags paid orders missing references/events, stale pending invoices, performed provider transactions not reflected as paid, provider/amount mismatches, and cancelled transactions on paid orders.
+- Repeated scans refresh the last-seen timestamp and reopen a finding if it reappears. Findings are not automatically marked resolved when they disappear from the scan window.
+- Review each finding in the provider merchant dashboard and the underlying order evidence. This workflow does not mark invoices paid, activate subscriptions, cancel plans, or issue refunds.
+- The scan is administrator-triggered; no scheduled polling or provider-side statement import is enabled.
 
 ## Current boundaries
 
