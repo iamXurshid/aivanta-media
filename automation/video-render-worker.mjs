@@ -107,6 +107,7 @@ async function processOne(){
  const outputAssetId=job.asset_id;
  let directory=null,renderCostReference=null,renderCostReserved=false,ttsCostReference=null,ttsCostReserved=false,ttsChunksCompleted=0;
  const workerStartedAt=Date.now();
+ const renderAttempt=Math.max(1,Number(job.request?.render_attempt)||1);
  let workspaceId=null,renderMode=job.request?.render_mode==="preview"?"preview":"final";
  try{
   const workspaceRows=await supabase("workspace_clients?id=eq."+encodeURIComponent(job.client_id)+"&select=workspace_id&limit=1");
@@ -115,7 +116,7 @@ async function processOne(){
   const renderRate=await getVideoRenderRate(RENDER_RUNNER_LABEL,renderMode);
   const renderEstimate=estimateVideoRenderCostUsd(Number(job.request?.duration_seconds),renderRate);
   if(renderEstimate>0){
-   renderCostReference="creative-video-render:"+job.id;
+   renderCostReference="creative-video-render:"+job.id+":attempt:"+renderAttempt;
    await reserveAiCost(workspaceId,renderCostReference,renderEstimate,"github_actions",RENDER_RUNNER_LABEL+"|"+renderMode+"|ffmpeg-libx264");
    renderCostReserved=true;
    // Runner minutes accrue even if FFmpeg later fails; keep this estimate held for billing reconciliation.
@@ -160,7 +161,7 @@ async function processOne(){
    const ttsModel=process.env.AIVANTA_TTS_MODEL||"eleven_multilingual_v2";
    const ttsRate=await getElevenLabsTtsRate(ttsModel,TTS_OUTPUT_FORMAT);
    const ttsEstimate=estimateElevenLabsTtsCostUsd(narration.length,ttsRate);
-   ttsCostReference="creative-video-tts:"+job.id;
+   ttsCostReference="creative-video-tts:"+job.id+":attempt:"+renderAttempt;
    await reserveAiCost(workspaceId,ttsCostReference,ttsEstimate,"elevenlabs",ttsModel+"|"+TTS_OUTPUT_FORMAT+"|"+narration.length+"chars");
    ttsCostReserved=true;
   }
