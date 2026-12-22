@@ -59,10 +59,14 @@ function normalizeRow(row, provider, index) {
 
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
-  if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
+  if (!["GET", "POST"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
   try {
     const auth = await authorize(event);
     if (auth.error) return auth.error;
+    if (event.httpMethod === "GET") {
+      const rows = await rest("aivanta_payment_statement_lines?select=id,provider,external_transaction_id,order_code,amount_minor,currency,provider_status,occurred_at,match_status,matched_payment_order_id,import_batch_id,created_at&order=created_at.desc&limit=100");
+      return json(200, { ok: true, rows: rows || [] });
+    }
     let body;
     try {
       const raw = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : String(event.body || "");
@@ -122,7 +126,7 @@ exports.handler = async event => {
       note: "Imported statement rows are evidence only. No payment or subscription state was changed." });
   } catch (error) {
     console.error("AIVANTA statement import failed:", error.message);
-    const badInput = /^(CSV|Missing required|Row )/.test(error.message);
+    const badInput = /^(CSV|Missing required|Row |Duplicate provider_transaction_id)/.test(error.message);
     return json(badInput ? 400 : 503, { error: error.message || "Statement import is temporarily unavailable." });
   }
 };
