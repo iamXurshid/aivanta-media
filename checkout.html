@@ -1,64 +1,60 @@
 <!doctype html>
 <html lang="uz">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <script src="/i18n.js" defer></script>
-  <meta name="theme-color" content="#09090f">
-  <meta name="robots" content="noindex,nofollow">
-  <title>Checkout (Demo) — AIVANTA</title>
-  <meta name="description" content="AIVANTA checkout demo page. Demo/test mode only; no payments are accepted.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta charset="utf-8"><script src="/i18n.js" defer></script><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#09090f"><meta name="robots" content="noindex,nofollow">
+  <title>Checkout — AIVANTA</title>
+  <meta name="description" content="Secure AIVANTA subscription checkout. Choose Click, Payme or Stripe where available.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/legal.css">
-  <link rel="stylesheet" href="/billing.css">
-  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/legal.css"><link rel="stylesheet" href="/billing.css"><link rel="stylesheet" href="/site-menu.css">
   <script src="/site-menu.js" defer></script>
 </head>
 <body>
-  <header class="wrap">
-    <a class="brand" href="/">AI<span>VANTA</span></a>
-    <nav><a href="/">Home</a><a href="/pricing.html">Pricing</a><a href="/marketing-connections.html">Workspace sign in ↗</a></nav>
-  </header>
-
-  <main class="wrap legal billing">
-    <p class="eyebrow">AIVANTA · CHECKOUT · DEMO</p>
-    <h1>Checkout</h1>
-    <div class="demo-banner" role="note"><b>Demo / test mode.</b> This page is a preview. AIVANTA does not accept real payments, no plan can be purchased, and any prices shown are proposals, not live production offerings.</div>
-    <p class="lead">Checkout is disabled. AIVANTA does not accept payments, and this page never asks for card or payment details.</p>
-
-    <nav class="billing-tabs" aria-label="Billing demo pages"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a><a href="/billing.html">Billing</a><a href="/upgrade.html">Upgrade</a><a href="/checkout.html" aria-current="page">Checkout</a><a href="/subscription.html">Subscription</a></nav>
-
-    
-    <section class="bill-card" id="checkout-plan-summary" aria-live="polite">
-      <small>SELECTED PLAN</small>
-      <b id="checkout-plan-name">Choose a plan first</b>
-      <p id="checkout-plan-price">Open Pricing & plans to compare Starter, Growth and Business.</p>
-      <a href="/pricing.html">Compare all plans</a>
+<header class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><nav><a href="/">Home</a><a href="/pricing.html">Pricing</a><a href="/marketing-connections.html">Workspace</a></nav></header>
+<main class="wrap legal billing checkout-page">
+  <p class="eyebrow">AIVANTA · SECURE CHECKOUT</p>
+  <h1>Choose how to pay.</h1>
+  <p class="lead">Select your workspace, plan and payment provider. You can choose a different provider for every renewal.</p>
+  <p id="checkout-message" class="msg" role="status" aria-live="polite">Checking your secure session…</p>
+  <section id="checkout-login" class="bill-card" hidden>
+    <h2>Sign in to continue</h2>
+    <form id="checkout-login-form" class="checkout-form">
+      <label>Email<input id="checkout-email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="checkout-password" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <p class="hint">New to AIVANTA? <a href="/marketing-connections.html">Create an account</a>, then return to checkout.</p>
+  </section>
+  <section id="checkout-app" hidden>
+    <div class="checkout-fields">
+      <label>Workspace<select id="checkout-workspace" required></select></label>
+      <label>Plan<select id="checkout-plan">
+        <option value="starter">Starter · $99 activation + $49/month</option>
+        <option value="growth">Growth · $199 activation + $99/month</option>
+        <option value="business">Business · $399 activation + $249/month</option>
+      </select></label>
+    </div>
+    <h2>Choose a payment provider</h2>
+    <p class="hint">Only methods enabled for this merchant account are selectable. Card details are entered on the provider's secure checkout page, never on AIVANTA.</p>
+    <div id="payment-providers" class="payment-provider-grid" aria-live="polite"><p class="empty">Loading payment methods…</p></div>
+    <button id="create-payment" class="btn" type="button" disabled>Create payment</button>
+    <section id="payment-confirmation" class="payment-confirmation" hidden>
+      <h2>Payment order created</h2>
+      <p id="payment-amount" class="payment-amount"></p>
+      <p id="payment-period" class="hint"></p>
+      <button id="continue-payment" class="btn" type="button">Continue to secure payment</button>
     </section>
-    <script>
-      (() => {
-        const plans = {
-          starter: { name: "Starter", activation: "$99 one-time", monthly: "$49 / month" },
-          growth: { name: "Growth", activation: "$199 one-time", monthly: "$99 / month" },
-          business: { name: "Business", activation: "$399 one-time", monthly: "$249 / month" }
-        };
-        const selected = plans[new URLSearchParams(location.search).get("plan")];
-        if (!selected) return;
-        document.getElementById("checkout-plan-name").textContent = selected.name;
-        document.getElementById("checkout-plan-price").textContent = selected.activation + " + " + selected.monthly;
-      })();
-    </script>
-
-    <h2>Checkout is disabled</h2>
-    <div class="notice-box"><b>Demo / test mode.</b> No payment can be started or completed here. There is no payment provider connected and no card form.</div>
-    <p><button class="btn" type="button" disabled aria-disabled="true">Pay (disabled in demo)</button></p>
-    <p><a href="/pricing.html">Back to proposed pricing</a></p>
-
-    <p class="legal-nav"><a href="/terms.html">Terms of Service</a> · <a href="/">Back to homepage</a></p>
-  </main>
-
-  <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><span class="legal-links"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></span></footer>
-</body>
-</html>
+    <section id="payment-status" class="payment-status" hidden>
+      <h2 id="payment-status-title">Checking payment…</h2>
+      <p id="payment-status-text" class="hint"></p>
+      <button id="refresh-payment-status" class="btn secondary" type="button">Refresh payment status</button>
+    </section>
+  </section>
+  <p class="legal-nav"><a href="/terms.html">Terms of Service</a> · <a href="/pricing.html">Back to plans</a></p>
+</main>
+<footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><span class="legal-links"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></span></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/supabase-preview-config.js"></script><script src="/supabase-config.js"></script>
+<script src="/checkout.js"></script>
+</body></html>
