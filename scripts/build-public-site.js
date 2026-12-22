@@ -23,13 +23,13 @@ const PUBLIC_FILES = [
   "marketing-connections.html", "marketing-studio.html", "platform.html",
   "privacy.html", "reset-password.html", "social.html", "terms.html",
   // billing and checkout pages
-  "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
+  "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html", "billing-admin.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
   "marketing-connections.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css",
   // browser scripts
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
-  "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
+  "creative-studio.js", "home.js", "billing-admin.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
   "marketing-studio.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js",
   "supabase-config.js", "three-scene.js",
