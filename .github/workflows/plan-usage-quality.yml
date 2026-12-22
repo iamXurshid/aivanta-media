@@ -13,7 +13,11 @@ on:
       - "netlify/functions/payment-checkout.js"
       - "netlify/functions/click-payment.js"
       - "netlify/functions/payme-payment.js"
-      - "netlify/functions/stripe-webhook.js"\n      - "netlify/functions/admin-billing-reconciliation.js"\n      - "billing-admin.html"\n      - "billing-admin.js"\n      - "scripts/test-admin-billing-reconciliation.js"
+      - "netlify/functions/stripe-webhook.js"
+      - "netlify/functions/admin-billing-reconciliation.js"
+      - "billing-admin.html"
+      - "billing-admin.js"
+      - "scripts/test-admin-billing-reconciliation.js"
       - "checkout.js"
       - "checkout.html"
       - "pricing.html"
@@ -52,7 +56,9 @@ jobs:
           node --check netlify/functions/payment-checkout.js
           node --check netlify/functions/click-payment.js
           node --check netlify/functions/payme-payment.js
-          node --check netlify/functions/stripe-webhook.js\n          node --check netlify/functions/admin-billing-reconciliation.js\n          node --check billing-admin.js
+          node --check netlify/functions/stripe-webhook.js
+          node --check netlify/functions/admin-billing-reconciliation.js
+          node --check billing-admin.js\n          node --check netlify/functions/admin-billing-reconciliation.js\n          node --check billing-admin.js
           node --check checkout.js
           node --check site-menu.js
       - name: Run pricing and quota unit tests
@@ -61,7 +67,9 @@ jobs:
         run: node scripts/test-plan-usage-enforcement.js
       - name: Run admin subscription activation checks
         run: node scripts/test-admin-subscription-activation.js
-      - name: Run admin billing reconciliation checks\n        run: node scripts/test-admin-billing-reconciliation.js\n      - name: Run multi-provider payment checks
+      - name: Run admin billing reconciliation checks\n        run: node scripts/test-admin-billing-reconciliation.js\n      - name: Run admin billing reconciliation checks
+        run: node scripts/test-admin-billing-reconciliation.js
+      - name: Run multi-provider payment checks
         run: node scripts/test-multi-provider-payments.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
