@@ -1,7 +1,7 @@
 name: AIVANTA Marketing OS Quality
 on:
   pull_request:
-    branches: [main, "feat/ai-provider-cost-guard", "feat/elevenlabs-video-cost-guard", "feat/video-full-cost-guard"]
+    branches: [main, "feat/ai-provider-cost-guard", "feat/elevenlabs-video-cost-guard"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -71,7 +71,7 @@ on:
       - "admin.css"
       - "scripts/test-creative-studio-and-social-readiness.js"
   push:
-    branches: [main, "feat/ai-provider-cost-guard", "feat/elevenlabs-video-cost-guard"]
+    branches: [main, "feat/ai-provider-cost-guard", "feat/elevenlabs-video-cost-guard", "feat/video-full-cost-guard"]
     paths:
       - "admin.html"
       - "admin.js"
