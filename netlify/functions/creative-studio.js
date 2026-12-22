@@ -189,6 +189,7 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   if(asset)await dbPatch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job?.id||null,render_status:uncertain?(providerJobId?providerStatus:"submission_unknown"):"failed",error:clean(error.message,500)}});
   throw Object.assign(new Error(uncertain?"The provider submission outcome is unknown or the provider job needs reconciliation. Do not submit this scene again; contact support to reconcile it.":error.message),{status:uncertain?502:(error.status||502)});
  }
+}
 async function refreshVideoScene(clientId,userId,workspaceId,body){
  const jobId=clean(body.job_id,80);if(!jobId)throw Object.assign(new Error("job_id is required."),{status:400});
  const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_scene_generation&select=id,asset_id,provider_job_id,provider_status,status,last_polled_at,request,model,idempotency_key&limit=1");
