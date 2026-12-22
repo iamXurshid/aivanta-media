@@ -11,6 +11,14 @@ assert.match(endpoint, /MAX_BYTES = 1024 \* 1024/, "CSV upload must be size-boun
 assert.match(endpoint, /MAX_ROWS = 500/, "CSV row count must be bounded");
 assert.match(endpoint, /parseCsv/, "CSV must be parsed server-side");
 assert.match(endpoint, /syncStripeCheckoutSessions/, "Stripe Checkout status sync must exist");
+assert.match(endpoint, /syncClickPaymentStatuses/, "Click Merchant payment status sync must exist");
+assert.match(endpoint, /CLICK_MERCHANT_USER_ID/, "Click status sync must require its Merchant API user credential");
+assert.match(endpoint, /createHash\("sha1"\)/, "Click Merchant API requests must use the documented SHA-1 digest");
+assert.match(endpoint, /payment\/status\//, "Click status sync must use the payment status lookup endpoint");
+assert.match(endpoint, /aivanta_payment_provider_transactions/, "Click sync must only inspect stored provider transactions");
+assert.match(endpoint, /billing\.statement\.click_synced/, "Click sync must be audited");
+assert.match(endpoint, /sync_click/, "Click sync action must be routed");
+assert.match(endpoint, /Click payment status was read only/, "Click sync must not claim to settle payments");
 assert.match(endpoint, /https:\/\/api\.stripe\.com\/v1\/checkout\/sessions\//, "Stripe sync must retrieve Checkout Sessions from the official API");
 assert.match(endpoint, /STRIPE_SECRET_KEY/, "Stripe sync must require a server-side secret");
 assert.match(endpoint, /client_reference_id/, "Stripe sync must verify the AIVANTA order reference");
@@ -27,8 +35,10 @@ assert.match(migration, /enable row level security/i, "statement lines must enab
 assert.match(migration, /revoke all .* from public, anon, authenticated/i, "statement lines must be private to service role");
 assert.match(page, /id="ba-statement-file"/, "admin page must expose a CSV upload");
 assert.match(page, /id="ba-stripe-sync"/, "admin page must expose Stripe status sync");
+assert.match(page, /id="ba-click-sync"/, "admin page must expose Click status sync");
 assert.match(client, /admin-payment-statement-import/, "admin client must call the protected import endpoint");
 assert.match(client, /sync_stripe/, "admin client must call Stripe status sync");
+assert.match(client, /sync_click/, "admin client must call Click status sync");
 assert.match(client, /No payment or subscription state was changed/, "client must communicate read-only import behavior");
 assert.match(workflow, /test-payment-statement-import\.js/, "CI must run statement import contract checks");
 console.log("Payment statement import checks passed.");
