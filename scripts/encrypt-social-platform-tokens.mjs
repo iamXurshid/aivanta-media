@@ -40,7 +40,7 @@ async function main() {
   const rows = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const page = await request(
-      "video_platform_tokens?select=platform,access_token,refresh_token&order=platform.asc",
+      "video_platform_tokens?select=platform,access_token,refresh_token,updated_at&order=platform.asc",
       { headers: { Range: offset + "-" + (offset + PAGE_SIZE - 1), Prefer: "count=none" } }
     );
     const batch = Array.isArray(page) ? page : [];
@@ -49,11 +49,14 @@ async function main() {
   }
 
   // Decrypt and validate every stored token before the first mutation.
+  // Keep updated_at as a compare-and-swap guard so a concurrent OAuth refresh
+  // or reconnect cannot be overwritten with the stale token snapshot.
   const plan = [];
   let alreadyEncryptedWithPrimary = 0;
   let legacyPlaintextTokens = 0;
   let previousKeyTokens = 0;
   for (const row of rows) {
+    if (!row.updated_at) throw new Error("A token row is missing its concurrency version; no writes were made.");
     const accessDecoded = row.access_token ? decryptTokenValueWithKey(row.access_token) : null;
     const refreshDecoded = row.refresh_token ? decryptTokenValueWithKey(row.refresh_token) : null;
     const access = accessDecoded && (accessDecoded.legacyPlaintext || accessDecoded.keyIndex !== 0)
@@ -64,7 +67,7 @@ async function main() {
     if (refreshDecoded?.legacyPlaintext) legacyPlaintextTokens++;
     if (accessDecoded && !accessDecoded.legacyPlaintext && accessDecoded.keyIndex > 0) previousKeyTokens++;
     if (refreshDecoded && !refreshDecoded.legacyPlaintext && refreshDecoded.keyIndex > 0) previousKeyTokens++;
-    if (access || refresh) plan.push({ platform: row.platform, access, refresh });
+    if (access || refresh) plan.push({ platform: row.platform, updated_at: row.updated_at, access, refresh });
     else alreadyEncryptedWithPrimary++;
   }
 
@@ -73,7 +76,7 @@ async function main() {
     rows_scanned: rows.length,
     rows_requiring_encryption_or_rotation: plan.length,
     rows_already_using_primary_key: alreadyEncryptedWithPrimary,
-    legacy_plaintext_tokens,
+    legacy_plaintext_tokens: legacyPlaintextTokens,
     previous_key_tokens: previousKeyTokens,
     writes_performed: 0
   }));
@@ -81,14 +84,19 @@ async function main() {
   if (!APPLY || plan.length === 0) return;
   let writes = 0;
   for (const item of plan) {
-    const patch = {};
+    const patch = { updated_at: new Date().toISOString() };
     if (item.access) patch.access_token = item.access;
     if (item.refresh) patch.refresh_token = item.refresh;
-    await request("video_platform_tokens?platform=eq." + encodeURIComponent(item.platform), {
+    const filter = "platform=eq." + encodeURIComponent(item.platform) +
+      "&updated_at=eq." + encodeURIComponent(item.updated_at);
+    const updated = await request("video_platform_tokens?" + filter + "&select=platform", {
       method: "PATCH",
-      headers: { Prefer: "return=minimal" },
+      headers: { Prefer: "return=representation" },
       body: JSON.stringify(patch)
     });
+    if (!Array.isArray(updated) || updated.length !== 1) {
+      throw new Error("A token row changed during migration; stopped safely. Re-run the dry-run before retrying.");
+    }
     writes++;
   }
   console.log(JSON.stringify({
@@ -96,7 +104,7 @@ async function main() {
     rows_scanned: rows.length,
     rows_requiring_encryption_or_rotation: plan.length,
     rows_already_using_primary_key: alreadyEncryptedWithPrimary,
-    legacy_plaintext_tokens,
+    legacy_plaintext_tokens: legacyPlaintextTokens,
     previous_key_tokens: previousKeyTokens,
     writes_performed: writes
   }));
