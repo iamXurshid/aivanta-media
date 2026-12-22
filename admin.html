@@ -150,6 +150,23 @@
               <div id="aiCostRateList" class="ai-cost-list"><div class="empty">No model pricing loaded.</div></div>
             </section>
             <section class="surface-card ai-cost-card">
+              <div class="surface-heading"><div><h2>ElevenLabs video scene pricing</h2><p>Configure each exact model, resolution, duration and audio tuple from your workspace's displayed credit charge and verified plan conversion.</p></div></div>
+              <form id="aiCostVideoRateForm" class="ai-cost-form">
+                <label for="aiCostVideoModel">Exact video model ID</label><input id="aiCostVideoModel" maxlength="160" placeholder="veo-3.1-fast-generate-001" required>
+                <div class="ai-cost-two">
+                  <div><label for="aiCostVideoResolution">Resolution</label><select id="aiCostVideoResolution"><option>480p</option><option selected>720p</option><option>1080p</option><option>4k</option></select></div>
+                  <div><label for="aiCostVideoDuration">Duration (seconds)</label><input id="aiCostVideoDuration" type="number" min="1" max="60" step="1" value="8" required></div>
+                </div>
+                <label class="ai-cost-check"><input id="aiCostVideoAudio" type="checkbox" checked> Generate audio</label>
+                <label for="aiCostVideoRate">Verified estimate (USD)</label><input id="aiCostVideoRate" type="number" min="0.000001" max="100" step="0.000001" required>
+                <label for="aiCostVideoBasis">Verified billing basis</label><input id="aiCostVideoBasis" maxlength="240" placeholder="Account plan and credit conversion checked" required>
+                <label for="aiCostVideoSource">Pricing reference URL (optional)</label><input id="aiCostVideoSource" type="url" maxlength="500" placeholder="https://...">
+                <label class="ai-cost-check"><input id="aiCostVideoEnabled" type="checkbox" checked> Video pricing enabled</label>
+                <button class="admin-primary-button" type="submit">Save video pricing</button>
+              </form>
+              <div id="aiCostVideoRateList" class="ai-cost-list"><div class="empty">No video pricing loaded.</div></div>
+            </section>
+            <section class="surface-card ai-cost-card">
               <div class="surface-heading"><div><h2>ElevenLabs voiceover pricing</h2><p>Use the exact TTS model and output format. Enter a verified account-specific USD rate per 1,000 characters.</p></div></div>
               <form id="aiCostTtsRateForm" class="ai-cost-form">
                 <label for="aiCostTtsModel">Exact TTS model ID</label><input id="aiCostTtsModel" maxlength="160" placeholder="eleven_multilingual_v2" required>
