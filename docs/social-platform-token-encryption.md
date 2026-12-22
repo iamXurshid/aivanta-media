@@ -4,7 +4,7 @@ The server-side social publishing credential rows in `video_platform_tokens` are
 
 ## Safe rollout
 
-1. Deploy the dual-read / encrypted-write code while the existing `AIVANTA_TOKEN_ENCRYPTION_KEY` remains unchanged.
+1. Deploy the dual-read / encrypted-write code while the existing `AIVANTA_TOKEN_ENCRYPTION_KEY` remains unchanged. Ensure every runtime executing `automation/social-publish.mjs` or `automation/x-news-publisher.mjs` receives that key through its secret environment; never fall back to plaintext writes if it is missing.
 2. Confirm the YouTube analytics, automated publishing, and Facebook/Instagram/TikTok publishing flows work.
 3. Take and verify a restorable backup of all affected rows in `video_platform_tokens`.
 4. Run the migration in dry-run mode with production `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the active encryption key configured:
