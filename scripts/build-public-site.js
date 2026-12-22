@@ -22,7 +22,7 @@ const PUBLIC_FILES = [
   "brand-os.html", "brand-strategy.html", "creative-studio.html", "index.html",
   "marketing-connections.html", "marketing-studio.html", "platform.html",
   "privacy.html", "reset-password.html", "social.html", "terms.html",
-  // billing demo pages (demo/test mode, no payments)
+  // billing and checkout pages
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
