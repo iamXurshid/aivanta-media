@@ -111,3 +111,23 @@ $$;
 
 revoke all on function public.aivanta_reserve_usage(uuid,text,integer,text) from public, anon, authenticated;
 grant execute on function public.aivanta_reserve_usage(uuid,text,integer,text) to service_role;
+
+-- Future workspaces start inactive; no paid access is granted without a verified subscription.
+create or replace function public.aivanta_init_workspace_subscription()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.workspace_subscriptions(workspace_id,plan_id,status)
+  values(new.id,'starter','inactive')
+  on conflict(workspace_id) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.aivanta_init_workspace_subscription() from public, anon, authenticated;
+drop trigger if exists aivanta_workspace_subscription_init on public.workspaces;
+create trigger aivanta_workspace_subscription_init
+after insert on public.workspaces
+for each row execute function public.aivanta_init_workspace_subscription();
