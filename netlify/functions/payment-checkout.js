@@ -39,8 +39,8 @@ function providerAvailability(stripe) {
 async function workspaceAccess(workspaceId, userId) {
   if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return false;
   const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(workspaceId) +
-    "&user_id=eq." + encodeURIComponent(userId) + "&select=workspace_id&limit=1");
-  return Boolean(rows?.length);
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
+  return ["owner","admin"].includes(rows?.[0]?.role);
 }
 async function createOrder({workspaceId,userId,planId,provider,amountMinor,currency,periodStart,periodEnd,totalUsd}) {
   const orderCode = crypto.randomUUID();
@@ -116,6 +116,11 @@ exports.handler = async event => {
     const now=new Date();
     const active=current.status==="active"&&new Date(current.current_period_end)>now;
     if(active&&current.plan_id!==planId)return json(409,{error:"Plan changes must be handled as a separate upgrade/downgrade flow.",code:"PLAN_CHANGE_REQUIRES_PREVIEW"});
+    await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&expires_at=lt."+encodeURIComponent(now.toISOString()),{
+      method:"PATCH",body:JSON.stringify({status:"expired",updated_at:now.toISOString()}),prefer:"return=minimal"
+    });
+    const pending=await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&expires_at=gt."+encodeURIComponent(now.toISOString())+"&select=order_code,provider,expires_at&limit=1");
+    if(pending?.length)return json(409,{error:"A payment order is already pending for this workspace. Finish it or wait for it to expire before starting another provider checkout.",code:"PENDING_PAYMENT_EXISTS",order_code:pending[0].order_code,provider:pending[0].provider,expires_at:pending[0].expires_at});
     const periodStart=active?new Date(current.current_period_end):now;
     const periodEnd=new Date(periodStart);periodEnd.setUTCMonth(periodEnd.getUTCMonth()+1);
     const totalUsd=Number(plan.monthly_usd)+(active?0:Number(plan.activation_usd));
