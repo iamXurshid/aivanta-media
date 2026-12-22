@@ -8,6 +8,10 @@ on:
       - "netlify/functions/_shared/usage-limits.js"
       - "netlify/functions/_shared/aivanta.js"
       - "netlify/functions/_shared/billing-plans.js"
+      - "netlify/functions/plan-usage-summary.js"
+      - "site-menu.js"
+      - "site-menu.css"
+      - "scripts/test-global-plan-usage-menu.js"
       - "supabase/migrations/**"
       - "scripts/test-billing-*.js"
       - "scripts/test-plan-usage-enforcement.js"
@@ -31,9 +35,13 @@ jobs:
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/_shared/usage-limits.js
+          node --check netlify/functions/plan-usage-summary.js
+          node --check site-menu.js
       - name: Run pricing and quota unit tests
         run: node scripts/test-billing-calculations.js
       - name: Run plan usage enforcement checks
         run: node scripts/test-plan-usage-enforcement.js
+      - name: Run global plan usage menu checks
+        run: node scripts/test-global-plan-usage-menu.js
       - name: Run billing demo page checks
         run: node scripts/test-billing-demo-pages.js
