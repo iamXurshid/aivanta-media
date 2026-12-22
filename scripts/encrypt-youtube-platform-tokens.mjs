@@ -61,14 +61,16 @@ async function main() {
   let legacyPlaintextTokens = 0;
   let previousKeyTokens = 0;
   for (const row of rows) {
-    const access = planToken(row.access_token);
-    const refresh = planToken(row.refresh_token);
-    if (row.access_token && !String(row.access_token).startsWith("v1.")) legacyPlaintextTokens++;
-    if (row.refresh_token && !String(row.refresh_token).startsWith("v1.")) legacyPlaintextTokens++;
-    if ((row.access_token && String(row.access_token).startsWith("v1.") && decryptTokenValueWithKey(row.access_token).keyIndex > 0) ||
-        (row.refresh_token && String(row.refresh_token).startsWith("v1.") && decryptTokenValueWithKey(row.refresh_token).keyIndex > 0)) {
-      previousKeyTokens++;
-    }
+    const accessDecoded = row.access_token ? decryptTokenValueWithKey(row.access_token) : null;
+    const refreshDecoded = row.refresh_token ? decryptTokenValueWithKey(row.refresh_token) : null;
+    const access = accessDecoded && (accessDecoded.legacyPlaintext || accessDecoded.keyIndex !== 0)
+      ? encryptTokenValue(accessDecoded.value) : null;
+    const refresh = refreshDecoded && (refreshDecoded.legacyPlaintext || refreshDecoded.keyIndex !== 0)
+      ? encryptTokenValue(refreshDecoded.value) : null;
+    if (accessDecoded?.legacyPlaintext) legacyPlaintextTokens++;
+    if (refreshDecoded?.legacyPlaintext) legacyPlaintextTokens++;
+    if (accessDecoded && !accessDecoded.legacyPlaintext && accessDecoded.keyIndex > 0) previousKeyTokens++;
+    if (refreshDecoded && !refreshDecoded.legacyPlaintext && refreshDecoded.keyIndex > 0) previousKeyTokens++;
     if (access || refresh) plan.push({ platform: row.platform, access, refresh });
     else alreadyEncryptedWithPrimary++;
   }
