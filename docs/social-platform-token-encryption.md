@@ -1,19 +1,19 @@
-# social platform token encryption
+# Social Platform Token Encryption
 
-The server-side social publishing credential rows in `video_platform_tokens` is now written using the shared AES-256-GCM token envelope. The helper accepts legacy plaintext values temporarily so existing production connections continue to work during rollout.
+The server-side social publishing credential rows in `video_platform_tokens` are now written using the shared AES-256-GCM token envelope. The helper accepts legacy plaintext values temporarily so existing production connections continue to work during rollout.
 
 ## Safe rollout
 
 1. Deploy the dual-read / encrypted-write code while the existing `AIVANTA_TOKEN_ENCRYPTION_KEY` remains unchanged.
 2. Confirm the YouTube analytics, automated publishing, and Facebook/Instagram/TikTok publishing flows work.
-3. Take and verify a restorable backup of the all affected rows in `video_platform_tokens`.
+3. Take and verify a restorable backup of all affected rows in `video_platform_tokens`.
 4. Run the migration in dry-run mode with production `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the active encryption key configured:
    `node scripts/encrypt-social-platform-tokens.mjs`
 5. Review the aggregate counts. The script validates/decrypts every non-empty access and refresh token before performing any write.
 6. Only after explicit operational approval, run:
    `node scripts/encrypt-social-platform-tokens.mjs --apply`
 7. Run dry-run again. It should report zero rows requiring encryption or key rotation.
-8. Verify YouTube analytics and token refresh again before planning any future key rotation.
+8. Verify YouTube analytics, scheduled social publishing, and X news publishing again before planning any future key rotation.
 
 ## Safety properties
 
