@@ -1,0 +1,24 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const api = fs.readFileSync("netlify/functions/admin-billing-reconciliation.js", "utf8");
+const page = fs.readFileSync("billing-admin.html", "utf8");
+const client = fs.readFileSync("billing-admin.js", "utf8");
+const build = fs.readFileSync("scripts/build-public-site.js", "utf8");
+const workflow = fs.readFileSync(".github/workflows/plan-usage-quality.yml", "utf8");
+
+assert.match(api, /authorize\(event\)/, "billing records must require administrator authorization");
+assert.match(api, /event\.httpMethod !== "GET"/, "dashboard endpoint must be read-only");
+assert.match(api, /aivanta_payment_orders\?/, "dashboard must read payment orders");
+assert.match(api, /aivanta_payment_provider_transactions\?/, "dashboard must read provider transactions");
+assert.match(api, /needs_attention/, "dashboard must surface reconciliation flags");
+assert.doesNotMatch(api, /rpc\/aivanta_complete_payment_order|method:\s*"POST"|method:\s*"PATCH"/, "dashboard must not mutate payment state");
+assert.match(page, /name="robots" content="noindex,nofollow"/, "admin page must not be indexed");
+assert.match(page, /billing-admin\.js/, "admin page must load its client");
+assert.match(client, /admin-billing-reconciliation/, "client must use the protected admin endpoint");
+assert.match(client, /read-only/, "client must clearly communicate that it cannot settle payments");
+assert.match(build, /"billing-admin\.html"/, "public build allowlist must include admin page");
+assert.match(build, /"billing-admin\.js"/, "public build allowlist must include admin client");
+assert.match(workflow, /node --check netlify\/functions\/admin-billing-reconciliation\.js/, "CI must syntax-check the endpoint");
+assert.match(workflow, /test-admin-billing-reconciliation\.js/, "CI must run the dashboard contract test");
+console.log("Admin billing reconciliation checks passed.");
