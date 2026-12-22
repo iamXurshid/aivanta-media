@@ -45,6 +45,12 @@ assert.match(clickCancelSql, /state=-1[\s\S]*status='failed'/,
 assert.match(click, /provider_callback_error:"amount_mismatch"/, "charged Click amount mismatches must be preserved for reconciliation");
 assert.match(click, /aivanta_complete_payment_order/,
   "valid Click completion must use the shared atomic settlement RPC");
+assert.match(click, /function parseUzsAmountMinor\\(value\\)/,
+  "Click amount conversion must use strict decimal parsing");
+assert.match(click, /BigInt\\(match\\[1\\]\\)/,
+  "Click amount conversion must avoid floating-point rounding");
+assert.doesNotMatch(click, /Math\\.round\\(Number\\(p\\.amount\\)\\*100\\)/,
+  "Click callbacks must not round malformed amounts into valid minor units");
 
 // Click prepare retries are idempotent; conflicting transaction reuse is rejected.
 assert.match(clickSql, /if tx\.payment_order_id<>ord\.id or tx\.amount_minor<>p_amount_minor then[\s\S]*'transaction_conflict'/,
