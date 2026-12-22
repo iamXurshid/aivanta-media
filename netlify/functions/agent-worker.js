@@ -1,6 +1,10 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
 const { reserveAiRequest } = require("./_shared/usage-limits");
+const {
+  estimateAiCostUsd, actualAiCostUsd, reserveAiCost, settleAiCost,
+  releaseAiCost, markAiCostUncertain
+} = require("./_shared/ai-cost-guard");
 
 exports.config = { schedule: "*/5 * * * *" };
 
@@ -19,40 +23,72 @@ async function executeClaim(claim) {
   const model = String(agent.model || "gemini-2.5-flash");
   const prompt = String(run.input_summary?.prompt || "");
   if (!prompt) throw new Error("Queued task has no prompt.");
-  await reserveAiRequest(run.workspace_id, "agent-run:" + run.id + ":attempt:" + String(run.attempts || 1));
+
+  const config = agent.config || {};
+  const systemPrompt = String(config.system_prompt || "You are an AIVANTA AI agent. Follow the user's task carefully and return a useful result.");
+  const maxOutputTokens = Math.max(256, Math.min(8192, Number(config.max_output_tokens || 2048)));
+  const estimatedInputTokens = Math.ceil((prompt.length + systemPrompt.length) / 4);
+  const rates = {
+    input_cost_per_1m_usd: config.input_cost_per_1m_usd,
+    output_cost_per_1m_usd: config.output_cost_per_1m_usd
+  };
+  const estimateUsd = estimateAiCostUsd(estimatedInputTokens, maxOutputTokens, rates);
+  const attempt = Math.max(1, Number(run.attempts || 1));
+  const costReference = "agent-run:" + run.id + ":attempt:" + String(attempt);
+  await reserveAiRequest(run.workspace_id, costReference);
+  await reserveAiCost(run.workspace_id, costReference, estimateUsd, "gemini", model);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000);
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: String(agent.config?.system_prompt || "You are an AIVANTA AI agent. Follow the user's task carefully and return a useful result.") }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: Number(agent.config?.temperature ?? 0.4) }
-      })
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error?.message || `Gemini API returned HTTP ${response.status}.`);
-    const output = (payload.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
-    if (!output) throw new Error("Gemini returned an empty response.");
-    const usage = payload.usageMetadata || {};
-    const inputTokens = Number(usage.promptTokenCount || 0);
-    const outputTokens = Number(usage.candidatesTokenCount || 0);
-    const config = agent.config || {};
-    const inputRate = Number(config.input_cost_per_1m_usd || 0);
-    const outputRate = Number(config.output_cost_per_1m_usd || 0);
-    const hasRates = inputRate > 0 || outputRate > 0;
-    const cost = hasRates ? (inputTokens * inputRate + outputTokens * outputRate) / 1000000 : null;
-    await updateRun(run.id, {
-      status: "succeeded", output_summary: { text: output },
-      input_tokens: inputTokens, output_tokens: outputTokens,
-      total_tokens: Number(usage.totalTokenCount || inputTokens + outputTokens),
-      cost_usd: cost, finished_at: new Date().toISOString(),
-      error_code: null, error_message: null
-    });
+    let response;
+    let payload;
+    try {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: Number(config.temperature ?? 0.4),
+            maxOutputTokens
+          }
+        })
+      });
+      payload = await response.json();
+      if (!response.ok) {
+        const providerError = new Error(payload.error?.message || `Gemini API returned HTTP ${response.status}.`);
+        providerError.providerHttpStatus = response.status;
+        throw providerError;
+      }
+      const output = (payload.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
+      if (!output) throw new Error("Gemini returned an empty response; provider usage may be uncertain.");
+      const usage = payload.usageMetadata || {};
+      const inputTokens = Number(usage.promptTokenCount || 0);
+      const outputTokens = Number(usage.candidatesTokenCount || 0);
+      const actualCost = actualAiCostUsd(inputTokens, outputTokens, rates);
+      await settleAiCost(run.workspace_id, costReference, actualCost, inputTokens, outputTokens);
+      await updateRun(run.id, {
+        status: "succeeded", output_summary: { text: output },
+        input_tokens: inputTokens, output_tokens: outputTokens,
+        total_tokens: Number(usage.totalTokenCount || inputTokens + outputTokens),
+        cost_usd: actualCost, finished_at: new Date().toISOString(),
+        error_code: null, error_message: null
+      });
+    } catch (error) {
+      const status = Number(error.providerHttpStatus || 0);
+      if (status >= 400 && status < 500) {
+        await releaseAiCost(run.workspace_id, costReference, "GEMINI_HTTP_" + status);
+      } else {
+        // Network failures, timeouts, 5xx responses and malformed success payloads
+        // may have consumed provider capacity. Keep the reservation until reconciled.
+        await markAiCostUncertain(run.workspace_id, costReference,
+          error.name === "AbortError" ? "GEMINI_TIMEOUT" : "GEMINI_OUTCOME_UNKNOWN");
+      }
+      throw error;
+    }
   } finally {
     clearTimeout(timeout);
   }
