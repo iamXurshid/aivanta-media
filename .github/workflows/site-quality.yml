@@ -1,7 +1,7 @@
 name: AIVANTA Marketing OS Quality
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feat/ai-provider-cost-guard"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -61,11 +61,13 @@ on:
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
       - "scripts/test-ai-cost-management.js"
+      - "scripts/test-elevenlabs-video-cost-guard.js"
+      - "supabase/migrations/202612220009_elevenlabs_video_cost_rates.sql"
       - "netlify/functions/ai-cost-management.js"
       - "admin.css"
       - "scripts/test-creative-studio-and-social-readiness.js"
   push:
-    branches: [main, "feat/ai-provider-cost-guard"]
+    branches: [main, "feat/ai-provider-cost-guard", "feat/elevenlabs-video-cost-guard"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -161,6 +163,7 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node scripts/test-ai-provider-cost-guard.js
           node scripts/test-ai-cost-management.js
+          node scripts/test-elevenlabs-video-cost-guard.js
           node scripts/test-creative-studio-and-social-readiness.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
