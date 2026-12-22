@@ -1,6 +1,42 @@
 -- Provider-dollar cost guard for AI agent runs.
 -- Budget configuration is intentionally explicit: no provider request is allowed
 -- until an operator sets a positive monthly budget for the workspace.
+-- Provider prices are server-managed; never trust agent/user-supplied rates.
+create table if not exists public.ai_provider_model_rates (
+  provider text not null,
+  model text not null,
+  input_cost_per_1m_usd numeric(14,8) not null check (input_cost_per_1m_usd > 0),
+  output_cost_per_1m_usd numeric(14,8) not null check (output_cost_per_1m_usd > 0),
+  max_output_tokens integer not null default 2048 check (max_output_tokens between 1 and 8192),
+  enabled boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (provider, model)
+);
+alter table public.ai_provider_model_rates enable row level security;
+revoke all on public.ai_provider_model_rates from anon, authenticated;
+grant select, insert, update, delete on public.ai_provider_model_rates to service_role;
+
+create or replace function public.aivanta_get_ai_provider_rate(
+  p_provider text,
+  p_model text
+) returns jsonb
+language sql
+security definer
+set search_path = ''
+as $
+  select case when r.enabled then jsonb_build_object(
+    'provider',r.provider,'model',r.model,
+    'input_cost_per_1m_usd',r.input_cost_per_1m_usd,
+    'output_cost_per_1m_usd',r.output_cost_per_1m_usd,
+    'max_output_tokens',r.max_output_tokens
+  ) else null end
+  from public.ai_provider_model_rates r
+  where r.provider=p_provider and r.model=p_model
+  limit 1;
+$;
+revoke all on function public.aivanta_get_ai_provider_rate(text,text) from public, anon, authenticated;
+grant execute on function public.aivanta_get_ai_provider_rate(text,text) to service_role;
+
 create table if not exists public.workspace_ai_cost_budgets (
   workspace_id uuid primary key references public.workspaces(id) on delete cascade,
   monthly_budget_usd numeric(14,6) not null check (monthly_budget_usd > 0),
