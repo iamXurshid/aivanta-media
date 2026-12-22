@@ -74,6 +74,16 @@ async function main() {
     merchant_trans_id: "ORD-CLICK", amount: "9.99", action: "0", sign_time: "2026-12-22" }));
   assert.equal(responseBody(wrongClickAmount).error, -2, "Click rejects amount mismatch before prepare");
 
+  setRest(async () => [{ order_code: "ORD-CLICK", amount_minor: 1000, currency: "uzs", status: "pending",
+    expires_at: "2099-01-01T00:00:00.000Z", click_prepare_id: 42, metadata: {} }]);
+  for (const malformed of ["10.001", "10.000", "1e1", "-10.00", "10."]) {
+    const invalidAmount = await click(clickEvent({ click_trans_id: "c-bad", service_id: "svc-123",
+      merchant_trans_id: "ORD-CLICK", amount: malformed, action: "0", sign_time: "2026-12-22" }));
+    assert.equal(responseBody(invalidAmount).error, -2, "Click rejects malformed UZS amount " + malformed);
+    assert.equal(calls.some(x => x.url === "rpc/aivanta_click_prepare_transaction"), false,
+      "malformed amount must never reach Click Prepare");
+  }
+
   const prepared = await click(clickEvent({ click_trans_id: "c-1", service_id: "svc-123",
     merchant_trans_id: "ORD-CLICK", amount: "10.00", action: "0", sign_time: "2026-12-22" }));
   assert.equal(responseBody(prepared).merchant_prepare_id, 42, "Click Prepare returns provider prepare ID");
@@ -83,6 +93,20 @@ async function main() {
   assert.equal(responseBody(await click(clickEvent(completeFields))).error, 0, "replayed Click Complete is acknowledged idempotently");
   assert.equal(calls.filter(x => x.url === "rpc/aivanta_complete_payment_order").length, 2,
     "both Click deliveries use the atomic idempotent settlement RPC");
+
+  // A malformed amount after Click has charged must be acknowledged but held for reconciliation.
+  setRest(async (url) => {
+    if (url.startsWith("aivanta_payment_orders?")) return [{ amount_minor: 1000, currency: "uzs",
+      status: "pending", click_prepare_id: 42, metadata: {} }];
+    return [];
+  });
+  const malformedComplete = await click(clickEvent({ ...completeFields, amount: "10.001" }));
+  assert.equal(responseBody(malformedComplete).error, 0, "Click Complete acknowledges provider delivery");
+  assert.equal(calls.some(x => x.url === "rpc/aivanta_complete_payment_order"), false,
+    "malformed charged amount must never settle the subscription");
+  assert(calls.some(x => x.options?.method === "PATCH" &&
+    JSON.parse(x.options.body).metadata?.reconciliation_required === true),
+    "malformed charged amount is preserved for manual reconciliation");
 
   // Negative Click Complete must use one atomic, transaction-bound cancellation RPC.
   setRest(async url => url === "rpc/aivanta_click_cancel_transaction"
