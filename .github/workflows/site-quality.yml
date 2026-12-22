@@ -61,7 +61,7 @@ on:
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
   push:
-    branches: [main]
+    branches: [main, "fix/oauth-refresh-cas"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -72,6 +72,7 @@ on:
       - "automation/token-cache-crypto.test.mjs"
       - "scripts/encrypt-social-platform-tokens.mjs"
       - "scripts/test-credential-crypto.js"
+      - "scripts/test-social-token-refresh.js"
       - "netlify/functions/meta-oauth-*.js"
       - "netlify/functions/social-oauth-*.js"
       - "scripts/test-social-oauth-status.js"
