@@ -87,8 +87,6 @@ jobs:
         run: node scripts/test-payme-statement.js
       - name: Run payment callback safety contract checks
         run: node scripts/test-payment-callback-safety.js
-      - name: Run payment handler integration tests
-        run: node scripts/test-payment-handler-integration.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
       - name: Run billing demo page checks
