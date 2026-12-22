@@ -56,6 +56,10 @@ global.fetch = async (url, options = {}) => {
     assert.match(source, /markAiCostUncertain\(workspaceId,videoCostReference,"ELEVENLABS_CHARGE_AWAITING_VERIFICATION"\)/);
     assert.match(source, /releaseConfirmedVideoCost\(workspaceId,"creative-video-scene:"\+job\.id\)/);
     assert.match(source, /releaseAiCost\(workspaceId,"creative-video-scene:"\+job\?\.id,"ELEVENLABS_REJECTED_BEFORE_GENERATION"\)/);
+    assert.match(source, /FAILED_VIDEO_STATES\.has\(state\)/);
+    for (const state of ["timeout","model_error","moderated","invalid_parameters","dependency_failed","charging_failed","internal_error"]) {
+      assert.ok(source.includes("\"" + state + "\""), "documented terminal provider state must be handled: " + state);
+    }
     console.log("PASS: ElevenLabs video exact-tuple pricing, fail-closed lookup, preflight reservation, uncertain retention and confirmed-failure release.");
   } finally {
     global.fetch = originalFetch;
