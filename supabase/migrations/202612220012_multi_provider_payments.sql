@@ -130,7 +130,7 @@ begin
   update public.workspace_subscriptions
      set plan_id=ord.plan_id,status='active',
          current_period_start=ord.period_start,current_period_end=ord.period_end,
-         provider=p_provider,provider_subscription_id=p_order_code,
+         provider=p_provider,provider_subscription_id=null,
          activated_at=coalesce(activated_at,now()),updated_at=now()
    where workspace_id=ord.workspace_id;
 
