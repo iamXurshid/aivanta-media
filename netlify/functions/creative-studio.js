@@ -197,7 +197,7 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   idempotencyKey=planId+":scene:"+sceneNo+":retry:"+existing.length;
  }
  await reserveUsage(workspaceId,"monthly_videos",1,idempotencyKey);
- let asset=null,job=null,providerJobId=null,providerStatus="submission_unknown";
+ let asset=null,job=null,providerJobId=null,providerStatus="submission_unknown",videoCostReserved=false;
  try{
   const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
   const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
@@ -240,6 +240,12 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   return {asset:{...asset,status:"generating",provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}},job_id:job.id,provider_status:providerStatus,message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
  }catch(error){
   const uncertain=Boolean(providerJobId)||error.providerRequestStarted===true;
+  if(videoCostReserved){
+   try{
+    if(uncertain)await markAiCostUncertain(workspaceId,"creative-video-scene:"+job?.id,"ELEVENLABS_SUBMISSION_OUTCOME_UNKNOWN");
+    else await releaseAiCost(workspaceId,"creative-video-scene:"+job?.id,"ELEVENLABS_REJECTED_BEFORE_GENERATION");
+   }catch(costError){console.error("ElevenLabs video cost outcome reconciliation failed:",costError.message);}
+  }
   if(!uncertain){
    try{await releaseUsage(workspaceId,"monthly_videos",idempotencyKey);}
    catch(releaseError){console.error("Could not release rejected video quota reservation:",releaseError.message);}
@@ -265,6 +271,8 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
   await dbPatch("brand_assets",job.asset_id,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
   // Refund the plan quota only after the provider confirms a terminal failure.
   if(job.idempotency_key) await releaseUsage(workspaceId,"monthly_videos",job.idempotency_key);
+  try{await releaseConfirmedVideoCost(workspaceId,"creative-video-scene:"+job.id);}
+  catch(costError){console.error("ElevenLabs confirmed-failure cost release failed:",costError.message);}
   return {status:"failed",message};
  }
  if(state!=="completed"){
