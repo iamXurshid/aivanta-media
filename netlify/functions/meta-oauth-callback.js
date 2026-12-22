@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
+const crypto = require("node:crypto");
 const { json, rest, audit } = require("./_shared/aivanta");
 const { encryptCredentialBundle } = require("./_shared/credential-crypto");
 
