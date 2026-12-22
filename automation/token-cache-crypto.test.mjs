@@ -19,9 +19,9 @@ try {
   delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
 
   assert.equal(decryptTokenValue("legacy-plaintext-access-token"), "legacy-plaintext-access-token");
-  assert.match(publisherSource, /access_token:\\s*encryptTokenValue\\(token\\.access_token\\)/);
-  assert.match(publisherSource, /access_token:\\s*decryptTokenValue\\(row\\.access_token\\)/);
-  assert.match(publisherSource, /refresh_token:\\s*decryptTokenValue\\(row\\.refresh_token\\)/);
+  assert.ok(publisherSource.includes("access_token: encryptTokenValue(token.access_token)"));
+  assert.ok(publisherSource.includes("access_token: decryptTokenValue(row.access_token)"));
+  assert.ok(publisherSource.includes("refresh_token: row.refresh_token ? decryptTokenValue(row.refresh_token) : null"));
   const oldCiphertext = encryptTokenValue("old-refresh-token");
   assert.match(oldCiphertext, /^v1\./);
   assert.equal(decryptTokenValue(oldCiphertext), "old-refresh-token");
