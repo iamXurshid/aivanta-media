@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { encryptTokenValue, decryptTokenValue, decryptTokenValueWithKey } = require("../netlify/functions/_shared/token-value-crypto.js");
+
+const originalPrimary = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+const originalPrevious = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+const makeKey = () => crypto.randomBytes(32).toString("base64");
+
+try {
+  const oldKey = makeKey();
+  const newKey = makeKey();
+
+  process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = oldKey;
+  delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+
+  assert.equal(decryptTokenValue("legacy-plaintext-access-token"), "legacy-plaintext-access-token");
+  const oldCiphertext = encryptTokenValue("old-refresh-token");
+  assert.match(oldCiphertext, /^v1\./);
+  assert.equal(decryptTokenValue(oldCiphertext), "old-refresh-token");
+
+  process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = newKey;
+  process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS = oldKey;
+  const previousKeyValue = decryptTokenValueWithKey(oldCiphertext);
+  assert.equal(previousKeyValue.value, "old-refresh-token");
+  assert.equal(previousKeyValue.keyIndex, 1);
+  assert.equal(previousKeyValue.legacyPlaintext, false);
+
+  const newCiphertext = encryptTokenValue("new-access-token");
+  assert.equal(decryptTokenValue(newCiphertext), "new-access-token");
+  assert.equal(decryptTokenValueWithKey(newCiphertext).keyIndex, 0);
+
+  console.log("Social publishing token cache crypto: 4 checks passed.");
+} finally {
+  if (originalPrimary === undefined) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+  else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = originalPrimary;
+  if (originalPrevious === undefined) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+  else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS = originalPrevious;
+}
