@@ -59,6 +59,9 @@ global.fetch = async (input, options = {}) => {
       }) }] } }]
     }), { status: 200 });
   }
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage")) {
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }
   if (url.includes("/rest/v1/audit_events")) {
     return new Response("[]", { status: 201 });
   }
