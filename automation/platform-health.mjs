@@ -13,8 +13,8 @@ async function probe(name, fn) {
 
 function safeMessage(error) {
   return String(error?.message || error || "Unknown error")
-    .replace(/Bearer\s+[^\s]+/gi, "Bearer [REDACTED]")
-    .replace(/bot\d+:[A-Za-z0-9_-]+/g, "bot[REDACTED]")
+    .replace(/Bearer\\s+[^\\s]+/gi, "Bearer [REDACTED]")
+    .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "bot[REDACTED]")
     .slice(0, 240);
 }
 
@@ -34,13 +34,27 @@ export function credentialStatus(env, keys) {
   };
 }
 
+// OAuth app credentials are shared developer configuration. They are distinct from
+// each customer's per-user access/refresh tokens stored in AIVANTA's database.
+export function oauthAppStatus(env, platform, keys, options = {}) {
+  const present = keys.every(key => Boolean(env[key]));
+  return {
+    name: platform + " OAuth app configuration",
+    status: present ? "app_configured" : "missing_app_configuration",
+    detail: present
+      ? "Developer app credentials are present; each user's account connection is separate and is not checked here."
+      : "Missing developer app configuration: " + keys.filter(key => !env[key]).join(", ") + ". User account tokens are not required as global environment variables.",
+    ...(options.note ? { note: options.note } : {}),
+  };
+}
+
 export async function runDiagnostics(env = process.env) {
   const results = [];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     // Production-only: do not send the service-role key to a non-production Supabase project.
     assertProductionSupabaseUrl("Platform diagnostics", env.SUPABASE_URL);
     results.push(await probe("Supabase REST", async () => {
-      const url = env.SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/workspaces?select=id&limit=1";
+      const url = env.SUPABASE_URL.replace(/\\/+$/, "") + "/rest/v1/workspaces?select=id&limit=1";
       await requestJson(url, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY } });
       return "REST endpoint responded successfully.";
     }));
@@ -64,12 +78,15 @@ export async function runDiagnostics(env = process.env) {
 
   results.push(
     credentialStatus(env, ["GEMINI_API_KEY"]),
-    credentialStatus(env, ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]),
-    credentialStatus(env, ["FACEBOOK_PAGE_ID", "FACEBOOK_PAGE_ACCESS_TOKEN"]),
-    credentialStatus(env, ["INSTAGRAM_USER_ID", "INSTAGRAM_ACCESS_TOKEN"]),
-    (env.TIKTOK_ACCESS_TOKEN || env.TIKTOK_REFRESH_TOKEN)
-      ? { name: "TikTok credentials", status: "credentials_present_unverified", detail: "A TikTok access or refresh token is present; remote authorization is not verified." }
-      : { name: "TikTok credentials", status: "missing_credentials", detail: "TikTok access and refresh tokens are missing." }
+    oauthAppStatus(env, "YouTube", ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"]),
+    oauthAppStatus(env, "Facebook", ["META_APP_ID", "META_APP_SECRET"]),
+    oauthAppStatus(env, "Instagram", ["META_INSTAGRAM_APP_ID", "META_INSTAGRAM_APP_SECRET"], {
+      note: "Instagram Login app credentials; the Meta OAuth handler may use META_APP_SECRET as the shared secret fallback."
+    }),
+    oauthAppStatus(env, "TikTok", ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"]),
+    oauthAppStatus(env, "LinkedIn", ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"]),
+    oauthAppStatus(env, "X", ["X_CLIENT_ID"], { note: "X authorization uses PKCE; a client secret is not required by the current OAuth flow." }),
+    oauthAppStatus(env, "Threads", ["THREADS_APP_ID", "THREADS_APP_SECRET"])
   );
   return results;
 }
@@ -82,11 +99,12 @@ export function renderReport(results, now = new Date()) {
     "",
     "| Integration | Status | Details |",
     "|---|---|---|",
-    ...results.map(item => "| " + item.name + " | " + item.status + " | " + String(item.detail).replace(/\|/g, "/") + " |"),
+    ...results.map(item => "| " + item.name + " | " + item.status + " | " + String(item.detail).replace(/\\|/g, "/") + " |"),
     "",
-    "Note: credential presence does not prove that a platform token is valid or that publishing is enabled. This diagnostic performs no content publishing.",
+    "OAuth app configuration is shared developer setup. Customer social accounts connect separately; their per-user tokens are stored in AIVANTA and are not required as global environment variables.",
+    "Credential presence does not prove that a platform token is valid or that publishing is enabled. This diagnostic performs no content publishing.",
   ];
-  return lines.join("\n");
+  return lines.join("\\n");
 }
 
 if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").href) {
@@ -95,7 +113,7 @@ if (process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").hre
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const fs = await import("node:fs/promises");
-    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\n");
+    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, report + "\\n");
   }
   if (results.some(item => item.status === "unhealthy")) process.exitCode = 1;
 }
