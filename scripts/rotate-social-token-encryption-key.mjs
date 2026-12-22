@@ -1,5 +1,6 @@
 "use strict";
 
+import { assertProductionSupabaseUrl } from "../automation/production-supabase-origin.mjs";
 const { decryptCredentialBundleWithKey, encryptCredentialBundle } = require("../netlify/functions/_shared/credential-crypto");
 
 const PAGE_SIZE = 500;
@@ -39,6 +40,8 @@ function rewriteCiphertext(ciphertext) {
 }
 
 async function main() {
+  // This migration is intentionally production-only and validates the project origin.
+  assertProductionSupabaseUrl("Social token encryption-key rotation");
   // Validate the active primary key before reading any account data.
   encryptCredentialBundle({ rotation_preflight: true });
 
