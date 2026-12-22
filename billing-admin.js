@@ -87,6 +87,37 @@
       button.textContent = "Run reconciliation scan";
     }
   }
+  async function importStatement() {
+    const button = $("ba-statement-import");
+    const file = $("ba-statement-file").files?.[0];
+    if (!file) { message("ba-statement-result", "Choose a CSV file first.", true); return; }
+    if (file.size > 1024 * 1024) { message("ba-statement-result", "CSV must be 1 MB or smaller.", true); return; }
+    button.disabled = true;
+    button.textContent = "Importing…";
+    message("ba-statement-result", "Validating statement rows and comparing them with AIVANTA orders…");
+    try {
+      const csv = await file.text();
+      const response = await fetch("/.netlify/functions/admin-payment-statement-import", {
+        method:"POST", headers:authHeaders(true),
+        body:JSON.stringify({provider:$("ba-statement-provider").value,csv})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Statement import failed.");
+      const counts = data.match_counts || {};
+      message("ba-statement-result",
+        data.rows_inserted + " new rows imported; " + data.duplicates_skipped + " duplicates skipped. " +
+        "Matched: " + (counts.matched || 0) + ", unmatched: " + (counts.unmatched || 0) +
+        ", amount mismatch: " + (counts.amount_mismatch || 0) +
+        ", currency mismatch: " + (counts.currency_mismatch || 0) +
+        ", provider mismatch: " + (counts.provider_mismatch || 0) +
+        ". No payment or subscription state was changed.");
+    } catch (error) {
+      message("ba-statement-result", error.message || "Statement import failed.", true);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Import & compare";
+    }
+  }
   async function showSession() {
     const {data,error} = await db.auth.getSession();
     if (error) throw error;
@@ -109,5 +140,6 @@
   $("ba-filters").addEventListener("submit", async event => { event.preventDefault(); try { await load(); } catch (error) { message("ba-message", error.message, true); } });
   $("ba-refresh").addEventListener("click", async () => { try { await load(); } catch (error) { message("ba-message", error.message, true); } });
   $("ba-scan").addEventListener("click", runScan);
+  $("ba-statement-import").addEventListener("click", importStatement);
   showSession().catch(error => message("ba-login-msg", error.message || "Billing dashboard could not start.", true));
 })();
