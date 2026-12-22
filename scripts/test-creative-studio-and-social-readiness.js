@@ -39,6 +39,7 @@ async function main() {
       if (geminiMode === "quota") {
         return jsonRes({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for metric" } }, 429);
       }
+      if (geminiMode === "video_plan") return jsonRes({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "One-minute test", scenes: [{ scene_number: 1, duration_seconds: 60, visual_description: "A cinematic city intro", image_or_video_prompt: "A cinematic city intro", voiceover: "Welcome", sound_design: "Ambient", transition: "Fade" }], script_outline: [{ title: "Intro", duration_seconds: 60, narration: "Welcome", on_screen_text: "Hello" }] }) }] } }], usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 400, thoughtsTokenCount: 20, totalTokenCount: 720 } });
       const tinyPng = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
       return jsonRes({
         candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPng } }] } }],
@@ -132,7 +133,20 @@ async function main() {
   assert.equal(costCalls.filter(x=>x.action==="settle").length,2,"each successful image response must settle from usage metadata");
   assert.equal(costCalls.find(x=>x.action==="settle").p_output_tokens,1130,"billable thinking tokens must be included");
 
-  // 3. Invalid aspect ratio rejected with 400 (0 Gemini calls)
+  // 3. Video storyboard planning is cost-guarded and capped by the server rate catalog.
+  geminiMode = "video_plan";
+  const planResponse = await creativeStudio.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({ client_id: "client-1", action: "create_video_plan", title: "One minute", duration_minutes: 1, format: "YouTube long-form", brief: "Create a one-minute launch video about a responsible AI platform." })
+  }, {});
+  assert.equal(planResponse.statusCode, 201, planResponse.body);
+  const planRequest = geminiRequests[2];
+  assert.equal(planRequest.generationConfig.maxOutputTokens, 4096, "text output must not exceed the reserved token cap");
+  assert.ok(costCalls.some(x=>x.action==="reserve"&&String(x.p_reference_key).startsWith("creative-video-plan:")));
+  assert.ok(costCalls.some(x=>x.action==="settle"&&x.p_output_tokens===420), "video plan token usage should settle including thinking tokens");
+  geminiMode = "ok";
+
+  // 4. Invalid aspect ratio rejected with 400 (0 Gemini calls)
   const callsBeforeBadRatio = geminiRequests.length;
   const rBadRatio = await creativeStudio.handler({
     httpMethod: "POST",
@@ -149,7 +163,7 @@ async function main() {
   assert.equal(rBadRatio.statusCode, 400);
   assert.equal(geminiRequests.length, callsBeforeBadRatio);
 
-  // 4. Gemini quota error returns HTTP 429 with clear non-technical message
+  // 5. Gemini quota error returns HTTP 429 with clear non-technical message
   geminiMode = "quota";
   const rQuota = await creativeStudio.handler({
     httpMethod: "POST",
@@ -169,7 +183,7 @@ async function main() {
   assert.equal(costCalls.filter(x=>x.action==="release").length,1,"explicit Gemini 429 rejection must release the reservation");
   assert.equal(usageReleases,1,"explicit provider rejection must release the monthly image quota");
 
-  // 5. Missing pricing blocks generation before a provider call.
+  // 6. Missing pricing blocks generation before a provider call.
   const callsBeforeMissingRate = geminiRequests.length;
   costGuardMode = "no_rate";
   geminiMode = "ok";
@@ -181,7 +195,7 @@ async function main() {
   assert.equal(geminiRequests.length, callsBeforeMissingRate, "provider must not be called without a server-managed rate");
   assert.equal(usageReleases,2,"a pre-provider pricing block must release the image quota reservation");
 
-  // 6. A successful provider response without usage metadata is held as uncertain.
+  // 7. A successful provider response without usage metadata is held as uncertain.
   costGuardMode = "ok";
   geminiMode = "no_usage";
   const rNoUsage = await creativeStudio.handler({
@@ -192,7 +206,7 @@ async function main() {
   assert.ok(costCalls.some(x=>x.action==="uncertain"), "missing usage metadata must keep the reservation uncertain");
   assert.equal(usageReleases,2,"missing provider usage must retain the monthly image quota");
 
-  // 7. A workspace budget ceiling blocks provider dispatch.
+  // 8. A workspace budget ceiling blocks provider dispatch.
   const callsBeforeBudgetBlock = geminiRequests.length;
   geminiMode = "ok";
   costGuardMode = "budget_exceeded";
@@ -204,7 +218,7 @@ async function main() {
   assert.equal(geminiRequests.length, callsBeforeBudgetBlock, "provider must not be called after budget exhaustion");
   assert.equal(usageReleases,3,"budget rejection before provider dispatch must release the image quota");
 
-  // 8. UI HTML & JS checks: 1:1, 4:5, Download link, Edit & regenerate button
+  // 9. UI HTML & JS checks: 1:1, 4:5, Download link, Edit & regenerate button
   const html = fs.readFileSync(path.join(ROOT, "creative-studio.html"), "utf8");
   const js = fs.readFileSync(path.join(ROOT, "creative-studio.js"), "utf8");
   assert.match(html, /value="1:1"/);
@@ -215,7 +229,7 @@ async function main() {
   assert.doesNotMatch(js, /Edit &amp; regenerate/);
   assert.match(js, /Reuse prompt \(new image\)/);
 
-  // 9. Social OAuth status: Telegram bot-token readiness + YouTube OAuth preserved + other platforms documented/safe
+  // 10. Social OAuth status: Telegram bot-token readiness + YouTube OAuth preserved + other platforms documented/safe
   const rOAuth = await socialOAuthStatus.handler({
     httpMethod: "GET",
     headers: { ...authHeaders, host: "aivanta-news.netlify.app" },
@@ -229,13 +243,13 @@ async function main() {
   assert.equal(oauthBody.providers.youtube.app_configured, true, "YouTube OAuth preserved");
   assert.equal(oauthBody.providers.tiktok.app_configured, false, "Unconfigured platform stays false without invented credentials");
 
-  // 10. Social integrations readiness doc covers all 8 platforms
+  // 11. Social integrations readiness doc covers all 8 platforms
   const doc = fs.readFileSync(path.join(ROOT, "docs/social-integrations-readiness.md"), "utf8");
   for (const plat of ["YouTube", "Instagram", "Facebook", "Threads", "TikTok", "LinkedIn", "X", "Telegram"]) {
     assert.ok(doc.includes(plat), "docs/social-integrations-readiness.md must document " + plat);
   }
 
-  console.log("PASS: Creative Studio (image cost reservation/settlement, missing-rate fail-closed, uncertain usage, budget cap, quota release, aspect ratios) & Social readiness tests passed.");
+  console.log("PASS: Creative Studio (image + storyboard cost reservation/settlement, server output cap, missing-rate fail-closed, uncertain usage, budget cap, quota release) & Social readiness tests passed.");
 }
 
 main().catch((err) => {
