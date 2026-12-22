@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
 
 function clean(value, max = 500) {
@@ -48,6 +49,7 @@ exports.handler = async event => {
   try {
     const client = await getClient(clientId, auth.user.id);
     if (!client) return json(404, { error: "Client not found or access denied." });
+    await reserveAiRequest(client.workspace_id, "marketing-copilot:" + require("node:crypto").randomUUID());
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
     const [strategyRows, campaignRows, posts, publications, accountRows] = await Promise.all([
       rest("marketing_strategies?client_id=eq." + encodeURIComponent(clientId) + "&select=version,strategy&order=version.desc&limit=1"),
