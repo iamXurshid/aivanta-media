@@ -10,6 +10,17 @@ function signature(p,secret){
   parts.push(String(p.amount||""),String(p.action||""),String(p.sign_time||""));
   return crypto.createHash("md5").update(parts.join("")).digest("hex");
 }
+function parseUzsAmountMinor(value){
+  const match=String(value??"").match(/^(\\d+)(?:\\.(\\d{1,2}))?$/);
+  if(!match)return null;
+  try{
+    const whole=BigInt(match[1]);
+    const fraction=BigInt((match[2]||"").padEnd(2,"0")||"0");
+    const minor=whole*100n+fraction;
+    if(minor<=0n||minor>BigInt(Number.MAX_SAFE_INTEGER))return null;
+    return Number(minor);
+  }catch{return null;}
+}
 function reply(p,error,note,prepareId,confirmId){
   return {click_trans_id:Number(p.click_trans_id)||0,merchant_trans_id:String(p.merchant_trans_id||""),
     ...(prepareId!==undefined?{merchant_prepare_id:prepareId}:{}),
@@ -37,7 +48,7 @@ exports.handler=async event=>{
       if(!order)return json(200,reply(p,-5,"User does not exist"));
       if(order.status==="paid")return json(200,reply(p,-4,"Already paid"));
       if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json(200,reply(p,-9,"Transaction cancelled"));
-      const received=Math.round(Number(p.amount)*100);
+      const received=parseUzsAmountMinor(p.amount);
       if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs")
         return json(200,reply(p,-2,"Incorrect parameter amount"));
       const prepared=await rest("rpc/aivanta_click_prepare_transaction",{
@@ -69,7 +80,7 @@ exports.handler=async event=>{
       const order=rows?.[0];
       if(!order)return json(200,reply(p,-6,"Transaction does not exist"));
       if(Number(order.click_prepare_id)!==Number(p.merchant_prepare_id))return json(200,reply(p,-6,"Transaction does not exist"));
-      const received=Math.round(Number(p.amount)*100);
+      const received=parseUzsAmountMinor(p.amount);
       if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs"){
         console.error("CLICK charged amount mismatch; manual reconciliation required:",p.merchant_trans_id);
         await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click",{
