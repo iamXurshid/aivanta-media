@@ -1,7 +1,7 @@
 name: AIVANTA Marketing OS Quality
 on:
   pull_request:
-    branches: [main, "feat/ai-provider-cost-guard"]
+    branches: [main, "feat/ai-provider-cost-guard", "feat/elevenlabs-video-cost-guard", "feat/video-full-cost-guard"]
     paths:
       - "admin.html"
       - "admin.js"
@@ -63,6 +63,10 @@ on:
       - "scripts/test-ai-cost-management.js"
       - "scripts/test-elevenlabs-video-cost-guard.js"
       - "supabase/migrations/202612220009_elevenlabs_video_cost_rates.sql"
+      - "supabase/migrations/202612220010_video_render_cost_rates.sql"
+      - "automation/video-render-worker.mjs"
+      - "netlify/functions/video-batch-worker.js"
+      - "scripts/test-elevenlabs-video-cost-guard.js"
       - "netlify/functions/ai-cost-management.js"
       - "admin.css"
       - "scripts/test-creative-studio-and-social-readiness.js"
@@ -139,6 +143,8 @@ jobs:
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/creative-studio.js
           node --check netlify/functions/video-batch-worker.js
+          node --check netlify/functions/ai-cost-management.js
+          node --check automation/video-render-worker.mjs
           node --check netlify/functions/_shared/video-shots.js
           node scripts/test-video-shots.js
           node --check automation/video-render-worker.mjs
