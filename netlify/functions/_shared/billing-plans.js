@@ -1,77 +1,25 @@
 "use strict";
 
-// Proposed billing plans, credit weights, and usage-limit calculations.
-// DEMO / TEST MODE ONLY: real payment processing is intentionally disabled.
+// AIVANTA paid plan catalog. Prices and quotas are the single source of truth.
+// Payments remain disabled until a verified payment provider and merchant account are configured.
 const LIVE_PAYMENTS_ENABLED = false;
 
 const PLANS = Object.freeze({
-  free: Object.freeze({
-    id: "free",
-    name: "Free",
-    monthly_usd: 0,
-    demo_proposal: true,
-    monthly_credits: 50,
-    limits: Object.freeze({
-      workspaces: 1,
-      clients: 1,
-      social_accounts: 1,
-      monthly_images: 10,
-      monthly_video_minutes: 0,
-      monthly_agent_runs: 20
-    })
-  }),
   starter: Object.freeze({
-    id: "starter",
-    name: "Starter",
-    monthly_usd: 19,
-    demo_proposal: true,
-    monthly_credits: 300,
-    limits: Object.freeze({
-      workspaces: 1,
-      clients: 3,
-      social_accounts: 5,
-      monthly_images: 60,
-      monthly_video_minutes: 5,
-      monthly_agent_runs: 150
-    })
+    id: "starter", name: "STARTER", activation_usd: 99, monthly_usd: 49,
+    limits: Object.freeze({ monthly_videos: 10, monthly_images: 50, monthly_stories: 30, brands: 1 }),
+    features: Object.freeze(["AI copywriter", "Content strategy", "Social media agent"])
   }),
   growth: Object.freeze({
-    id: "growth",
-    name: "Growth",
-    monthly_usd: 49,
-    demo_proposal: true,
-    monthly_credits: 1200,
-    limits: Object.freeze({
-      workspaces: 3,
-      clients: 15,
-      social_accounts: 20,
-      monthly_images: 250,
-      monthly_video_minutes: 25,
-      monthly_agent_runs: 600
-    })
+    id: "growth", name: "GROWTH", activation_usd: 199, monthly_usd: 99,
+    limits: Object.freeze({ monthly_videos: 30, monthly_images: 150, monthly_stories: 90, brands: 3 }),
+    features: Object.freeze(["All marketing agents", "Competitor analysis", "Automated social publishing", "Analytics and reports"])
   }),
-  agency: Object.freeze({
-    id: "agency",
-    name: "Agency",
-    monthly_usd: 149,
-    demo_proposal: true,
-    monthly_credits: 5000,
-    limits: Object.freeze({
-      workspaces: 15,
-      clients: 75,
-      social_accounts: 100,
-      monthly_images: 1000,
-      monthly_video_minutes: 120,
-      monthly_agent_runs: 3000
-    })
+  business: Object.freeze({
+    id: "business", name: "BUSINESS", activation_usd: 399, monthly_usd: 249,
+    limits: Object.freeze({ monthly_videos: 80, monthly_images: 400, monthly_stories: 240, brands: 10 }),
+    features: Object.freeze(["All AI agents", "Advanced analytics", "Multi-account management", "Priority AI generation"])
   })
-});
-
-const CREDIT_COSTS = Object.freeze({
-  image_generation: 5,
-  video_minute: 25,
-  agent_run: 2,
-  social_publish: 1
 });
 
 function getPlan(planId) {
@@ -79,57 +27,20 @@ function getPlan(planId) {
   return Object.prototype.hasOwnProperty.call(PLANS, key) ? PLANS[key] : null;
 }
 
-function calculateCreditUsage(usage = {}) {
-  let total = 0;
-  const breakdown = {};
-  for (const [action, unitCost] of Object.entries(CREDIT_COSTS)) {
-    const raw = usage[action] ?? 0;
-    const count = Number(raw);
-    if (!Number.isFinite(count) || count < 0) {
-      throw new RangeError("Invalid usage count for " + action);
-    }
-    const cost = Math.ceil(count * unitCost);
-    breakdown[action] = { count, unit_cost: unitCost, credits: cost };
-    total += cost;
-  }
-  return { total_credits: total, breakdown };
-}
-
 function checkUsageAllowance(planId, currentUsage = {}, requested = {}) {
   const plan = getPlan(planId);
   if (!plan) return { ok: false, reason: "unknown_plan" };
-
-  const creditCheck = calculateCreditUsage({
-    image_generation: (currentUsage.monthly_images || 0) + (requested.monthly_images || 0),
-    video_minute: (currentUsage.monthly_video_minutes || 0) + (requested.monthly_video_minutes || 0),
-    agent_run: (currentUsage.monthly_agent_runs || 0) + (requested.monthly_agent_runs || 0),
-    social_publish: (currentUsage.social_publishes || 0) + (requested.social_publishes || 0)
-  });
-
   const exceeded = [];
   for (const [metric, limit] of Object.entries(plan.limits)) {
-    const nextVal = Number(currentUsage[metric] || 0) + Number(requested[metric] || 0);
-    if (!Number.isFinite(nextVal) || nextVal < 0) {
+    const current = Number(currentUsage[metric] || 0);
+    const add = Number(requested[metric] || 0);
+    const next = current + add;
+    if (!Number.isFinite(current) || !Number.isFinite(add) || current < 0 || add < 0) {
       return { ok: false, reason: "invalid_usage_value", metric };
     }
-    if (nextVal > limit) {
-      exceeded.push({ metric, limit, requested_total: nextVal });
-    }
+    if (next > limit) exceeded.push({ metric, limit, requested_total: next });
   }
-
-  const remainingCredits = Math.max(0, plan.monthly_credits - creditCheck.total_credits);
-  const creditsExceeded = creditCheck.total_credits > plan.monthly_credits;
-
-  return {
-    ok: exceeded.length === 0 && !creditsExceeded,
-    demo_mode: !LIVE_PAYMENTS_ENABLED,
-    plan: plan.id,
-    credits_used: creditCheck.total_credits,
-    credits_limit: plan.monthly_credits,
-    credits_remaining: remainingCredits,
-    credits_exceeded: creditsExceeded,
-    exceeded_limits: exceeded
-  };
+  return { ok: exceeded.length === 0, demo_mode: !LIVE_PAYMENTS_ENABLED, plan: plan.id, exceeded_limits: exceeded };
 }
 
 function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycleDays = 30) {
@@ -137,27 +48,18 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
   const toPlan = getPlan(toPlanId);
   if (!fromPlan || !toPlan) throw new Error("Unknown plan id.");
   if (!Number.isFinite(cycleDays) || cycleDays <= 0) throw new RangeError("Invalid cycleDays.");
-  const clampedDays = Math.max(0, Math.min(cycleDays, Number(daysRemainingInCycle) || 0));
-  const deltaUsd = toPlan.monthly_usd - fromPlan.monthly_usd;
-  const proratedUsd = Math.round(((deltaUsd * clampedDays) / cycleDays) * 100) / 100;
+  const days = Math.max(0, Math.min(cycleDays, Number(daysRemainingInCycle) || 0));
+  const delta = toPlan.monthly_usd - fromPlan.monthly_usd;
   return {
     demo_mode: !LIVE_PAYMENTS_ENABLED,
     live_payments_enabled: LIVE_PAYMENTS_ENABLED,
     from_plan: fromPlan.id,
     to_plan: toPlan.id,
-    direction: deltaUsd > 0 ? "upgrade" : deltaUsd < 0 ? "downgrade" : "same",
-    monthly_delta_usd: deltaUsd,
-    prorated_preview_usd: proratedUsd,
-    new_monthly_credits: toPlan.monthly_credits
+    direction: delta > 0 ? "upgrade" : delta < 0 ? "downgrade" : "same",
+    activation_fee_usd: toPlan.activation_usd,
+    monthly_delta_usd: delta,
+    prorated_preview_usd: Math.round(delta * days / cycleDays * 100) / 100
   };
 }
 
-module.exports = {
-  LIVE_PAYMENTS_ENABLED,
-  PLANS,
-  CREDIT_COSTS,
-  getPlan,
-  calculateCreditUsage,
-  checkUsageAllowance,
-  previewPlanChange
-};
+module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, checkUsageAllowance, previewPlanChange };
