@@ -4,10 +4,10 @@ const { json, rest } = require("./_shared/aivanta");
 const crypto=require("node:crypto");
 
 function authorized(event){
-  const expected="Basic "+Buffer.from("Paycom:"+String(process.env.PAYME_KEY||"")).toString("base64");
+  const expected="Basic "+Buffer.from(String(process.env.PAYME_LOGIN||"")+":"+String(process.env.PAYME_KEY||"")).toString("base64");
   const actual=String(event.headers?.authorization||event.headers?.Authorization||"");
   const a=Buffer.from(actual),b=Buffer.from(expected);
-  return Boolean(process.env.PAYME_KEY)&&a.length===b.length&&crypto.timingSafeEqual(a,b);
+  return Boolean(process.env.PAYME_LOGIN&&process.env.PAYME_KEY)&&a.length===b.length&&crypto.timingSafeEqual(a,b);
 }
 function rpcError(id,code,message,data){
   return {jsonrpc:"2.0",id,error:{code,message,data}};
