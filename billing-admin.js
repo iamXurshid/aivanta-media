@@ -87,6 +87,27 @@
       button.textContent = "Run reconciliation scan";
     }
   }
+  async function loadStatementRows() {
+    const response = await fetch("/.netlify/functions/admin-payment-statement-import", {headers:authHeaders()});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Could not load imported statements.");
+    const body = $("ba-statement-rows");
+    body.replaceChildren();
+    for (const item of data.rows || []) {
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        '<td><code>' + escapeHtml(item.external_transaction_id) + '</code></td>' +
+        '<td><strong>' + escapeHtml(item.order_code) + '</strong></td>' +
+        '<td>' + escapeHtml(item.provider) + '</td>' +
+        '<td>' + escapeHtml(item.amount_minor + " " + item.currency.toUpperCase() + " minor units") + '</td>' +
+        '<td><span class="ba-pill">' + escapeHtml(item.provider_status) + '</span></td>' +
+        '<td><span class="ba-pill ' + (item.match_status === "matched" ? "paid" : "review") + '">' + escapeHtml(item.match_status.replaceAll("_", " ")) + '</span></td>' +
+        '<td>' + escapeHtml(date(item.occurred_at)) + '</td>';
+      body.appendChild(tr);
+    }
+    if (!data.rows?.length) body.innerHTML = '<tr><td colspan="7" class="ba-empty">No statement transactions imported yet.</td></tr>';
+    $("ba-statement-count").textContent = (data.rows || []).length + " statement rows loaded";
+  }
   async function importStatement() {
     const button = $("ba-statement-import");
     const file = $("ba-statement-file").files?.[0];
@@ -104,6 +125,7 @@
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Statement import failed.");
       const counts = data.match_counts || {};
+      await loadStatementRows();
       message("ba-statement-result",
         data.rows_inserted + " new rows imported; " + data.duplicates_skipped + " duplicates skipped. " +
         "Matched: " + (counts.matched || 0) + ", unmatched: " + (counts.unmatched || 0) +
@@ -126,7 +148,7 @@
     $("ba-app").hidden = !session;
     $("ba-logout").hidden = !session;
     if (session) {
-      try { await load(); }
+      try { await load(); await loadStatementRows(); }
       catch (error) { message("ba-message", error.message, true); }
     }
   }
@@ -141,5 +163,6 @@
   $("ba-refresh").addEventListener("click", async () => { try { await load(); } catch (error) { message("ba-message", error.message, true); } });
   $("ba-scan").addEventListener("click", runScan);
   $("ba-statement-import").addEventListener("click", importStatement);
+  $("ba-statement-refresh").addEventListener("click", () => loadStatementRows().catch(error => message("ba-statement-result", error.message, true)));
   showSession().catch(error => message("ba-login-msg", error.message || "Billing dashboard could not start.", true));
 })();
