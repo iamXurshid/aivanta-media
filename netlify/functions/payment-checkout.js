@@ -61,7 +61,7 @@ async function stripeCheckout(order, plan, totalUsd) {
     mode:"payment",
     expires_at:Math.floor(new Date(order.expires_at).getTime()/1000),
     success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
-    cancel_url:APP_URL+"/checkout.html?payment=cancelled&order_code="+order.order_code+"&workspace_id="+order.workspace_id,
+    cancel_url:APP_URL+"/checkout.html?payment=cancelled&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
     client_reference_id:order.order_code,
     "metadata[order_code]":order.order_code,
     "metadata[workspace_id]":order.workspace_id,
@@ -105,6 +105,32 @@ exports.handler = async event => {
       {id:"payme",name:"Payme",currency:"UZS",available:available.payme},
       {id:"stripe",name:"Stripe",currency:"USD",available:available.stripe}
     ]});
+
+    if(event.httpMethod==="POST" && body.action==="cancel_stripe_checkout"){
+      const orderCode=String(body.order_code||"");
+      const sessionId=String(body.session_id||"");
+      const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(orderCode)+"&workspace_id=eq."+encodeURIComponent(workspaceId)+"&provider=eq.stripe&select=id,status,provider_checkout_id&limit=1");
+      const order=rows?.[0];
+      if(!order||!sessionId||order.provider_checkout_id!==sessionId)return json(404,{error:"Stripe checkout session not found."});
+      if(order.status==="paid")return json(409,{error:"This payment is already confirmed and cannot be cancelled from the browser."});
+      if(order.status!=="pending")return json(200,{ok:true,status:order.status});
+      const headers={Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY};
+      const currentResponse=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId),{headers});
+      const current=await currentResponse.json().catch(()=>({}));
+      if(!currentResponse.ok||current.client_reference_id!==orderCode)return json(502,{error:"Could not verify the Stripe checkout session."});
+      if(current.payment_status==="paid"||current.status==="complete")return json(409,{error:"Stripe reports that this checkout has completed. Wait for its signed webhook."});
+      if(current.status==="open"){
+        const expireResponse=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId)+"/expire",{method:"POST",headers});
+        const expired=await expireResponse.json().catch(()=>({}));
+        if(!expireResponse.ok||expired.status!=="expired")return json(502,{error:"Stripe did not confirm session cancellation."});
+      }else if(current.status!=="expired"){
+        return json(409,{error:"Stripe checkout is not in a cancellable state."});
+      }
+      await rest("aivanta_payment_orders?id=eq."+encodeURIComponent(order.id)+"&status=eq.pending",{
+        method:"PATCH",body:JSON.stringify({status:"failed",updated_at:new Date().toISOString()}),prefer:"return=minimal"
+      });
+      return json(200,{ok:true,status:"failed",message:"Stripe checkout expired. You can choose another payment provider."});
+    }
 
     const planId=String(body.plan_id||"").trim().toLowerCase();
     const provider=String(body.provider||"").trim().toLowerCase();
