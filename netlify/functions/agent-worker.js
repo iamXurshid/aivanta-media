@@ -121,8 +121,12 @@ exports.handler = async () => {
     } catch (error) {
       const attempts = Number(claim.run.attempts || 1);
       const maxAttempts = Number(claim.run.max_attempts || 1);
-      const quotaBlocked = ["limit_exceeded", "subscription_inactive", "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE", "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED"].includes(error.code);
-      const retry = !quotaBlocked && attempts < maxAttempts;
+      const quotaBlocked = ["limit_exceeded", "subscription_inactive"].includes(error.code);
+      const costGuardBlocked = [
+        "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE",
+        "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED"
+      ].includes(error.code);
+      const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, {
         status: retry ? "queued" : "failed",
         error_code: error.code || (error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED"),
