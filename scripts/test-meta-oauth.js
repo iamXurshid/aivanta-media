@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const read = path => fs.readFileSync(path, "utf8");
 const start = read("netlify/functions/meta-oauth-start.js");
 const callback = read("netlify/functions/meta-oauth-callback.js");
+const cryptoHelper = read("netlify/functions/_shared/credential-crypto.js");
 const refresh = read("netlify/functions/meta-token-refresh.js");
 const migration = read("supabase/migrations/202612200001_meta_oauth_states.sql");
 const connections = read("marketing-connections.html");
