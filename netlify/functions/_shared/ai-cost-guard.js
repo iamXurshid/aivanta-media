@@ -23,11 +23,32 @@ async function rpc(name, body) {
   return Array.isArray(result) ? result[0] : result;
 }
 
+async function getAiProviderRate(provider, model) {
+  const result = await rpc("aivanta_get_ai_provider_rate", {
+    p_provider: provider, p_model: model
+  });
+  if (!result || !Number.isFinite(Number(result.input_cost_per_1m_usd)) ||
+      !Number.isFinite(Number(result.output_cost_per_1m_usd)) ||
+      Number(result.input_cost_per_1m_usd) <= 0 || Number(result.output_cost_per_1m_usd) <= 0) {
+    const error = new Error("This AI model has no active server-managed provider price. Generation was blocked for safety.");
+    error.status = 503;
+    error.code = "AI_MODEL_RATE_NOT_CONFIGURED";
+    throw error;
+  }
+  return result;
+}
+
 async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model) {
   const result = await rpc("aivanta_reserve_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey,
     p_provider: provider, p_model: model, p_estimated_usd: estimatedUsd
   });
+  if (result?.ok === true && result.duplicate === true) {
+    const error = new Error("This agent attempt already has a cost reservation and will not be sent to the provider again.");
+    error.status = 409;
+    error.code = "COST_RESERVATION_DUPLICATE";
+    throw error;
+  }
   if (!result || result.ok !== true) {
     const reason = result?.reason || "cost_reservation_failed";
     const error = new Error(reason === "cost_budget_exceeded"
@@ -81,6 +102,6 @@ function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
 }
 
 module.exports = {
-  estimateAiCostUsd, actualAiCostUsd, reserveAiCost, settleAiCost,
+  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
   releaseAiCost, markAiCostUncertain
 };
