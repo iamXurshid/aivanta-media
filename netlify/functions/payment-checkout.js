@@ -60,7 +60,7 @@ async function stripeCheckout(order, plan, totalUsd) {
   const payload = formBody({
     mode:"payment",
     expires_at:Math.floor(new Date(order.expires_at).getTime()/1000),
-    success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
+    success_url:APP_URL+"/checkout.html?payment=return&provider=stripe&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"",
     cancel_url:APP_URL+"/checkout.html?payment=cancelled&order_code="+order.order_code+"&workspace_id="+order.workspace_id+"&session_id={CHECKOUT_SESSION_ID}",
     client_reference_id:order.order_code,
     "metadata[order_code]":order.order_code,
@@ -108,10 +108,10 @@ exports.handler = async event => {
 
     if(event.httpMethod==="POST" && body.action==="cancel_stripe_checkout"){
       const orderCode=String(body.order_code||"");
-      const sessionId=String(body.session_id||"");
       const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(orderCode)+"&workspace_id=eq."+encodeURIComponent(workspaceId)+"&provider=eq.stripe&select=id,status,provider_checkout_id&limit=1");
       const order=rows?.[0];
-      if(!order||!sessionId||order.provider_checkout_id!==sessionId)return json(404,{error:"Stripe checkout session not found."});
+      const sessionId=String(order?.provider_checkout_id||"");
+      if(!order||!sessionId)return json(404,{error:"Stripe checkout session not found."});
       if(order.status==="paid")return json(409,{error:"This payment is already confirmed and cannot be cancelled from the browser."});
       if(order.status!=="pending")return json(200,{ok:true,status:order.status});
       const headers={Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY};
