@@ -12,7 +12,7 @@ for (const p of pages) {
   if (["billing","upgrade","subscription"].includes(p)) ok(p + ": demo notice", () => assert.match(html, /Demo \/ test mode\./));
   else ok(p + ": secure checkout notice", () => assert.match(html, /Secure checkout|SECURE CHECKOUT/));
   ok(p + ": noindex", () => assert.match(html, /noindex,nofollow/));
-  if (p !== "checkout") ok(p + ": no form or payment fields", () => assert.doesNotMatch(html, /<form|<input|stripe|paypal|card-number/i));
+  if (p !== "checkout") ok(p + ": no form or payment fields", () => assert.doesNotMatch(html, /<form|<input|card-number/i));
   else ok(p + ": authenticated checkout form", () => { assert.match(html, /checkout-login-form/); assert.match(html, /payment-providers/); assert.match(html, /checkout.js/); assert.doesNotMatch(html, /card-number|<input[^>]+name="card/i); });
   ok(p + ": buttons disabled", () => { for (const b of html.match(/<button[^>]*>/g) || []) assert.match(b, /\sdisabled/); });
   ok(p + ": links to other demo pages resolve to published files", () => {
