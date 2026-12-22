@@ -47,10 +47,10 @@ assert.match(videoBatch, /reserveUsage\(workspaceId,"monthly_videos",1,idempoten
 assert.match(videoBatch, /releaseUsage\(workspaceId,"monthly_videos",idempotency\)/, "confirmed rejected video submissions must release the reservation");
 assert.match(creative, /releaseUsage\(client\.workspace_id,"monthly_images",imageUsageKey\)/, "failed image generation must release its media quota");
 assert.match(creative, /releaseUsage\(workspaceId,"monthly_videos",idempotencyKey\)/, "confirmed rejected direct video submissions must release their media quota");
-assert.match(creative, /providerRequestStarted:r\\.status===408\\|\\|r\\.status>=500/, "direct video provider timeouts must remain reserved for reconciliation");
-assert.match(videoBatch, /providerRequestStarted:r\\.status===408\\|\\|r\\.status>=500/, "batch video provider timeouts must remain reserved for reconciliation");
-assert.match(creative, /const uncertain=Boolean\\(providerJobId\\)\\|\\|error\\.providerRequestStarted===true/);
-assert.match(videoBatch, /const uncertain=error\\.providerRequestStarted===true/);
+assert.match(creative, /providerRequestStarted:r\.status===408\|\|r\.status>=500/, "direct video provider timeouts must remain reserved for reconciliation");
+assert.match(videoBatch, /providerRequestStarted:r\.status===408\|\|r\.status>=500/, "batch video provider timeouts must remain reserved for reconciliation");
+assert.match(creative, /const uncertain=Boolean\(providerJobId\)\|\|error\.providerRequestStarted===true/);
+assert.match(videoBatch, /const uncertain=error\.providerRequestStarted===true/);
 assert.match(marketingContent, /releaseStoryReservation\(\)/, "failed story generation must release its story quota");
 assert.match(marketingContent, /releaseUsage\(storyWorkspaceId, "monthly_stories", key\)/, "story quota release must target the reserved workspace and metric");
 console.log("Monthly AI request quota wiring checks passed for " + metered.length + " server functions.");
