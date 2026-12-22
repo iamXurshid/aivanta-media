@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-process.env.SUPABASE_URL = "https://aivanta-cost-test.supabase.co";
+process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
 const originalFetch = global.fetch;
 const calls = [];
