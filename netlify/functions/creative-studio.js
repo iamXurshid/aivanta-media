@@ -437,7 +437,7 @@ async function retryVideoRender(clientId,userId,body){
  const job=rows?.[0];if(!job)throw Object.assign(new Error("Failed render job not found or not retryable."),{status:404});
  const output=await rest("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,metadata&limit=1");
  if(!output?.length)throw Object.assign(new Error("Final video asset not found."),{status:404});
- await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{}});
+ await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{},request:{...(job.request||{}),render_attempt:Math.max(1,Number(job.request?.render_attempt)||1)+1}});
  await dbPatch("brand_assets",job.asset_id,{status:"generating",metadata:{...(output[0].metadata||{}),render_status:"queued",error:null}});
  await audit(userId,"creative.video_render.retried","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id});
  return {ok:true,message:"Final MP4 render has been queued again."};
