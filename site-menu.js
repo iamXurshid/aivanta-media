@@ -332,7 +332,7 @@
         metrics.forEach(([key, label]) => {
           const used = Number(workspace.used?.[key] || 0);
           const limit = workspace.limits?.[key];
-          const unlimited = workspace.unlimited || limit == null;
+          const unlimited = workspace.unlimited === true, validLimit = limit !== null && limit !== undefined && limit !== "" && Number.isFinite(Number(limit)) && Number(limit) >= 0;
           const row = document.createElement("div");
           row.className = "avm-usage-row";
           const top = document.createElement("div");
@@ -340,10 +340,10 @@
           const name = document.createElement("span");
           name.textContent = label;
           const count = document.createElement("b");
-          count.textContent = unlimited ? used + " · Unlimited" : used + " / " + limit;
+          count.textContent = unlimited ? used + " · Unlimited" : validLimit ? used + " / " + Number(limit) : "Limit unavailable";
           top.append(name, count);
           row.appendChild(top);
-          if (!unlimited) {
+          if (!unlimited && validLimit) {
             const track = document.createElement("span");
             track.className = "avm-usage-track";
             const fill = document.createElement("span");
@@ -420,9 +420,9 @@
       const row = document.createElement("div"); row.className = "avm-usage-row";
       const top = document.createElement("div"); top.className = "avm-usage-top";
       const name = document.createElement("span"); name.textContent = label;
-      const count = document.createElement("b"); count.textContent = unlimited ? used + " · Unlimited" : used + " / " + limit;
+      const count = document.createElement("b"); count.textContent = unlimited ? used + " · Unlimited" : validLimit ? used + " / " + Number(limit) : "Limit unavailable";
       top.append(name,count); row.appendChild(top);
-      if (!unlimited) { const track=document.createElement("span");track.className="avm-usage-track";const fill=document.createElement("span");fill.style.width=Math.min(100,limit>0?used/limit*100:0)+"%";if(limit>0&&used>=limit)fill.classList.add("is-full");track.appendChild(fill);row.appendChild(track); }
+      if (!unlimited && validLimit) { const track=document.createElement("span");track.className="avm-usage-track";const fill=document.createElement("span");fill.style.width=Math.min(100,limit>0?used/limit*100:0)+"%";if(limit>0&&used>=limit)fill.classList.add("is-full");track.appendChild(fill);row.appendChild(track); }
       box.appendChild(row);
     });
     const footer=document.createElement("div");footer.className="avm-plan-footer";
