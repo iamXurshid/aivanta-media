@@ -7,7 +7,7 @@ const htmlFiles = readdirSync(root).filter(name => name.endsWith(".html"));
 const i18n = readFileSync(join(root, "i18n.js"), "utf8");
 assert.ok(i18n.includes('const SUPPORTED = ["uz", "en", "ru"]'), "Uzbek, English and Russian must remain enabled");
 
-const missing = htmlFiles.filter(file => !/src=["']\\/i18n\\.js["']/.test(readFileSync(join(root, file), "utf8")));
+const missing = htmlFiles.filter(file => !readFileSync(join(root, file), "utf8").includes('src="/i18n.js"'));
 assert.deepEqual(missing, [], "Every public HTML page must load the shared translation engine");
 
 const required = [
