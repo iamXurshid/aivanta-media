@@ -70,7 +70,7 @@ async function syncStripeCheckoutSessions(userId) {
     const results = await Promise.all(batch.map(async order => {
       try {
         const response = await fetch("https://api.stripe.com/v1/checkout/sessions/" + encodeURIComponent(order.provider_checkout_id), {
-          headers: { Authorization: "Bearer " + secret, "Stripe-Version": "2024-06-20" },
+          headers: { Authorization: "Bearer " + secret },
           signal: AbortSignal.timeout(10000)
         });
         const session = await response.json().catch(() => ({}));
