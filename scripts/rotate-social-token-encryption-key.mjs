@@ -15,7 +15,7 @@ function required(name) {
 }
 
 async function request(path, options = {}) {
-  const base = required("SUPABASE_URL").replace(/\/+$/, "");
+  const base = required("SUPABASE_URL").replace(/\\/+$/, "");
   const serviceKey = required("SUPABASE_SERVICE_ROLE_KEY");
   const response = await fetch(base + "/rest/v1/" + path, {
     ...options,
@@ -50,7 +50,7 @@ async function main() {
   const rows = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const page = await request(
-      "social_accounts?select=id,client_id,access_token_ciphertext,refresh_token_ciphertext" +
+      "social_accounts?select=id,client_id,access_token_ciphertext,refresh_token_ciphertext,updated_at" +
       "&access_token_ciphertext=not.is.null&order=id.asc",
       { headers: { Range: offset + "-" + (offset + PAGE_SIZE - 1), Prefer: "count=none" } }
     );
@@ -63,10 +63,11 @@ async function main() {
   const plan = [];
   let alreadyCurrent = 0;
   for (const row of rows) {
+    if (!row.updated_at) throw new Error("A social account is missing updated_at; refusing unsafe rotation.");
     const access = rewriteCiphertext(row.access_token_ciphertext);
     const refresh = rewriteCiphertext(row.refresh_token_ciphertext);
     if (access || refresh) {
-      plan.push({ id: row.id, client_id: row.client_id, access, refresh });
+      plan.push({ id: row.id, client_id: row.client_id, updated_at: row.updated_at, access, refresh });
     } else {
       alreadyCurrent++;
     }
@@ -85,15 +86,19 @@ async function main() {
   let writes = 0;
   for (const item of plan) {
     const filter = "id=eq." + encodeURIComponent(item.id) +
-      (item.client_id ? "&client_id=eq." + encodeURIComponent(item.client_id) : "");
-    const patch = {};
+      (item.client_id ? "&client_id=eq." + encodeURIComponent(item.client_id) : "") +
+      "&updated_at=eq." + encodeURIComponent(item.updated_at);
+    const patch = { updated_at: new Date().toISOString() };
     if (item.access) patch.access_token_ciphertext = item.access;
     if (item.refresh) patch.refresh_token_ciphertext = item.refresh;
-    await request("social_accounts?" + filter, {
+    const updated = await request("social_accounts?" + filter, {
       method: "PATCH",
-      headers: { Prefer: "return=minimal" },
+      headers: { Prefer: "return=representation" },
       body: JSON.stringify(patch)
     });
+    if (!Array.isArray(updated) || updated.length !== 1) {
+      throw new Error("A social account changed during key rotation; stopped safely. Rerun the dry-run.");
+    }
     writes++;
   }
 
