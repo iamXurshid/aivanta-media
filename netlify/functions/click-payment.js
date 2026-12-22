@@ -50,14 +50,18 @@ exports.handler=async event=>{
     }
     if(action===1){
       if(Number(p.error)<0){
-        await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click&status=eq.pending",{
-          method:"PATCH",body:JSON.stringify({status:"failed",updated_at:new Date().toISOString()}),prefer:"return=minimal"
+        // Cancel the prepared Click transaction and its pending order atomically.
+        // An unknown, mismatched, or already-performed transaction must not fail the order.
+        const cancelled=await rest("rpc/aivanta_click_cancel_transaction",{
+          method:"POST",body:JSON.stringify({
+            p_click_transaction_id:String(p.click_trans_id),
+            p_order_code:String(p.merchant_trans_id),
+            p_prepare_id:Number(p.merchant_prepare_id),
+            p_reason:Number(p.error)||1
+          })
         });
-        // A late negative callback must never downgrade a prepared-and-performed transaction.
-        await rest("aivanta_payment_provider_transactions?provider=eq.click&provider_transaction_id=eq."+
-          encodeURIComponent(String(p.click_trans_id))+"&state=eq.1",{
-          method:"PATCH",body:JSON.stringify({state:-1,reason:Number(p.error)||1,cancel_time:Date.now(),updated_at:new Date().toISOString()}),prefer:"return=minimal"
-        });
+        const result=Array.isArray(cancelled)?cancelled[0]:cancelled;
+        if(!result?.ok)console.error("CLICK negative callback was not applied:",result?.reason||"unknown");
         return json(200,reply(p,-9,"Transaction cancelled",Number(p.merchant_prepare_id)));
       }
       const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+
