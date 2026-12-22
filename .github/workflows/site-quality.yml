@@ -60,6 +60,9 @@ on:
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
+      - "scripts/test-ai-cost-management.js"
+      - "netlify/functions/ai-cost-management.js"
+      - "admin.css"
   push:
     branches: [main, "feat/ai-provider-cost-guard"]
     paths:
@@ -104,6 +107,9 @@ on:
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
       - ".github/workflows/site-quality.yml"
+      - "scripts/test-ai-cost-management.js"
+      - "netlify/functions/ai-cost-management.js"
+      - "admin.css"
 jobs:
   syntax-and-contract:
     runs-on: ubuntu-latest
@@ -121,6 +127,7 @@ jobs:
           node --check marketing-connections.js
           node --check marketing-studio.js
           node --check admin.js
+          node --check netlify/functions/ai-cost-management.js
           node --check agents.js
       - name: Check Marketing OS server functions
         run: |
@@ -151,6 +158,7 @@ jobs:
           node --check netlify/functions/_shared/ai-cost-guard.js
           node --check netlify/functions/agent-worker.js
           node scripts/test-ai-provider-cost-guard.js
+          node scripts/test-ai-cost-management.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
           node scripts/test-meta-oauth.js
