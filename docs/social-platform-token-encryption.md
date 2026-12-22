@@ -21,6 +21,8 @@ The server-side social publishing credential rows in `video_platform_tokens` are
 - Dry-run is the default; writes require `--apply`.
 - The script is production-origin guarded and refuses an unexpected Supabase project URL.
 - It preflights all selected rows before the first write and is safe to rerun after a partial failure.
+- Apply uses a compare-and-swap guard on each row's `updated_at` value. OAuth reconnects and token refresh writers also advance `updated_at`; if a row changes after the migration snapshot, the conditional update affects no row and the script stops rather than overwriting newer credentials.
+- The migration writes a fresh `updated_at` value and requires exactly one returned row for every update. If an apply stops partway through, rerun dry-run before any retry; already migrated rows are skipped.
 - Logs contain aggregate counts only; never token values, ciphertext, or row contents.
 - Existing encrypted values are decrypted using the configured primary/previous key ring and re-encrypted with the primary key.
 - The temporary plaintext fallback must remain until the production migration is complete and verified. Remove it only in a separate release after all legacy rows are confirmed encrypted.
