@@ -84,14 +84,23 @@ async function main() {
   assert.equal(calls.filter(x => x.url === "rpc/aivanta_complete_payment_order").length, 2,
     "both Click deliveries use the atomic idempotent settlement RPC");
 
-  // A late negative Complete callback must be restricted to a still-prepared provider transaction.
-  setRest(async () => []);
+  // Negative Click Complete must use one atomic, transaction-bound cancellation RPC.
+  setRest(async url => url === "rpc/aivanta_click_cancel_transaction"
+    ? { ok: true, duplicate: false, state: -1 } : []);
   const lateFailure = await click(clickEvent({ ...completeFields, error: "-1" }));
   assert.equal(responseBody(lateFailure).error, -9);
-  assert(calls.some(x => x.url.includes("provider_transaction_id=eq.c-1&state=eq.1")),
-    "late Click failure only updates a provider transaction still in prepared state");
-  assert(calls.some(x => x.url.includes("status=eq.pending")),
-    "late Click failure only updates a still-pending order");
+  assert(calls.some(x => x.url === "rpc/aivanta_click_cancel_transaction"),
+    "negative Click callback uses the atomic cancellation RPC");
+  assert.equal(calls.filter(x => x.options?.method === "PATCH").length, 0,
+    "negative Click callback performs no separate order/transaction PATCH writes");
+
+  // An unknown provider transaction must not mutate the order.
+  setRest(async url => url === "rpc/aivanta_click_cancel_transaction"
+    ? { ok: false, reason: "transaction_not_found" } : []);
+  const unknownFailure = await click(clickEvent({ ...completeFields, click_trans_id: "unknown", error: "-1" }));
+  assert.equal(responseBody(unknownFailure).error, -9);
+  assert.equal(calls.filter(x => x.options?.method === "PATCH").length, 0,
+    "unknown Click transaction cannot fail the pending order");
 
   // PAYME handler: Basic auth, amount validation, duplicate Create/Perform, performed cancel rejection.
   const payme = loadHandler("../netlify/functions/payme-payment.js");
