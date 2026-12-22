@@ -3,17 +3,10 @@ const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
 const crypto = require("node:crypto");
 const { json, rest, audit } = require("./_shared/aivanta");
+const { encryptCredentialBundle } = require("./_shared/credential-crypto");
 
 function redirect(location) {
   return { statusCode: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }, body: "" };
-}
-function encrypt(value) {
-  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
-  if (key.length !== 32) throw new Error("Token encryption is not configured.");
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
-  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
 }
 function graphVersion() {
   const version = String(process.env.META_GRAPH_API_VERSION || "v27.0").replace(/^v?/, "v");
@@ -82,7 +75,7 @@ async function upsertAccount({ clientId, userId, platform, externalId, name, han
       account_name: String(name || platform).slice(0, 160),
       account_handle: handle || null, account_url: url || null, avatar_url: avatar || null,
       scopes: Array.isArray(scopes) ? scopes : [],
-      access_token_ciphertext: encrypt(credentials), refresh_token_ciphertext: null,
+      access_token_ciphertext: encryptCredentialBundle(credentials), refresh_token_ciphertext: null,
       token_expires_at: expiresAt || null, refresh_expires_at: null,
       auth_method: "oauth", credential_format: "oauth_bundle",
       credential_label: "Meta OAuth", status: "connected",

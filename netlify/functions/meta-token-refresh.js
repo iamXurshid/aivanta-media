@@ -2,16 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 const { rest, decryptCredentialBundle } = require("./_shared/aivanta");
 const { isPermanentMetaRefreshFailure } = require("./_shared/oauth-token-refresh");
-const crypto = require("node:crypto");
-
-function encrypt(value) {
-  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
-  if (key.length !== 32) throw new Error("Token encryption is not configured.");
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
-  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
-}
+const { encryptCredentialBundle } = require("./_shared/credential-crypto");
 
 exports.config = { schedule: "17 4 * * *" };
 exports.handler = async () => {
@@ -46,7 +37,7 @@ exports.handler = async () => {
       const expiresAt = new Date(Date.now() + Number(data.expires_in || 5184000) * 1000).toISOString();
       await rest("social_accounts?id=eq." + encodeURIComponent(row.id), {
         method: "PATCH", body: JSON.stringify({
-          access_token_ciphertext: encrypt(next), token_expires_at: expiresAt,
+          access_token_ciphertext: encryptCredentialBundle(next), token_expires_at: expiresAt,
           status: "connected", last_error_code: null, updated_at: new Date().toISOString()
         }), prefer: "return=minimal"
       });

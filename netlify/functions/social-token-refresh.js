@@ -1,7 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
-const crypto=require("node:crypto");
 const {rest,decryptCredentialBundle}=require("./_shared/aivanta");
+const {encryptCredentialBundle}=require("./_shared/credential-crypto");
 
 function encryptionKey(){const key=Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY||"","base64");if(key.length!==32)throw new Error("Token encryption key is not configured.");return key;}
 function encrypt(value){const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",encryptionKey(),iv),data=Buffer.concat([cipher.update(JSON.stringify(value),"utf8"),cipher.final()]);return["v1",iv.toString("base64"),cipher.getAuthTag().toString("base64"),data.toString("base64")].join(".");}
@@ -39,8 +39,8 @@ async function refreshAccount(row){
  const updatedBundle={...bundle,access_token:next.access_token,token_type:next.token_type||bundle.token_type||"Bearer",scope:next.scope||bundle.scope||""};
  const expiresIn=Number(next.expires_in||0);
  if(!expiresIn)throw new Error("Provider did not return token expiry.");
- const patch={access_token_ciphertext:encrypt(updatedBundle),token_expires_at:new Date(Date.now()+expiresIn*1000).toISOString(),status:"connected",last_error_code:null,updated_at:new Date().toISOString()};
- if(next.refresh_token){patch.refresh_token_ciphertext=encrypt({refresh_token:next.refresh_token});}
+ const patch={access_token_ciphertext:encryptCredentialBundle(updatedBundle),token_expires_at:new Date(Date.now()+expiresIn*1000).toISOString(),status:"connected",last_error_code:null,updated_at:new Date().toISOString()};
+ if(next.refresh_token){patch.refresh_token_ciphertext=encryptCredentialBundle({refresh_token:next.refresh_token});}
  if(next.refresh_expires_in)patch.refresh_expires_at=new Date(Date.now()+Number(next.refresh_expires_in)*1000).toISOString();
  await rest("social_accounts?id=eq."+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify(patch),prefer:"return=minimal"});
  return "refreshed";
@@ -50,7 +50,8 @@ exports.handler=async()=>{
  const result={checked:0,refreshed:0,reauthorization_required:0,failed:0,skipped:0};
  try{
   if(!process.env.SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE_KEY)throw new Error("Database configuration is missing.");
-  encryptionKey();
+  // Validate the active encryption key before scanning connected accounts.
+  encryptCredentialBundle({ key_check: true });
   const cutoff=new Date(Date.now()+7*24*60*60*1000).toISOString();
   const rows=await rest("social_accounts?platform=in.(youtube,tiktok,threads,linkedin,x)&status=eq.connected&auth_method=eq.oauth&token_expires_at=not.is.null&token_expires_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,platform,access_token_ciphertext,refresh_token_ciphertext,token_expires_at&order=token_expires_at.asc&limit=500");
   for(const row of rows||[]){

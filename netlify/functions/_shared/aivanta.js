@@ -1,4 +1,5 @@
 const { assertRuntimeSupabase } = require("./runtime-supabase-guard");
+const { decryptCredentialBundle } = require("./credential-crypto");
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -56,17 +57,6 @@ async function authenticate(event) {
   });
   if (!userResponse.ok) return { error: json(401, { error: "Your session is invalid or expired." }) };
   return { user: await userResponse.json() };
-}
-
-function decryptCredentialBundle(envelope) {
-  const [version, ivText, tagText, dataText] = String(envelope || "").split(".");
-  if (version !== "v1" || !ivText || !tagText || !dataText) throw new Error("Unsupported credential envelope.");
-  const key = Buffer.from(process.env.AIVANTA_TOKEN_ENCRYPTION_KEY || "", "base64");
-  if (key.length !== 32) throw new Error("AIVANTA_TOKEN_ENCRYPTION_KEY is not configured.");
-  const decipher = require("node:crypto").createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64"));
-  decipher.setAuthTag(Buffer.from(tagText, "base64"));
-  const clear = Buffer.concat([decipher.update(Buffer.from(dataText, "base64")), decipher.final()]);
-  return JSON.parse(clear.toString("utf8"));
 }
 
 async function getSocialAccountCredentials(accountId) {
