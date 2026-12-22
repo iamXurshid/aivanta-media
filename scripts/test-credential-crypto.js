@@ -78,3 +78,33 @@ test("requires an active primary key for new encryption even when previous key e
     assert.throws(() => cryptoHelper.encryptCredentialBundle({ access_token: "x" }), /not configured/);
   });
 });
+
+test("token value helper encrypts new tokens and temporarily reads legacy plaintext", () => {
+  const active = key();
+  withKeys(active, null, () => {
+    const { encryptTokenValue, decryptTokenValue, decryptTokenValueWithKey } = require("../netlify/functions/_shared/token-value-crypto");
+    const encrypted = encryptTokenValue("youtube-refresh-token");
+    assert.match(encrypted, /^v1\./);
+    assert.equal(decryptTokenValue(encrypted), "youtube-refresh-token");
+    assert.deepEqual(decryptTokenValueWithKey("legacy-plaintext-token"), {
+      value: "legacy-plaintext-token", keyIndex: -1, legacyPlaintext: true
+    });
+  });
+});
+
+test("token value helper decrypts values encrypted with the previous key", () => {
+  const oldKey = key();
+  const newKey = key();
+  let encrypted;
+  withKeys(oldKey, null, () => {
+    const { encryptTokenValue } = require("../netlify/functions/_shared/token-value-crypto");
+    encrypted = encryptTokenValue("old-youtube-token");
+  });
+  withKeys(newKey, oldKey, () => {
+    const { decryptTokenValueWithKey } = require("../netlify/functions/_shared/token-value-crypto");
+    const decoded = decryptTokenValueWithKey(encrypted);
+    assert.equal(decoded.value, "old-youtube-token");
+    assert.equal(decoded.keyIndex, 1);
+    assert.equal(decoded.legacyPlaintext, false);
+  });
+});

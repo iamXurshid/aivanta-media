@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 const crypto = require("node:crypto");
 const { json, rest } = require("./_shared/aivanta");
+const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
 
 function redirect(location) {
   return { statusCode: 302, headers: { Location: location, "Cache-Control": "no-store" }, body: "" };
@@ -56,7 +57,7 @@ exports.handler = async (event) => {
     const tokens = await exchangeCode(code, process.env.YOUTUBE_CLIENT_ID, process.env.YOUTUBE_CLIENT_SECRET, saved.redirect_uri);
     if (!tokens.refresh_token) {
       const existing = await rest("video_platform_tokens?platform=eq.youtube&select=refresh_token&limit=1");
-      tokens.refresh_token = existing?.[0]?.refresh_token || null;
+      tokens.refresh_token = existing?.[0]?.refresh_token ? decryptTokenValue(existing[0].refresh_token) : null;
       if (!tokens.refresh_token) throw new Error("Google did not return a refresh token. Revoke the existing AIVANTA grant and reconnect.");
     }
     const channelResponse = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
@@ -71,8 +72,8 @@ exports.handler = async (event) => {
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify({
         platform: "youtube",
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token,
+        access_token: encryptTokenValue(tokens.access_token),
+        refresh_token: encryptTokenValue(tokens.refresh_token),
         expires_at: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
         channel_id: channel.id,
         channel_title: channel.snippet?.title || "YouTube channel",
