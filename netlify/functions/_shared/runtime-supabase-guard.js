@@ -4,6 +4,7 @@
 // build-time variables and are deliberately NOT used here.
 // Missing or unknown context, or a Supabase URL that does not belong to the
 // context's project, blocks all Supabase access (fail closed).
+const { AsyncLocalStorage } = require("async_hooks");
 const PROD_REF = "jmeiqyktdzbrcbbrbdtl";
 const TEST_REF = "avzwtwbwzbzsbaknpoxm";
 const CONTEXT_VAR = "AIVANTA_RUNTIME_CONTEXT";
@@ -29,14 +30,58 @@ function parseUrl(value) {
   return { url: u };
 }
 
-function checkRuntimeSupabase(env = process.env) {
+// Deploy Preview / branch deploy hosts look like
+//   deploy-preview-141--aivanta-news.netlify.app
+//   6b29ef386c60a0754f34489b--aivanta-news.netlify.app
+//   my-branch--aivanta-news.netlify.app
+// The published production hosts (aivanta-news.netlify.app and any custom domain)
+// never contain the "--" separator. Netlify routes by Host, so a request that
+// reaches a preview deploy carries a preview Host.
+const PREVIEW_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?--[a-z0-9-]+\.netlify\.app$/;
+
+function requestHost(event) {
+  const h = event && event.headers;
+  if (!h || typeof h !== "object") return "";
+  let raw = "";
+  for (const k of Object.keys(h)) {
+    if (k.toLowerCase() === "host") { raw = h[k]; break; }
+  }
+  return String(raw || "").trim().toLowerCase().replace(/:\d+$/, "");
+}
+
+function isPreviewDeployHost(host) {
+  return PREVIEW_HOST.test(String(host || ""));
+}
+
+// event is optional. When the request Host is a preview/branch deploy host and
+// AIVANTA_RUNTIME_CONTEXT says "production" (the variable is shared with the
+// production deploy), the effective context becomes "deploy-preview". The
+// preview must then use the test Supabase project; a production SUPABASE_URL is
+// refused (preview_points_to_production_supabase). Preview never reports
+// runtime_context "production". Production hosts are not affected.
+// Request scope set by withRuntimeGuard, so inner checks (assertRuntimeSupabase in
+// _shared/aivanta.js and direct callers) see the same request Host.
+const requestScope = new AsyncLocalStorage();
+
+function checkRuntimeSupabase(env = process.env, event) {
   const rawContext = env[CONTEXT_VAR];
-  const context = typeof rawContext === "string" ? rawContext.trim().toLowerCase() : "";
+  let context = typeof rawContext === "string" ? rawContext.trim().toLowerCase() : "";
+  const scoped = event === undefined ? requestScope.getStore() : undefined;
+  const previewRequest = scoped ? scoped.previewRequest : isPreviewDeployHost(requestHost(event));
+  if (previewRequest && context === "production") context = "deploy-preview";
   if (!context) {
+    if (previewRequest) {
+      return { ok: false, status: 503, code: "runtime_context_missing", context: "deploy-preview",
+        detail: CONTEXT_VAR + " is not set for Functions. Supabase access is blocked." };
+    }
     return { ok: false, status: 503, code: "runtime_context_missing", context: null,
       detail: CONTEXT_VAR + " is not set for Functions. Supabase access is blocked." };
   }
   if (!Object.prototype.hasOwnProperty.call(EXPECTED_REF, context)) {
+    if (previewRequest) {
+      return { ok: false, status: 503, code: "runtime_context_unknown", context: "deploy-preview",
+        detail: CONTEXT_VAR + " must be production, deploy-preview, or branch-deploy. Supabase access is blocked." };
+    }
     return { ok: false, status: 503, code: "runtime_context_unknown", context: null,
       detail: CONTEXT_VAR + " must be production, deploy-preview, or branch-deploy. Supabase access is blocked." };
   }
@@ -84,14 +129,17 @@ function blockedResponse(result) {
 // Wrap a function handler so the guard runs before any handler code.
 function withRuntimeGuard(handler) {
   const guarded = async function (event, context) {
-    const result = checkRuntimeSupabase(process.env);
-    if (!result.ok) {
-      console.error("[AIVANTA] Supabase runtime guard blocked request:", result.code);
-      return blockedResponse(result);
-    }
-    return handler(event, context);
+    const previewRequest = isPreviewDeployHost(requestHost(event));
+    return requestScope.run({ previewRequest }, async () => {
+      const result = checkRuntimeSupabase(process.env, event);
+      if (!result.ok) {
+        console.error("[AIVANTA] Supabase runtime guard blocked request:", result.code);
+        return blockedResponse(result);
+      }
+      return handler(event, context);
+    });
   };
   return guarded;
 }
 
-module.exports = { checkRuntimeSupabase, assertRuntimeSupabase, withRuntimeGuard, blockedResponse, RuntimeGuardError, PROD_REF, TEST_REF, CONTEXT_VAR };
+module.exports = { checkRuntimeSupabase, assertRuntimeSupabase, withRuntimeGuard, blockedResponse, RuntimeGuardError, isPreviewDeployHost, requestHost, PROD_REF, TEST_REF, CONTEXT_VAR };
