@@ -213,12 +213,30 @@ async function loadAiCostManagement(){
   const openEvents=events.filter(e=>['uncertain','reserved'].includes(e.status));
   $('aiCostEventList').innerHTML=openEvents.map(e=>{
    const w=workspaceById[e.workspace_id];
-   return '<article class="ai-cost-row ai-cost-event"><div><strong>'+esc(e.provider)+' · '+esc(e.model)+'</strong><small>'+esc(w?.name||e.workspace_id)+' · '+esc(e.reference_key)+'</small></div><div class="ai-cost-row-meta"><b>'+moneyUsd(e.reserved_usd)+'</b><small>'+esc(e.status.toUpperCase())+' · '+esc(e.error_code||'Awaiting outcome')+'</small></div><small>'+esc(new Date(e.updated_at||e.created_at).toLocaleString())+'</small></article>';
+   return '<article class="ai-cost-row ai-cost-event"><div><strong>'+esc(e.provider)+' · '+esc(e.model)+'</strong><small>'+esc(w?.name||e.workspace_id)+' · '+esc(e.reference_key)+'</small></div><div class="ai-cost-row-meta"><b>'+moneyUsd(e.reserved_usd)+'</b><small>'+esc(e.status.toUpperCase())+' · '+esc(e.error_code||'Awaiting outcome')+'</small></div><small>'+esc(new Date(e.updated_at||e.created_at).toLocaleString())+'</small>'+(e.status==='uncertain'?'<button type="button" class="admin-secondary-button" data-ai-reconcile="'+esc(e.workspace_id)+'" data-ai-reference="'+esc(e.reference_key)+'">Reconcile verified usage</button>':'')+'</article>';
   }).join('')||'<div class="empty">No reserved or uncertain provider events this month.</div>';
   message.textContent='Loaded '+workspaces.length+' workspaces, '+rates.length+' model rates and '+events.length+' current-month cost events.'+(data.events_truncated?' Event history reached the 1,000-row display cap; totals may be incomplete.':'');
   $('aiCostBudgetList').querySelectorAll('[data-ai-budget]').forEach(button=>button.addEventListener('click',()=>{
    const w=button.dataset.aiBudget,b=budgetById[w];select.value=w;$('aiCostBudgetAmount').value=b?.monthly_budget_usd||'';$('aiCostBudgetEnabled').checked=b?.enabled!==false;
    $('aiCostBudgetForm').scrollIntoView({behavior:'smooth',block:'center'});
+  }));
+  $('aiCostEventList').querySelectorAll('[data-ai-reconcile]').forEach(button=>button.addEventListener('click',async()=>{
+   if(!confirm('Only continue after checking this exact request in the provider usage/billing records. Enter the provider-reported actual usage; do not estimate it.'))return;
+   const actual=window.prompt('Verified actual provider cost in USD (example: 0.00125):');if(actual===null)return;
+   const input=window.prompt('Provider-reported input tokens (integer):');if(input===null)return;
+   const output=window.prompt('Provider-reported output tokens (integer, include billable thinking tokens):');if(output===null)return;
+   const actualUsd=Number(actual),inputTokens=Number(input),outputTokens=Number(output);
+   if(!Number.isFinite(actualUsd)||actualUsd<0||!Number.isSafeInteger(inputTokens)||inputTokens<0||!Number.isSafeInteger(outputTokens)||outputTokens<0){
+    message.textContent='Invalid reconciliation values. No changes were made.';return;
+   }
+   button.disabled=true;message.textContent='Reconciling provider-verified usage…';
+   try{
+    await api('/.netlify/functions/ai-cost-management',{method:'POST',body:JSON.stringify({
+     action:'settle_event',workspace_id:button.dataset.aiReconcile,reference_key:button.dataset.aiReference,
+     actual_usd:actualUsd,input_tokens:inputTokens,output_tokens:outputTokens
+    })});
+    message.textContent='Verified provider usage recorded and reservation settled.';await loadAiCostManagement();
+   }catch(error){message.textContent='Reconciliation failed: '+error.message;button.disabled=false}
   }));
   $('aiCostRateList').querySelectorAll('[data-ai-rate]').forEach(button=>button.addEventListener('click',()=>{
    const r=rates.find(x=>x.provider===button.dataset.aiRate&&x.model===button.dataset.aiModel);if(!r)return;
