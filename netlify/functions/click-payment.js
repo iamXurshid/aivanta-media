@@ -28,8 +28,8 @@ exports.handler=async event=>{
   const service=String(process.env.CLICK_SERVICE_ID||"");
   if(!secret||!service||String(p.service_id)!==service||!safeEqual(signature(p,secret),p.sign_string))
     return json(200,reply(p,-1,"SIGN CHECK FAILED"));
+  const action=Number(p.action);
   try{
-    const action=Number(p.action);
     if(action===0){
       const rows=await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+
         "&provider=eq.click&select=id,order_code,amount_minor,currency,status,expires_at,click_prepare_id&limit=1");
@@ -38,13 +38,8 @@ exports.handler=async event=>{
       if(order.status==="paid")return json(200,reply(p,-4,"Already paid"));
       if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json(200,reply(p,-9,"Transaction cancelled"));
       const received=Math.round(Number(p.amount)*100);
-      if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs"){
-        console.error("CLICK charged amount mismatch; manual reconciliation required:",p.merchant_trans_id);
-        await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click",{
-          method:"PATCH",body:JSON.stringify({metadata:{reconciliation_required:true,provider_callback_error:"amount_mismatch"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
-        });
-        return json(200,reply(p,0,"Success",undefined,Number(order.click_prepare_id)));
-      }
+      if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs")
+        return json(200,reply(p,-2,"Incorrect parameter amount"));
       const prepared=await rest("rpc/aivanta_click_prepare_transaction",{
         method:"POST",body:JSON.stringify({p_click_transaction_id:String(p.click_trans_id),
           p_order_code:order.order_code,p_amount_minor:received,p_provider_created_at:Date.now()})
@@ -69,8 +64,13 @@ exports.handler=async event=>{
       if(!order)return json(200,reply(p,-6,"Transaction does not exist"));
       if(Number(order.click_prepare_id)!==Number(p.merchant_prepare_id))return json(200,reply(p,-6,"Transaction does not exist"));
       const received=Math.round(Number(p.amount)*100);
-      if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs")
-        return json(200,reply(p,-2,"Incorrect parameter amount"));
+      if(!Number.isFinite(received)||received!==Number(order.amount_minor)||order.currency!=="uzs"){
+        console.error("CLICK charged amount mismatch; manual reconciliation required:",p.merchant_trans_id);
+        await rest("aivanta_payment_orders?order_code=eq."+encodeURIComponent(p.merchant_trans_id)+"&provider=eq.click",{
+          method:"PATCH",body:JSON.stringify({metadata:{reconciliation_required:true,provider_callback_error:"amount_mismatch"},updated_at:new Date().toISOString()}),prefer:"return=minimal"
+        });
+        return json(200,reply(p,0,"Success",undefined,Number(order.click_prepare_id)));
+      }
       const result=await rest("rpc/aivanta_complete_payment_order",{
         method:"POST",body:JSON.stringify({p_order_code:p.merchant_trans_id,p_provider:"click",
           p_provider_transaction_id:String(p.click_trans_id),p_amount_minor:received,p_currency:"uzs"})
