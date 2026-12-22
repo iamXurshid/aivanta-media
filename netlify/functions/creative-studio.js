@@ -123,7 +123,7 @@ async function elevenlabs(path,options={}){
    body:options.body?JSON.stringify(options.body):undefined
   });}catch(error){error.providerRequestStarted=true;throw error;}
   const payload=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(payload.detail?.message||payload.message||payload.error||"Video provider request failed."),{status:r.status,providerPayload:payload,providerRequestStarted:r.status>=500});
+  if(!r.ok)throw Object.assign(new Error(payload.detail?.message||payload.message||payload.error||"Video provider request failed."),{status:r.status,providerPayload:payload,providerRequestStarted:r.status===408||r.status>=500});
   return payload;
  }finally{clearTimeout(timer)}
 }
@@ -180,7 +180,7 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:providerJobId,model:VIDEO_MODEL});
   return {asset:{...asset,status:"generating",provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}},job_id:job.id,provider_status:providerStatus,message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
  }catch(error){
-  const uncertain=Boolean(providerJobId)||(error.providerRequestStarted===true&&(!error.status||error.status>=500));
+  const uncertain=Boolean(providerJobId)||error.providerRequestStarted===true;
   if(!uncertain){
    try{await releaseUsage(workspaceId,"monthly_videos",idempotencyKey);}
    catch(releaseError){console.error("Could not release rejected video quota reservation:",releaseError.message);}
