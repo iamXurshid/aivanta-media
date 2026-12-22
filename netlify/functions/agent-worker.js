@@ -2,7 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
 const { reserveAiRequest } = require("./_shared/usage-limits");
 const {
-  estimateAiCostUsd, actualAiCostUsd, reserveAiCost, settleAiCost,
+  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
   releaseAiCost, markAiCostUncertain
 } = require("./_shared/ai-cost-guard");
 
@@ -26,11 +26,12 @@ async function executeClaim(claim) {
 
   const config = agent.config || {};
   const systemPrompt = String(config.system_prompt || "You are an AIVANTA AI agent. Follow the user's task carefully and return a useful result.");
-  const maxOutputTokens = Math.max(256, Math.min(8192, Number(config.max_output_tokens || 2048)));
+  const providerRate = await getAiProviderRate("gemini", model);
+  const maxOutputTokens = Math.max(1, Math.min(8192, Number(providerRate.max_output_tokens || 2048)));
   const estimatedInputTokens = Math.ceil((prompt.length + systemPrompt.length) / 4);
   const rates = {
-    input_cost_per_1m_usd: config.input_cost_per_1m_usd,
-    output_cost_per_1m_usd: config.output_cost_per_1m_usd
+    input_cost_per_1m_usd: providerRate.input_cost_per_1m_usd,
+    output_cost_per_1m_usd: providerRate.output_cost_per_1m_usd
   };
   const estimateUsd = estimateAiCostUsd(estimatedInputTokens, maxOutputTokens, rates);
   const attempt = Math.max(1, Number(run.attempts || 1));
@@ -120,7 +121,7 @@ exports.handler = async () => {
     } catch (error) {
       const attempts = Number(claim.run.attempts || 1);
       const maxAttempts = Number(claim.run.max_attempts || 1);
-      const quotaBlocked = ["limit_exceeded", "subscription_inactive"].includes(error.code);
+      const quotaBlocked = ["limit_exceeded", "subscription_inactive", "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE", "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED"].includes(error.code);
       const retry = !quotaBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, {
         status: retry ? "queued" : "failed",
