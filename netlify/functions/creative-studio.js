@@ -146,23 +146,24 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   idempotencyKey=planId+":scene:"+sceneNo+":retry:"+existing.length;
  }
  await reserveUsage(workspaceId,"monthly_videos",1,idempotencyKey);
- const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
- const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
-  client_id:clientId,asset_type:"other",title,status:"generating",
-  prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),
-  provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,render_status:"queued"}
- })});
- const asset=assetRows?.[0];if(!asset)throw new Error("Could not create the scene asset record.");
- const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
-  client_id:clientId,asset_id:asset.id,parent_asset_id:planId,scene_number:sceneNo,
-  operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
-  idempotency_key:idempotencyKey,
-  request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
-  created_by:userId
- })});
- const job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
- await dbPatch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:"submitting"}});
+ let asset=null,job=null,providerJobId=null,providerStatus="submission_unknown";
  try{
+  const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
+  const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
+   client_id:clientId,asset_type:"other",title,status:"generating",
+   prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),
+   provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,render_status:"queued"}
+  })});
+  asset=assetRows?.[0];if(!asset)throw new Error("Could not create the scene asset record.");
+  const jobs=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
+   client_id:clientId,asset_id:asset.id,parent_asset_id:planId,scene_number:sceneNo,
+   operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
+   idempotency_key:idempotencyKey,
+   request:{parent_asset_id:planId,scene_number:sceneNo,prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000),duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9",resolution:"720p",generate_audio:true},
+   created_by:userId
+  })});
+  job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
+  await dbPatch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:"submitting"}});
   const result=await elevenlabs("",{method:"POST",body:{
    model_id:VIDEO_MODEL,
    prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000)+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
@@ -171,17 +172,23 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
    resolution:"720p",
    generate_audio:true
   }});
-  await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
-  await dbPatch("brand_assets",asset.id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending"}});
-  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:result.id,model:VIDEO_MODEL});
-  return {asset:{...asset,status:"generating",provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending"}},job_id:job.id,provider_status:result.status||"pending",message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
+  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID; reconcile before retrying."),{status:502,providerRequestStarted:true});
+  providerJobId=result.id;
+  providerStatus=result.status||"pending";
+  await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_job_id:providerJobId,provider_status:providerStatus});
+  await dbPatch("brand_assets",asset.id,{provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}});
+  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:providerJobId,model:VIDEO_MODEL});
+  return {asset:{...asset,status:"generating",provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}},job_id:job.id,provider_status:providerStatus,message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
  }catch(error){
-  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
-  await dbPatch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
-  await dbPatch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",error:clean(error.message,500)}});
-  throw Object.assign(new Error(uncertain?"The provider submission outcome is unknown. Do not submit this scene again; contact support to reconcile it.":error.message),{status:uncertain?502:(error.status||502)});
+  const uncertain=Boolean(providerJobId)||(error.providerRequestStarted===true&&(!error.status||error.status>=500));
+  if(!uncertain){
+   try{await releaseUsage(workspaceId,"monthly_videos",idempotencyKey);}
+   catch(releaseError){console.error("Could not release rejected video quota reservation:",releaseError.message);}
+  }
+  if(job)await dbPatch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",...(providerJobId?{provider_job_id:providerJobId}:{}),provider_status:providerJobId?providerStatus:(uncertain?"submission_unknown":"rejected"),error_message:clean(error.message,500)});
+  if(asset)await dbPatch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job?.id||null,render_status:uncertain?(providerJobId?providerStatus:"submission_unknown"):"failed",error:clean(error.message,500)}});
+  throw Object.assign(new Error(uncertain?"The provider submission outcome is unknown or the provider job needs reconciliation. Do not submit this scene again; contact support to reconcile it.":error.message),{status:uncertain?502:(error.status||502)});
  }
-}
 async function refreshVideoScene(clientId,userId,workspaceId,body){
  const jobId=clean(body.job_id,80);if(!jobId)throw Object.assign(new Error("job_id is required."),{status:400});
  const rows=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(jobId)+"&client_id=eq."+encodeURIComponent(clientId)+"&operation=eq.video_scene_generation&select=id,asset_id,provider_job_id,provider_status,status,last_polled_at,request,model,idempotency_key&limit=1");
@@ -472,8 +479,16 @@ exports.handler=async event=>{
    const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
    const aspectRatio=body.aspect_ratio===undefined||body.aspect_ratio===""?"1:1":clean(body.aspect_ratio,16);
    if(!IMAGE_ASPECT_RATIOS.has(aspectRatio))return json(400,{error:"Unsupported aspect ratio. Use 1:1, 4:5, 9:16, or 16:9."});
-   await reserveUsage(client.workspace_id,"monthly_images",1,"image:"+crypto.randomUUID());
-   const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
+   const imageUsageKey="image:"+crypto.randomUUID();
+   await reserveUsage(client.workspace_id,"monthly_images",1,imageUsageKey);
+   let result;
+   try{
+    result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
+   }catch(error){
+    try{await releaseUsage(client.workspace_id,"monthly_images",imageUsageKey);}
+    catch(releaseError){console.error("Could not release failed image quota reservation:",releaseError.message);}
+    throw error;
+   }
    return json(201,result);
   }
   if(action==="create_video_plan"){
