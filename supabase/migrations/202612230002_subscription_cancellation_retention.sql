@@ -139,7 +139,7 @@ begin
 
   insert into public.workspace_billing_notifications(workspace_id,notification_type,period_end,payload)
   select workspace_id,'subscription_cancelled',current_period_end,
-    jsonb_build_object('plan_id',plan_id,'reason','grace_period_expired')
+    jsonb_build_object('plan_id',plan_id,'reason',case when cancel_at_period_end then 'cancelled_at_period_end' else 'grace_period_expired' end)
   from public.workspace_subscriptions
   where status='cancelled' and updated_at>=now()-interval '1 hour'
     and ((grace_period_end is not null and grace_period_end<=now())
