@@ -2,6 +2,7 @@ name: AIVANTA product quality
 on:
   pull_request:
     paths:
+      - "netlify/functions/_shared/aivanta.js"
       - "marketing-studio.js"
       - "brand-strategy.html"
       - "brand-os.html"
