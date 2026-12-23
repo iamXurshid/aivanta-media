@@ -25,7 +25,8 @@ function checkRuntimeSupabaseSafe() {
 async function rest(path, options = {}) {
   assertRuntimeSupabase();
   if (!envReady()) throw new Error("Server database configuration is missing.");
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+  const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
+  const response = await fetch(`${baseUrl}/rest/v1/${path}`, {
     ...options,
     headers: {
       apikey: SERVICE_KEY,
