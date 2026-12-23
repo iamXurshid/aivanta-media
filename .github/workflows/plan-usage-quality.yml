@@ -11,6 +11,8 @@ on:
       - "netlify/functions/plan-usage-summary.js"
       - "netlify/functions/payment-checkout.js"
       - "scripts/test-subscription-lifecycle.js"
+      - "docs/multi-provider-payments.md"
+      - "docs/payment-staging-runbook.md"
       - "site-menu.js"
       - "site-menu.css"
       - "scripts/test-global-plan-usage-menu.js"
