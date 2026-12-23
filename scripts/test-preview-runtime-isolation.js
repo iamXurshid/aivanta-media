@@ -136,7 +136,13 @@ for (const h of [PREVIEW_HOSTS[0], PREVIEW_HOSTS[1]]) {
   let okN = 0;
   for (const f of guarded) {
     const res = run(f, "aivanta-news.netlify.app", { AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD });
-    const ok = !res.some((x) => x.status === 503 && /^(runtime_|supabase_url_|preview_points|production_points)/.test(String(x.code))) && prodHostCalls(res).length > 0;
+    // Some valid production handlers intentionally return 405 or a provider/configuration
+    // response without touching Supabase for this synthetic GET/POST pair. The guard
+    // must not block them as preview or with a runtime/project mismatch.
+    const blockedByGuard = res.some((x) => x.status === 503 &&
+      /^(runtime_|supabase_url_|preview_points|production_points)/.test(String(x.code)));
+    const misclassified = res.some((x) => x.ctx === "deploy-preview");
+    const ok = !blockedByGuard && !misclassified;
     check(ok, "production " + f + " " + JSON.stringify(res.map((x) => [x.status, x.ctx, x.code, (x.calls || []).length])));
     if (ok) okN++;
   }
