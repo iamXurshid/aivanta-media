@@ -15,8 +15,6 @@ on:
       - "subscription.html"
       - "subscription.js"
       - "scripts/test-subscription-lifecycle.js"
-      - "netlify/functions/payment-checkout.js"
-      - "scripts/test-subscription-lifecycle.js"
       - "docs/multi-provider-payments.md"
       - "docs/payment-staging-runbook.md"
       - "site-menu.js"
@@ -50,15 +48,12 @@ jobs:
           node --check netlify/functions/subscription-management.js
           node --check netlify/functions/subscription-lifecycle-scheduled.js
           node --check subscription.js
-          node --check netlify/functions/payment-checkout.js
           node --check site-menu.js
           node --check scripts/payment-env-preflight.js
       - name: Run pricing and quota unit tests
         run: node scripts/test-billing-calculations.js
       - name: Run plan usage enforcement checks
         run: node scripts/test-plan-usage-enforcement.js
-      - name: Run subscription lifecycle checks
-        run: node scripts/test-subscription-lifecycle.js
       - name: Run subscription lifecycle checks
         run: node scripts/test-subscription-lifecycle.js
       - name: Run payment environment preflight checks
