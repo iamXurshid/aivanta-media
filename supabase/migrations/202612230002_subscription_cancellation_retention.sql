@@ -141,8 +141,9 @@ begin
   select workspace_id,'subscription_cancelled',current_period_end,
     jsonb_build_object('plan_id',plan_id,'reason','grace_period_expired')
   from public.workspace_subscriptions
-  where status='cancelled' and grace_period_end is not null
-    and grace_period_end<=now() and updated_at>=now()-interval '1 hour'
+  where status='cancelled' and updated_at>=now()-interval '1 hour'
+    and ((grace_period_end is not null and grace_period_end<=now())
+      or (cancel_at_period_end=true and current_period_end<=now()))
   on conflict(workspace_id,notification_type,period_end) do nothing;
 
   return jsonb_build_object('ok',true,'renewal_reminders',reminders,
