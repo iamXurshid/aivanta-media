@@ -37,7 +37,9 @@ exports.handler = async event => {
       const sub = rows[0];
       const effectiveStatus = sub.status === "active" && Date.parse(sub.current_period_end) <= Date.now()
         ? (sub.cancel_at_period_end ? "cancelled" : "past_due") : sub.status;
-      return json(200, { subscription: { ...sub, status: effectiveStatus }, notifications: notifications || [] });
+      const graceEnd = sub.grace_period_end || (effectiveStatus === "past_due"
+        ? new Date(Date.parse(sub.current_period_end) + 3 * 24 * 60 * 60 * 1000).toISOString() : null);
+      return json(200, { subscription: { ...sub, status: effectiveStatus, grace_period_end: graceEnd }, notifications: notifications || [] });
     }
 
     const action = String(body.action || "");
