@@ -12,6 +12,7 @@ on:
       - "index.html"
       - "i18n.js"
       - "site-menu.css"
+      - "site-menu.js"
       - "scripts/test-product-quality.js"
       - ".github/workflows/product-quality.yml"
   workflow_dispatch:
