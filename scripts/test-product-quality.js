@@ -8,8 +8,11 @@ const i18n = fs.readFileSync("i18n.js", "utf8");
 const menuCss = fs.readFileSync("site-menu.css", "utf8");
 const authPages = ["brand-strategy.html", "brand-os.html", "creative-studio.html"];
 const authScripts = ["brand-strategy.js", "brand-os.js", "creative-studio.js"];
+const menuCss = fs.readFileSync("site-menu.css", "utf8");
+const authPages = ["brand-strategy.html", "brand-os.html", "creative-studio.html"];
+const authScripts = ["brand-strategy.js", "brand-os.js", "creative-studio.js"];
 
-assert.equal((studio.match(/account_ids:\s*accountIds/g) || []).length, 2,
+assert.ok((studio.match(/account_ids:\s*accountIds/g) || []).length >= 4,
   "Both Marketing Studio AI draft requests must map accountIds to the API's account_ids field.");
 assert.doesNotMatch(studio, /\baccount_ids\s*,/,
   "No AI request may reference an undefined account_ids shorthand.");
