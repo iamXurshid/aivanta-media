@@ -216,7 +216,8 @@ begin
   select coalesce(sum(units),0)::integer into used
     from public.workspace_usage_events
    where workspace_id=p_workspace_id and metric=p_metric
-     and created_at>=sub.current_period_start and created_at<sub.current_period_end;
+     and created_at>=sub.current_period_start
+     and created_at<case when sub.status='past_due' then sub.grace_period_end else sub.current_period_end end;
   if used+p_units>quota then
     return jsonb_build_object('ok',false,'reason','limit_exceeded','metric',p_metric,
       'used',used,'requested',p_units,'limit',quota,'remaining',greatest(0,quota-used));
