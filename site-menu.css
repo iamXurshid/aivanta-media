@@ -12,8 +12,9 @@
 .avm-toggle[aria-expanded="true"] .avm-icon span:nth-child(3){top:6px;width:100%;transform:rotate(-45deg)}
 .avm-toggle-label{letter-spacing:.2px}
 
-/* Header actions that moved into the menu are hidden, but kept in the DOM for page scripts. */
-@media(max-width:760px){.avm-hidden-nav{display:none!important}}
+/* The drawer replaces page-level nav/actions at every viewport. Keeping both visible
+   alongside the injected menu causes duplicate links and tablet header collisions. */
+.avm-hidden-nav{display:none!important}
 header.avm-header,header.wrap.avm-header{display:flex!important;align-items:center;justify-content:space-between;gap:12px}
 header.avm-header .brand{margin-right:auto}
 
