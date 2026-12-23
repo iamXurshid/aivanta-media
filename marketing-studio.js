@@ -267,7 +267,7 @@
       const accountIds = [...document.querySelectorAll('input[name="account"]:checked')].map(input => input.value);
       const data = await call("marketing-content", "POST", {
         client_id: client.id, campaign_id: $("campaign").value || null,
-        content_type: $("content-type").value, account_ids, calendar_day: $("calendar-day").value || null,
+        content_type: $("content-type").value, account_ids: accountIds, calendar_day: $("calendar-day").value || null,
         brief: $("content").value.trim()
       });
       const draft = data.draft || {};
@@ -416,7 +416,7 @@
         client_id: client.id,
         campaign_id: $("campaign").value || null,
         content_type: $("content-type").value || "post",
-        account_ids,
+        account_ids: accountIds,
         brief
       });
       const draft = data.draft || {};
