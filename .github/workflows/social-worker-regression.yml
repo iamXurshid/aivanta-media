@@ -1,0 +1,32 @@
+name: AIVANTA Social Worker Regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "netlify/functions/marketing-publish-worker.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/_shared/oauth-token-refresh.js"
+      - "scripts/test-social-publishing-gaps.js"
+      - "scripts/test-social-ai-crud.js"
+      - ".github/workflows/social-worker-regression.yml"
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check affected social functions
+        run: |
+          node --check netlify/functions/marketing-publish-worker.js
+          node --check netlify/functions/social-ai-crud.js
+          node --check netlify/functions/social-account-manager.js
+          node --check netlify/functions/_shared/oauth-token-refresh.js
+      - name: Run social publishing behavior regressions
+        run: node scripts/test-social-publishing-gaps.js
+      - name: Run social AI CRUD and tenant isolation regressions
+        run: node scripts/test-social-ai-crud.js
