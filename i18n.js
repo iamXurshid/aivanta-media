@@ -950,6 +950,7 @@
     ["identika","identifikatsiya","айдентика"],
     ["identity","identifikatsiya","идентичность"],
     ["8 social platforms supported","8 ta ijtimoiy tarmoq qo‘llab-quvvatlanadi","Поддерживается 8 социальных платформ"]
+  ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
   const IGNORE = [
