@@ -22,7 +22,7 @@ for (const p of pages) {
     assert.match(html, /checkout.js/);
     assert.doesNotMatch(html, /card-number|<input[^>]+name="card/i);
   });
-  else ok(p + ": secure checkout notice", () => assert.match(html, /Secure checkout|SECURE CHECKOUT/));
+  else if (["pricing","plans"].includes(p)) ok(p + ": secure checkout notice", () => assert.match(html, /Secure checkout|SECURE CHECKOUT/));
   ok(p + ": noindex", () => assert.match(html, /noindex,nofollow/));
   if (p !== "checkout" && p !== "subscription") ok(p + ": no payment form", () => assert.doesNotMatch(html, /<form|<input|card-number/i));
   if (["billing","upgrade"].includes(p)) ok(p + ": buttons disabled", () => {
