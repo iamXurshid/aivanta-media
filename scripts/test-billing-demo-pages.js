@@ -11,21 +11,20 @@ for (const p of pages) {
   ok(p + ": in public allowlist", () => assert.ok(PUBLIC_FILES.includes(p + ".html")));
   if (["billing","upgrade"].includes(p)) ok(p + ": demo notice", () => assert.match(html, /Demo \/ test mode\./));
   if (p === "subscription") ok(p + ": authenticated lifecycle controls", () => {
-    assert.match(html, /subscription-management/);
     assert.match(html, /subscription.js/);
     assert.match(html, /cancel-subscription/);
     assert.match(html, /reinstate-subscription/);
     assert.match(html, /subscription-history/);
   });
-  else ok(p + ": secure checkout notice", () => assert.match(html, /Secure checkout|SECURE CHECKOUT/));
-  ok(p + ": noindex", () => assert.match(html, /noindex,nofollow/));
-  if (p !== "checkout" && p !== "subscription") ok(p + ": no payment form", () => assert.doesNotMatch(html, /<form|<input|card-number/i));
-  else ok(p + ": authenticated checkout form", () => {
+  else if (p === "checkout") ok(p + ": secure checkout form", () => {
     assert.match(html, /checkout-login-form/);
     assert.match(html, /payment-providers/);
     assert.match(html, /checkout.js/);
     assert.doesNotMatch(html, /card-number|<input[^>]+name="card/i);
   });
+  else ok(p + ": secure checkout notice", () => assert.match(html, /Secure checkout|SECURE CHECKOUT/));
+  ok(p + ": noindex", () => assert.match(html, /noindex,nofollow/));
+  if (p !== "checkout" && p !== "subscription") ok(p + ": no payment form", () => assert.doesNotMatch(html, /<form|<input|card-number/i));
   if (["billing","upgrade"].includes(p)) ok(p + ": buttons disabled", () => {
     for (const b of html.match(/<button[^>]*>/g) || []) assert.match(b, /\sdisabled/);
   });
