@@ -216,7 +216,7 @@ async function refreshSocialAccountToken(account) {
   // A concurrent refresh or reconnect won the compare-and-swap. Use the latest
   // connected credentials instead of returning or persisting this stale response.
   const latest = await readLatestConnectedCredentials(account);
-  if (!latest) {
+  if (!latest || isTokenExpired(latest.token_expires_at)) {
     throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
   }
   return { ...latest, refreshed: true };
