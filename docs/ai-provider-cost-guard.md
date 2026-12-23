@@ -52,7 +52,7 @@ Official references:
 - Gemini Developer API pricing: https://ai.google.dev/gemini-api/docs/pricing
 - Gemini 3.1 Flash Image token counts by resolution: https://docs.cloud.google.com/gemini/platform/models/gemini/3-1-flash-image
 
-ElevenLabs video generation is not yet covered by the token-based ledger. Its cost varies by model, resolution, duration and account credit conversion, and the provider shows the charge before submission. Do not enter an invented per-token rate or claim the video-generation path is cost-guarded. It needs a separate provider-credit/USD pricing and reservation model before integration.
+ElevenLabs Image & Video generation is protected by a separate exact-tuple credit-to-USD reservation guard described below. It is not priced as Gemini tokens. Every enabled model/resolution/duration/audio tuple must be configured from the actual workspace billing basis; a missing tuple blocks paid dispatch.
 
 ## Reconciliation
 
@@ -75,11 +75,15 @@ Do not manually release an uncertain event based only on a timeout or missing re
 
 ## Current scope and release gates
 
-- This phase meters the scheduled Gemini `agent-worker` only.
-- Creative Studio image/video/story, marketing AI, newsroom, and other direct provider calls still need the same reserve/settle/reconcile integration.
-- There is no workspace budget/rate administration UI yet.
-- Automated concurrent-reservation and migration tests against an isolated Supabase database are still required.
-- This change does not enable live payments and does not alter production data.
+The current implementation covers:
+- Scheduled Gemini `agent-worker` calls.
+- Creative Studio Gemini image generation and video-storyboard planning.
+- ElevenLabs Image & Video scene generation from both direct Creative Studio submissions and the scheduled video batch worker.
+- ElevenLabs TTS voiceover generation in the final MP4 worker.
+- GitHub Actions runner minutes used by FFmpeg final rendering, with a separate cost reference for every retry.
+- Admin-only workspace budget, Gemini model-rate, ElevenLabs video/TTS-rate and render-rate configuration, plus reconciliation of uncertain provider charges.
+
+The guard does **not** invent default prices, configure workspace budgets automatically, or guarantee a final provider invoice amount where the provider response omits it. Ambiguous charges remain reserved until verified reconciliation. The code and CI tests do not activate provider billing, apply production migrations, or deploy the site.
 
 
 ## ElevenLabs video credit-to-USD guard
@@ -144,3 +148,32 @@ FFmpeg is local open-source processing, not a paid ElevenLabs generation. The fi
 ### Migration and rollout
 
 Apply 202612220010_video_render_cost_rates.sql after the workspace cost guard and ElevenLabs video rate migrations, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
+
+
+## Required migration order
+
+Apply these migrations in timestamp order in an approved isolated staging environment first:
+
+1. `202612220008_workspace_ai_cost_guard.sql` — workspace monthly USD budgets, provider model rates, reservation/settlement ledger and RPCs.
+2. `202612220009_elevenlabs_video_cost_rates.sql` — exact ElevenLabs Image & Video rate tuples and verified-failure release RPC.
+3. `202612220010_video_render_cost_rates.sql` — ElevenLabs TTS and GitHub Actions render rate catalogs and lookup RPCs.
+
+Do not apply only migration 010. Review and apply the complete dependency chain on the selected branch, together with any earlier unapplied migrations in timestamp order.
+
+## Final staging acceptance checklist
+
+- [ ] Apply migrations 008–010 to the isolated staging database; confirm all RPCs and constraints exist.
+- [ ] Configure a monthly workspace USD budget and exact Gemini model rates from the account's actual billing tier.
+- [ ] Configure every enabled ElevenLabs video tuple (model, resolution, duration, audio flag) from the workspace's displayed credit charge and effective credit-to-USD conversion.
+- [ ] Configure TTS (model, output format) USD/1,000 characters from the actual account billing basis.
+- [ ] Configure the exact GitHub Actions runner label and render mode; enter measured runner minutes per output minute. Use zero only after confirming included minutes.
+- [ ] Test a successful Gemini request and verify settlement against provider-reported usage.
+- [ ] Test duplicate idempotency keys, concurrent reservations at the workspace budget boundary, exhausted budget, and missing/disabled rates.
+- [ ] Test provider 4xx rejection releases only the pre-dispatch reservation; timeout, network failure, 5xx and missing usage metadata remain uncertain.
+- [ ] Test direct and batch ElevenLabs video submissions; accepted/ambiguous jobs remain uncertain, and only a provider-confirmed terminal failure releases the reservation.
+- [ ] Test TTS partial multi-chunk failure and verify the paid/ambiguous portion remains reserved.
+- [ ] Test FFmpeg render failure and retry; each attempt has its own cost reference and runner-minute estimate.
+- [ ] Reconcile only with provider-verified actual USD/token usage; confirm active reservations cannot be reconciled early.
+- [ ] Verify admin-only access, audit events, and `Cache-Control: no-store` on sensitive responses.
+
+Production release remains a separate approval: staging acceptance, provider account verification, real rates, budgets, callbacks/secrets, migration review and rollback plan must all be confirmed before production changes.
