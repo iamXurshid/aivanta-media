@@ -14,9 +14,9 @@ assert.ok(sharedAivanta.includes('const baseUrl = SUPABASE_URL.replace(/\\/+$/, 
   "Supabase REST requests must normalize a trailing slash in SUPABASE_URL.");
 assert.ok(sharedAivanta.includes('fetch(`${baseUrl}/rest/v1/${path}`'),
   "Supabase REST requests must use the normalized base URL.");
-assert.ok(netlifyConfig.includes('[functions."payment-reconciliation-scheduled"]\\n  schedule = "*/15 * * * *"'),
+assert.ok(netlifyConfig.includes('[functions."payment-reconciliation-scheduled"]\n  schedule = "*/15 * * * *"'),
   "Payment reconciliation must be registered as a scheduled Netlify Function.");
-assert.ok(netlifyConfig.includes('[functions."subscription-lifecycle-scheduled"]\\n  schedule = "0 * * * *"'),
+assert.ok(netlifyConfig.includes('[functions."subscription-lifecycle-scheduled"]\n  schedule = "0 * * * *"'),
   "Subscription lifecycle must be registered as an hourly Netlify Function.");
 
 assert.ok(studio.split("account_ids: accountIds").length - 1 >= 4,
