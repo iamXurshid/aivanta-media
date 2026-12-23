@@ -1,0 +1,28 @@
+name: AIVANTA product quality
+on:
+  pull_request:
+    paths:
+      - "marketing-studio.js"
+      - "index.html"
+      - "i18n.js"
+      - "scripts/test-product-quality.js"
+      - ".github/workflows/product-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  product-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check browser script syntax
+        run: |
+          node --check marketing-studio.js
+          node --check i18n.js
+      - name: Run product quality regression checks
+        run: node scripts/test-product-quality.js
