@@ -60,6 +60,9 @@ async function runWorker({ job = {}, account = {}, provider }) {
     if (url.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) return reply([{ id: "post-1", status: "approved", approval_status: "not_required" }]);
     if (url.includes("/rest/v1/social_accounts?") && method === "GET") return reply([accountRow]);
     if (url.includes("/rest/v1/marketing_publications?post_id=eq.post-1&status=not.eq.published")) return reply([]);
+    if (url.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) {
+      return reply({ code: "PGRST202", message: "Could not find the function public.aivanta_claim_account_refresh in the schema cache" }, 404);
+    }
     if (url.includes("/rest/v1/")) return reply([]);
     const handled = await provider(url, method, options);
     if (handled) return handled;
@@ -363,12 +366,13 @@ async function metaRefreshTests() {
     const patches = [];
     global.fetch = async (input, options = {}) => {
       const url = String(input);
+      if (url.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return reply({ code: "PGRST202", message: "refresh lease RPC is not installed" }, 404);
       if (url.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return reply([{ id: "ig-1", client_id: "c", access_token_ciphertext: encrypt({ access_token: "ig", login_type: "instagram_login" }), token_expires_at: new Date(Date.now() + 3 * 86400000).toISOString() }]);
       if (url.includes("/rest/v1/social_accounts?") && options.method === "PATCH") { patches.push(JSON.parse(options.body)); return reply([]); }
       if (url.startsWith("https://graph.instagram.com/refresh_access_token")) return reply(s.body, s.status);
       throw new Error("Unexpected " + url);
     };
-    await meta.handler();
+    await meta.runWorker();
     if (s.expect === "temporary") {
       assert.equal(patches[0].status, undefined, s.name);
       assert.equal(patches[0].last_error_code, "META_TOKEN_REFRESH_TEMPORARY_FAILURE", s.name);
@@ -389,6 +393,7 @@ async function metaRefreshTests() {
       const row = { id: "a", client_id: "c", platform, status: "connected", auth_method: "oauth", access_token_ciphertext: encrypt({ access_token: "t", login_type: "instagram_login" }), refresh_token_ciphertext: null, token_expires_at: new Date(Date.now() - 60000).toISOString(), refresh_expires_at: null };
       global.fetch = async (input, options = {}) => {
         const url = String(input);
+        if (url.includes("/rest/v1/rpc/aivanta_claim_account_refresh")) return reply({ code: "PGRST202", message: "refresh lease RPC is not installed" }, 404);
         if (url.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return reply([row]);
         if (url.includes("/rest/v1/social_accounts?")) { patches.push(JSON.parse(options.body)); return reply([]); }
         if (url.startsWith("https://" + host + "/refresh_access_token")) { assert.ok(url.includes(grant)); return reply(s.body, s.status); }

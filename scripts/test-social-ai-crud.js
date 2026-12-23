@@ -192,6 +192,14 @@ global.fetch = async (input, options = {}) => {
     }
   }
 
+  // This test does not install the optional cross-instance lease migration.
+  // Model PostgREST's missing-function response so refresh exercises the documented
+  // updated_at compare-and-swap fallback instead of an empty successful RPC result.
+  if (url.includes("/rest/v1/rpc/aivanta_claim_account_refresh") ||
+      url.includes("/rest/v1/rpc/aivanta_release_account_refresh")) {
+    return new Response(JSON.stringify({ code: "PGRST202", message: "refresh lease RPC is not installed" }), { status: 404 });
+  }
+
   // Supabase REST: audit logs
   if (url.includes("/rest/v1/audit_events") || url.includes("/rest/v1/audit_logs")) {
     return new Response(JSON.stringify([{ id: "audit-1" }]), { status: 201 });
