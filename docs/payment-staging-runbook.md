@@ -18,6 +18,7 @@ Apply only to the staging Supabase project, in this order:
 8. `202612220015_payment_reconciliation_incidents.sql`
 9. `202612220016_payment_statement_imports.sql`
 10. `202612220017_click_cancel_transaction_safety.sql`
+11. `202612230001_subscription_expiry_and_renewal.sql`
 
 Do not skip migrations or apply them out of order. Verify the migration history table after each batch. Never test these migrations against production first.
 
@@ -62,6 +63,7 @@ node scripts/test-payment-statement-import.js
 node scripts/test-multi-provider-payments.js
 node scripts/test-payme-statement.js
 node scripts/test-payment-callback-safety.js
+node scripts/test-subscription-lifecycle.js
 node scripts/test-billing-demo-pages.js
 ```
 
