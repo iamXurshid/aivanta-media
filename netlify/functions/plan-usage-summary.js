@@ -38,9 +38,12 @@ exports.handler = async event => {
       }
       used.brands = (brands || []).length;
       const limits = plan?.limits || { monthly_videos: null, monthly_images: null, monthly_stories: null, brands: null };
+      const effectiveStatus = subscription.status === "active" &&
+        Date.parse(subscription.current_period_end) <= Date.now()
+        ? "expired" : subscription.status;
       return {
         id, name: workspace.name || "Workspace", role: membership.role,
-        plan_id: subscription.plan_id, status: subscription.status,
+        plan_id: subscription.plan_id, status: effectiveStatus,
         current_period_start: subscription.current_period_start,
         current_period_end: subscription.current_period_end,
         unlimited: subscription.plan_id === "internal" && subscription.status === "grandfathered",
