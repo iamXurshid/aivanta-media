@@ -908,8 +908,6 @@
     ["CANCEL","BEKOR QILISH","ОТМЕНА"],
     ["Not needed","Kerak emas","Не требуется"],
     ["There is nothing to cancel because nothing is billed.","Hech narsa uchun to‘lov olinmayotgani sababli bekor qiladigan obuna yo‘q.","Отменять нечего, поскольку оплата не взимается."],
-  ];
-
     ["All connected.","Barchasi ulangan.","Все подключено."],
     ["Plans","Tariflar","Тарифы"],
     ["Reset password","Parolni tiklash","Сбросить пароль"],
