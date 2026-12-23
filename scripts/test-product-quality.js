@@ -3,10 +3,16 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const studio = fs.readFileSync("marketing-studio.js", "utf8");
+const sharedAivanta = fs.readFileSync("netlify/functions/_shared/aivanta.js", "utf8");
 const home = fs.readFileSync("index.html", "utf8");
 const i18n = fs.readFileSync("i18n.js", "utf8");
 const menuCss = fs.readFileSync("site-menu.css", "utf8");
 const menuJs = fs.readFileSync("site-menu.js", "utf8");
+
+assert.ok(sharedAivanta.includes('const baseUrl = SUPABASE_URL.replace(/\\/+$/, "");'),
+  "Supabase REST requests must normalize a trailing slash in SUPABASE_URL.");
+assert.ok(sharedAivanta.includes('fetch(`${baseUrl}/rest/v1/${path}`'),
+  "Supabase REST requests must use the normalized base URL.");
 
 assert.ok(studio.split("account_ids: accountIds").length - 1 >= 4,
   "Every AI draft and publishing request must map the defined accountIds array.");
