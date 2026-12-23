@@ -109,6 +109,9 @@ Stripe availability caveat:
 - An expired previously-paid subscription can renew at the monthly plan price without paying the one-time activation fee again.
 - An active subscriber can select a different plan when creating the next-period invoice. The current plan remains active through its already-paid period; the selected plan takes effect only after its provider payment is verified.
 - Plan changes are next-period changes only. Proration, immediate upgrades, saved-card auto-renewal and automatic charges are not supported.
+- Workspace owners/admins can schedule cancellation at the paid-period end and reverse it before that date. Access remains active until the paid end.
+- Unpaid renewals enter a three-day grace period (`past_due`); after the grace period, paid access is suspended. Verified renewal payment restores active status and clears pending cancellation/dunning fields.
+- An hourly lifecycle worker writes deduplicated in-app renewal reminders seven, three and one day before period end, plus past-due/cancellation events. Transactional email delivery is not enabled by this release.
 - Refund/reversal automation and Stripe customer portal are not included.
 - Payme cancellation after Perform is returned for manual refund/reconciliation rather than silently revoking an already delivered subscription.
 - Stripe remains unavailable for an Uzbekistan-registered merchant unless the business has a legitimate Stripe-supported-country entity/account.
