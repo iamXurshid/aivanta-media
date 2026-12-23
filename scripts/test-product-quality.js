@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const studio = fs.readFileSync("marketing-studio.js", "utf8");
 const home = fs.readFileSync("index.html", "utf8");
 const i18n = fs.readFileSync("i18n.js", "utf8");
+const menuCss = fs.readFileSync("site-menu.css", "utf8");
 const authPages = ["brand-strategy.html", "brand-os.html", "creative-studio.html"];
 const authScripts = ["brand-strategy.js", "brand-os.js", "creative-studio.js"];
 
