@@ -6,6 +6,7 @@ const studio = fs.readFileSync("marketing-studio.js", "utf8");
 const home = fs.readFileSync("index.html", "utf8");
 const i18n = fs.readFileSync("i18n.js", "utf8");
 const menuCss = fs.readFileSync("site-menu.css", "utf8");
+const menuJs = fs.readFileSync("site-menu.js", "utf8");
 
 assert.ok(studio.split("account_ids: accountIds").length - 1 >= 4,
   "Every AI draft and publishing request must map the defined accountIds array.");
@@ -15,7 +16,7 @@ assert.ok(studio.includes("async function generateAiDraft("));
 assert.ok(studio.includes("async function generateCopilotDraft("));
 
 assert.ok(home.includes("<li><b>8</b><span>social platforms supported</span></li>"));
-assert.ok(i18n.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, X and Telegram."));
+assert.ok(menuJs.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, X and Telegram."));
 for (const phrase of ["All connected.", "Plans", "Reset password", "Forgot password?", "Token expired", "Connect your channels", "Analyze client ✦", "Generate with AI ✦"]) {
   assert.ok(i18n.includes('[ "' + phrase + '"') || i18n.includes('["' + phrase + '"'),
     "Missing translation dictionary entry: " + phrase);
