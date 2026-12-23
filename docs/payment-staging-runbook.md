@@ -18,6 +18,8 @@ Apply only to the staging Supabase project, in this order:
 8. `202612220015_payment_reconciliation_incidents.sql`
 9. `202612220016_payment_statement_imports.sql`
 10. `202612220017_click_cancel_transaction_safety.sql`
+11. `202612230001_subscription_expiry_and_renewal.sql`
+12. `202612230002_subscription_cancellation_retention.sql`
 
 Do not skip migrations or apply them out of order. Verify the migration history table after each batch. Never test these migrations against production first.
 
@@ -62,6 +64,10 @@ node scripts/test-payment-statement-import.js
 node scripts/test-multi-provider-payments.js
 node scripts/test-payme-statement.js
 node scripts/test-payment-callback-safety.js
+node scripts/test-subscription-lifecycle.js
+node --check netlify/functions/subscription-management.js
+node --check netlify/functions/subscription-lifecycle-scheduled.js
+node --check subscription.js
 node scripts/test-billing-demo-pages.js
 ```
 
@@ -97,10 +103,18 @@ Production is a separate, explicit approval step. Before production:
 6. Production migrations are applied only after explicit approval.
 7. The production deploy is performed only after explicit approval.
 
-## 7. Current product boundaries
+## 7. Subscription lifecycle acceptance
 
-- This release creates one-time monthly invoices; it does not automatically charge saved cards for renewals.
-- Refund automation, proration, automatic plan upgrades/downgrades and cancellation automation are not included.
+- A workspace owner/admin can schedule cancellation at the end of the paid period; members cannot.
+- Cancellation keeps the current paid access active through `current_period_end` and does not refund or shorten the paid period.
+- The owner/admin can reverse a scheduled cancellation before the paid period ends.
+- The hourly lifecycle worker creates deduplicated in-app reminders seven, three and one day before the period end.
+- An unpaid renewal moves the subscription to `past_due` and starts a three-day grace period anchored to the original paid period end.
+- Usage reservations are allowed during grace and rejected once the grace period ends. No free month rollover is allowed.
+- A verified payment extends the paid period, restores `active` status and clears cancellation/grace fields.
+- An expired/cancelled workspace can renew through a new invoice; a previously activated workspace is not charged the activation fee again.
+- Billing history notifications are visible only to workspace owners/admins. Transactional email delivery is not enabled by this release.
+- Automatic card charging, refunds, proration and immediate mid-cycle plan changes are not supported.
 - A paid provider callback is the automated activation path. The admin activation endpoint is a separate manual path and requires an administrator to verify the receipt independently.
 - Reconciliation, statement import and provider status sync are evidence/review tools; they do not silently settle orders or refund customers.
 

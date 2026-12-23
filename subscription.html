@@ -6,8 +6,8 @@
   <script src="/i18n.js" defer></script>
   <meta name="theme-color" content="#09090f">
   <meta name="robots" content="noindex,nofollow">
-  <title>Subscription (Demo) — AIVANTA</title>
-  <meta name="description" content="AIVANTA subscription demo page. Demo/test mode only; no payments are accepted.">
+  <title>Subscription — AIVANTA</title>
+  <meta name="description" content="Manage your AIVANTA workspace subscription, cancellation and renewal status.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -23,25 +23,46 @@
   </header>
 
   <main class="wrap legal billing">
-    <p class="eyebrow">AIVANTA · SUBSCRIPTION · DEMO</p>
+    <p class="eyebrow">AIVANTA · WORKSPACE BILLING</p>
     <h1>Subscription</h1>
-    <div class="demo-banner" role="note"><b>Demo / test mode.</b> This page is a preview. AIVANTA does not accept real payments, no plan can be purchased, and any prices shown are proposals, not live production offerings.</div>
-    <p class="lead">No paid subscriptions exist. Every workspace currently uses AIVANTA without a plan or charge.</p>
-
-    <nav class="billing-tabs" aria-label="Billing demo pages"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a><a href="/billing.html">Billing</a><a href="/upgrade.html">Upgrade</a><a href="/checkout.html">Checkout</a><a href="/subscription.html" aria-current="page">Subscription</a></nav>
-
-    
-    <h2>Subscription status</h2>
-    <div class="bill-grid">
-      <div class="bill-card"><small>STATUS</small><b>Not subscribed</b><p>Paid subscriptions are not offered yet.</p></div>
-      <div class="bill-card"><small>RENEWAL</small><b>—</b><p>There is no renewal date and no automatic charge.</p></div>
-      <div class="bill-card"><small>CANCEL</small><b>Not needed</b><p>There is nothing to cancel because nothing is billed.</p></div>
-    </div>
-    <p><a href="/plans.html">Compare proposed plans</a></p>
-
+    <p class="lead">Manage your workspace plan, paid period, cancellation and renewal status.</p>
+    <nav class="billing-tabs" aria-label="Billing pages"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a><a href="/billing.html">Billing</a><a href="/upgrade.html">Upgrade</a><a href="/checkout.html">Checkout</a><a href="/subscription.html" aria-current="page">Subscription</a></nav>
+    <p id="subscription-message" class="msg" role="status" aria-live="polite">Checking your secure session…</p>
+    <section id="subscription-login" class="bill-card" hidden>
+      <h2>Sign in to continue</h2>
+      <form id="subscription-login-form" class="checkout-form">
+        <label>Email<input id="subscription-email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="subscription-password" type="password" autocomplete="current-password" required></label>
+        <button class="btn" type="submit">Sign in</button>
+      </form>
+    </section>
+    <section id="subscription-app" hidden>
+      <label>Workspace<select id="subscription-workspace" required></select></label>
+      <div id="subscription-details" hidden>
+        <h2>Current subscription</h2>
+        <div class="bill-grid">
+          <div class="bill-card"><small>PLAN</small><b id="subscription-plan">—</b></div>
+          <div class="bill-card"><small>STATUS</small><b id="subscription-status">—</b></div>
+          <div class="bill-card"><small>PAID PERIOD</small><b id="subscription-period">—</b></div>
+          <div class="bill-card"><small>GRACE PERIOD ENDS</small><b id="subscription-grace">—</b></div>
+        </div>
+        <div class="notice-box" id="subscription-cancel-state">No cancellation is scheduled.</div>
+        <label for="cancellation-reason">Cancellation feedback (optional)</label>
+        <textarea id="cancellation-reason" maxlength="500" rows="3" placeholder="Tell us why you are cancelling (optional)"></textarea>
+        <p><button id="cancel-subscription" class="btn secondary" type="button" hidden>Cancel at period end</button>
+          <button id="reinstate-subscription" class="btn" type="button" hidden>Keep my subscription</button></p>
+        <h2>Billing activity</h2>
+        <div id="subscription-history" class="bill-grid"><p class="hint">Loading billing activity…</p></div>
+        <p class="hint">A cancellation does not remove access immediately. It takes effect at the end of the paid period. If a renewal is not paid, a three-day grace period applies before paid access is suspended. Renewals are manual in this release; no card is charged automatically.</p>
+        <p><a href="/checkout.html">Renew or choose another plan</a></p>
+      </div>
+    </section>
     <p class="legal-nav"><a href="/terms.html">Terms of Service</a> · <a href="/">Back to homepage</a></p>
   </main>
 
   <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><span class="legal-links"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></span></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/supabase-preview-config.js"></script><script src="/supabase-config.js"></script>
+<script src="/subscription.js"></script>
 </body>
 </html>

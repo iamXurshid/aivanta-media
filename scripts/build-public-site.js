@@ -31,7 +31,7 @@ const PUBLIC_FILES = [
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
-  "marketing-studio.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js",
+  "marketing-studio.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
   "supabase-config.js", "three-scene.js",
 ];
 

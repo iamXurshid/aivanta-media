@@ -102,10 +102,16 @@ Stripe availability caveat:
 - This action does not complete payment orders, activate subscriptions, refund charges or cancel invoices. Stripe webhooks remain the only automated activation path.
 - Payme is not included in this admin-initiated pull sync: Payme Business Merchant API `GetStatement` is an inbound Payme-to-merchant method. AIVANTA already implements this method at `/.netlify/functions/payme-payment`, so Payme can request its statement from AIVANTA. The endpoint paginates in 500-row pages, batches linked order lookups, and refuses to silently truncate periods exceeding 10,000 transactions. It does not let AIVANTA pull an arbitrary provider-wide statement from Payme. For manual reconciliation, administrators can still import an exported Payme CSV.
 
-## Current boundaries
+## Subscription lifecycle
 
-- This implementation uses one-time monthly invoices. A renewal can be paid through any enabled provider; it does not yet save cards or automatically charge monthly.
+- Subscription periods do not renew automatically. A workspace owner/admin must create and pay a new monthly invoice.
+- A paid subscription that reaches `current_period_end` without a verified renewal payment loses paid usage access. The usage reservation RPC does not roll the period forward for free.
+- An expired previously-paid subscription can renew at the monthly plan price without paying the one-time activation fee again.
+- An active subscriber can select a different plan when creating the next-period invoice. The current plan remains active through its already-paid period; the selected plan takes effect only after its provider payment is verified.
+- Plan changes are next-period changes only. Proration, immediate upgrades, saved-card auto-renewal and automatic charges are not supported.
+- Workspace owners/admins can schedule cancellation at the paid-period end and reverse it before that date. Access remains active until the paid end.
+- Unpaid renewals enter a three-day grace period (`past_due`); after the grace period, paid access is suspended. Verified renewal payment restores active status and clears pending cancellation/dunning fields.
+- An hourly lifecycle worker writes deduplicated in-app renewal reminders seven, three and one day before period end, plus past-due/cancellation events. Transactional email delivery is not enabled by this release.
 - Refund/reversal automation and Stripe customer portal are not included.
 - Payme cancellation after Perform is returned for manual refund/reconciliation rather than silently revoking an already delivered subscription.
 - Stripe remains unavailable for an Uzbekistan-registered merchant unless the business has a legitimate Stripe-supported-country entity/account.
-- No production migration or deployment is performed by this PR.

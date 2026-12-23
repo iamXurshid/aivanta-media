@@ -137,12 +137,14 @@ exports.handler = async event => {
     const plan=PLANS[planId];
     if(!plan||!available[provider])return json(422,{error:"Selected plan or payment provider is unavailable.",code:"PROVIDER_NOT_CONFIGURED"});
     const subscriptions=await rest("workspace_subscriptions?workspace_id=eq."+encodeURIComponent(workspaceId)+
-      "&select=plan_id,status,current_period_end&limit=1");
+      "&select=plan_id,status,current_period_end,activated_at&limit=1");
     const current=subscriptions?.[0];
     if(!current)return json(404,{error:"Workspace subscription record not found."});
     const now=new Date();
     const active=current.status==="active"&&new Date(current.current_period_end)>now;
-    if(active&&current.plan_id!==planId)return json(409,{error:"Plan changes must be handled as a separate upgrade/downgrade flow.",code:"PLAN_CHANGE_REQUIRES_PREVIEW"});
+    const previouslyActivated=Boolean(current.activated_at)&&current.plan_id!=="internal";
+    // Plan changes are scheduled for the next paid period. No proration or
+    // immediate entitlement change occurs before the provider confirms payment.
     const expiredPending=await rest("aivanta_payment_orders?workspace_id=eq."+encodeURIComponent(workspaceId)+"&status=eq.pending&expires_at=lt."+encodeURIComponent(now.toISOString())+"&select=id,provider&limit=20");
     for(const oldOrder of expiredPending||[]){
       let prepared=false;
@@ -158,7 +160,10 @@ exports.handler = async event => {
     if(pending?.length)return json(409,{error:"A payment order is already pending for this workspace. Finish it or wait for the provider transaction to settle before starting another checkout.",code:"PENDING_PAYMENT_EXISTS",order_code:pending[0].order_code,provider:pending[0].provider,expires_at:pending[0].expires_at});
     const periodStart=active?new Date(current.current_period_end):now;
     const periodEnd=new Date(periodStart);periodEnd.setUTCMonth(periodEnd.getUTCMonth()+1);
-    const totalUsd=Number(plan.monthly_usd)+(active?0:Number(plan.activation_usd));
+    // Charge activation only for a workspace that has never had a paid plan.
+    // Expired subscriptions renew at the monthly price; a different selected
+    // plan takes effect only after its verified payment activates this period.
+    const totalUsd=Number(plan.monthly_usd)+(previouslyActivated?0:Number(plan.activation_usd));
     const currency=provider==="stripe"?"usd":"uzs";
     const amountMinor=provider==="stripe"?moneyMinor(totalUsd):uzsMinor(totalUsd);
     const expiresAt=new Date(now.getTime()+(provider==="stripe"?23*60*60*1000:30*60*1000));
