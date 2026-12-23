@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - "marketing-studio.js"
+      - "brand-strategy.html"
+      - "brand-os.html"
+      - "creative-studio.html"
+      - "brand-strategy.js"
+      - "brand-os.js"
+      - "creative-studio.js"
       - "index.html"
       - "i18n.js"
       - "scripts/test-product-quality.js"
@@ -24,5 +30,8 @@ jobs:
         run: |
           node --check marketing-studio.js
           node --check i18n.js
+          node --check brand-strategy.js
+          node --check brand-os.js
+          node --check creative-studio.js
       - name: Run product quality regression checks
         run: node scripts/test-product-quality.js
