@@ -1,13 +1,13 @@
 const { checkRuntimeSupabase } = require("./_shared/runtime-supabase-guard");
 
-exports.handler = async () => {
+exports.handler = async (event) => {
   const rawUrl = process.env.SUPABASE_URL || "";
   const anonKey = process.env.SUPABASE_ANON_KEY || "";
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
   // Configuration problems are reported as failures (non-2xx), never as success.
   const reply = (statusCode, data) => ({ statusCode, headers, body: JSON.stringify({ ok: statusCode >= 200 && statusCode < 300, ...data }) });
 
-  const guard = checkRuntimeSupabase();
+  const guard = checkRuntimeSupabase(process.env, event);
   if (!guard.ok) {
     return reply(503, { deploy: "blocked", supabase_configured: false, runtime_context: guard.context,
       expected_project_ref: guard.expected_project_ref || null, diagnosis: guard.code, error: guard.code, detail: guard.detail });
