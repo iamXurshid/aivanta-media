@@ -22,6 +22,7 @@ const PUBLIC_FILES = [
   "brand-os.html", "brand-strategy.html", "creative-studio.html", "index.html",
   "marketing-connections.html", "marketing-studio.html", "platform.html",
   "privacy.html", "reset-password.html", "social.html", "terms.html",
+  "tiktokuZEPoBHZX9xlVr39PvapMqKI2dSzR8et.txt",
   // billing and checkout pages
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
@@ -53,7 +54,7 @@ function localRefs(file, src) {
     : /\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi;
   for (const m of src.matchAll(attr)) add(m[1]);
   if (/\.(?:js|css)$/.test(file)) {
-    for (const m of src.matchAll(/["'\`](\/?[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(?:js|css|html|json|svg|png|jpe?g|webp|ico|txt|xml))(?:\?[^"'\`]*)?["'\`]/g)) add(m[1]);
+    for (const m of src.matchAll(/["'`](\/?[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(?:js|css|html|json|svg|png|jpe?g|webp|ico|txt|xml))(?:\?[^"'`]*)?["'`]/g)) add(m[1]);
     for (const m of src.matchAll(/(?<![A-Za-z0-9_$.])url\(\s*["']?([^"')]+)["']?\s*\)/g)) add(m[1]);
   }
   return refs;
