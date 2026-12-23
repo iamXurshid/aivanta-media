@@ -11,6 +11,7 @@ on:
       - "creative-studio.js"
       - "index.html"
       - "i18n.js"
+      - "site-menu.css"
       - "scripts/test-product-quality.js"
       - ".github/workflows/product-quality.yml"
   workflow_dispatch:
