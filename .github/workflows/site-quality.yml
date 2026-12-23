@@ -191,6 +191,8 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node --check netlify/functions/_shared/internal-trigger-auth.js
           node scripts/test-multi-platform-publishing.js
+          node scripts/test-social-publishing-gaps.js
+          node scripts/test-social-ai-crud.js
           node scripts/test-agent-worker-auth.js
           node scripts/test-marketing-publish-worker-auth.js
           node scripts/test-meta-token-refresh-auth.js
