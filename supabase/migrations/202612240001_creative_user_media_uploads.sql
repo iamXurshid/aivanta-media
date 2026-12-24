@@ -17,7 +17,7 @@ with check (
     select 1
     from public.workspace_clients c
     join public.workspace_members wm on wm.workspace_id = c.workspace_id
-    where c.id::text = (storage.foldername(name))[1]
+    where c.id::text = (storage.foldername(storage.objects.name))[1]
       and wm.user_id = (select auth.uid())
       and wm.role in ('owner','admin','editor')
   )
