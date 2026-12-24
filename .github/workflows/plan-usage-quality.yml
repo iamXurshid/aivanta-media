@@ -19,6 +19,7 @@ on:
       - "site-menu.css"
       - "scripts/test-global-plan-usage-menu.js"
       - "scripts/test-ai-request-quota.js"
+      - "scripts/test-ai-cost-settlement-serialization.js"
       - "supabase/migrations/**"
       - "scripts/test-billing-*.js"
       - "scripts/test-plan-usage-enforcement.js"
@@ -57,6 +58,8 @@ jobs:
         run: node scripts/test-plan-usage-enforcement.js
       - name: Run monthly AI request quota checks
         run: node scripts/test-ai-request-quota.js
+      - name: Run AI cost settlement serialization contract checks
+        run: node scripts/test-ai-cost-settlement-serialization.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
       - name: Run billing demo page checks
