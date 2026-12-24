@@ -418,7 +418,7 @@ async function render(article, script, directory, audioPath, assets) {
         const localStart = Math.max(0, caption.start - segmentStart);
         const localEnd = Math.min(duration, caption.end - segmentStart);
         if (localEnd <= localStart) return [];
-        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\\,${localStart.toFixed(2)}\\,${localEnd.toFixed(2)})'`];
+        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\,${localStart.toFixed(2)}\,${localEnd.toFixed(2)})'`];
       }),
       `drawtext=textfile='${hookPath}':font='DejaVu Sans':fontcolor=white:fontsize=70:line_spacing=16:x=(w-text_w)/2:y=h*0.12:box=1:boxcolor=0x071426@0.58:boxborderw=28`,
       `drawtext=textfile='${headlinePath}':font='DejaVu Sans':fontcolor=white:fontsize=34:line_spacing=10:x=70:y=h*0.68:box=1:boxcolor=0x071426@0.72:boxborderw=22`,
