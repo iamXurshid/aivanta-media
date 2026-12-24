@@ -36,9 +36,10 @@ async function executeClaim(claim) {
   const estimateUsd = estimateAiCostUsd(estimatedInputTokens, maxOutputTokens, rates);
   const attempt = Math.max(1, Number(run.attempts || 1));
   const costReference = "agent-run:" + run.id + ":attempt:" + String(attempt);
+  // Dollar-cost reservations remain per provider attempt; monthly request quota counts one logical run.
   await reserveAiCost(run.workspace_id, costReference, estimateUsd, "gemini", model);
   try {
-    await reserveAiRequest(run.workspace_id, costReference);
+    await reserveAiRequest(run.workspace_id, "agent-run:" + run.id);
   } catch (error) {
     // No provider request has been sent, so this reservation is safe to release.
     await releaseAiCost(run.workspace_id, costReference, "AI_REQUEST_QUOTA_REJECTED");
