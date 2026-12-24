@@ -101,7 +101,85 @@ function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
   return (inputTokens * inputRate + outputTokens * outputRate) / 1000000;
 }
 
+
+async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini", model, prompt, maxOutputTokens = 8192, request }) {
+  if (typeof request !== "function") throw new TypeError("A provider request callback is required.");
+  const rate = await getAiProviderRate(provider, model);
+  const outputLimit = Math.max(1, Math.min(Number(rate.max_output_tokens || maxOutputTokens), maxOutputTokens));
+  const estimatedInputTokens = Math.max(1, Math.ceil(String(prompt || "").length / 2));
+  const rates = {
+    input_cost_per_1m_usd: rate.input_cost_per_1m_usd,
+    output_cost_per_1m_usd: rate.output_cost_per_1m_usd
+  };
+  const estimatedUsd = estimateAiCostUsd(estimatedInputTokens, outputLimit, rates);
+  const referenceKey = "provider-request:" + require("node:crypto").randomUUID();
+  await reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model);
+  let response, payload;
+  try {
+    response = await request(outputLimit);
+  } catch (error) {
+    try {
+      await markAiCostUncertain(workspaceId, referenceKey, error.name === "AbortError" ? "PROVIDER_TIMEOUT" : "PROVIDER_NETWORK_OUTCOME_UNKNOWN");
+    } catch (stateError) {
+      error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.message = "Provider outcome and cost reservation could not be safely recorded; manual reconciliation is required.";
+      throw error;
+    }
+    error.code = "AI_COST_OUTCOME_UNCERTAIN";
+    throw error;
+  }
+  try {
+    payload = await response.json();
+  } catch (error) {
+    try { await markAiCostUncertain(workspaceId, referenceKey, "PROVIDER_RESPONSE_INVALID"); }
+    catch (stateError) {
+      error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.message = "Provider response was invalid and the reservation could not be marked uncertain.";
+      throw error;
+    }
+    error.code = "AI_COST_OUTCOME_UNCERTAIN";
+    throw error;
+  }
+  if (!response.ok) {
+    const status = Number(response.status || 0);
+    if (status === 408 || status >= 500) {
+      try { await markAiCostUncertain(workspaceId, referenceKey, "PROVIDER_HTTP_" + status); }
+      catch (error) {
+        error.code = "AI_COST_STATE_UPDATE_FAILED";
+        throw error;
+      }
+      const error = new Error("AI provider returned an ambiguous HTTP " + status + " outcome; reservation held for reconciliation.");
+      error.code = "AI_COST_OUTCOME_UNCERTAIN";
+      error.status = 503;
+      throw error;
+    }
+    try { await releaseAiCost(workspaceId, referenceKey, "PROVIDER_HTTP_" + status); }
+    catch (error) {
+      error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.message = "Provider rejected the request but the reservation could not be released.";
+      throw error;
+    }
+    return { response, payload, usage: null, referenceKey, outputLimit };
+  }
+  const usage = payload?.usageMetadata || {};
+  const inputTokens = Number(usage.promptTokenCount);
+  const outputTokens = Number(usage.candidatesTokenCount) + Number(usage.thoughtsTokenCount || 0);
+  if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens) || inputTokens <= 0 || outputTokens < 0) {
+    try { await markAiCostUncertain(workspaceId, referenceKey, "PROVIDER_USAGE_MISSING"); }
+    catch (error) {
+      error.code = "AI_COST_STATE_UPDATE_FAILED";
+      throw error;
+    }
+    const error = new Error("AI provider did not return billable token usage; reservation held for reconciliation.");
+    error.code = "AI_COST_OUTCOME_UNCERTAIN";
+    throw error;
+  }
+  const actualUsd = actualAiCostUsd(inputTokens, outputTokens, rates);
+  await settleAiCost(workspaceId, referenceKey, actualUsd, inputTokens, outputTokens);
+  return { response, payload, usage: { inputTokens, outputTokens }, actualUsd, referenceKey, outputLimit };
+}
+
 module.exports = {
   estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
-  releaseAiCost, markAiCostUncertain
+  releaseAiCost, markAiCostUncertain, requestAiProviderWithCostGuard
 };
