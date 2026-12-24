@@ -4,6 +4,11 @@ on:
     paths:
       - "netlify/functions/creative-studio.js"
       - "netlify/functions/marketing-content.js"
+      - "netlify/functions/agent-worker.js"
+      - "netlify/functions/brand-os.js"
+      - "netlify/functions/brand-strategy.js"
+      - "netlify/functions/marketing-copilot.js"
+      - "scripts/test-ai-request-quota.js"
       - "netlify/functions/social-account-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
       - "netlify/functions/_shared/aivanta.js"
@@ -41,6 +46,10 @@ jobs:
         run: |
           node --check netlify/functions/creative-studio.js
           node --check netlify/functions/marketing-content.js
+          node --check netlify/functions/agent-worker.js
+          node --check netlify/functions/brand-os.js
+          node --check netlify/functions/brand-strategy.js
+          node --check netlify/functions/marketing-copilot.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/_shared/usage-limits.js
           node --check netlify/functions/plan-usage-summary.js
@@ -52,6 +61,8 @@ jobs:
           node --check scripts/payment-env-preflight.js
       - name: Run pricing and quota unit tests
         run: node scripts/test-billing-calculations.js
+      - name: Run monthly AI request quota checks
+        run: node scripts/test-ai-request-quota.js
       - name: Run plan usage enforcement checks
         run: node scripts/test-plan-usage-enforcement.js
       - name: Run subscription lifecycle checks
