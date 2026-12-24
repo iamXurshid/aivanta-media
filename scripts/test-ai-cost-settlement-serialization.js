@@ -3,11 +3,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const baseMigration = fs.readFileSync(
-  "supabase/migrations/202612220008_workspace_ai_cost_guard.sql",
+  "supabase/migrations/20261224150100_workspace_ai_cost_guard.sql",
   "utf8"
 );
 const settlementMigration = fs.readFileSync(
-  "supabase/migrations/202612240001_ai_cost_settlement_serialization.sql",
+  "supabase/migrations/20261224150101_ai_cost_settlement_serialization.sql",
   "utf8"
 );
 
