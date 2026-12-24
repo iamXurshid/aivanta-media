@@ -338,7 +338,7 @@ async function render(article, script, directory) {
         const localStart = Math.max(0, caption.start - segmentStart);
         const localEnd = Math.min(duration, caption.end - segmentStart);
         if (localEnd <= localStart) return [];
-        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\\,${localStart.toFixed(2)}\\\\,${localEnd.toFixed(2)})'`];
+        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\\,${localStart.toFixed(2)}\\,${localEnd.toFixed(2)})'`];
       }),
       `drawtext=textfile='${creditPath}':font='DejaVu Sans':fontcolor=white@0.82:fontsize=19:x=48:y=h-64:box=1:boxcolor=black@0.45:boxborderw=10`,
       "fade=t=in:st=0:d=0.22", `fade=t=out:st=${Math.max(0.1,duration-0.22)}:d=0.22`,
