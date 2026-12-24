@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage, reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveUsage, reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
 const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 "use strict";
 
