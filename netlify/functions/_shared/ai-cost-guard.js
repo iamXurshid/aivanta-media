@@ -207,6 +207,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
     try { await markAiCostUncertain(workspaceId, referenceKey, "PROVIDER_RESPONSE_INVALID"); }
     catch (stateError) {
       error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.status = 503;
       error.message = "Provider response was invalid and the reservation could not be marked uncertain.";
       throw error;
     }
@@ -220,6 +221,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
       try { await markAiCostUncertain(workspaceId, referenceKey, "PROVIDER_HTTP_" + status); }
       catch (error) {
         error.code = "AI_COST_STATE_UPDATE_FAILED";
+        error.status = 503;
         throw error;
       }
       const error = new Error("AI provider returned an ambiguous HTTP " + status + " outcome; reservation held for reconciliation.");
@@ -230,6 +232,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
     try { await releaseAiCost(workspaceId, referenceKey, "PROVIDER_HTTP_" + status); }
     catch (error) {
       error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.status = 503;
       error.message = "Provider rejected the request but the reservation could not be released.";
       throw error;
     }
