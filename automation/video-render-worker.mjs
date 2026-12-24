@@ -253,20 +253,56 @@ async function processOne(){
 
 async function recoverExpiredJobs(){
  const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
- const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,asset_id&limit=10");
+ const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,asset_id,workspace_id,request&limit=10");
  for(const job of stale||[]){
   const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&select=id,storage_path&limit=1");
   if(assets?.[0]?.storage_path){
    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
     method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
    });
-  }else{
-   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
-    method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
-   });
+   continue;
   }
+  try{
+   if(!job.workspace_id)throw new Error("Missing workspace ID; cost history cannot be verified.");
+   const request=job.request&&typeof job.request==="object"?job.request:{};
+   const attempt=Math.max(1,Number(request.render_attempt)||1);
+   const references=[
+    "creative-video-render:"+job.id+":attempt:"+attempt,
+    "creative-video-tts:"+job.id+":attempt:"+attempt
+   ];
+   const events=await supabase(
+    "workspace_ai_cost_events?workspace_id=eq."+encodeURIComponent(job.workspace_id)+
+    "&reference_key=in.("+references.map(encodeURIComponent).join(",")+")"+
+    "&select=reference_key,status&limit=10"
+   );
+   const unresolved=(events||[]).some(event=>event.status!=="released");
+   if(unresolved){
+    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+     method:"PATCH",body:JSON.stringify({
+      status:"failed",provider_status:"cost_reconciliation_required_after_worker_timeout",
+      error_message:"A prior render attempt has a reserved, uncertain, or settled provider cost. Manual reconciliation is required before retry.",
+      completed_at:new Date().toISOString()
+     })
+    });
+    continue;
+   }
+  }catch(error){
+   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+    method:"PATCH",body:JSON.stringify({
+     status:"failed",provider_status:"cost_reconciliation_required",
+     error_message:"Cost history could not be verified after worker timeout; automatic retry was blocked.",
+     completed_at:new Date().toISOString()
+    })
+   });
+   continue;
+  }
+  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+   method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
+  });
  }
 }
+
+export { recoverExpiredJobs };
 
 import { pathToFileURL } from "node:url";
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
