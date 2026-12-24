@@ -2,7 +2,7 @@
 
 ## What this protects
 
-The scheduled Gemini agent worker must reserve estimated USD cost before it calls the provider. It settles the reservation using provider-reported token usage after a successful response. A timeout, network failure, HTTP 5xx, missing token metadata, or failed settlement keeps the reservation committed as uncertain until an operator reconciles it.
+Every paid Gemini request must reserve estimated USD cost before it calls the provider. Agent Worker, Brand OS, Marketing Content, Brand Strategy, Marketing Copilot, Social AI CRUD and Creative Studio settle reservations using provider-reported token usage after successful responses. A timeout, network failure, HTTP 5xx, missing token metadata, or failed settlement keeps the reservation committed as uncertain until an operator reconciles it.
 
 The database is the source of truth for both workspace budgets and model prices. Do not put price rates in agent configuration or browser code.
 
@@ -77,6 +77,10 @@ Do not manually release an uncertain event based only on a timeout or missing re
 
 The current implementation covers:
 - Scheduled Gemini `agent-worker` calls.
+- Brand OS and Marketing Content Gemini generation.
+- Brand Strategy section and full-strategy generation, including model fallback.
+- Marketing Copilot analysis.
+- Social AI CRUD draft, edit, account-display and media-metadata generation.
 - Creative Studio Gemini image generation and video-storyboard planning.
 - ElevenLabs Image & Video scene generation from both direct Creative Studio submissions and the scheduled video batch worker.
 - ElevenLabs TTS voiceover generation in the final MP4 worker.
@@ -113,7 +117,7 @@ on conflict (model,resolution,duration_secs,generate_audio) do update set
 6. After a provider submission is accepted, its estimate remains committed as uncertain. A provider-confirmed terminal failure releases it because ElevenLabs documents that failed generations are not charged. A completed generation stays uncertain until an administrator verifies the actual charge and reconciles the event in the AI cost management API using action `settle_video_event` and reference key `creative-video-scene:<job-id>`.
 7. Never reconcile from the estimate alone. Use the actual billed amount from the provider account.
 
-The final montage step uses local FFmpeg and does not make a paid ElevenLabs generation request. The cost guard in this phase covers ElevenLabs scene generation only; it does not meter external compute infrastructure or other future provider integrations.
+The final montage step uses local FFmpeg. It is not a paid ElevenLabs generation request, but its GitHub Actions runner-minute cost is metered separately below.
 
 Official provider references:
 - Image & Video API lifecycle and credit pricing: https://elevenlabs.io/docs/eleven-api/guides/cookbooks/image-and-video
@@ -147,7 +151,7 @@ FFmpeg is local open-source processing, not a paid ElevenLabs generation. The fi
 
 ### Migration and rollout
 
-Apply 20261224150103_video_render_cost_rates.sql after the workspace cost guard and ElevenLabs video rate migrations, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
+Apply `20261224150103_video_render_cost_rates.sql` after the workspace cost guard and ElevenLabs video rate migrations, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
 
 
 ## Required migration order
@@ -159,12 +163,12 @@ Apply these migrations in timestamp order in an approved isolated staging enviro
 3. `20261224150102_elevenlabs_video_cost_rates.sql` — exact ElevenLabs Image & Video rate tuples and verified-failure release RPC.
 4. `20261224150103_video_render_cost_rates.sql` — ElevenLabs TTS and GitHub Actions render rate catalogs and lookup RPCs.
 
-Do not apply only migration 010. Review and apply the complete dependency chain on the selected branch, together with any earlier unapplied migrations in timestamp order.
+Do not apply only migration `20261224150103`. Review and apply the complete dependency chain on the selected branch, together with any earlier unapplied migrations in timestamp order.
 
 ## Final staging acceptance checklist
 
-- [ ] Apply migrations 008–010 to the isolated staging database; confirm all RPCs and constraints exist.
-- [ ] Configure a monthly workspace USD budget and exact Gemini model rates from the account's actual billing tier.
+- [ ] Apply migrations `20261224150100`–`20261224150103` to the isolated staging database in timestamp order; confirm all RPCs and constraints exist.
+- [ ] Configure a monthly workspace USD budget and exact Gemini model rates for every active model in Agent Worker, Brand OS, Marketing Content, Brand Strategy, Marketing Copilot, Social AI CRUD and Creative Studio, using the account's actual billing tier.
 - [ ] Configure every enabled ElevenLabs video tuple (model, resolution, duration, audio flag) from the workspace's displayed credit charge and effective credit-to-USD conversion.
 - [ ] Configure TTS (model, output format) USD/1,000 characters from the actual account billing basis.
 - [ ] Configure the exact GitHub Actions runner label and render mode; enter measured runner minutes per output minute. Use zero only after confirming included minutes.
