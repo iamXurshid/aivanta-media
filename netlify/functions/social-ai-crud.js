@@ -1,4 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 "use strict";
 
 // Social media rows live in brand_assets with metadata.source set by the social media endpoints.
@@ -327,6 +328,7 @@ exports.handler = async (event) => {
         "User brief: " + brief
       ].join("\n\n");
 
+      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai-draft:" + require("node:crypto").randomUUID());
       const ai = await callGeminiJson(prompt);
       let draft;
       let model = ai.model || "Rules-based fallback";
