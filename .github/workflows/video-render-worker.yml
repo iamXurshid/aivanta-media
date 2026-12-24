@@ -5,6 +5,9 @@ on:
     paths:
       - "automation/video-render-worker.mjs"
       - "automation/video-render-smoke-test.mjs"
+      - "scripts/test-video-render-cost-guard.js"
+      - "supabase/migrations/20261224150103_video_render_cost_rates.sql"
+      - "netlify/functions/_shared/ai-cost-guard.js"
       - "supabase/migrations/202612180012_audio_assets.sql"
       - ".github/workflows/video-render-worker.yml"
   schedule:
@@ -32,8 +35,10 @@ jobs:
         run: node --check automation/video-render-worker.mjs
       - name: Run FFmpeg integration smoke test
         run: node automation/video-render-smoke-test.mjs
+      - name: Test TTS and render cost reservations
+        run: node scripts/test-video-render-cost-guard.js
   render:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -49,6 +54,7 @@ jobs:
         run: node --check automation/video-render-worker.mjs
       - name: Process approved video montage jobs
         env:
+          AIVANTA_RUNTIME_CONTEXT: production
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
