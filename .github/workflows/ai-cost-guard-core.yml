@@ -5,6 +5,7 @@ on:
       - "netlify/functions/_shared/ai-cost-guard.js"
       - "netlify/functions/ai-cost-management.js"
       - "netlify/functions/agent-worker.js"
+      - "netlify/functions/brand-os.js"
       - "supabase/migrations/202612220008_workspace_ai_cost_guard.sql"
       - "supabase/migrations/202612240001_ai_cost_settlement_serialization.sql"
       - "scripts/test-ai-cost-management.js"
@@ -27,6 +28,7 @@ jobs:
           node --check netlify/functions/_shared/ai-cost-guard.js
           node --check netlify/functions/ai-cost-management.js
           node --check netlify/functions/agent-worker.js
+          node --check netlify/functions/brand-os.js
       - name: Test provider cost estimation and migration contracts
         run: node scripts/test-ai-provider-cost-guard.js
       - name: Test AI cost management API
