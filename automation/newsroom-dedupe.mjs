@@ -28,7 +28,7 @@ export function normalizeArticleTitle(value) {
     .normalize("NFKC")
     .toLocaleLowerCase("en")
     .replace(/[’‘]/g, "'")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}']+/gu, " ")
     .trim().replace(/\s+/g, " ");
 }
 
