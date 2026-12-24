@@ -9,7 +9,6 @@ const PROVIDERS = {
   threads: () => Boolean(process.env.THREADS_APP_ID && process.env.THREADS_APP_SECRET),
   tiktok: () => Boolean(process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET),
   youtube: () => Boolean(process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET),
-  linkedin: () => Boolean(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET),
   x: () => Boolean(process.env.X_CLIENT_ID),
   // Telegram needs no AIVANTA developer app: readiness depends only on encryption and database configuration.
   telegram: () => true

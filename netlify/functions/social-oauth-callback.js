@@ -11,14 +11,12 @@ async function tokenFor(p,code,s){
  const cfg={
  youtube:[process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET],
  tiktok:s.oauth_environment==="sandbox"?[process.env.TIKTOK_SANDBOX_CLIENT_KEY,process.env.TIKTOK_SANDBOX_CLIENT_SECRET]:[process.env.TIKTOK_CLIENT_KEY,process.env.TIKTOK_CLIENT_SECRET],
- linkedin:[process.env.LINKEDIN_CLIENT_ID,process.env.LINKEDIN_CLIENT_SECRET],
  x:[process.env.X_CLIENT_ID,process.env.X_CLIENT_SECRET||""],
  threads:[process.env.THREADS_APP_ID,process.env.THREADS_APP_SECRET]
  }[p];if(!cfg?.[0]||(!cfg[1]&&p!=="x"))throw Error("Provider app missing");
  const common={code,redirect_uri:s.redirect_uri,grant_type:"authorization_code"};
  if(p==="youtube")return form("https://oauth2.googleapis.com/token",{...common,client_id:cfg[0],client_secret:cfg[1]});
  if(p==="tiktok"){const d=await form("https://open.tiktokapis.com/v2/oauth/token/",{...common,client_key:cfg[0],client_secret:cfg[1]});return d?.data||d;}
- if(p==="linkedin")return form("https://www.linkedin.com/oauth/v2/accessToken",{...common,client_id:cfg[0],client_secret:cfg[1]});
  if(p==="x"){const values={...common,code_verifier:s.code_verifier};if(!cfg[1])values.client_id=cfg[0];return form("https://api.x.com/2/oauth2/token",values,cfg[1]?"Basic "+Buffer.from(cfg[0]+":"+cfg[1]).toString("base64"):null);}
  const short=await form("https://graph.threads.net/oauth/access_token",{...common,client_id:cfg[0],client_secret:cfg[1]});
  const long=await get("https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret="+encodeURIComponent(cfg[1])+"&access_token="+encodeURIComponent(short.access_token),short.access_token);
@@ -27,7 +25,6 @@ async function tokenFor(p,code,s){
 async function profile(p,t){
  if(p==="youtube"){const d=await get("https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true",t),a=d.items?.[0];if(!a)throw Error("No YouTube channel found");return{id:a.id,name:a.snippet?.title,url:"https://www.youtube.com/channel/"+a.id,avatar:a.snippet?.thumbnails?.default?.url}}
  if(p==="tiktok"){const d=await get("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url",t),a=d.data?.user;if(!a?.open_id)throw Error("TikTok profile not found");return{id:a.open_id,name:a.display_name||a.username,url:a.username?"https://www.tiktok.com/@"+a.username:null,handle:a.username?"@"+a.username:null,avatar:a.avatar_url}}
- if(p==="linkedin"){const a=await get("https://api.linkedin.com/v2/userinfo",t);if(!a.sub)throw Error("LinkedIn profile not found");return{id:a.sub,name:a.name||"LinkedIn",avatar:a.picture}}
  if(p==="x"){const a=(await get("https://api.x.com/2/users/me?user.fields=profile_image_url,username,name",t)).data;if(!a?.id)throw Error("X profile not found");return{id:a.id,name:a.name||a.username,handle:a.username?"@"+a.username:null,url:a.username?"https://x.com/"+a.username:null,avatar:a.profile_image_url}}
  const a=await get("https://graph.threads.net/v1.0/me?fields=id,username,name,threads_profile_picture_url",t);if(!a.id)throw Error("Threads profile not found");return{id:a.id,name:a.name||a.username,handle:a.username?"@"+a.username:null,url:a.username?"https://www.threads.net/@"+a.username:null,avatar:a.threads_profile_picture_url};
 }
