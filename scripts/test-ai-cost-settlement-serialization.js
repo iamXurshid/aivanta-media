@@ -38,4 +38,4 @@ assert.match(settle, /committed\s*>\s*budget\.monthly_budget_usd/i, "over-budget
 assert.match(settle, /revoke all on function public\.aivanta_settle_ai_cost[\s\S]*from public, anon, authenticated/i, "settlement RPC must not be public");
 assert.match(settle, /grant execute on function public\.aivanta_settle_ai_cost[\s\S]*to service_role/i, "settlement RPC must remain service-role only");
 
-console.log("AI cost settlement serialization contract tests: 12/12 passed.");
+console.log("AI cost settlement serialization contract tests: 11/11 passed.");
