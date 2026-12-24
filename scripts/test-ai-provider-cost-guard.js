@@ -68,3 +68,10 @@ for (const route of [
   "Marketing Copilot", "Social AI CRUD", "Creative Studio"
 ]) assert.ok(costRunbook.includes(route), "runbook must list guarded route: " + route);
 assert.ok(!costRunbook.includes("Apply migrations 008–010"), "runbook must not reference the old migration chain");
+
+const agentWorker = fs.readFileSync("netlify/functions/agent-worker.js", "utf8");
+const marketingContent = fs.readFileSync("netlify/functions/marketing-content.js", "utf8");
+const renderWorker = fs.readFileSync("automation/video-render-worker.mjs", "utf8");
+assert.ok(agentWorker.includes("AI_COST_UNCERTAIN_MARK_FAILED"), "Agent Worker must not retry when cost uncertainty marking fails");
+assert.ok(marketingContent.includes("AI_COST_UNCERTAIN_MARK_FAILED"), "Marketing Content must stop model fallback when uncertainty marking fails");
+assert.ok(renderWorker.includes("cost_reconciliation_required_after_worker_timeout"), "stale render recovery must not requeue unresolved provider charges");
