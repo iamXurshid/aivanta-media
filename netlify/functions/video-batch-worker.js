@@ -1,5 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {rest}=require("./_shared/aivanta");
+const {reserveUsage,releaseUsage}=require("./_shared/usage-limits");
+const {getElevenLabsVideoRate,reserveAiCost,markAiCostUncertain,releaseAiCost}=require("./_shared/ai-cost-guard");
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const clean=(v,n=4000)=>String(v??"").trim().slice(0,n);
@@ -16,7 +18,7 @@ async function provider(path,options={}){
    body:options.body?JSON.stringify(options.body):undefined
   });}catch(error){error.providerRequestStarted=true;throw error;}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRequestStarted:r.status>=500});
+  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRejected:r.status>=400&&r.status<500,providerRequestStarted:r.status===408||r.status>=500});
   return data;
  }finally{clearTimeout(timer)}
 }
@@ -102,18 +104,44 @@ async function processBatch(batch){
  const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
  await patch("video_generation_batches",live.id,{current_job_id:job.id,updated_at:new Date().toISOString()});
  await patch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}});
+ let videoCostReserved=false,providerAccepted=false;
  try{
+  // Verify workspace and reserve the clip before the paid provider request.
+  const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
+  const workspaceId=clientRows?.[0]?.workspace_id;
+  if(!workspaceId)throw Object.assign(new Error("Workspace could not be verified for video quota."),{code:"workspace_missing"});
+  await reserveUsage(workspaceId,"monthly_videos",1,idempotency);
+  const videoRate=await getElevenLabsVideoRate(VIDEO_MODEL,"720p",Number(scene.duration_seconds)||8,true);
+  const videoCostReference="creative-video-scene:"+job.id;
+  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio");
+  videoCostReserved=true;
   const result=await provider("",{method:"POST",body:{
    model_id:VIDEO_MODEL,prompt:prompt+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
    duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true
   }});
-  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID."),{status:502});
+  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID; reconcile before retrying."),{status:502,providerRequestStarted:true});
+  providerAccepted=true;
+  await markAiCostUncertain(workspaceId,videoCostReference,"ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
   await patch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
   await patch("brand_assets",asset.id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}});
   await advanceBatch(live,job);
   return true;
  }catch(error){
-  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
+  const uncertain=providerAccepted||error.providerRequestStarted===true;
+  if(videoCostReserved){
+   const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
+   const workspaceId=clientRows?.[0]?.workspace_id;
+   if(workspaceId){
+    try{if(uncertain)await markAiCostUncertain(workspaceId,"creative-video-scene:"+job.id,"ELEVENLABS_BATCH_SUBMISSION_UNKNOWN");
+    else await releaseAiCost(workspaceId,"creative-video-scene:"+job.id,"ELEVENLABS_BATCH_REJECTED_BEFORE_GENERATION");}
+    catch(costError){console.error("Video batch cost reconciliation failed:",costError.message);}
+   }
+  }
+  if(!uncertain&&error.code!=="workspace_missing"){
+   const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
+   const workspaceId=clientRows?.[0]?.workspace_id;
+   if(workspaceId)await releaseUsage(workspaceId,"monthly_videos",idempotency);
+  }
   await patch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await patch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
   await patch("video_generation_batches",live.id,{
