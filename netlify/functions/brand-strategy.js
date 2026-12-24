@@ -147,7 +147,7 @@ exports.handler = async event => {
           }catch(e){
             clearTimeout(timer);
             if(e.code==="AI_MODEL_RATE_NOT_CONFIGURED"){lastMessage=e.message;lastStatus=503;continue;}
-            if(["AI_COST_OUTCOME_UNCERTAIN","AI_COST_STATE_UPDATE_FAILED","AI_COST_SETTLEMENT_FAILED","AI_COST_UNCERTAIN_MARK_FAILED"].includes(e.code))throw e;
+            if(["AI_COST_OUTCOME_UNCERTAIN","AI_COST_STATE_UPDATE_FAILED","AI_COST_SETTLEMENT_FAILED","AI_COST_UNCERTAIN_MARK_FAILED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","AI_COST_ALREADY_SETTLED","AI_COST_RATES_NOT_CONFIGURED"].includes(e.code))throw e;
             if(["COST_BUDGET_EXCEEDED","BUDGET_NOT_CONFIGURED"].includes(e.code)){
               if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
               throw e;
@@ -254,7 +254,7 @@ exports.handler = async event => {
               break;
             } catch (error) {
               if(error.code==="AI_MODEL_RATE_NOT_CONFIGURED"){lastProviderMessage=error.message;lastProviderStatus=503;break;}
-              if(["AI_COST_OUTCOME_UNCERTAIN","AI_COST_STATE_UPDATE_FAILED","AI_COST_SETTLEMENT_FAILED","AI_COST_UNCERTAIN_MARK_FAILED"].includes(error.code))throw error;
+              if(["AI_COST_OUTCOME_UNCERTAIN","AI_COST_STATE_UPDATE_FAILED","AI_COST_SETTLEMENT_FAILED","AI_COST_UNCERTAIN_MARK_FAILED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","AI_COST_ALREADY_SETTLED","AI_COST_RATES_NOT_CONFIGURED"].includes(error.code))throw error;
               if(["COST_BUDGET_EXCEEDED","BUDGET_NOT_CONFIGURED"].includes(error.code)){
                 if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
                 throw error;
