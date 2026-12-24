@@ -20,6 +20,7 @@ jobs:
   validate:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,6 +35,7 @@ jobs:
       - name: Validate video pipeline syntax
         run: node --check automation/video-pipeline.mjs
       - name: Run FFmpeg integration smoke test
+        timeout-minutes: 4
         run: node automation/video-render-smoke-test.mjs
   render:
     if: github.event_name != 'pull_request'
