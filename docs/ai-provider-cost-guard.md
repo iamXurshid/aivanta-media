@@ -54,6 +54,10 @@ Official references:
 
 ElevenLabs Image & Video generation is protected by a separate exact-tuple credit-to-USD reservation guard described below. It is not priced as Gemini tokens. Every enabled model/resolution/duration/audio tuple must be configured from the actual workspace billing basis; a missing tuple blocks paid dispatch.
 
+## Legacy Newsroom scripts — excluded from Marketing OS release
+
+The article-driven Newsroom scripts `automation/newsroom.mjs` and `automation/video-pipeline.mjs` still contain direct Gemini/TTS calls and are not part of the current Marketing OS cost-guard scope. The Newsroom product was postponed during the product pivot. Do not enable or schedule these scripts for production until they are separately migrated to the shared USD cost guard. Before release, verify that no external scheduler or manual automation is invoking them.
+
 ## Reconciliation
 
 Inspect current-period events:
@@ -180,5 +184,6 @@ Do not apply only migration `20261224150103`. Review and apply the complete depe
 - [ ] Test FFmpeg render failure and retry; each attempt has its own cost reference and runner-minute estimate.
 - [ ] Reconcile only with provider-verified actual USD/token usage; confirm active reservations cannot be reconciled early.
 - [ ] Verify admin-only access, audit events, and `Cache-Control: no-store` on sensitive responses.
+- [ ] Confirm the legacy Newsroom scripts are not invoked by external schedules; keep them out of production until separately cost-guarded.
 
 Production release remains a separate approval: staging acceptance, provider account verification, real rates, budgets, callbacks/secrets, migration review and rollback plan must all be confirmed before production changes.
