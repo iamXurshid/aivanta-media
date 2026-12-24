@@ -133,3 +133,19 @@ html.avm-clip,html:has(> body .avm-panel){overflow-x:clip}
 .avm-plan-footer a,.avm-plan-usage>a{color:#c4b5fd;text-decoration:none;font-weight:700}
 .avm-workspace-select{width:100%;min-height:34px;padding:6px 8px;border:1px solid #ffffff20;border-radius:8px;background:#0d0c16;color:#fff;font:600 12px "DM Sans",system-ui,sans-serif}
 .avm-usage-content{display:grid;gap:8px}
+
+
+/* Desktop navigation uses the same complete drawer as mobile.
+   The old desktop override hid the hamburger and left only a few header actions,
+   making most workspace pages unreachable on PC. */
+@media(min-width:761px){
+  .avm-tools{display:none!important}
+  .avm-toggle{display:inline-flex!important}
+  .avm-overlay{display:block!important}
+  .avm-panel{display:flex!important;width:min(440px,92vw)}
+  header.avm-header{flex-wrap:nowrap!important;min-width:0}
+  header.avm-header .brand{min-width:0}
+}
+@media(min-width:761px) and (max-width:1100px){
+  .avm-panel{width:min(420px,92vw)}
+}
