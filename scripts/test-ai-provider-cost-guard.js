@@ -12,6 +12,6 @@ const migration = fs.readFileSync("supabase/migrations/202612220008_workspace_ai
 for (const rpc of ["aivanta_reserve_ai_cost", "aivanta_settle_ai_cost", "aivanta_release_ai_cost", "aivanta_mark_ai_cost_uncertain"]) {
   assert.match(migration, new RegExp("function public\\." + rpc));
 }
-assert.match(migration, /status in \\('reserved','uncertain'\\)/);
+assert.match(migration, /status in \('reserved','uncertain'\)/);
 assert.match(migration, /for update/i);
 console.log("AI provider cost guard core checks passed.");
