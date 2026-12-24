@@ -101,9 +101,11 @@ async function executeClaim(claim) {
     try {
       if (status >= 400 && status < 500 && status !== 408) {
         await releaseAiCost(run.workspace_id, costReference, "GEMINI_HTTP_" + status);
+        if (status !== 429) error.code = "GEMINI_PROVIDER_REJECTED";
       } else {
         await markAiCostUncertain(run.workspace_id, costReference,
           error.name === "AbortError" || status === 408 ? "GEMINI_TIMEOUT" : "GEMINI_OUTCOME_UNKNOWN");
+        error.code = "AI_COST_OUTCOME_UNCERTAIN";
       }
     } catch (stateError) {
       error.code = "AI_COST_STATE_UPDATE_FAILED";
@@ -158,7 +160,8 @@ exports.handler = async () => {
       const costGuardBlocked = [
         "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE",
         "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED",
-        "AI_COST_SETTLEMENT_FAILED", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_ALREADY_SETTLED"
+        "AI_COST_SETTLEMENT_FAILED", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_ALREADY_SETTLED",
+        "AI_COST_OUTCOME_UNCERTAIN", "GEMINI_PROVIDER_REJECTED"
       ].includes(error.code);
       const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, {
