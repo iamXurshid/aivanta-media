@@ -1,0 +1,118 @@
+"use strict";
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+const { json, rest, authorize, audit } = require("./_shared/aivanta");
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MODEL_ID = /^[A-Za-z0-9._:-]{1,160}$/;
+
+function noStoreJson(statusCode, payload) {
+  const response = json(statusCode, payload);
+  response.headers = { ...(response.headers || {}), "Cache-Control": "no-store, max-age=0" };
+  return response;
+}
+
+function numberIn(value, min, max) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") return noStoreJson(200, { ok: true });
+  if (!["GET", "POST"].includes(event.httpMethod)) return noStoreJson(405, { error: "Method not allowed." });
+  try {
+    const auth = await authorize(event);
+    if (auth.error) return auth.error;
+
+    if (event.httpMethod === "GET") {
+      const [workspaces, budgets, rates, events] = await Promise.all([
+        rest("workspaces?select=id,name,slug&order=name.asc&limit=500"),
+        rest("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&order=updated_at.desc&limit=500"),
+        rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at&order=provider.asc,model.asc&limit=1000"),
+        rest(`workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte.${encodeURIComponent(new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString())}&order=created_at.desc&limit=1000`)
+      ]);
+      const totals = {};
+      for (const row of events || []) {
+        const item = totals[row.workspace_id] || (totals[row.workspace_id] = { committed_usd: 0, settled_usd: 0, uncertain_count: 0, open_count: 0 });
+        if (row.status === "reserved" || row.status === "uncertain") item.committed_usd += Number(row.reserved_usd || 0);
+        else if (row.status === "settled") item.committed_usd += Number(row.actual_usd ?? row.reserved_usd ?? 0);
+        if (row.status === "settled") item.settled_usd += Number(row.actual_usd || 0);
+        if (row.status === "uncertain") item.uncertain_count += 1;
+        if (row.status === "reserved" || row.status === "uncertain") item.open_count += 1;
+      }
+      return noStoreJson(200, { ok: true, workspaces, budgets, rates, events, totals, period_start: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString(), events_truncated: (events || []).length === 1000 });
+    }
+
+    let body;
+    try { body = JSON.parse(event.body || "{}"); }
+    catch { return noStoreJson(400, { error: "Request body must be valid JSON." }); }
+
+    if (body.action === "settle_event") {
+      const workspaceId = String(body.workspace_id || "");
+      const referenceKey = String(body.reference_key || "");
+      const actualUsd = numberIn(body.actual_usd, 0, 1000);
+      const inputTokens = numberIn(body.input_tokens, 0, 10000000000);
+      const outputTokens = numberIn(body.output_tokens, 0, 10000000000);
+      if (!UUID.test(workspaceId) || referenceKey.length < 8 || referenceKey.length > 200 ||
+          actualUsd === null || inputTokens === null || outputTokens === null ||
+          !Number.isSafeInteger(inputTokens) || !Number.isSafeInteger(outputTokens)) {
+        return noStoreJson(400, { error: "A valid workspace/event reference, provider-reported USD cost, and integer token counts are required." });
+      }
+      const matches = await rest("workspace_ai_cost_events?workspace_id=eq." + encodeURIComponent(workspaceId) +
+        "&reference_key=eq." + encodeURIComponent(referenceKey) + "&select=status&limit=1");
+      if (!matches?.length || matches[0].status !== "uncertain") {
+        return noStoreJson(409, { error: "Only an event marked uncertain can be reconciled from the admin panel." });
+      }
+      const settled = await rest("rpc/aivanta_settle_ai_cost", {
+        method: "POST",
+        body: JSON.stringify({
+          p_workspace_id: workspaceId, p_reference_key: referenceKey,
+          p_actual_usd: actualUsd, p_input_tokens: inputTokens, p_output_tokens: outputTokens
+        })
+      });
+      const result = Array.isArray(settled) ? settled[0] : settled;
+      if (!result?.ok) return noStoreJson(409, { error: "The provider charge could not be reconciled; the reservation remains held." });
+      await audit(auth.user.id, "ai_cost.uncertain_event_reconciled", "workspace_ai_cost_event", referenceKey, {
+        workspace_id: workspaceId, actual_usd: actualUsd, input_tokens: inputTokens, output_tokens: outputTokens
+      });
+      return noStoreJson(200, { ok: true, actual_usd: actualUsd });
+    }
+
+    if (body.action === "save_budget") {
+      const workspaceId = String(body.workspace_id || "");
+      const amount = numberIn(body.monthly_budget_usd, 0.01, 1000000);
+      if (!UUID.test(workspaceId) || amount === null || typeof body.enabled !== "boolean") {
+        return noStoreJson(400, { error: "Choose a workspace, a monthly USD budget between 0.01 and 1,000,000, and an enabled state." });
+      }
+      const rows = await rest("workspace_ai_cost_budgets?on_conflict=workspace_id", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: JSON.stringify({ workspace_id: workspaceId, monthly_budget_usd: amount, currency: "USD", enabled: body.enabled, updated_at: new Date().toISOString() })
+      });
+      await audit(auth.user.id, "ai_cost.budget_updated", "workspace", workspaceId, { monthly_budget_usd: amount, enabled: body.enabled });
+      return noStoreJson(200, { ok: true, budget: rows?.[0] || null });
+    }
+
+    if (body.action === "save_rate") {
+      const provider = String(body.provider || "").trim().toLowerCase();
+      const model = String(body.model || "").trim();
+      const inputRate = numberIn(body.input_cost_per_1m_usd, 0.00000001, 100000);
+      const outputRate = numberIn(body.output_cost_per_1m_usd, 0.00000001, 100000);
+      const maxOutput = numberIn(body.max_output_tokens, 1, 8192);
+      if (!/^[a-z0-9_-]{2,40}$/.test(provider) || !MODEL_ID.test(model) || inputRate === null || outputRate === null || maxOutput === null || !Number.isInteger(maxOutput) || typeof body.enabled !== "boolean") {
+        return noStoreJson(400, { error: "Provider, model, positive USD-per-million-token rates, output cap (1–8192), and enabled state are required." });
+      }
+      const rows = await rest("ai_provider_model_rates?on_conflict=provider,model", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: JSON.stringify({ provider, model, input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled, updated_at: new Date().toISOString() })
+      });
+      await audit(auth.user.id, "ai_cost.model_rate_updated", "ai_provider_model_rate", provider + ":" + model, { input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled });
+      return noStoreJson(200, { ok: true, rate: rows?.[0] || null });
+    }
+
+    return noStoreJson(400, { error: "Unsupported AI cost management action." });
+  } catch (error) {
+    console.error("AIVANTA AI cost management error:", error.message);
+    return noStoreJson(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "AI cost management request failed." });
+  }
+};
+
+exports.handler = withRuntimeGuard(exports.handler);
