@@ -51,8 +51,8 @@ for (const rpc of ["aivanta_get_elevenlabs_video_rate", "aivanta_release_confirm
 for (const rpc of ["aivanta_get_elevenlabs_tts_rate", "aivanta_get_video_render_rate"]) {
   assert.match(renderRateMigration, new RegExp("function public\\." + rpc));
 }
-assert.match(renderRateMigration, /create table if not exists public\\.elevenlabs_tts_cost_rates/);
-assert.match(renderRateMigration, /create table if not exists public\\.video_render_cost_rates/);
+assert.ok(renderRateMigration.includes("create table if not exists public.elevenlabs_tts_cost_rates"));
+assert.ok(renderRateMigration.includes("create table if not exists public.video_render_cost_rates"));
 
 const costRunbook = fs.readFileSync("docs/ai-provider-cost-guard.md", "utf8");
 for (const migrationName of [
