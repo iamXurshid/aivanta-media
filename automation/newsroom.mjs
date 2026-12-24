@@ -42,9 +42,10 @@ for(let offset=0;offset<100000;offset+=100){
  const page=await known.json();existingArticles.push(...page);
  if(page.length<100)break;
 }
-const identityIndex=createArticleIdentityIndex(existingArticles);
+const candidateIndex=createArticleIdentityIndex(existingArticles);
+const publishIndex=createArticleIdentityIndex(existingArticles);
 const picked=[];
-for(const n of collected){const candidate={title:n.title,slug:articleSlug(n.title,80),source_urls:[n.link]};if(!isDuplicateArticle(candidate,identityIndex)){addArticleToIdentityIndex(candidate,identityIndex);picked.push(n)}}
+for(const n of collected){const candidate={title:n.title,slug:articleSlug(n.title,80),source_urls:[n.link]};if(!isDuplicateArticle(candidate,candidateIndex)){addArticleToIdentityIndex(candidate,candidateIndex);picked.push(n)}}
 if(!picked.length){console.log("No unseen news candidates");await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:0,articles_published:0}});process.exit(0)}
 const candidate=picked.slice(0,40);
 const prompt="You are AIVANTA's global AI, Business and Finance news editor. Select and write UP TO 15 distinct, timely, genuinely newsworthy stories from the candidates. Cover all three desks when good candidates exist; do not force weak stories merely to fill a category. Prefer authoritative sources, material developments, clear business impact and financial relevance. Avoid duplicate angles, promotional fluff and speculative claims. The candidate feed category is a hint, not a fact; classify each story as exactly one of AI, Business, Finance, or Technology. Return ONLY valid JSON as an array (empty array if nothing is worth publishing). Each object fields: title (max 90 chars), slug (lowercase hyphenated), excerpt (1-2 concise sentences), body (Markdown, 180-260 words), category (AI, Business, Finance, Technology), source_urls (array containing exact candidate URLs used), image_url (use only an image URL explicitly present in candidate data; otherwise empty string). Strict factuality: use only information stated in the supplied headline and RSS description. Do not invent quotes, numbers, dates, product capabilities, launch status, financial results or context. If the RSS description lacks detail, write a shorter, cautious report and explicitly say the source has not provided further details. Attribute claims to the source. Do not claim independent verification. Candidates:\\n"+candidate.map(n=>JSON.stringify({source:n.source,feed_category:n.category,title:n.title,url:n.link,summary:n.desc.slice(0,1800),image:n.image||null})).join("\\n");
@@ -78,7 +79,7 @@ const allowed=new Set(candidate.map(x=>x.link));let published=0;
 for(const a of articles.slice(0,15)){
  if(!a.title||!a.body||!Array.isArray(a.source_urls)||!a.source_urls.length||!a.source_urls.every(u=>allowed.has(u))){console.error("Skip invalid/incomplete article");continue}
  a.slug=articleSlug(a.slug||a.title,100);
- if(isDuplicateArticle(a,identityIndex)){console.log("Duplicate article identity skip:",a.slug);continue}
+ if(isDuplicateArticle(a,publishIndex)){console.log("Duplicate article identity skip:",a.slug);continue}
  const check=await fetch(supabase+"/rest/v1/articles?slug=eq."+encodeURIComponent(a.slug)+"&select=id",{headers:{apikey:key,Authorization:"Bearer "+key}});
  if(!check.ok){console.error("Slug check failed",check.status);continue}if((await check.json()).length){console.log("Duplicate slug skip:",a.slug);continue}
  if(!a.image_url){const candidateImage=candidate.find(item=>a.source_urls.includes(item.link)&&item.image)?.image;if(candidateImage){const checked=await findArticleImage({...a,image_url:candidateImage.url,image_credit:candidateImage.credit,image_source_url:candidateImage.sourceUrl,image_rights_status:candidateImage.rightsStatus});if(checked){a.image_url=checked.url;a.image_credit=checked.credit;a.image_source_url=checked.sourceUrl;a.image_rights_status=checked.rightsStatus}}}
@@ -86,6 +87,6 @@ for(const a of articles.slice(0,15)){
  a.status="published";a.published_at=new Date().toISOString();
  const write=await fetch(supabase+"/rest/v1/articles",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(a)});
  if(!write.ok){console.error("Publish failed",write.status,await write.text());continue}
- published++;publishedCount++;addArticleToIdentityIndex(a,identityIndex);await recordArticleAsset(agentRun,a);console.log("Published:",a.title)
+ published++;publishedCount++;addArticleToIdentityIndex(a,publishIndex);await recordArticleAsset(agentRun,a);console.log("Published:",a.title)
 }
 console.log("Articles published this run:",published);await finishAgentRun(agentRun,{output:{feed_items:collected.length,unique_candidates:picked.length,articles_published:publishedCount}});
