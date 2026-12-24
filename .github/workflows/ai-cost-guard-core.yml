@@ -10,6 +10,12 @@ on:
       - "netlify/functions/creative-studio.js"
       - "netlify/functions/video-batch-worker.js"
       - "automation/video-render-worker.mjs"
+      - "admin.html"
+      - "admin.js"
+      - "admin.css"
+      - "docs/ai-provider-cost-guard.md"
+      - "netlify/functions/video-batch-worker.js"
+      - "automation/video-render-worker.mjs"
       - "scripts/test-video-render-cost-guard.js"
       - "supabase/migrations/20261224150103_video_render_cost_rates.sql"
       - "scripts/test-creative-studio-cost-guard.js"
@@ -40,6 +46,9 @@ jobs:
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/video-batch-worker.js
+          node --check automation/video-render-worker.mjs
+          node --check admin.js
           node --check netlify/functions/video-batch-worker.js
           node --check automation/video-render-worker.mjs
       - name: Test provider cost estimation and migration contracts
