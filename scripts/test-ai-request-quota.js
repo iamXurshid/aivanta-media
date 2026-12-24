@@ -36,6 +36,8 @@ for (const file of metered) {
 const creative = fs.readFileSync("netlify/functions/creative-studio.js", "utf8");
 const copilot = fs.readFileSync("netlify/functions/marketing-copilot.js", "utf8");
 const worker = fs.readFileSync("netlify/functions/agent-worker.js", "utf8");
+assert.match(worker, /reserveAiRequest\(run\.workspace_id,\s*"agent-run:"\s*\+\s*run\.id\)/, "agent retries must reuse one logical-run quota reservation");
+assert.doesNotMatch(worker, /agent-run:.*attempt:/, "agent retries must not consume additional monthly AI request quota");
 const videoBatch = fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8");
 const marketingContent = fs.readFileSync("netlify/functions/marketing-content.js", "utf8");
 assert.ok(creative.indexOf("if(!clean(body.brief,5000))") < creative.indexOf("await reserveAiRequest(client.workspace_id,"), "video plan brief must be validated before quota reservation");
