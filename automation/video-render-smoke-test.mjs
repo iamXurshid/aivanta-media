@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import {execFileSync} from "node:child_process";
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),"aivanta-render-smoke-"));
-const run=args=>execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y",...args],{stdio:"inherit"});
-const probe=file=>JSON.parse(execFileSync("ffprobe",["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file],{encoding:"utf8"}));
+const run=args=>execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y",...args],{stdio:"inherit",timeout:120000});
+const probe=file=>JSON.parse(execFileSync("ffprobe",["-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",file],{encoding:"utf8",timeout:30000}));
 try{
  const a=path.join(dir,"a.mp4"),b=path.join(dir,"b.mp4");
  run(["-f","lavfi","-i","testsrc2=size=320x240:rate=24:duration=2","-f","lavfi","-i","sine=frequency=440:sample_rate=44100:duration=2","-shortest","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",a]);
