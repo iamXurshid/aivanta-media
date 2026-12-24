@@ -181,6 +181,7 @@ exports.handler = async event => {
     if (body.action === "generate_strategy" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
       if (!process.env.GEMINI_API_KEY) return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+      await reserveAiRequest(client.workspace_id, "brand-strategy:" + require("node:crypto").randomUUID());
       const prompt=[
         "Create a practical, evidence-aware marketing strategy for this business.",
         "Return ONLY valid JSON matching the requested schema. Do not invent market statistics, competitor facts, or performance guarantees.",
