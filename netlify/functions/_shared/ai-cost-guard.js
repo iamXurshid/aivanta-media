@@ -38,6 +38,21 @@ async function getAiProviderRate(provider, model) {
   return result;
 }
 
+async function getElevenLabsVideoRate(model, resolution, durationSecs, generateAudio) {
+  const result = await rpc("aivanta_get_elevenlabs_video_rate", {
+    p_model: model, p_resolution: resolution, p_duration_secs: durationSecs,
+    p_generate_audio: Boolean(generateAudio)
+  });
+  const estimate = Number(result?.estimated_usd);
+  if (!result || !Number.isFinite(estimate) || estimate <= 0 || estimate > 100) {
+    const error = new Error("This ElevenLabs video configuration has no active administrator-verified USD estimate. Generation was blocked.");
+    error.status = 503;
+    error.code = "ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED";
+    throw error;
+  }
+  return result;
+}
+
 async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model) {
   const result = await rpc("aivanta_reserve_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey,
@@ -81,6 +96,18 @@ async function releaseAiCost(workspaceId, referenceKey, errorCode) {
   return rpc("aivanta_release_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey, p_error_code: errorCode
   });
+}
+
+async function releaseConfirmedVideoCost(workspaceId, referenceKey) {
+  const result = await rpc("aivanta_release_confirmed_elevenlabs_video_cost", {
+    p_workspace_id: workspaceId, p_reference_key: referenceKey
+  });
+  if (!result?.ok) {
+    const error = new Error("Provider confirmed a terminal video failure, but the cost reservation could not be released.");
+    error.code = "ELEVENLABS_VIDEO_COST_RELEASE_FAILED";
+    throw error;
+  }
+  return result;
 }
 
 async function markAiCostUncertain(workspaceId, referenceKey, errorCode) {
@@ -180,6 +207,6 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
 }
 
 module.exports = {
-  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
-  releaseAiCost, markAiCostUncertain, requestAiProviderWithCostGuard
+  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, getElevenLabsVideoRate, reserveAiCost, settleAiCost,
+  releaseAiCost, releaseConfirmedVideoCost, markAiCostUncertain, requestAiProviderWithCostGuard
 };
