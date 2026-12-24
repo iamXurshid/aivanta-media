@@ -53,6 +53,43 @@ async function getElevenLabsVideoRate(model, resolution, durationSecs, generateA
   return result;
 }
 
+async function getElevenLabsTtsRate(model, outputFormat) {
+  const result = await rpc("aivanta_get_elevenlabs_tts_rate", { p_model: model, p_output_format: outputFormat });
+  const rate = Number(result?.usd_per_1000_characters);
+  if (!result || !Number.isFinite(rate) || rate <= 0 || rate > 1000) {
+    const error = new Error("This ElevenLabs TTS model/output format has no active administrator-verified USD rate. Voiceover generation was blocked.");
+    error.status = 503; error.code = "ELEVENLABS_TTS_RATE_NOT_CONFIGURED"; throw error;
+  }
+  return result;
+}
+function estimateElevenLabsTtsCostUsd(characters, rate) {
+  const count = Number(characters), perThousand = Number(rate?.usd_per_1000_characters);
+  if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(perThousand) || perThousand <= 0) {
+    const error = new Error("A verified ElevenLabs TTS character rate and positive character count are required.");
+    error.status = 503; error.code = "ELEVENLABS_TTS_RATE_NOT_CONFIGURED"; throw error;
+  }
+  return Math.max(0.000001, Math.ceil((count * perThousand / 1000) * 1.25 * 100000000) / 100000000);
+}
+async function getVideoRenderRate(runnerLabel, renderMode) {
+  const result = await rpc("aivanta_get_video_render_rate", { p_runner_label: runnerLabel, p_render_mode: renderMode });
+  const rate = Number(result?.usd_per_runner_minute), multiplier = Number(result?.estimated_runner_minutes_per_output_minute);
+  if (!result || !Number.isFinite(rate) || rate < 0 || rate > 100 || !Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 120) {
+    const error = new Error("This video render runner/mode has no active administrator-verified infrastructure rate. Final rendering was blocked.");
+    error.status = 503; error.code = "VIDEO_RENDER_RATE_NOT_CONFIGURED"; throw error;
+  }
+  return result;
+}
+function estimateVideoRenderCostUsd(outputSeconds, rate) {
+  const duration = Number(outputSeconds), usdPerMinute = Number(rate?.usd_per_runner_minute);
+  const factor = Number(rate?.estimated_runner_minutes_per_output_minute);
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(usdPerMinute) || usdPerMinute < 0 || !Number.isFinite(factor) || factor <= 0) {
+    const error = new Error("A verified render runtime estimate and runner-minute rate are required.");
+    error.status = 503; error.code = "VIDEO_RENDER_RATE_NOT_CONFIGURED"; throw error;
+  }
+  if (usdPerMinute === 0) return 0;
+  return Math.max(0.000001, Math.ceil((duration / 60 * factor * usdPerMinute * 1.25) * 100000000) / 100000000);
+}
+
 async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model) {
   const result = await rpc("aivanta_reserve_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey,
@@ -111,9 +148,14 @@ async function releaseConfirmedVideoCost(workspaceId, referenceKey) {
 }
 
 async function markAiCostUncertain(workspaceId, referenceKey, errorCode) {
-  return rpc("aivanta_mark_ai_cost_uncertain", {
+  const result = await rpc("aivanta_mark_ai_cost_uncertain", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey, p_error_code: errorCode
   });
+  if (!result?.ok) {
+    const error = new Error("The provider outcome could not be marked uncertain; keep the reservation held and reconcile before retrying.");
+    error.code = "AI_COST_UNCERTAIN_MARK_FAILED"; throw error;
+  }
+  return result;
 }
 
 function actualAiCostUsd(inputTokens, outputTokens, rates = {}) {
@@ -208,5 +250,6 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
 
 module.exports = {
   estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, getElevenLabsVideoRate, reserveAiCost, settleAiCost,
-  releaseAiCost, releaseConfirmedVideoCost, markAiCostUncertain, requestAiProviderWithCostGuard
+  releaseAiCost, releaseConfirmedVideoCost, markAiCostUncertain, requestAiProviderWithCostGuard,
+  getElevenLabsTtsRate, estimateElevenLabsTtsCostUsd, getVideoRenderRate, estimateVideoRenderCostUsd
 };
