@@ -161,7 +161,7 @@ exports.handler = async () => {
         "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE",
         "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED",
         "AI_COST_SETTLEMENT_FAILED", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_ALREADY_SETTLED",
-        "AI_COST_OUTCOME_UNCERTAIN", "GEMINI_PROVIDER_REJECTED"
+        "AI_COST_OUTCOME_UNCERTAIN", "AI_COST_UNCERTAIN_MARK_FAILED", "GEMINI_PROVIDER_REJECTED"
       ].includes(error.code);
       const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, {
