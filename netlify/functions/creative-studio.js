@@ -235,7 +235,7 @@ async function registerUserMediaUpload(clientId,userId,body){
  const allowed=new Set(["image/png","image/jpeg","image/webp","video/mp4"]);
  if(!allowed.has(mime))throw Object.assign(new Error("Upload a PNG, JPG, WebP image or MP4 video."),{status:400});
  const path=String(body.storage_path||"");
- if(!path.startsWith(clientId+"/uploads/")||path.includes("..")||path.includes("\\\\")||/[\\x00-\\x1f?#]/.test(path))throw Object.assign(new Error("Invalid upload path."),{status:400});
+ const segments=path.split("/");\n if(segments.length!==3||segments[0]!==clientId||segments[1]!=="uploads"||segments.some(part=>! /^[A-Za-z0-9._-]+$/.test(part))||segments[2].includes(".."))throw Object.assign(new Error("Invalid upload path."),{status:400});
  const ext=path.split(".").pop().toLowerCase();
  const expected={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"}[mime];
  if(ext!==expected)throw Object.assign(new Error("File extension does not match its media type."),{status:400});
@@ -485,7 +485,11 @@ exports.handler=async event=>{
    const result=await refreshVideoScene(clientId,user.id,client.workspace_id,body);
    return json(200,result);
   }
-  if(action==="register_media_upload"){\n   const result=await registerUserMediaUpload(clientId,user.id,body);\n   return json(201,result);\n  }\n  if(action==="upload_music"){
+  if(action==="register_media_upload"){
+   const result=await registerUserMediaUpload(clientId,user.id,body);
+   return json(201,result);
+  }
+  if(action==="upload_music"){
    const result=await uploadMusicAsset(clientId,user.id,body);
    return json(201,result);
   }
