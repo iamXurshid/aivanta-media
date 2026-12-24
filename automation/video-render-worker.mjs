@@ -264,16 +264,10 @@ async function recoverExpiredJobs(){
   }
   try{
    if(!job.workspace_id)throw new Error("Missing workspace ID; cost history cannot be verified.");
-   const request=job.request&&typeof job.request==="object"?job.request:{};
-   const attempt=Math.max(1,Number(request.render_attempt)||1);
-   const references=[
-    "creative-video-render:"+job.id+":attempt:"+attempt,
-    "creative-video-tts:"+job.id+":attempt:"+attempt
-   ];
    const events=await supabase(
     "workspace_ai_cost_events?workspace_id=eq."+encodeURIComponent(job.workspace_id)+
-    "&reference_key=in.("+references.map(encodeURIComponent).join(",")+")"+
-    "&select=reference_key,status&limit=10"
+    "&reference_key=like.*"+encodeURIComponent(job.id)+"*"+
+    "&select=reference_key,status&limit=50"
    );
    const unresolved=(events||[]).some(event=>event.status!=="released");
    if(unresolved){
