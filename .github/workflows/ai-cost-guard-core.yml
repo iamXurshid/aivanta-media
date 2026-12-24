@@ -7,6 +7,12 @@ on:
       - "netlify/functions/agent-worker.js"
       - "netlify/functions/brand-os.js"
       - "netlify/functions/marketing-content.js"
+      - "netlify/functions/brand-strategy.js"
+      - "netlify/functions/marketing-copilot.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-marketing-ai-cost-guard.js"
+      - "scripts/test-marketing-copilot.js"
+      - "scripts/test-social-ai-crud.js"
       - "netlify/functions/creative-studio.js"
       - "netlify/functions/video-batch-worker.js"
       - "automation/video-render-worker.mjs"
@@ -45,6 +51,9 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/marketing-content.js
+          node --check netlify/functions/brand-strategy.js
+          node --check netlify/functions/marketing-copilot.js
+          node --check netlify/functions/social-ai-crud.js
           node --check netlify/functions/creative-studio.js
           node --check netlify/functions/video-batch-worker.js
           node --check automation/video-render-worker.mjs
