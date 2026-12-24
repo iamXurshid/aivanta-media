@@ -7,6 +7,8 @@ on:
       - "netlify/functions/agent-worker.js"
       - "netlify/functions/brand-os.js"
       - "netlify/functions/marketing-content.js"
+      - "netlify/functions/creative-studio.js"
+      - "scripts/test-creative-studio-cost-guard.js"
       - "supabase/migrations/20261224150100_workspace_ai_cost_guard.sql"
       - "supabase/migrations/20261224150101_ai_cost_settlement_serialization.sql"
       - "scripts/test-ai-cost-management.js"
@@ -31,9 +33,12 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/marketing-content.js
+          node --check netlify/functions/creative-studio.js
       - name: Test provider cost estimation and migration contracts
         run: node scripts/test-ai-provider-cost-guard.js
       - name: Test AI cost management API
         run: node scripts/test-ai-cost-management.js
       - name: Test settlement serialization contract
         run: node scripts/test-ai-cost-settlement-serialization.js
+      - name: Test Creative Studio provider cost guard
+        run: node scripts/test-creative-studio-cost-guard.js
