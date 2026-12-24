@@ -8,6 +8,10 @@ on:
       - "netlify/functions/brand-os.js"
       - "netlify/functions/marketing-content.js"
       - "netlify/functions/creative-studio.js"
+      - "netlify/functions/video-batch-worker.js"
+      - "automation/video-render-worker.mjs"
+      - "scripts/test-video-render-cost-guard.js"
+      - "supabase/migrations/20261224150103_video_render_cost_rates.sql"
       - "scripts/test-creative-studio-cost-guard.js"
       - "supabase/migrations/20261224150100_workspace_ai_cost_guard.sql"
       - "supabase/migrations/20261224150101_ai_cost_settlement_serialization.sql"
@@ -36,6 +40,8 @@ jobs:
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/video-batch-worker.js
+          node --check automation/video-render-worker.mjs
       - name: Test provider cost estimation and migration contracts
         run: node scripts/test-ai-provider-cost-guard.js
       - name: Test AI cost management API
@@ -46,3 +52,5 @@ jobs:
         run: node scripts/test-creative-studio-cost-guard.js
       - name: Test ElevenLabs video cost guard
         run: node scripts/test-elevenlabs-video-cost-guard.js
+      - name: Test TTS and final render cost guard
+        run: node scripts/test-video-render-cost-guard.js
