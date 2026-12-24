@@ -1,0 +1,33 @@
+name: AIVANTA AI cost guard core
+on:
+  pull_request:
+    paths:
+      - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/ai-cost-management.js"
+      - "supabase/migrations/202612220008_workspace_ai_cost_guard.sql"
+      - "supabase/migrations/202612240001_ai_cost_settlement_serialization.sql"
+      - "scripts/test-ai-cost-management.js"
+      - "scripts/test-ai-provider-cost-guard.js"
+      - "scripts/test-ai-cost-settlement-serialization.js"
+      - ".github/workflows/ai-cost-guard-core.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check server syntax
+        run: |
+          node --check netlify/functions/_shared/ai-cost-guard.js
+          node --check netlify/functions/ai-cost-management.js
+      - name: Test provider cost estimation and migration contracts
+        run: node scripts/test-ai-provider-cost-guard.js
+      - name: Test AI cost management API
+        run: node scripts/test-ai-cost-management.js
+      - name: Test settlement serialization contract
+        run: node scripts/test-ai-cost-settlement-serialization.js
