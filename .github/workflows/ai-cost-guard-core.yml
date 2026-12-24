@@ -16,6 +16,7 @@ on:
       - "netlify/functions/creative-studio.js"
       - "netlify/functions/video-batch-worker.js"
       - "automation/video-render-worker.mjs"
+      - "scripts/test-video-render-worker-recovery.js"
       - "admin.html"
       - "admin.js"
       - "admin.css"
