@@ -35,7 +35,7 @@ assert.match(settle, /input_tokens\s*=\s*p_input_tokens/i, "settlement must pres
 assert.match(settle, /output_tokens\s*=\s*p_output_tokens/i, "settlement must preserve output tokens");
 assert.match(settle, /budget_exceeded_after_settlement/i, "settlement must expose an over-budget result");
 assert.match(settle, /committed\s*>\s*budget\.monthly_budget_usd/i, "over-budget signal must compare committed spend to budget");
-assert.match(settle, /revoke all on function public\.aivanta_settle_ai_cost[\s\S]*from public, anon, authenticated/i, "settlement RPC must not be public");
-assert.match(settle, /grant execute on function public\.aivanta_settle_ai_cost[\s\S]*to service_role/i, "settlement RPC must remain service-role only");
+assert.match(settlementMigration, /revoke all on function public\.aivanta_settle_ai_cost[\s\S]*from public, anon, authenticated/i, "settlement RPC must not be public");
+assert.match(settlementMigration, /grant execute on function public\.aivanta_settle_ai_cost[\s\S]*to service_role/i, "settlement RPC must remain service-role only");
 
 console.log("AI cost settlement serialization contract tests: 11/11 passed.");
