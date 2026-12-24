@@ -159,7 +159,7 @@ async function discoverNewsImages(article, directory) {
   // Recover images embedded in article HTML/Markdown as well as the primary image.
   const embedded = [];
   const body = String(article.body || "");
-  for (const match of body.matchAll(/!\\[[^\\]]*\\]\\((https?:\\/\\/[^\\s)]+)[^)]*\\)|<img\\b[^>]*src=[\"'](https?:\\/\\/[^\"']+)[\"'][^>]*>/gi)) {
+  for (const match of body.matchAll(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)[^)]*\)|<img\b[^>]*src=["'](https?:\/\/[^"']+)["'][^>]*>/gi)) {
     const candidate = match[1] || match[2];
     if (candidate) embedded.push(candidate.replace(/&amp;/g, "&"));
   }
