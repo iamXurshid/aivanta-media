@@ -499,8 +499,16 @@ exports.handler=async event=>{
    const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
    const aspectRatio=body.aspect_ratio===undefined||body.aspect_ratio===""?"1:1":clean(body.aspect_ratio,16);
    if(!IMAGE_ASPECT_RATIOS.has(aspectRatio))return json(400,{error:"Unsupported aspect ratio. Use 1:1, 4:5, 9:16, or 16:9."});
-   if(process.env.GEMINI_API_KEY)await reserveAiRequest(client.workspace_id,"creative-image:"+crypto.randomUUID());
-   await reserveUsage(client.workspace_id,"monthly_images",1,"image:"+crypto.randomUUID());
+   const imageReservationKey="image:"+crypto.randomUUID();
+   await reserveUsage(client.workspace_id,"monthly_images",1,imageReservationKey);
+   if(process.env.GEMINI_API_KEY){
+    try{
+     await reserveAiRequest(client.workspace_id,"creative-image:"+crypto.randomUUID());
+    }catch(error){
+     await releaseUsage(client.workspace_id,"monthly_images",imageReservationKey).catch(releaseError=>console.error("Could not release image quota after AI quota rejection:",releaseError.message));
+     throw error;
+    }
+   }
    const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    return json(201,result);
   }
