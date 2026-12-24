@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {rest}=require("./_shared/aivanta");
+const {reserveUsage,releaseUsage}=require("./_shared/usage-limits");
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const clean=(v,n=4000)=>String(v??"").trim().slice(0,n);
@@ -16,7 +17,7 @@ async function provider(path,options={}){
    body:options.body?JSON.stringify(options.body):undefined
   });}catch(error){error.providerRequestStarted=true;throw error;}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRequestStarted:r.status>=500});
+  if(!r.ok)throw Object.assign(new Error(data.detail?.message||data.message||data.error||"Video provider request failed."),{status:r.status,providerRequestStarted:r.status===408||r.status>=500});
   return data;
  }finally{clearTimeout(timer)}
 }
@@ -102,18 +103,36 @@ async function processBatch(batch){
  const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
  await patch("video_generation_batches",live.id,{current_job_id:job.id,updated_at:new Date().toISOString()});
  await patch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}});
+ let workspaceId=null;
+ let quotaReservationAttempted=false;
+ let providerOutcomeReceived=false;
  try{
+  // Verify workspace and reserve the video clip before the paid provider request.
+  const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
+  workspaceId=clientRows?.[0]?.workspace_id;
+  if(!workspaceId)throw Object.assign(new Error("Workspace could not be verified for video quota."),{code:"workspace_missing"});
+  quotaReservationAttempted=true;
+  await reserveUsage(workspaceId,"monthly_videos",1,idempotency);
   const result=await provider("",{method:"POST",body:{
    model_id:VIDEO_MODEL,prompt:prompt+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
    duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true
   }});
-  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID."),{status:502});
+  // A successful HTTP response is evidence the provider may have accepted a paid job,
+  // even when its payload is malformed or later database writes fail.
+  providerOutcomeReceived=true;
+  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID."),{status:502,providerRequestStarted:true});
   await patch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
   await patch("brand_assets",asset.id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}});
   await advanceBatch(live,job);
   return true;
  }catch(error){
-  const uncertain=error.providerRequestStarted===true&&(!error.status||error.status>=500);
+  const uncertain=error.providerRequestStarted===true||providerOutcomeReceived;
+  // If reservation returned an ambiguous transport error, release by idempotency key:
+  // this is a no-op when the reservation never committed and compensates if it did.
+  if(!uncertain&&quotaReservationAttempted){
+   try{await releaseUsage(workspaceId,"monthly_videos",idempotency);}
+   catch(releaseError){console.error("Video quota reservation cleanup failed:",clean(releaseError.message,300));}
+  }
   await patch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await patch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
   await patch("video_generation_batches",live.id,{
