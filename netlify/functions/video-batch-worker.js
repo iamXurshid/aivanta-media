@@ -103,13 +103,14 @@ async function processBatch(batch){
  const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
  await patch("video_generation_batches",live.id,{current_job_id:job.id,updated_at:new Date().toISOString()});
  await patch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}});
+ let workspaceId=null;
+ let quotaReservationAttempted=false;
+ let providerOutcomeReceived=false;
  try{
   // Verify workspace and reserve the video clip before the paid provider request.
   const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
-  const workspaceId=clientRows?.[0]?.workspace_id;
+  workspaceId=clientRows?.[0]?.workspace_id;
   if(!workspaceId)throw Object.assign(new Error("Workspace could not be verified for video quota."),{code:"workspace_missing"});
-  let quotaReservationAttempted=false;
-  let providerOutcomeReceived=false;
   quotaReservationAttempted=true;
   await reserveUsage(workspaceId,"monthly_videos",1,idempotency);
   const result=await provider("",{method:"POST",body:{
