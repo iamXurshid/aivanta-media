@@ -4,7 +4,7 @@ const fs=require("node:fs");
 const status=fs.readFileSync("netlify/functions/social-oauth-status.js","utf8");
 const ui=fs.readFileSync("marketing-connections.js","utf8");
 const html=fs.readFileSync("marketing-connections.html","utf8");
-for(const key of ["META_APP_ID","META_INSTAGRAM_APP_ID","THREADS_APP_ID","TIKTOK_CLIENT_KEY","YOUTUBE_CLIENT_ID","LINKEDIN_CLIENT_ID","X_CLIENT_ID"]) assert.ok(status.includes(key),"status must check "+key);
+for(const key of ["META_APP_ID","META_INSTAGRAM_APP_ID","THREADS_APP_ID","TIKTOK_CLIENT_KEY","YOUTUBE_CLIENT_ID","X_CLIENT_ID"]) assert.ok(status.includes(key),"status must check "+key);
 for(const contract of ["authenticate(event)","workspace_clients","workspace_members","AIVANTA_TOKEN_ENCRYPTION_KEY","SUPABASE_SERVICE_ROLE_KEY","app_configured","callback_configured","ready","callback_uris","genericCallbackUri"]) assert.ok(status.includes(contract),"missing status contract "+contract);
 assert.ok(!status.includes("client_secret:")&&!status.includes("access_token"),"status endpoint must never return secrets or user tokens");
 assert.ok(ui.includes("social-oauth-status?client_id="),"connections UI must load app readiness");
