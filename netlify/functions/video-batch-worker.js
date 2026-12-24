@@ -108,22 +108,29 @@ async function processBatch(batch){
   const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
   const workspaceId=clientRows?.[0]?.workspace_id;
   if(!workspaceId)throw Object.assign(new Error("Workspace could not be verified for video quota."),{code:"workspace_missing"});
+  let quotaReservationAttempted=false;
+  let providerOutcomeReceived=false;
+  quotaReservationAttempted=true;
   await reserveUsage(workspaceId,"monthly_videos",1,idempotency);
   const result=await provider("",{method:"POST",body:{
    model_id:VIDEO_MODEL,prompt:prompt+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
    duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true
   }});
-  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID."),{status:502});
+  // A successful HTTP response is evidence the provider may have accepted a paid job,
+  // even when its payload is malformed or later database writes fail.
+  providerOutcomeReceived=true;
+  if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID."),{status:502,providerRequestStarted:true});
   await patch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
   await patch("brand_assets",asset.id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}});
   await advanceBatch(live,job);
   return true;
  }catch(error){
-  const uncertain=error.providerRequestStarted===true;
-  if(!uncertain&&error.code!=="workspace_missing"){
-   const clientRows=await rest("workspace_clients?id=eq."+encodeURIComponent(live.client_id)+"&select=workspace_id&limit=1");
-   const workspaceId=clientRows?.[0]?.workspace_id;
-   if(workspaceId)await releaseUsage(workspaceId,"monthly_videos",idempotency);
+  const uncertain=error.providerRequestStarted===true||providerOutcomeReceived;
+  // If reservation returned an ambiguous transport error, release by idempotency key:
+  // this is a no-op when the reservation never committed and compensates if it did.
+  if(!uncertain&&quotaReservationAttempted){
+   try{await releaseUsage(workspaceId,"monthly_videos",idempotency);}
+   catch(releaseError){console.error("Video quota reservation cleanup failed:",clean(releaseError.message,300));}
   }
   await patch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await patch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
