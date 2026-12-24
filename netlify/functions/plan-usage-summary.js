@@ -32,12 +32,12 @@ exports.handler = async event => {
           "&select=metric,units&limit=5000"),
         rest("workspace_clients?workspace_id=eq." + encodeURIComponent(id) + "&select=id&limit=100")
       ]);
-      const used = { monthly_videos: 0, monthly_images: 0, monthly_stories: 0 };
+      const used = { monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 0 };
       for (const row of events || []) {
         if (Object.prototype.hasOwnProperty.call(used, row.metric)) used[row.metric] += Number(row.units) || 0;
       }
       used.brands = (brands || []).length;
-      const limits = plan?.limits || { monthly_videos: null, monthly_images: null, monthly_stories: null, brands: null };
+      const limits = plan?.limits || { monthly_videos: null, monthly_images: null, monthly_stories: null, monthly_ai_requests: null, brands: null };
       const effectiveStatus = subscription.status === "active" &&
         Date.parse(subscription.current_period_end) <= Date.now()
         ? (subscription.cancel_at_period_end ? "cancelled" : "past_due") : subscription.status;
