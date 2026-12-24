@@ -1,7 +1,7 @@
 name: AIVANTA Marketing OS Quality
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feat/central-ai-usage-metering"]
     paths:
       - "admin.html"
       - "admin.js"
