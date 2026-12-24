@@ -96,7 +96,8 @@ exports.handler = async event => {
       "CLIENT SNAPSHOT:", JSON.stringify(snapshot)
     ].join("\n\n");
 
-    let result = null, model = null, lastError = "Provider temporarily unavailable.";
+    await reserveAiRequest(client.workspace_id, "marketing-copilot:" + require("node:crypto").randomUUID());
+    let result = null, model = null, lastError = "Provider temporarily unavailable."
     for (const candidate of MODELS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 18000);
