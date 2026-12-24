@@ -1,0 +1,66 @@
+"use strict";
+const assert = require("node:assert/strict");
+
+process.env.AIVANTA_RUNTIME_CONTEXT = "branch-deploy";
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
+
+const jobs = [
+  { id: "job-no-cost", asset_id: "asset-no-cost", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-uncertain", asset_id: "asset-uncertain", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-settled", asset_id: "asset-settled", workspace_id: "ws-test", request: { render_attempt: 2 } },
+  { id: "job-released", asset_id: "asset-released", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-query-error", asset_id: "asset-query-error", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-complete", asset_id: "asset-complete", workspace_id: "ws-test", request: { render_attempt: 1 } }
+];
+const updates = new Map();
+const eventQueries = [];
+
+global.fetch = async (input, options = {}) => {
+  const url = String(input);
+  const method = options.method || "GET";
+  if (url.includes("/rest/v1/creative_generation_jobs?operation=eq.video_render")) {
+    return new Response(JSON.stringify(jobs), { status: 200 });
+  }
+  if (url.includes("/rest/v1/brand_assets?id=eq.")) {
+    if (url.includes("asset-complete")) return new Response(JSON.stringify([{ id: "asset-complete", storage_path: "workspace/final.mp4" }]), { status: 200 });
+    return new Response(JSON.stringify([]), { status: 200 });
+  }
+  if (url.includes("/rest/v1/workspace_ai_cost_events?")) {
+    eventQueries.push(url);
+    if (url.includes("job-query-error")) return new Response(JSON.stringify({ message: "simulated query failure" }), { status: 500 });
+    if (url.includes("job-uncertain")) return new Response(JSON.stringify([{ reference_key: "creative-video-render:job-uncertain:attempt:1", status: "uncertain" }]), { status: 200 });
+    if (url.includes("job-settled")) return new Response(JSON.stringify([{ reference_key: "creative-video-render:job-settled:attempt:2", status: "settled" }]), { status: 200 });
+    if (url.includes("job-released")) return new Response(JSON.stringify([{ reference_key: "creative-video-render:job-released:attempt:1", status: "released" }]), { status: 200 });
+    return new Response(JSON.stringify([]), { status: 200 });
+  }
+  if (method === "PATCH" && url.includes("/rest/v1/creative_generation_jobs?id=eq.")) {
+    const match = url.match(/creative_generation_jobs\?id=eq\.([^&]+)/);
+    const id = decodeURIComponent(match?.[1] || "");
+    updates.set(id, JSON.parse(options.body || "{}"));
+    return new Response(JSON.stringify([]), { status: 200 });
+  }
+  throw new Error("Unexpected test fetch: " + method + " " + url);
+};
+
+(async () => {
+  const { recoverExpiredJobs } = await import("../automation/video-render-worker.mjs");
+  await recoverExpiredJobs();
+
+  assert.equal(updates.get("job-no-cost")?.status, "queued", "a job with no prior cost event can be safely requeued");
+  assert.equal(updates.get("job-no-cost")?.provider_status, "requeued_after_worker_timeout");
+  assert.equal(updates.get("job-uncertain")?.status, "failed", "uncertain charges must block automatic retry");
+  assert.equal(updates.get("job-uncertain")?.provider_status, "cost_reconciliation_required_after_worker_timeout");
+  assert.equal(updates.get("job-settled")?.status, "failed", "settled provider charges must block automatic duplicate render");
+  assert.equal(updates.get("job-settled")?.provider_status, "cost_reconciliation_required_after_worker_timeout");
+  assert.equal(updates.get("job-released")?.status, "queued", "a definitively released prior reservation can be retried");
+  assert.equal(updates.get("job-query-error")?.status, "failed", "failure to verify cost history must fail closed");
+  assert.equal(updates.get("job-query-error")?.provider_status, "cost_reconciliation_required");
+  assert.equal(updates.get("job-complete")?.status, "completed", "an uploaded output is reconciled without re-rendering");
+  assert.ok(eventQueries.some(url => url.includes("creative-video-tts%3Ajob-uncertain%3Aattempt%3A1")),
+    "recovery must check both render and TTS reference keys");
+  console.log("PASS: stale video render recovery blocks duplicate charges and only requeues safe attempts.");
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
