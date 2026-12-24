@@ -152,7 +152,7 @@ FFmpeg is local open-source processing, not a paid ElevenLabs generation. The fi
 - Configure an exact (runner_label, render_mode) rate in public.video_render_cost_rates.
 - Set USD per runner minute from the actual GitHub billing plan. A zero rate is valid only when included minutes have been verified.
 - Set the runner-minutes-per-output-minute multiplier from measured AIVANTA render benchmarks; do not guess it.
-- The worker reserves the computed render estimate before FFmpeg work. Billable runner usage stays uncertain until reconciled against GitHub Actions billing. Failed renders may still consume runner minutes and are not automatically released.
+- The worker reserves the computed render estimate before FFmpeg work. Billable runner usage stays uncertain until reconciled against GitHub Actions billing. Failed renders may still consume runner minutes and are not automatically released. Stale-job recovery checks every render and TTS cost event for that job across all attempts; any reserved, uncertain or settled event (or a failed cost-history lookup) blocks automatic requeue and requires manual reconciliation. Requeue is allowed only when no prior cost event exists or every prior event is definitively released.
 - Render retries receive distinct cost references so every attempt is accounted for separately.
 
 ### Migration and rollout
