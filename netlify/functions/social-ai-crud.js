@@ -200,7 +200,11 @@ async function callGeminiJson(prompt, workspaceId, action) {
         if (!providerDispatched) await releaseUsage(workspaceId, "monthly_ai_requests", requestKey);
         throw error;
       }
-      if (["AI_COST_OUTCOME_UNCERTAIN", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_SETTLEMENT_FAILED", "AI_COST_UNCERTAIN_MARK_FAILED", "COST_RESERVATION_FAILED", "COST_RESERVATION_DUPLICATE", "AI_COST_ALREADY_SETTLED", "AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)) throw error;
+      if (["COST_RESERVATION_FAILED", "COST_RESERVATION_DUPLICATE", "AI_COST_ALREADY_SETTLED", "AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)) {
+        if (!providerDispatched) await releaseUsage(workspaceId, "monthly_ai_requests", requestKey);
+        throw error;
+      }
+      if (["AI_COST_OUTCOME_UNCERTAIN", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_SETTLEMENT_FAILED", "AI_COST_UNCERTAIN_MARK_FAILED"].includes(error.code)) throw error;
       lastError = clean(error.message || "AI request failed.", 200);
     }
   }
