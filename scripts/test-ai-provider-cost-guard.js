@@ -15,13 +15,15 @@ for (const rpc of ["aivanta_reserve_ai_cost", "aivanta_settle_ai_cost", "aivanta
 assert.match(migration, /status in \('reserved','uncertain'\)/);
 assert.match(migration, /for update/i);
 const worker = fs.readFileSync("netlify/functions/agent-worker.js", "utf8");
-assert.match(worker, /reserveAiCost\\(run\\.workspace_id/);
-assert.match(worker, /reserveAiRequest\\(run\\.workspace_id,\\s*"agent-run:"\\s*\\+\\s*run\\.id\\)/);
-assert.match(worker, /settleAiCost\\(run\\.workspace_id/);
-assert.match(worker, /markAiCostUncertain\\(run\\.workspace_id/);
-assert.match(worker, /releaseAiCost\\(run\\.workspace_id/);
-assert.match(worker, /maxOutputTokens/);
-assert.match(worker, /status !== 408/);
-assert.match(worker, /AI_COST_ALREADY_SETTLED/);
-assert.match(worker, /AI_COST_SETTLEMENT_FAILED/);
+for (const marker of [
+  "reserveAiCost(run.workspace_id",
+  'reserveAiRequest(run.workspace_id, "agent-run:" + run.id)',
+  "settleAiCost(run.workspace_id",
+  "markAiCostUncertain(run.workspace_id",
+  "releaseAiCost(run.workspace_id",
+  "maxOutputTokens",
+  "status !== 408",
+  "AI_COST_ALREADY_SETTLED",
+  "AI_COST_SETTLEMENT_FAILED"
+]) assert.ok(worker.includes(marker), "agent worker must include " + marker);
 console.log("AI provider cost guard core checks passed.");
