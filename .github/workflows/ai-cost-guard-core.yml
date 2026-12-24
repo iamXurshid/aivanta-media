@@ -7,6 +7,7 @@ on:
       - "netlify/functions/agent-worker.js"
       - "netlify/functions/brand-os.js"
       - "netlify/functions/marketing-content.js"
+      - "scripts/test-marketing-content.js"
       - "netlify/functions/brand-strategy.js"
       - "netlify/functions/marketing-copilot.js"
       - "netlify/functions/social-ai-crud.js"
@@ -65,6 +66,8 @@ jobs:
         run: node scripts/test-ai-cost-settlement-serialization.js
       - name: Test Brand Strategy, Copilot and Social AI cost guards
         run: node scripts/test-marketing-ai-cost-guard.js
+      - name: Test Marketing Content integration
+        run: node scripts/test-marketing-content.js
       - name: Test Marketing Copilot integration
         run: node scripts/test-marketing-copilot.js
       - name: Test Social AI CRUD integration
@@ -75,3 +78,5 @@ jobs:
         run: node scripts/test-elevenlabs-video-cost-guard.js
       - name: Test TTS and final render cost guard
         run: node scripts/test-video-render-cost-guard.js
+      - name: Test stale render recovery cost safety
+        run: node scripts/test-video-render-worker-recovery.js
