@@ -124,6 +124,7 @@ async function settleAiCost(workspaceId, referenceKey, actualUsd, inputTokens, o
   if (!result?.ok) {
     const error = new Error("Provider usage was returned, but cost settlement failed; the reservation remains held for reconciliation.");
     error.code = "AI_COST_SETTLEMENT_FAILED";
+    error.status = 503;
     throw error;
   }
   return result;
@@ -142,6 +143,7 @@ async function releaseConfirmedVideoCost(workspaceId, referenceKey) {
   if (!result?.ok) {
     const error = new Error("Provider confirmed a terminal video failure, but the cost reservation could not be released.");
     error.code = "ELEVENLABS_VIDEO_COST_RELEASE_FAILED";
+    error.status = 503;
     throw error;
   }
   return result;
@@ -153,7 +155,7 @@ async function markAiCostUncertain(workspaceId, referenceKey, errorCode) {
   });
   if (!result?.ok) {
     const error = new Error("The provider outcome could not be marked uncertain; keep the reservation held and reconcile before retrying.");
-    error.code = "AI_COST_UNCERTAIN_MARK_FAILED"; throw error;
+    error.code = "AI_COST_UNCERTAIN_MARK_FAILED"; error.status = 503; throw error;
   }
   return result;
 }
@@ -191,10 +193,12 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
       await markAiCostUncertain(workspaceId, referenceKey, error.name === "AbortError" ? "PROVIDER_TIMEOUT" : "PROVIDER_NETWORK_OUTCOME_UNKNOWN");
     } catch (stateError) {
       error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.status = 503;
       error.message = "Provider outcome and cost reservation could not be safely recorded; manual reconciliation is required.";
       throw error;
     }
     error.code = "AI_COST_OUTCOME_UNCERTAIN";
+    error.status = error.name === "AbortError" ? 504 : 503;
     throw error;
   }
   try {
@@ -207,6 +211,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
       throw error;
     }
     error.code = "AI_COST_OUTCOME_UNCERTAIN";
+    error.status = 503;
     throw error;
   }
   if (!response.ok) {
@@ -237,10 +242,12 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
     try { await markAiCostUncertain(workspaceId, referenceKey, "PROVIDER_USAGE_MISSING"); }
     catch (error) {
       error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.status = 503;
       throw error;
     }
     const error = new Error("AI provider did not return billable token usage; reservation held for reconciliation.");
     error.code = "AI_COST_OUTCOME_UNCERTAIN";
+    error.status = 503;
     throw error;
   }
   const actualUsd = actualAiCostUsd(inputTokens, outputTokens, rates);
