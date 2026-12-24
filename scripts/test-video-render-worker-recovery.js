@@ -57,8 +57,8 @@ global.fetch = async (input, options = {}) => {
   assert.equal(updates.get("job-query-error")?.status, "failed", "failure to verify cost history must fail closed");
   assert.equal(updates.get("job-query-error")?.provider_status, "cost_reconciliation_required");
   assert.equal(updates.get("job-complete")?.status, "completed", "an uploaded output is reconciled without re-rendering");
-  assert.ok(eventQueries.some(url => url.includes("creative-video-tts%3Ajob-uncertain%3Aattempt%3A1")),
-    "recovery must check both render and TTS reference keys");
+  assert.ok(eventQueries.some(url => url.includes("reference_key=like.*job-uncertain*")),
+    "recovery must check all render and TTS cost events across every attempt");
   console.log("PASS: stale video render recovery blocks duplicate charges and only requeues safe attempts.");
 })().catch(error => {
   console.error(error);
