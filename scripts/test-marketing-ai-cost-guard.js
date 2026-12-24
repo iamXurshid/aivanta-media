@@ -13,6 +13,8 @@ assert.ok(brand.includes('releaseUsage(client.workspace_id,"monthly_ai_requests"
   "Brand Strategy must release monthly request quota when no paid dispatch can occur");
 assert.ok(brand.includes('AI_COST_OUTCOME_UNCERTAIN'), "ambiguous provider outcomes must not fall through to a second model");
 assert.ok(brand.includes("AI_COST_UNCERTAIN_MARK_FAILED"), "failed uncertainty reconciliation must also stop model fallback");
+assert.ok(brand.includes("COST_RESERVATION_FAILED"), "reservation failures must not trigger model fallback");
+assert.ok(social.includes("COST_RESERVATION_FAILED"), "Social AI must not retry another model after reservation failures");
 assert.ok(copilot.includes('require("./_shared/ai-cost-guard")'));
 assert.ok(copilot.includes("requestAiProviderWithCostGuard({"));
 assert.ok(copilot.includes('releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey)'));
