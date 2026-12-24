@@ -138,6 +138,10 @@ exports.handler = async event => {
           if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
           throw error;
         }
+        if (["COST_RESERVATION_FAILED", "COST_RESERVATION_DUPLICATE", "AI_COST_ALREADY_SETTLED", "AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)) {
+          if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
+          throw error;
+        }
         throw error;
       }
       clearTimeout(timer);
