@@ -235,7 +235,7 @@ async function registerUserMediaUpload(clientId,userId,body){
  const allowed=new Set(["image/png","image/jpeg","image/webp","video/mp4"]);
  if(!allowed.has(mime))throw Object.assign(new Error("Upload a PNG, JPG, WebP image or MP4 video."),{status:400});
  const path=String(body.storage_path||"");
- if(!path.startsWith(clientId+"/uploads/")||path.includes("..")||/[\\\\\\u0000-\\u001f?#]/.test(path))throw Object.assign(new Error("Invalid upload path."),{status:400});
+ if(!path.startsWith(clientId+"/uploads/")||path.includes("..")||path.includes("\\\\")||/[\\x00-\\x1f?#]/.test(path))throw Object.assign(new Error("Invalid upload path."),{status:400});
  const ext=path.split(".").pop().toLowerCase();
  const expected={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"}[mime];
  if(ext!==expected)throw Object.assign(new Error("File extension does not match its media type."),{status:400});
