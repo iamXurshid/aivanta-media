@@ -7,8 +7,8 @@ const calls = [];
 global.fetch = async (url, init = {}) => {
   const name = String(url), body = JSON.parse(init.body || "{}"); calls.push({ name, body });
   let value = null;
-  if (name.includes("aivanta_get_elevenlabs_tts_rate")) value = { model: body.p_model, output_format: body.p_output_format, usd_per_1000_characters: 0.02 };
-  if (name.includes("aivanta_get_video_render_rate")) value = { runner_label: body.p_runner_label, render_mode: body.p_render_mode, usd_per_runner_minute: 0.5, estimated_runner_minutes_per_output_minute: 2 };
+  if (name.includes("aivanta_get_elevenlabs_tts_rate") && body.p_model !== "missing") value = { model: body.p_model, output_format: body.p_output_format, usd_per_1000_characters: 0.02 };
+  if (name.includes("aivanta_get_video_render_rate") && body.p_runner_label !== "missing") value = { runner_label: body.p_runner_label, render_mode: body.p_render_mode, usd_per_runner_minute: 0.5, estimated_runner_minutes_per_output_minute: 2 };
   return new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
 };
 (async () => {
