@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "automation/video-render-worker.mjs"
+      - "automation/video-pipeline.mjs"
       - "automation/video-render-smoke-test.mjs"
       - "supabase/migrations/202612180012_audio_assets.sql"
       - ".github/workflows/video-render-worker.yml"
@@ -30,6 +31,8 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Validate video render worker
         run: node --check automation/video-render-worker.mjs
+      - name: Validate video pipeline syntax
+        run: node --check automation/video-pipeline.mjs
       - name: Run FFmpeg integration smoke test
         run: node automation/video-render-smoke-test.mjs
   render:
