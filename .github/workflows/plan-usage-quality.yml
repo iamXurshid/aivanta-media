@@ -3,6 +3,15 @@ on:
   pull_request:
     paths:
       - "netlify/functions/creative-studio.js"
+      - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/ai-cost-management.js"
+      - "admin.js"
+      - "admin.html"
+      - "admin.css"
+      - "docs/ai-provider-cost-guard.md"
+      - "scripts/test-ai-cost-management.js"
+      - "scripts/test-ai-provider-cost-guard.js"
+      - "scripts/test-creative-studio-and-social-readiness.js"
       - "netlify/functions/brand-os.js"
       - "netlify/functions/brand-strategy.js"
       - "netlify/functions/marketing-copilot.js"
@@ -40,13 +49,15 @@ jobs:
       - name: Check changed server function syntax
         run: |
           node --check netlify/functions/creative-studio.js
+          node --check netlify/functions/_shared/ai-cost-guard.js
+          node --check netlify/functions/ai-cost-management.js
+          node --check admin.js
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/brand-strategy.js
           node --check netlify/functions/marketing-copilot.js
           node --check netlify/functions/social-ai-crud.js
           node --check netlify/functions/agent-worker.js
           node --check netlify/functions/video-batch-worker.js
-          node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/_shared/usage-limits.js
@@ -58,6 +69,12 @@ jobs:
         run: node scripts/test-plan-usage-enforcement.js
       - name: Run monthly AI request quota checks
         run: node scripts/test-ai-request-quota.js
+      - name: Run AI cost management API checks
+        run: node scripts/test-ai-cost-management.js
+      - name: Run AI provider cost guard checks
+        run: node scripts/test-ai-provider-cost-guard.js
+      - name: Run Creative Studio and social readiness checks
+        run: node scripts/test-creative-studio-and-social-readiness.js
       - name: Run AI cost settlement serialization contract checks
         run: node scripts/test-ai-cost-settlement-serialization.js
       - name: Run global plan usage menu checks
