@@ -521,7 +521,7 @@ async function run() {
 
   // 3. User & AI Media CRUD with Tenant Isolation & Approval Gate
   await test("User Media CRUD: upload base64 PNG, attach to draft, list, update, delete & tenant isolate", async () => {
-    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG0sAAAAASUVORK5CYII=";
     const created = await mediaManager(req("POST", "token-user-a", {
       client_id: CLIENT_EDU,
       social_account_id: ACC_YT,
