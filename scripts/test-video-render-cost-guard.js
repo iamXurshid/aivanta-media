@@ -1,0 +1,34 @@
+"use strict";
+const assert = require("node:assert/strict");
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
+const calls = [];
+global.fetch = async (url, init = {}) => {
+  const name = String(url), body = JSON.parse(init.body || "{}"); calls.push({ name, body });
+  let value = null;
+  if (name.includes("aivanta_get_elevenlabs_tts_rate")) value = { model: body.p_model, output_format: body.p_output_format, usd_per_1000_characters: 0.02 };
+  if (name.includes("aivanta_get_video_render_rate")) value = { runner_label: body.p_runner_label, render_mode: body.p_render_mode, usd_per_runner_minute: 0.5, estimated_runner_minutes_per_output_minute: 2 };
+  return new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+};
+(async () => {
+  const guard = require("../netlify/functions/_shared/ai-cost-guard");
+  const tts = await guard.getElevenLabsTtsRate("eleven_multilingual_v2", "mp3_44100_128");
+  assert.equal(guard.estimateElevenLabsTtsCostUsd(1000, tts), 0.025);
+  const render = await guard.getVideoRenderRate("ubuntu-latest", "final");
+  assert.equal(guard.estimateVideoRenderCostUsd(60, render), 1.25);
+  assert.equal(guard.estimateVideoRenderCostUsd(60, { usd_per_runner_minute: 0, estimated_runner_minutes_per_output_minute: 2 }), 0);
+  await assert.rejects(guard.getElevenLabsTtsRate("missing", "mp3_44100_128"), e => e.code === "ELEVENLABS_TTS_RATE_NOT_CONFIGURED");
+  await assert.rejects(guard.getVideoRenderRate("missing", "final"), e => e.code === "VIDEO_RENDER_RATE_NOT_CONFIGURED");
+  const fs = require("node:fs");
+  const batch = fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8");
+  assert.ok(batch.indexOf("getElevenLabsVideoRate") < batch.indexOf("reserveAiCost"));
+  assert.ok(batch.indexOf("reserveAiCost") < batch.indexOf('provider("",{method:"POST"'));
+  const worker = fs.readFileSync("automation/video-render-worker.mjs", "utf8");
+  assert.ok(worker.indexOf("getVideoRenderRate") < worker.indexOf("reserveAiCost"));
+  assert.ok(worker.indexOf("reserveAiCost") < worker.indexOf("generateVoiceover"));
+  assert.ok(worker.includes("ELEVENLABS_TTS_CHARGE_AWAITING_VERIFICATION"));
+  assert.ok(worker.includes("GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION"));
+  assert.ok(calls.some(x => x.name.includes("aivanta_get_elevenlabs_tts_rate") && x.body.p_output_format === "mp3_44100_128"));
+  assert.ok(calls.some(x => x.name.includes("aivanta_get_video_render_rate") && x.body.p_runner_label === "ubuntu-latest"));
+  console.log("PASS: ElevenLabs TTS and FFmpeg render rate lookup, fail-closed estimates and pre-dispatch reservations.");
+})().catch(error => { console.error(error); process.exit(1); });
