@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage } = require("./_shared/usage-limits");
+const { reserveUsage, reserveAiRequest } = require("./_shared/usage-limits");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
@@ -118,6 +118,7 @@ exports.handler = async event => {
       "Additional user direction:", brief || "Choose a useful topic consistent with the strategy and campaign."
     ].join("\n\n");
 
+    await reserveAiRequest(client.workspace_id, "marketing-content:" + require("node:crypto").randomUUID());
     let draft = null, usedModel = null, lastError = "AI provider temporarily unavailable.", lastStatus = 503;
     for (const model of MODELS) {
       const controller = new AbortController();
