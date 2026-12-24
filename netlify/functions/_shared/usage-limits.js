@@ -55,4 +55,9 @@ async function releaseUsage(workspaceId, metric, referenceKey) {
   return Array.isArray(result) ? result[0] : result;
 }
 
-module.exports = { reserveUsage, releaseUsage };
+/** One metered AI operation, independent from media-generation quotas. */
+async function reserveAiRequest(workspaceId, referenceKey) {
+  return reserveUsage(workspaceId, "monthly_ai_requests", 1, referenceKey);
+}
+
+module.exports = { reserveUsage, releaseUsage, reserveAiRequest };

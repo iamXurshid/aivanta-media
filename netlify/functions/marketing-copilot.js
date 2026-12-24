@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
 
 function clean(value, max = 500) {
@@ -95,7 +96,8 @@ exports.handler = async event => {
       "CLIENT SNAPSHOT:", JSON.stringify(snapshot)
     ].join("\n\n");
 
-    let result = null, model = null, lastError = "Provider temporarily unavailable.";
+    await reserveAiRequest(client.workspace_id, "marketing-copilot:" + require("node:crypto").randomUUID());
+    let result = null, model = null, lastError = "Provider temporarily unavailable."
     for (const candidate of MODELS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 18000);

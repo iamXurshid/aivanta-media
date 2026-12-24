@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -114,6 +115,7 @@ exports.handler = async event => {
       const part=String(body.part||"");
       const spec=STRATEGY_PARTS[part];
       if(!spec) return json(400,{error:"Unknown strategy generation part."});
+      await reserveAiRequest(client.workspace_id, "brand-strategy-part:" + require("node:crypto").randomUUID());
       const ranges={calendar_a:[1,5],calendar_b:[6,10],calendar_c:[11,15],calendar_d:[16,20],calendar_e:[21,25],calendar_f:[26,30]};
       const range=ranges[part];
       const task=part==="positioning"?"Create a concise positioning statement, value proposition and exactly 3 audience segments.":part==="content"?"Create exactly 4 content pillars and a practical channel strategy for the supplied channels.":part==="campaigns"?"Create exactly 3 realistic marketing campaigns with objective, offer and 3 concise steps each.":
@@ -179,6 +181,7 @@ exports.handler = async event => {
     if (body.action === "generate_strategy" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
       if (!process.env.GEMINI_API_KEY) return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+      await reserveAiRequest(client.workspace_id, "brand-strategy:" + require("node:crypto").randomUUID());
       const prompt=[
         "Create a practical, evidence-aware marketing strategy for this business.",
         "Return ONLY valid JSON matching the requested schema. Do not invent market statistics, competitor facts, or performance guarantees.",

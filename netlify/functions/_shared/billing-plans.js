@@ -7,17 +7,17 @@ const LIVE_PAYMENTS_ENABLED = false;
 const PLANS = Object.freeze({
   starter: Object.freeze({
     id: "starter", name: "STARTER", activation_usd: 99, monthly_usd: 49,
-    limits: Object.freeze({ monthly_videos: 10, monthly_images: 50, monthly_stories: 30, brands: 1 }),
+    limits: Object.freeze({ monthly_videos: 10, monthly_images: 50, monthly_stories: 30, monthly_ai_requests: 100, brands: 1 }),
     features: Object.freeze(["AI copywriter", "Content strategy", "Social media agent"])
   }),
   growth: Object.freeze({
     id: "growth", name: "GROWTH", activation_usd: 199, monthly_usd: 99,
-    limits: Object.freeze({ monthly_videos: 30, monthly_images: 150, monthly_stories: 90, brands: 3 }),
+    limits: Object.freeze({ monthly_videos: 30, monthly_images: 150, monthly_stories: 90, monthly_ai_requests: 400, brands: 3 }),
     features: Object.freeze(["All marketing agents", "Competitor analysis", "Automated social publishing", "Analytics and reports"])
   }),
   business: Object.freeze({
     id: "business", name: "BUSINESS", activation_usd: 399, monthly_usd: 249,
-    limits: Object.freeze({ monthly_videos: 80, monthly_images: 400, monthly_stories: 240, brands: 10 }),
+    limits: Object.freeze({ monthly_videos: 80, monthly_images: 400, monthly_stories: 240, monthly_ai_requests: 1200, brands: 10 }),
     features: Object.freeze(["All AI agents", "Advanced analytics", "Multi-account management", "Priority AI generation"])
   })
 });
