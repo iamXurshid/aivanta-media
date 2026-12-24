@@ -54,6 +54,8 @@ Official references:
 
 ElevenLabs Image & Video generation is protected by a separate exact-tuple credit-to-USD reservation guard described below. It is not priced as Gemini tokens. Every enabled model/resolution/duration/audio tuple must be configured from the actual workspace billing basis; a missing tuple blocks paid dispatch.
 
+The optional OpenAI Images fallback in PR #99 is intentionally not included here. It is per-image billed and requires its own exact model/size/quality rate catalog, USD reservation and settlement before `OPENAI_API_KEY` or `AIVANTA_IMAGE_PROVIDER=openai` is enabled. Keep PR #99 Draft until that guard is implemented and verified.
+
 ## Legacy Newsroom scripts — excluded from Marketing OS release
 
 The article-driven Newsroom scripts `automation/newsroom.mjs` and `automation/video-pipeline.mjs` still contain direct Gemini/TTS calls and are not part of the current Marketing OS cost-guard scope. The Newsroom product was postponed during the product pivot. Do not enable or schedule these scripts for production until they are separately migrated to the shared USD cost guard. Before release, verify that no external scheduler or manual automation is invoking them.
