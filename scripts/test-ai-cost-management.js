@@ -56,6 +56,9 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.tts_rates[0].output_format, "mp3_44100_128");
     assert.equal(payload.render_rates[0].usd_per_runner_minute, 0);
     assert.equal(payload.events[0].status, "uncertain");
+    const eventQuery = calls.find(c => c.url.includes("/rest/v1/workspace_ai_cost_events?"));
+    assert.ok(eventQuery.url.includes("period_start=gte."), "dashboard event query must include a real period filter");
+    assert.ok(!eventQuery.url.includes("${"), "dashboard event query must not send literal template placeholders");
     assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].uncertain_count, 1);
 
     response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
