@@ -6,6 +6,7 @@ on:
       - "automation/video-render-worker.mjs"
       - "automation/video-render-smoke-test.mjs"
       - "scripts/test-video-render-cost-guard.js"
+      - "scripts/test-video-render-worker-recovery.js"
       - "supabase/migrations/20261224150103_video_render_cost_rates.sql"
       - "netlify/functions/_shared/ai-cost-guard.js"
       - "supabase/migrations/202612180012_audio_assets.sql"
@@ -37,6 +38,8 @@ jobs:
         run: node automation/video-render-smoke-test.mjs
       - name: Test TTS and render cost reservations
         run: node scripts/test-video-render-cost-guard.js
+      - name: Test stale render recovery cost safety
+        run: node scripts/test-video-render-worker-recovery.js
   render:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
