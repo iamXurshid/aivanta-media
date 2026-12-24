@@ -10,7 +10,7 @@ async function get(url,token){const r=await fetch(url,{headers:{Authorization:"B
 async function tokenFor(p,code,s){
  const cfg={
  youtube:[process.env.YOUTUBE_CLIENT_ID,process.env.YOUTUBE_CLIENT_SECRET],
- tiktok:[process.env.TIKTOK_CLIENT_KEY,process.env.TIKTOK_CLIENT_SECRET],
+ tiktok:s.oauth_environment==="sandbox"?[process.env.TIKTOK_SANDBOX_CLIENT_KEY,process.env.TIKTOK_SANDBOX_CLIENT_SECRET]:[process.env.TIKTOK_CLIENT_KEY,process.env.TIKTOK_CLIENT_SECRET],
  linkedin:[process.env.LINKEDIN_CLIENT_ID,process.env.LINKEDIN_CLIENT_SECRET],
  x:[process.env.X_CLIENT_ID,process.env.X_CLIENT_SECRET||""],
  threads:[process.env.THREADS_APP_ID,process.env.THREADS_APP_SECRET]
@@ -37,7 +37,7 @@ exports.handler=async e=>{
  if(q.has("error"))return redirect("denied");const code=q.get("code"),state=q.get("state");if(!code||!state)return redirect("error");
  try{
   const hash=crypto.createHash("sha256").update(state).digest("hex");
-  const rows=await rest("social_oauth_states?state_hash=eq."+hash+"&used_at=is.null&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&select=state_hash,user_id,client_id,provider,redirect_uri,code_verifier&limit=1");
+  const rows=await rest("social_oauth_states?state_hash=eq."+hash+"&used_at=is.null&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&select=state_hash,user_id,client_id,provider,oauth_environment,redirect_uri,code_verifier&limit=1");
   const s=rows?.[0];if(!s)return redirect("expired");
   const consumed=await rest("social_oauth_states?state_hash=eq."+hash+"&used_at=is.null",{method:"PATCH",body:JSON.stringify({used_at:new Date().toISOString()})});if(!consumed?.length)return redirect("expired");
   const c=(await rest("workspace_clients?id=eq."+encodeURIComponent(s.client_id)+"&select=id,workspace_id,status&limit=1"))?.[0];if(!c||c.status!=="active")throw Error("Client inactive");
