@@ -437,7 +437,7 @@ async function retryVideoRender(clientId,userId,body){
  const job=rows?.[0];if(!job)throw Object.assign(new Error("Failed render job not found or not retryable."),{status:404});
  const output=await rest("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,metadata&limit=1");
  if(!output?.length)throw Object.assign(new Error("Final video asset not found."),{status:404});
- await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{}});
+ await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{},request:{...(job.request||{}),render_attempt:Math.max(1,Number(job.request?.render_attempt)||1)+1}});
  await dbPatch("brand_assets",job.asset_id,{status:"generating",metadata:{...(output[0].metadata||{}),render_status:"queued",error:null}});
  await audit(userId,"creative.video_render.retried","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id});
  return {ok:true,message:"Final MP4 render has been queued again."};
@@ -575,7 +575,7 @@ exports.handler=async event=>{
    }
   }
   return json(400,{error:"Unsupported creative action."});
- }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:500;const safeCostError=["AI_MODEL_RATE_NOT_CONFIGURED","AI_COST_RATES_NOT_CONFIGURED","BUDGET_NOT_CONFIGURED","COST_BUDGET_EXCEEDED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE"].includes(error.code);return json(status,{error:status>=500&&!safeCostError?"Creative generation failed. Check provider and storage configuration.":error.message});}
+ }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:500;const safeCostError=["AI_MODEL_RATE_NOT_CONFIGURED","AI_COST_RATES_NOT_CONFIGURED","BUDGET_NOT_CONFIGURED","COST_BUDGET_EXCEEDED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED","ELEVENLABS_TTS_RATE_NOT_CONFIGURED","VIDEO_RENDER_RATE_NOT_CONFIGURED"].includes(error.code);return json(status,{error:status>=500&&!safeCostError?"Creative generation failed. Check provider and storage configuration.":error.message});}
 };
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
