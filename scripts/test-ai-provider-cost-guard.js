@@ -24,6 +24,8 @@ for (const marker of [
   "maxOutputTokens",
   "status !== 408",
   "AI_COST_ALREADY_SETTLED",
-  "AI_COST_SETTLEMENT_FAILED"
+  "AI_COST_SETTLEMENT_FAILED",
+  "AI_COST_OUTCOME_UNCERTAIN",
+  "GEMINI_PROVIDER_REJECTED"
 ]) assert.ok(worker.includes(marker), "agent worker must include " + marker);
 console.log("AI provider cost guard core checks passed.");
