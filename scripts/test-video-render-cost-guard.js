@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+process.env.AIVANTA_RUNTIME_CONTEXT = "branch-deploy";
 process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
 const calls = [];
