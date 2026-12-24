@@ -8,7 +8,7 @@ assert.throws(() => estimateAiCostUsd(100, 1000, {}), /pricing.*configured/i);
 assert.throws(() => estimateAiCostUsd(-1, 1000, rates), /pricing.*configured/i);
 assert.throws(() => actualAiCostUsd(100, -1, rates), /priced.*configured/i);
 const fs = require("node:fs");
-const migration = fs.readFileSync("supabase/migrations/202612220008_workspace_ai_cost_guard.sql", "utf8");
+const migration = fs.readFileSync("supabase/migrations/20261224150100_workspace_ai_cost_guard.sql", "utf8");
 for (const rpc of ["aivanta_reserve_ai_cost", "aivanta_settle_ai_cost", "aivanta_release_ai_cost", "aivanta_mark_ai_cost_uncertain"]) {
   assert.match(migration, new RegExp("function public\\." + rpc));
 }
