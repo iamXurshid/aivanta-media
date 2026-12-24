@@ -11,6 +11,8 @@ on:
       - "scripts/test-creative-studio-cost-guard.js"
       - "supabase/migrations/20261224150100_workspace_ai_cost_guard.sql"
       - "supabase/migrations/20261224150101_ai_cost_settlement_serialization.sql"
+      - "supabase/migrations/20261224150102_elevenlabs_video_cost_rates.sql"
+      - "scripts/test-elevenlabs-video-cost-guard.js"
       - "scripts/test-ai-cost-management.js"
       - "scripts/test-ai-provider-cost-guard.js"
       - "scripts/test-ai-cost-settlement-serialization.js"
@@ -42,3 +44,5 @@ jobs:
         run: node scripts/test-ai-cost-settlement-serialization.js
       - name: Test Creative Studio provider cost guard
         run: node scripts/test-creative-studio-cost-guard.js
+      - name: Test ElevenLabs video cost guard
+        run: node scripts/test-elevenlabs-video-cost-guard.js
