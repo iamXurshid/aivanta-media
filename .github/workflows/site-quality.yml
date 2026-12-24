@@ -47,6 +47,7 @@ on:
       - "netlify/functions/video-batch-worker.js"
       - "netlify/functions/_shared/video-shots.js"
       - "scripts/test-video-shots.js"
+      - "scripts/test-video-batch-quota.js"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -101,6 +102,7 @@ on:
       - "netlify/functions/video-batch-worker.js"
       - "netlify/functions/_shared/video-shots.js"
       - "scripts/test-video-shots.js"
+      - "scripts/test-video-batch-quota.js"
       - "automation/video-render-worker.mjs"
       - "marketing-*.html"
       - "marketing-*.js"
@@ -141,6 +143,7 @@ jobs:
           node --check netlify/functions/video-batch-worker.js
           node --check netlify/functions/_shared/video-shots.js
           node scripts/test-video-shots.js
+          node scripts/test-video-batch-quota.js
           node --check automation/video-render-worker.mjs
           node --check netlify/functions/sitemap.js
           node --check netlify/functions/_shared/aivanta.js
