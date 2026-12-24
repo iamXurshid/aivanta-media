@@ -24,11 +24,13 @@ exports.handler = async (event) => {
     if (auth.error) return auth.error;
 
     if (event.httpMethod === "GET") {
-      const [workspaces, budgets, rates, videoRates, events] = await Promise.all([
+      const [workspaces, budgets, rates, videoRates, ttsRates, renderRates, events] = await Promise.all([
         rest("workspaces?select=id,name,slug&order=name.asc&limit=500"),
         rest("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&order=updated_at.desc&limit=500"),
         rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at&order=provider.asc,model.asc&limit=1000"),
         rest("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at&order=model.asc,resolution.asc,duration_secs.asc&limit=1000"),
+        rest("elevenlabs_tts_cost_rates?select=model,output_format,usd_per_1000_characters,billing_basis,source_reference,enabled,updated_at&order=model.asc,output_format.asc&limit=1000"),
+        rest("video_render_cost_rates?select=runner_label,render_mode,usd_per_runner_minute,estimated_runner_minutes_per_output_minute,billing_basis,source_reference,enabled,updated_at&order=runner_label.asc,render_mode.asc&limit=1000"),
         rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte.${encodeURIComponent(new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString())}&order=created_at.desc&limit=1000")
       ]);
       const totals = {};
@@ -40,7 +42,7 @@ exports.handler = async (event) => {
         if (row.status === "uncertain") item.uncertain_count += 1;
         if (row.status === "reserved" || row.status === "uncertain") item.open_count += 1;
       }
-      return noStoreJson(200, { ok: true, workspaces, budgets, rates, video_rates: videoRates, events, totals, period_start: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString(), events_truncated: (events || []).length === 1000 });
+      return noStoreJson(200, { ok: true, workspaces, budgets, rates, video_rates: videoRates, tts_rates: ttsRates, render_rates: renderRates, events, totals, period_start: new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString(), events_truncated: (events || []).length === 1000 });
     }
 
     let body;
@@ -154,6 +156,55 @@ exports.handler = async (event) => {
       await audit(auth.user.id, "ai_cost.elevenlabs_video_event_reconciled", "workspace_ai_cost_event", referenceKey,
         { workspace_id: workspaceId, actual_usd: actualUsd });
       return noStoreJson(200, { ok: true, actual_usd: actualUsd });
+    }
+
+
+    if (body.action === "save_tts_rate") {
+      const model = String(body.model || "").trim();
+      const outputFormat = String(body.output_format || "").trim();
+      const rate = numberIn(body.usd_per_1000_characters, 0.000001, 1000);
+      const billingBasis = String(body.billing_basis || "").trim().slice(0, 240);
+      const sourceReference = String(body.source_reference || "").trim().slice(0, 500);
+      if (!MODEL_ID.test(model) || !/^[A-Za-z0-9_:-]{3,80}$/.test(outputFormat) ||
+          rate === null || billingBasis.length < 5 ||
+          (sourceReference && !/^https:\/\//i.test(sourceReference)) || typeof body.enabled !== "boolean") {
+        return noStoreJson(400, { error: "Exact TTS model, output format, verified USD per 1,000 characters, billing basis and enabled state are required." });
+      }
+      const rows = await rest("elevenlabs_tts_cost_rates?on_conflict=model,output_format", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: JSON.stringify({ model, output_format: outputFormat, usd_per_1000_characters: rate,
+          billing_basis: billingBasis, source_reference: sourceReference || null,
+          enabled: body.enabled, updated_at: new Date().toISOString() })
+      });
+      await audit(auth.user.id, "ai_cost.elevenlabs_tts_rate_updated", "elevenlabs_tts_cost_rate",
+        model + ":" + outputFormat, { usd_per_1000_characters: rate, billing_basis: billingBasis, enabled: body.enabled });
+      return noStoreJson(200, { ok: true, tts_rate: rows?.[0] || null });
+    }
+
+    if (body.action === "save_render_rate") {
+      const runnerLabel = String(body.runner_label || "").trim();
+      const renderMode = String(body.render_mode || "").trim();
+      const usdPerMinute = numberIn(body.usd_per_runner_minute, 0, 100);
+      const runtimeFactor = numberIn(body.estimated_runner_minutes_per_output_minute, 0.01, 120);
+      const billingBasis = String(body.billing_basis || "").trim().slice(0, 240);
+      const sourceReference = String(body.source_reference || "").trim().slice(0, 500);
+      if (!/^[A-Za-z0-9._-]{2,80}$/.test(runnerLabel) || !["preview", "final"].includes(renderMode) ||
+          usdPerMinute === null || runtimeFactor === null || billingBasis.length < 5 ||
+          (sourceReference && !/^https:\/\//i.test(sourceReference)) || typeof body.enabled !== "boolean") {
+        return noStoreJson(400, { error: "Runner label, preview/final mode, verified runner-minute price (zero is allowed for included minutes), measured runtime factor, billing basis and enabled state are required." });
+      }
+      const rows = await rest("video_render_cost_rates?on_conflict=runner_label,render_mode", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: JSON.stringify({ runner_label: runnerLabel, render_mode: renderMode,
+          usd_per_runner_minute: usdPerMinute,
+          estimated_runner_minutes_per_output_minute: runtimeFactor,
+          billing_basis: billingBasis, source_reference: sourceReference || null,
+          enabled: body.enabled, updated_at: new Date().toISOString() })
+      });
+      await audit(auth.user.id, "ai_cost.video_render_rate_updated", "video_render_cost_rate",
+        runnerLabel + ":" + renderMode, { usd_per_runner_minute: usdPerMinute,
+          estimated_runner_minutes_per_output_minute: runtimeFactor, billing_basis: billingBasis, enabled: body.enabled });
+      return noStoreJson(200, { ok: true, render_rate: rows?.[0] || null });
     }
 
     return noStoreJson(400, { error: "Unsupported AI cost management action." });
