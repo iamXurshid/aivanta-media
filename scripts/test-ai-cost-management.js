@@ -50,6 +50,9 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.rates[0].model, "gemini-test");
     assert.equal(payload.events[0].status, "uncertain");
     assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].uncertain_count, 1);
+    const eventQuery = calls.find(call => call.url.includes("/rest/v1/workspace_ai_cost_events?") && call.url.includes("period_start="));
+    assert.ok(eventQuery, "dashboard must query current-period cost events");
+    assert.ok(!eventQuery.url.includes("${"), "period filter must be interpolated, not sent as a literal template expression");
 
     response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
       action: "settle_event", workspace_id: "22222222-2222-4222-8222-222222222222",
