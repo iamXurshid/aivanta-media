@@ -124,9 +124,9 @@ exports.handler = async event => {
     for (const model of MODELS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
-      let response;
+      let response, guarded;
       try {
-        const guarded = await requestAiProviderWithCostGuard({
+        guarded = await requestAiProviderWithCostGuard({
           workspaceId: client.workspace_id, provider: "gemini", model, prompt, maxOutputTokens: 1100,
           request: outputLimit => fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
             encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
