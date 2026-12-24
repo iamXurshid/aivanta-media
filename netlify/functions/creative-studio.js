@@ -3,13 +3,14 @@ const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usag
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
-const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,reserveAiCost,settleAiCost,releaseAiCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
+const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,getElevenLabsVideoRate,reserveAiCost,settleAiCost,releaseAiCost,releaseConfirmedVideoCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
 const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
 const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const WRITE_ROLES=new Set(["owner","admin","editor"]);
 const IMAGE_ASPECT_RATIOS=new Set(["1:1","4:5","9:16","16:9"]);
+const FAILED_VIDEO_STATES=new Set(["failed","timeout","model_error","moderated","invalid_parameters","dependency_failed","charging_failed","internal_error"]);
 async function getClient(id,userId,write=false){
  const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(id)+"&select=id,workspace_id,name,brand_profile&limit=1");
  const c=rows?.[0];if(!c)return null;
@@ -197,7 +198,7 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   idempotencyKey=planId+":scene:"+sceneNo+":retry:"+existing.length;
  }
  await reserveUsage(workspaceId,"monthly_videos",1,idempotencyKey);
- let asset=null,job=null,providerJobId=null,providerStatus="submission_unknown";
+ let asset=null,job=null,providerJobId=null,providerStatus="submission_unknown",videoCostReserved=false;
  try{
   const title="Scene "+sceneNo+" clip · "+clean(planAsset.title,100);
   const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
@@ -215,6 +216,11 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   })});
   job=jobs?.[0];if(!job)throw new Error("Could not create the scene generation job.");
   await dbPatch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:"submitting"}});
+  const videoRate=await getElevenLabsVideoRate(VIDEO_MODEL,"720p",Number(scene.duration_seconds)||8,true);
+  const videoCostReference="creative-video-scene:"+job.id;
+  const videoCostModel=VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio";
+  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",videoCostModel);
+  videoCostReserved=true;
   const result=await elevenlabs("",{method:"POST",body:{
    model_id:VIDEO_MODEL,
    prompt:clean(scene.image_or_video_prompt||scene.visual_description,5000)+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
@@ -228,10 +234,19 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   providerStatus=result.status||"pending";
   await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_job_id:providerJobId,provider_status:providerStatus});
   await dbPatch("brand_assets",asset.id,{provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}});
-  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:providerJobId,model:VIDEO_MODEL});
+  // ElevenLabs does not return the exact billed credit amount from create/status.
+  // Keep the USD estimate committed as uncertain until an admin verifies the provider invoice.
+  await markAiCostUncertain(workspaceId,videoCostReference,"ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
+  await audit(userId,"creative.video_scene.submitted","brand_asset",asset.id,{client_id:clientId,job_id:job.id,provider_job_id:providerJobId,model:VIDEO_MODEL,estimated_usd:Number(videoRate.estimated_usd)});
   return {asset:{...asset,status:"generating",provider_job_id:providerJobId,metadata:{media_type:"video/mp4",parent_asset_id:planId,scene_number:sceneNo,job_id:job.id,render_status:providerStatus}},job_id:job.id,provider_status:providerStatus,message:"Scene clip submitted. Check status in a moment; no duplicate request will be sent."};
  }catch(error){
   const uncertain=Boolean(providerJobId)||error.providerRequestStarted===true;
+  if(videoCostReserved){
+   try{
+    if(uncertain)await markAiCostUncertain(workspaceId,"creative-video-scene:"+job?.id,"ELEVENLABS_SUBMISSION_OUTCOME_UNKNOWN");
+    else await releaseAiCost(workspaceId,"creative-video-scene:"+job?.id,"ELEVENLABS_REJECTED_BEFORE_GENERATION");
+   }catch(costError){console.error("ElevenLabs video cost outcome reconciliation failed:",costError.message);}
+  }
   if(!uncertain){
    try{await releaseUsage(workspaceId,"monthly_videos",idempotencyKey);}
    catch(releaseError){console.error("Could not release rejected video quota reservation:",releaseError.message);}
@@ -251,12 +266,14 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
  await dbPatch("creative_generation_jobs",job.id,{last_polled_at:new Date().toISOString()});
  const result=await elevenlabs("/"+encodeURIComponent(job.provider_job_id));
  const state=String(result.status||"").toLowerCase();
- if(state==="failed"){
+ if(FAILED_VIDEO_STATES.has(state)){
   const message=clean(result.error_message||result.failure_reason||"Video generation failed.",500);
   await dbPatch("creative_generation_jobs",job.id,{status:"failed",provider_status:state,error_message:message,completed_at:new Date().toISOString()});
   await dbPatch("brand_assets",job.asset_id,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
   // Refund the plan quota only after the provider confirms a terminal failure.
   if(job.idempotency_key) await releaseUsage(workspaceId,"monthly_videos",job.idempotency_key);
+  try{await releaseConfirmedVideoCost(workspaceId,"creative-video-scene:"+job.id);}
+  catch(costError){console.error("ElevenLabs confirmed-failure cost release failed:",costError.message);}
   return {status:"failed",message};
  }
  if(state!=="completed"){
