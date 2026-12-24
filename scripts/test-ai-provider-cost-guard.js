@@ -62,3 +62,9 @@ for (const migrationName of [
   "20261224150103_video_render_cost_rates.sql"
 ]) assert.ok(costRunbook.includes(migrationName), "runbook must document " + migrationName);
 assert.ok(costRunbook.includes("Final staging acceptance checklist"));
+
+for (const route of [
+  "Agent Worker", "Brand OS", "Marketing Content", "Brand Strategy",
+  "Marketing Copilot", "Social AI CRUD", "Creative Studio"
+]) assert.ok(costRunbook.includes(route), "runbook must list guarded route: " + route);
+assert.ok(!costRunbook.includes("Apply migrations 008–010"), "runbook must not reference the old migration chain");
