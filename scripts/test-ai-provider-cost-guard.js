@@ -14,6 +14,8 @@ assert.throws(() => actualAiCostUsd(100, -1, rates), /priced.*configured/i);
 const fs = require("node:fs");
 const worker = fs.readFileSync(require("node:path").join(__dirname, "../netlify/functions/agent-worker.js"), "utf8");
 assert.match(worker, /reserveAiCost\(run\.workspace_id/);
+assert.match(worker, /reserveAiRequest\(run\.workspace_id,\s*"agent-run:"\s*\+\s*run\.id\)/, "agent retries must reuse one logical-run request quota key");
+assert.match(worker, /"agent-run:"\s*\+\s*run\.id\s*\+\s*":attempt:"/, "provider dollar-cost reservations must remain per attempt");
 assert.match(worker, /settleAiCost\(run\.workspace_id/);
 assert.match(worker, /markAiCostUncertain\(run\.workspace_id/);
 assert.match(worker, /releaseAiCost\(run\.workspace_id/);
