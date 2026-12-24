@@ -59,6 +59,13 @@ global.fetch = async (input, options = {}) => {
       }) }] } }]
     }), { status: 200 });
   }
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage")) {
+    const reservation = JSON.parse(options.body || "{}");
+    if (reservation.p_metric !== "monthly_ai_requests" || reservation.p_workspace_id !== "workspace-1") {
+      throw new Error("Unexpected AI usage reservation payload.");
+    }
+    return new Response(JSON.stringify({ ok: true, plan: "growth", used: 1, limit: 400 }), { status: 200 });
+  }
   if (url.includes("/rest/v1/audit_events")) {
     return new Response("[]", { status: 201 });
   }
