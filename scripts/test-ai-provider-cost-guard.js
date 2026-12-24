@@ -29,3 +29,12 @@ for (const marker of [
   "GEMINI_PROVIDER_REJECTED"
 ]) assert.ok(worker.includes(marker), "agent worker must include " + marker);
 console.log("AI provider cost guard core checks passed.");
+
+const sharedGuard = fs.readFileSync("netlify/functions/_shared/ai-cost-guard.js", "utf8");
+assert.match(sharedGuard, /requestAiProviderWithCostGuard/);
+assert.match(sharedGuard, /markAiCostUncertain\(workspaceId, referenceKey/);
+assert.match(sharedGuard, /settleAiCost\(workspaceId, referenceKey/);
+const brandOs = fs.readFileSync("netlify/functions/brand-os.js", "utf8");
+assert.match(brandOs, /requestAiProviderWithCostGuard/);
+assert.match(brandOs, /maxOutputTokens:8192/);
+assert.match(brandOs, /Ambiguous 408\/5xx outcomes/);
