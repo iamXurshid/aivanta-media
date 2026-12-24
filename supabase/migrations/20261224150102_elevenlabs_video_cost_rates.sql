@@ -58,7 +58,7 @@ begin
      set status='released',error_code='ELEVENLABS_CONFIRMED_TERMINAL_FAILURE',updated_at=now()
    where workspace_id=p_workspace_id and reference_key=p_reference_key
      and provider='elevenlabs' and status='uncertain'
-     and error_code like 'ELEVENLABS_%';
+     and error_code = 'ELEVENLABS_CHARGE_AWAITING_VERIFICATION';
   get diagnostics changed = row_count;
   return jsonb_build_object('ok',changed=1,'released',changed=1);
 end;
