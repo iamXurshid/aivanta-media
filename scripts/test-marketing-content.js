@@ -51,6 +51,7 @@ global.fetch = async (input, options = {}) => {
     const payload = JSON.parse(options.body || "{}");
     lastPrompt = payload.contents?.[0]?.parts?.[0]?.text || "";
     return new Response(JSON.stringify({
+      usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 45, thoughtsTokenCount: 0 },
       candidates: [{ content: { parts: [{ text: JSON.stringify({
         title: "Three speaking tips",
         caption: "Try these simple speaking exercises today.",
@@ -58,6 +59,25 @@ global.fetch = async (input, options = {}) => {
         hashtags: ["EnglishLearning", "SpeakingTips", "Study"]
       }) }] } }]
     }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_get_ai_provider_rate")) {
+    const rate = JSON.parse(options.body || "{}");
+    if (rate.p_provider !== "gemini" || !rate.p_model) throw new Error("Unexpected AI provider rate lookup payload.");
+    return new Response(JSON.stringify({ input_cost_per_1m_usd: 0.1, output_cost_per_1m_usd: 0.4, max_output_tokens: 1100 }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_ai_cost")) {
+    const reservation = JSON.parse(options.body || "{}");
+    if (reservation.p_workspace_id !== "workspace-1" || reservation.p_provider !== "gemini" || !reservation.p_reference_key || !(reservation.p_estimated_usd > 0)) {
+      throw new Error("Unexpected AI provider cost reservation payload.");
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) {
+    const settlement = JSON.parse(options.body || "{}");
+    if (settlement.p_workspace_id !== "workspace-1" || !settlement.p_reference_key || !(settlement.p_actual_usd >= 0) || settlement.p_input_tokens !== 120 || settlement.p_output_tokens !== 45) {
+      throw new Error("Unexpected AI provider cost settlement payload.");
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }
   if (url.includes("/rest/v1/rpc/aivanta_reserve_usage")) {
     const reservation = JSON.parse(options.body || "{}");

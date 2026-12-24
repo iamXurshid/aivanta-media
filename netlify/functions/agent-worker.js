@@ -1,6 +1,10 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
 const { reserveAiRequest } = require("./_shared/usage-limits");
+const {
+  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
+  releaseAiCost, markAiCostUncertain
+} = require("./_shared/ai-cost-guard");
 
 exports.config = { schedule: "*/5 * * * *" };
 
@@ -19,42 +23,121 @@ async function executeClaim(claim) {
   const model = String(agent.model || "gemini-2.5-flash");
   const prompt = String(run.input_summary?.prompt || "");
   if (!prompt) throw new Error("Queued task has no prompt.");
-  await reserveAiRequest(run.workspace_id, "agent-run:" + run.id);
+
+  const config = agent.config || {};
+  const systemPrompt = String(config.system_prompt || "You are an AIVANTA AI agent. Follow the user's task carefully and return a useful result.");
+  const providerRate = await getAiProviderRate("gemini", model);
+  const maxOutputTokens = Math.max(1, Math.min(8192, Number(providerRate.max_output_tokens || 2048)));
+  const estimatedInputTokens = Math.ceil((prompt.length + systemPrompt.length) / 2);
+  const rates = {
+    input_cost_per_1m_usd: providerRate.input_cost_per_1m_usd,
+    output_cost_per_1m_usd: providerRate.output_cost_per_1m_usd
+  };
+  const estimateUsd = estimateAiCostUsd(estimatedInputTokens, maxOutputTokens, rates);
+  const attempt = Math.max(1, Number(run.attempts || 1));
+  const costReference = "agent-run:" + run.id + ":attempt:" + String(attempt);
+
+  // Reserve USD first. If the separate monthly request quota blocks the run,
+  // no provider request has been sent and the USD reservation can be released.
+  await reserveAiCost(run.workspace_id, costReference, estimateUsd, "gemini", model);
+  try {
+    await reserveAiRequest(run.workspace_id, "agent-run:" + run.id);
+  } catch (error) {
+    try {
+      await releaseAiCost(run.workspace_id, costReference, "AI_REQUEST_QUOTA_REJECTED");
+    } catch (releaseError) {
+      error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.message = "AI request quota was rejected and the cost reservation could not be released; manual reconciliation is required.";
+    }
+    throw error;
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000);
+  let response;
+  let payload;
+  let output;
+  let inputTokens;
+  let outputTokens;
+  let actualCost;
+
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: "POST",
       signal: controller.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: String(agent.config?.system_prompt || "You are an AIVANTA AI agent. Follow the user's task carefully and return a useful result.") }] },
+        systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: Number(agent.config?.temperature ?? 0.4) }
+        generationConfig: {
+          temperature: Number(config.temperature ?? 0.4),
+          maxOutputTokens
+        }
       })
     });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error?.message || `Gemini API returned HTTP ${response.status}.`);
-    const output = (payload.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
-    if (!output) throw new Error("Gemini returned an empty response.");
+    payload = await response.json();
+    if (!response.ok) {
+      const providerError = new Error(payload.error?.message || `Gemini API returned HTTP ${response.status}.`);
+      providerError.providerHttpStatus = response.status;
+      throw providerError;
+    }
+
+    output = (payload.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
+    if (!output) throw new Error("Gemini returned an empty response; provider usage may be uncertain.");
     const usage = payload.usageMetadata || {};
-    const inputTokens = Number(usage.promptTokenCount || 0);
-    const outputTokens = Number(usage.candidatesTokenCount || 0);
-    const config = agent.config || {};
-    const inputRate = Number(config.input_cost_per_1m_usd || 0);
-    const outputRate = Number(config.output_cost_per_1m_usd || 0);
-    const hasRates = inputRate > 0 || outputRate > 0;
-    const cost = hasRates ? (inputTokens * inputRate + outputTokens * outputRate) / 1000000 : null;
+    if (!Number.isFinite(Number(usage.promptTokenCount)) ||
+        !Number.isFinite(Number(usage.candidatesTokenCount)) ||
+        Number(usage.promptTokenCount) <= 0 || Number(usage.candidatesTokenCount) <= 0) {
+      throw new Error("Gemini response did not include billable token usage; provider cost remains reserved for reconciliation.");
+    }
+    inputTokens = Number(usage.promptTokenCount);
+    outputTokens = Number(usage.candidatesTokenCount) + Number(usage.thoughtsTokenCount || 0);
+    actualCost = actualAiCostUsd(inputTokens, outputTokens, rates);
+  } catch (error) {
+    const status = Number(error.providerHttpStatus || 0);
+    // 408 is ambiguous: the provider may have started work before timing out.
+    // Other 4xx responses are definitive rejections; network/5xx/invalid-success
+    // outcomes stay reserved for later reconciliation.
+    try {
+      if (status >= 400 && status < 500 && status !== 408) {
+        await releaseAiCost(run.workspace_id, costReference, "GEMINI_HTTP_" + status);
+        if (status !== 429) error.code = "GEMINI_PROVIDER_REJECTED";
+      } else {
+        await markAiCostUncertain(run.workspace_id, costReference,
+          error.name === "AbortError" || status === 408 ? "GEMINI_TIMEOUT" : "GEMINI_OUTCOME_UNKNOWN");
+        error.code = "AI_COST_OUTCOME_UNCERTAIN";
+      }
+    } catch (stateError) {
+      error.code = "AI_COST_STATE_UPDATE_FAILED";
+      error.message = "Provider outcome could not be safely recorded; the cost reservation remains held for reconciliation.";
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  // Settlement is outside the provider catch. If it fails after a successful
+  // generation, the worker must not retry the provider request automatically.
+  try {
+    await settleAiCost(run.workspace_id, costReference, actualCost, inputTokens, outputTokens);
+  } catch (error) {
+    error.code = "AI_COST_SETTLEMENT_FAILED";
+    throw error;
+  }
+
+  try {
+    const usage = payload.usageMetadata || {};
     await updateRun(run.id, {
       status: "succeeded", output_summary: { text: output },
       input_tokens: inputTokens, output_tokens: outputTokens,
       total_tokens: Number(usage.totalTokenCount || inputTokens + outputTokens),
-      cost_usd: cost, finished_at: new Date().toISOString(),
+      cost_usd: actualCost, finished_at: new Date().toISOString(),
       error_code: null, error_message: null
     });
-  } finally {
-    clearTimeout(timeout);
+  } catch (error) {
+    // Cost is already settled; do not send this same logical attempt to Gemini again.
+    error.code = "AI_COST_ALREADY_SETTLED";
+    throw error;
   }
 }
 
@@ -73,12 +156,19 @@ exports.handler = async () => {
     } catch (error) {
       const attempts = Number(claim.run.attempts || 1);
       const maxAttempts = Number(claim.run.max_attempts || 1);
-      const retry = attempts < maxAttempts;
+      const quotaBlocked = ["limit_exceeded", "subscription_inactive"].includes(error.code);
+      const costGuardBlocked = [
+        "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE",
+        "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED",
+        "AI_COST_SETTLEMENT_FAILED", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_ALREADY_SETTLED",
+        "AI_COST_OUTCOME_UNCERTAIN", "GEMINI_PROVIDER_REJECTED"
+      ].includes(error.code);
+      const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, {
         status: retry ? "queued" : "failed",
-        error_code: error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED",
+        error_code: error.code || (error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED"),
         error_message: String(error.message || "Agent execution failed.").slice(0, 1000),
-        next_run_at: retry ? new Date(Date.now() + Math.min(30, attempts * 5) * 60000).toISOString() : new Date().toISOString(),
+        next_run_at: retry ? new Date(Date.now() + Math.min(30, attempts * 5) * 60000).toISOString() : null,
         finished_at: retry ? null : new Date().toISOString()
       });
     }
