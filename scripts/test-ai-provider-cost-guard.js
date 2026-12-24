@@ -53,3 +53,12 @@ for (const rpc of ["aivanta_get_elevenlabs_tts_rate", "aivanta_get_video_render_
 }
 assert.match(renderRateMigration, /create table if not exists public\\.elevenlabs_tts_cost_rates/);
 assert.match(renderRateMigration, /create table if not exists public\\.video_render_cost_rates/);
+
+const costRunbook = fs.readFileSync("docs/ai-provider-cost-guard.md", "utf8");
+for (const migrationName of [
+  "20261224150100_workspace_ai_cost_guard.sql",
+  "20261224150101_ai_cost_settlement_serialization.sql",
+  "20261224150102_elevenlabs_video_cost_rates.sql",
+  "20261224150103_video_render_cost_rates.sql"
+]) assert.ok(costRunbook.includes(migrationName), "runbook must document " + migrationName);
+assert.ok(costRunbook.includes("Final staging acceptance checklist"));
