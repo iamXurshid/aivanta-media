@@ -28,7 +28,7 @@ exports.handler = async (event) => {
         rest("workspaces?select=id,name,slug&order=name.asc&limit=500"),
         rest("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&order=updated_at.desc&limit=500"),
         rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at&order=provider.asc,model.asc&limit=1000"),
-        rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte.${encodeURIComponent(new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString())}&order=created_at.desc&limit=1000")
+        rest(`workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte.${encodeURIComponent(new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString())}&order=created_at.desc&limit=1000`)
       ]);
       const totals = {};
       for (const row of events || []) {
