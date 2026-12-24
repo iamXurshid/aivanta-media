@@ -229,6 +229,28 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
 }
 
 
+async function registerUserMediaUpload(clientId,userId,body){
+ const title=clean(body.title,160)||"Uploaded media";
+ const mime=clean(body.mime_type,80).toLowerCase();
+ const allowed=new Set(["image/png","image/jpeg","image/webp","video/mp4"]);
+ if(!allowed.has(mime))throw Object.assign(new Error("Upload a PNG, JPG, WebP image or MP4 video."),{status:400});
+ const path=String(body.storage_path||"");
+ if(!path.startsWith(clientId+"/uploads/")||path.includes("..")||/[\\\\\\u0000-\\u001f?#]/.test(path))throw Object.assign(new Error("Invalid upload path."),{status:400});
+ const ext=path.split(".").pop().toLowerCase();
+ const expected={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"}[mime];
+ if(ext!==expected)throw Object.assign(new Error("File extension does not match its media type."),{status:400});
+ const encoded=path.split("/").map(encodeURIComponent).join("/");
+ const check=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+encoded,{method:"HEAD",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY}});
+ if(!check.ok)throw Object.assign(new Error("Uploaded file was not found in private storage. Please retry."),{status:400});
+ const size=Number(check.headers.get("content-length")||body.size_bytes||0);
+ if(!size||size>100*1024*1024)throw Object.assign(new Error("Media file must be between 1 byte and 100 MB."),{status:413});
+ const kind=mime.startsWith("video/")?"video":"image";
+ const rows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:kind==="image"?"social_template":"other",title,status:"review",prompt:"User-uploaded media. Review usage rights and content before approval.",provider:"user_upload",storage_path:path,metadata:{media_type:mime,mime_type:mime,size_bytes:size,review_required:true,source:"user_upload"}})});
+ const asset=rows?.[0];if(!asset)throw new Error("Media uploaded but its asset record could not be created. Contact support before retrying.");
+ await audit(userId,"creative.media.uploaded","brand_asset",asset.id,{client_id:clientId,size_bytes:size,mime_type:mime});
+ return {asset:{...asset,preview_url:await signedUrl(path)},message:"Media uploaded privately and added to Creative Assets. Approve it before attaching it to a post."};
+}
+
 async function uploadMusicAsset(clientId,userId,body){
  const title=clean(body.title,160)||"Background music";
  const mime=clean(body.mime_type,40).toLowerCase();
@@ -463,7 +485,7 @@ exports.handler=async event=>{
    const result=await refreshVideoScene(clientId,user.id,client.workspace_id,body);
    return json(200,result);
   }
-  if(action==="upload_music"){
+  if(action==="register_media_upload"){\n   const result=await registerUserMediaUpload(clientId,user.id,body);\n   return json(201,result);\n  }\n  if(action==="upload_music"){
    const result=await uploadMusicAsset(clientId,user.id,body);
    return json(201,result);
   }
