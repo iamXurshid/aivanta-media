@@ -42,3 +42,14 @@ assert.match(brandOs, /Ambiguous 408\/5xx outcomes/);
 const marketingContent = fs.readFileSync("netlify/functions/marketing-content.js", "utf8");
 assert.match(marketingContent, /requestAiProviderWithCostGuard/);
 assert.match(marketingContent, /maxOutputTokens: 1100/);
+
+const videoRateMigration = fs.readFileSync("supabase/migrations/20261224150102_elevenlabs_video_cost_rates.sql", "utf8");
+const renderRateMigration = fs.readFileSync("supabase/migrations/20261224150103_video_render_cost_rates.sql", "utf8");
+for (const rpc of ["aivanta_get_elevenlabs_video_rate", "aivanta_release_confirmed_elevenlabs_video_cost"]) {
+  assert.match(videoRateMigration, new RegExp("function public\\\\." + rpc));
+}
+for (const rpc of ["aivanta_get_elevenlabs_tts_rate", "aivanta_get_video_render_rate"]) {
+  assert.match(renderRateMigration, new RegExp("function public\\\\." + rpc));
+}
+assert.match(renderRateMigration, /create table if not exists public\\.elevenlabs_tts_cost_rates/);
+assert.match(renderRateMigration, /create table if not exists public\\.video_render_cost_rates/);
