@@ -40,8 +40,6 @@ jobs:
         run: node scripts/test-video-render-cost-guard.js
       - name: Test stale render recovery cost safety
         run: node scripts/test-video-render-worker-recovery.js
-      - name: Test stale render recovery cost safety
-        run: node scripts/test-video-render-worker-recovery.js
   render:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
