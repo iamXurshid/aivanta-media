@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { reserveUsage, reserveAiRequest } = require("./_shared/usage-limits");
+const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
@@ -125,25 +126,29 @@ exports.handler = async event => {
       const timer = setTimeout(() => controller.abort(), 20000);
       let response;
       try {
-        response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-          encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
-          method: "POST", signal: controller.signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.65, maxOutputTokens: 1100, responseMimeType: "application/json",
-              responseSchema: {
-                type: "OBJECT",
-                properties: {
-                  title: { type: "STRING" }, caption: { type: "STRING" },
-                  cta: { type: "STRING" }, hashtags: { type: "ARRAY", items: { type: "STRING" } }
-                },
-                required: ["title", "caption", "cta", "hashtags"]
+        const guarded = await requestAiProviderWithCostGuard({
+          workspaceId: client.workspace_id, provider: "gemini", model, prompt, maxOutputTokens: 1100,
+          request: outputLimit => fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
+            encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
+            method: "POST", signal: controller.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.65, maxOutputTokens: outputLimit, responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    title: { type: "STRING" }, caption: { type: "STRING" },
+                    cta: { type: "STRING" }, hashtags: { type: "ARRAY", items: { type: "STRING" } }
+                  },
+                  required: ["title", "caption", "cta", "hashtags"]
+                }
               }
-            }
+            })
           })
         });
+        response = guarded.response;
       } catch (error) {
         lastStatus = 504;
         lastError = controller.signal.aborted ? "Gemini request timed out." : clean(error.message, 220);
@@ -151,7 +156,7 @@ exports.handler = async event => {
         continue;
       }
       clearTimeout(timer);
-      const payload = await response.json().catch(() => ({}));
+      const payload = guarded.payload;
       if (!response.ok) {
         lastStatus = response.status;
         lastError = payload.error?.message || ("HTTP " + response.status);
