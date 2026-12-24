@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { reserveAiRequest } = require("./_shared/usage-limits");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
 const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 async function membership(workspaceId,userId,write=false){
@@ -111,6 +112,7 @@ exports.handler=async event=>{
   if(!profile.business_name||!profile.industry||!profile.description||!profile.target_audience)
    return json(422,{error:"Complete and save the required brand profile in Brand Strategy before generating a visual identity."});
   if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+  await reserveAiRequest(client.workspace_id, "brand-os:" + require("node:crypto").randomUUID());
   const prompt=[
    "Act as a senior brand strategist and identity designer. Create a coherent, production-ready brand identity system.",
    "Use the business profile as truth. Do not invent customer research or claim trademark availability. Treat font suggestions as style directions unless exact licensing is verified.",
