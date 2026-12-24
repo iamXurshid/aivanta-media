@@ -1,5 +1,5 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage, releaseUsage } = require("./_shared/usage-limits");
+const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usage-limits");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
@@ -499,11 +499,13 @@ exports.handler=async event=>{
    const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
    const aspectRatio=body.aspect_ratio===undefined||body.aspect_ratio===""?"1:1":clean(body.aspect_ratio,16);
    if(!IMAGE_ASPECT_RATIOS.has(aspectRatio))return json(400,{error:"Unsupported aspect ratio. Use 1:1, 4:5, 9:16, or 16:9."});
+   if(process.env.GEMINI_API_KEY)await reserveAiRequest(client.workspace_id,"creative-image:"+crypto.randomUUID());
    await reserveUsage(client.workspace_id,"monthly_images",1,"image:"+crypto.randomUUID());
    const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    return json(201,result);
   }
   if(action==="create_video_plan"){
+   if(process.env.GEMINI_API_KEY)await reserveAiRequest(client.workspace_id,"creative-video-plan:"+crypto.randomUUID());
    const result=await createVideoPlan(clientId,user.id,body,client.brand_profile||{});
    return json(201,result);
   }
