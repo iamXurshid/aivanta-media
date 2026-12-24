@@ -55,6 +55,25 @@ if($("signup-toggle"))$("signup-toggle").addEventListener("click",()=>setAuthMod
 if($("forgot-password"))$("forgot-password").addEventListener("click",async()=>{$("login-msg").textContent="Sending password reset email…";try{await onboarding.resetPassword(db,$("email").value);$("login-msg").textContent="Password reset link sent. Check your email inbox.";}catch(x){$("login-msg").textContent=x.message;}});
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();if(authMode==="signup"){$("login-msg").textContent="Creating your account…";try{const result=await onboarding.signUp(db,$("email").value,$("password").value);if(result.needsConfirmation){setAuthMode("signin");$("login-msg").textContent="Account created. Check your email to confirm it, then sign in here.";return;}}catch(x){$("login-msg").textContent=x.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}return;}$("login-msg").textContent="Signing in…";const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("login-msg").textContent=error.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}});
  $("logout").addEventListener("click",async()=>{await db.auth.signOut();location.reload()});
+
+$("media-upload-form").addEventListener("submit",async e=>{
+ e.preventDefault();const file=$("media-file").files?.[0],client=current();if(!file||!client)return;
+ const allowed={"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"};
+ if(!allowed[file.type]){$("media-upload-status").textContent="Choose a PNG, JPG, WebP image or MP4 video.";return;}
+ if(file.size<1||file.size>100*1024*1024){$("media-upload-status").textContent="File must be smaller than 100 MB.";return;}
+ const button=$("media-upload-button");button.disabled=true;$("media-upload-status").textContent="Uploading to this client’s private media library…";
+ const path=client.id+"/uploads/"+crypto.randomUUID()+"."+allowed[file.type];
+ try{
+  const {error}=await db.storage.from("aivanta-creative-assets").upload(path,file,{cacheControl:"3600",contentType:file.type,upsert:false});
+  if(error)throw error;
+  try{
+   const result=await request("POST",{client_id:client.id,action:"register_media_upload",storage_path:path,title:$("media-title").value||file.name,mime_type:file.type,size_bytes:file.size});
+   $("media-upload-status").textContent=result.message;$("media-file").value="";$("media-title").value="";await load();
+  }catch(error){await db.storage.from("aivanta-creative-assets").remove([path]).catch(()=>{});throw error;}
+ }catch(error){$("media-upload-status").textContent=error.message||"Media upload failed.";}
+ finally{button.disabled=false;}
+});
+
 $("music-upload-form").addEventListener("submit",async e=>{
   e.preventDefault();const file=$("music-file").files?.[0],client=current();if(!file||!client)return;
   if(file.size>3*1024*1024){$("music-upload-status").textContent="Audio file must be 3 MB or smaller.";return;}
