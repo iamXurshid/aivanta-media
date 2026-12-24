@@ -113,7 +113,14 @@
       ["/marketing-connections.html", "Connections", "◎"],
       ["/social.html", "AIVANTA Social", "◉"]
     ],
-    legal: [["/privacy.html", "Privacy", "§"], ["/terms.html", "Terms", "§"]]
+    tools: [
+      ["/agents.html", "AI Agents", "✧"],
+      ["/analytics.html", "Analytics", "▥"],
+      ["/billing.html", "Billing", "$"],
+      ["/plans.html", "Plans & usage", "◷"],
+      ["/platform.html", "Platform overview", "▦"]
+    ],
+    legal: [["/pricing.html", "Pricing", "$"], ["/privacy.html", "Privacy", "§"], ["/terms.html", "Terms", "§"]]
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -204,6 +211,7 @@
     let i = 0;
     body.appendChild(buildGroup("Main pages", LINKS.main, i)); i += LINKS.main.length + 1;
     body.appendChild(buildGroup("Workspace", LINKS.workspace, i)); i += LINKS.workspace.length + 1;
+    body.appendChild(buildGroup("Tools & insights", LINKS.tools, i)); i += LINKS.tools.length + 1;
 
     const lang = el("div", { class: "avm-group" });
     lang.innerHTML = '<span class="avm-label avm-anim" style="--i:' + i + '">Language</span>' +
