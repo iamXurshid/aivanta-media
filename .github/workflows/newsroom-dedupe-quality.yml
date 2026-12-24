@@ -1,0 +1,29 @@
+name: AIVANTA Newsroom Deduplication Quality
+on:
+  pull_request:
+    paths:
+      - "automation/newsroom.mjs"
+      - "automation/newsroom-dedupe.mjs"
+      - "automation/newsroom-dedupe.test.mjs"
+      - ".github/workflows/newsroom-dedupe-quality.yml"
+  push:
+    branches: [fix/newsroom-canonical-deduplication-main]
+    paths:
+      - "automation/newsroom.mjs"
+      - "automation/newsroom-dedupe.mjs"
+      - "automation/newsroom-dedupe.test.mjs"
+      - ".github/workflows/newsroom-dedupe-quality.yml"
+jobs:
+  newsroom-dedupe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Newsroom syntax
+        run: node --check automation/newsroom.mjs
+      - name: Check dedupe helper syntax
+        run: node --check automation/newsroom-dedupe.mjs
+      - name: Run deduplication tests
+        run: node --test automation/newsroom-dedupe.test.mjs
