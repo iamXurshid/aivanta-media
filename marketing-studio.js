@@ -128,6 +128,40 @@
     }
     renderCreativeAssets();
   }
+  async function uploadComposerMedia() {
+    const client = selectedClient();
+    const file = $("composer-media-file")?.files?.[0];
+    if (!client) throw new Error("Select a client first.");
+    if (!file) throw new Error("Choose an image or MP4 video first.");
+    const allowed = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"};
+    if (!allowed[file.type]) throw new Error("Choose a PNG, JPG, WebP image or MP4 video.");
+    if (!file.size || file.size > 100 * 1024 * 1024) throw new Error("File must be smaller than 100 MB.");
+    const button = $("composer-media-upload");
+    button.disabled = true;
+    message("composer-media-upload-msg", "Uploading securely to this client's private media library…");
+    try {
+      const path = client.id + "/uploads/" + crypto.randomUUID() + "." + allowed[file.type];
+      const {error} = await db.storage.from("aivanta-creative-assets").upload(path, file, {
+        cacheControl: "3600", contentType: file.type, upsert: false
+      });
+      if (error) throw error;
+      try {
+        const result = await call("creative-studio", "POST", {
+          client_id: client.id, action: "register_media_upload", storage_path: path,
+          title: file.name, mime_type: file.type, size_bytes: file.size
+        });
+        $("composer-media-file").value = "";
+        await loadCreativeAssets();
+        message("composer-media-upload-msg", result.message || "Media uploaded. It will be available to attach after approval.");
+      } catch (error) {
+        await db.storage.from("aivanta-creative-assets").remove([path]).catch(() => {});
+        throw error;
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function composerMedia() {
     const assetId = $("creative-asset").value;
     if (assetId) return [{ asset_id: assetId, source: "creative_studio" }];
@@ -584,6 +618,7 @@
     finally { button.disabled = false; }
   });
   $("creative-asset").addEventListener("change", renderCreativePreview);
+  if ($("composer-media-upload")) $("composer-media-upload").addEventListener("click", () => uploadComposerMedia().catch(error => message("composer-media-upload-msg", error.message, true)));
   $("posts").addEventListener("click", async event => {
     const edit = event.target.closest("[data-draft-edit]");
     const remove = event.target.closest("[data-draft-delete]");
