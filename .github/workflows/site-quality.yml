@@ -61,6 +61,10 @@ on:
       - "scripts/test-marketing-analytics.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/_shared/runtime-supabase-guard.js"
+      - "netlify/functions/status.js"
+      - "scripts/test-preview-runtime-isolation.js"
+      - "scripts/test-function-runtime-positive.js"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
@@ -164,6 +168,10 @@ jobs:
           node --check netlify/functions/social-oauth-status.js
           node --check netlify/functions/social-token-refresh.js
           node scripts/test-social-token-refresh.js
+          node --check netlify/functions/_shared/runtime-supabase-guard.js
+          node --check netlify/functions/status.js
+          node scripts/test-preview-runtime-isolation.js
+          node scripts/test-function-runtime-positive.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
           node scripts/test-meta-oauth.js

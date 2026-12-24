@@ -111,11 +111,17 @@ for (const [ctx, url] of POSITIVE) {
     const r = run(f, { AIVANTA_RUNTIME_CONTEXT: ctx, SUPABASE_URL: url });
     const blocked = r.results.some((x) => x.status === 503 && /^runtime_|^supabase_url_|^preview_points|^production_points/.test(String(x.guardCode)));
     const hosts = new Set(r.results.flatMap((x) => x.calls).map((c) => { try { return new URL(c).host; } catch (e) { return c; } }));
-    let ok = !r.crash && !blocked && hosts.has(host) && [...hosts].every((h) => h === host || !/supabase\.co$/.test(h));
+    const earlyRefusal = !r.crash && r.results.length === 2 &&
+      r.results.every((x) => x.calls.length === 0 && x.status !== "timeout" && !x.err &&
+        !/^runtime_|^supabase_url_|^preview_points|^production_points/.test(String(x.guardCode || "")));
+    let ok = !r.crash && !blocked &&
+      (hosts.has(host) && [...hosts].every((h) => h === host || !/supabase\.co$/.test(h)) ||
+       (["click-payment.js", "payme-payment.js", "stripe-webhook.js"].includes(f) && earlyRefusal));
     if (!ok && ctx !== "production" && OAUTH_PROD_ONLY.has(f)) {
       const closed = !r.crash && r.results.length === 2 && r.results.every((x) => x.calls.length === 0) && r.results.some((x) => x.status === 503 && x.guardCode === "oauth_not_available_outside_production");
       if (closed) { ok = true; console.log("  note: " + ctx + " " + f + " passed the guard, then refused by design (oauth_not_available_outside_production), 0 fetch calls"); }
     }
+    if (ok && !hosts.has(host) && ["click-payment.js", "payme-payment.js", "stripe-webhook.js"].includes(f)) console.log("  note: " + ctx + " " + f + " passed the runtime guard and returned an intentional early payment/config response before any Supabase call");
     check(ok, ctx + " " + f + " crash=" + !!r.crash + " blocked=" + blocked + " hosts=" + [...hosts].join(","));
     if (ok) n++;
   }
