@@ -21,11 +21,27 @@ global.fetch = async (url, init = {}) => {
   await assert.rejects(guard.getVideoRenderRate("missing", "final"), e => e.code === "VIDEO_RENDER_RATE_NOT_CONFIGURED");
   const fs = require("node:fs");
   const batch = fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8");
-  assert.ok(batch.indexOf("getElevenLabsVideoRate") < batch.indexOf("reserveAiCost"));
-  assert.ok(batch.indexOf("reserveAiCost") < batch.indexOf('provider("",{method:"POST"'));
+  const batchRate = batch.indexOf('const videoRate=await getElevenLabsVideoRate');
+  const batchReserve = batch.indexOf('await reserveAiCost(workspaceId,videoCostReference', batchRate);
+  const batchDispatch = batch.indexOf('const result=await provider("",{method:"POST"', batchReserve);
+  assert.ok(batchRate >= 0 && batchReserve > batchRate && batchDispatch > batchReserve,
+    "video batch must reserve verified USD cost before provider dispatch");
+  const studio = fs.readFileSync("netlify/functions/creative-studio.js", "utf8");
+  const studioRate = studio.indexOf('const videoRate=await getElevenLabsVideoRate');
+  const studioReserve = studio.indexOf('await reserveAiCost(workspaceId,videoCostReference', studioRate);
+  const studioDispatch = studio.indexOf('const result=await elevenlabs("",{method:"POST"', studioReserve);
+  assert.ok(studioRate >= 0 && studioReserve > studioRate && studioDispatch > studioReserve,
+    "direct Creative Studio scene generation must reserve before provider dispatch");
   const worker = fs.readFileSync("automation/video-render-worker.mjs", "utf8");
-  assert.ok(worker.indexOf("getVideoRenderRate") < worker.indexOf("reserveAiCost"));
-  assert.ok(worker.indexOf("reserveAiCost") < worker.indexOf("generateVoiceover"));
+  const renderRateIndex = worker.indexOf('const renderRate=await getVideoRenderRate');
+  const renderReserveIndex = worker.indexOf('await reserveAiCost(workspaceId,renderCostReference', renderRateIndex);
+  const voiceCallIndex = worker.indexOf('voiceFile=await generateVoiceover');
+  const ttsRateIndex = worker.indexOf('const ttsRate=await getElevenLabsTtsRate');
+  const ttsReserveIndex = worker.indexOf('await reserveAiCost(workspaceId,ttsCostReference', ttsRateIndex);
+  assert.ok(renderRateIndex >= 0 && renderReserveIndex > renderRateIndex && voiceCallIndex > renderReserveIndex,
+    "final render must reserve runner cost before media processing");
+  assert.ok(ttsRateIndex >= 0 && ttsReserveIndex > ttsRateIndex && voiceCallIndex > ttsReserveIndex,
+    "TTS must reserve character cost before the first provider chunk");
   assert.ok(worker.includes("ELEVENLABS_TTS_CHARGE_AWAITING_VERIFICATION"));
   assert.ok(worker.includes("GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION"));
   assert.ok(calls.some(x => x.name.includes("aivanta_get_elevenlabs_tts_rate") && x.body.p_output_format === "mp3_44100_128"));
