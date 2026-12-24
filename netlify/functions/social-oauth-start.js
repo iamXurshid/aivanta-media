@@ -29,7 +29,7 @@ exports.handler=async e=>{
   const redirectUri=new URL("/.netlify/functions/social-oauth-callback",base).toString();
   const state=crypto.randomBytes(32).toString("base64url"),hash=crypto.createHash("sha256").update(state).digest("hex");
   const verifier=c.pkce?crypto.randomBytes(48).toString("base64url"):null;
-  await rest("social_oauth_states",{method:"POST",body:JSON.stringify({state_hash:hash,user_id:auth.user.id,client_id:clientId,provider,oauth_environment:oauthEnvironment,redirect_uri:redirectUri,code_verifier:verifier,expires_at:new Date(Date.now()+600000).toISOString()})});
+  await rest("social_oauth_states",{method:"POST",body:JSON.stringify({state_hash:hash,user_id:auth.user.id,client_id:clientId,provider:provider==="tiktok"&&oauthEnvironment==="sandbox"?"tiktok_sandbox":provider,redirect_uri:redirectUri,code_verifier:verifier,expires_at:new Date(Date.now()+600000).toISOString()})});
   const u=new URL(c.url);u.searchParams.set(provider==="tiktok"?"client_key":"client_id",id);u.searchParams.set("redirect_uri",redirectUri);u.searchParams.set("response_type","code");u.searchParams.set("state",state);u.searchParams.set("scope",c.scopes.join(c.sep||" "));
   if(c.pkce){u.searchParams.set("code_challenge",crypto.createHash("sha256").update(verifier).digest("base64url"));u.searchParams.set("code_challenge_method","S256")}
   for(const [k,v] of Object.entries(c.extra||{}))u.searchParams.set(k,v);
