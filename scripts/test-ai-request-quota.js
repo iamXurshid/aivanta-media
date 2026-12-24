@@ -16,8 +16,8 @@ assert.match(migration, /workspace_usage_events_metric_check/);
 assert.match(migration, /monthly_ai_requests/);
 assert.match(migration, /for update/i);
 assert.match(migration, /grant execute on function public\.aivanta_reserve_usage[\s\S]*to service_role/i);
-for (const path of ["agent-worker.js","brand-os.js","brand-strategy.js","marketing-copilot.js","marketing-content.js"]) {
+for (const path of ["agent-worker.js","brand-os.js","brand-strategy.js","marketing-copilot.js","marketing-content.js","social-ai-crud.js","creative-studio.js"]) {
  const source=fs.readFileSync("netlify/functions/"+path,"utf8");
  assert.match(source,/reserveAiRequest/,`${path} must meter AI requests`);
 }
-console.log("Monthly AI request quota checks: 13/13 passed.");
+console.log("Monthly AI request quota checks passed.");
