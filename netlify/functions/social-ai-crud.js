@@ -328,7 +328,7 @@ exports.handler = async (event) => {
         "User brief: " + brief
       ].join("\n\n");
 
-      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai-draft:" + require("node:crypto").randomUUID());
+      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
       const ai = await callGeminiJson(prompt);
       let draft;
       let model = ai.model || "Rules-based fallback";
@@ -406,6 +406,7 @@ exports.handler = async (event) => {
         "Instruction: " + instruction
       ].join("\n\n");
 
+      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
       const ai = await callGeminiJson(prompt);
       let nextTitle = existing.title;
       let nextContent = existing.content;
@@ -473,7 +474,8 @@ exports.handler = async (event) => {
           "Current account: " + JSON.stringify(safeAccount(account)),
           "Instruction: " + instruction
         ].join("\n\n");
-        const ai = await callGeminiJson(prompt);
+        if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
+      const ai = await callGeminiJson(prompt);
         if (ai.ok && ai.data && typeof ai.data === "object") {
           candidateChanges = ai.data;
           model = ai.model;
@@ -633,6 +635,7 @@ exports.handler = async (event) => {
         "Target account: " + JSON.stringify(account || { platform: body.platform || "social" }),
         "Brief: " + brief
       ].join("\n\n");
+      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
       const ai = await callGeminiJson(prompt);
       const title = clean((ai.ok && ai.data?.title) || body.title || brief, 160);
       const altText = clean((ai.ok && ai.data?.alt_text) || body.alt_text || (title + " for " + client.name), 400);
@@ -696,6 +699,7 @@ exports.handler = async (event) => {
         "Current media: " + JSON.stringify({ title: existing.title, alt_text: existing.metadata?.alt_text || "", caption: existing.metadata?.caption || "" }),
         "Instruction: " + instruction
       ].join("\n\n");
+      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
       const ai = await callGeminiJson(prompt);
       const nextTitle = clean((ai.ok && ai.data?.title) || body.title || existing.title, 160);
       const nextAlt = clean((ai.ok && ai.data?.alt_text) || body.alt_text || existing.metadata?.alt_text || "", 400) || null;
