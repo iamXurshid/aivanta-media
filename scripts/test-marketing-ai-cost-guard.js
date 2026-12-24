@@ -12,6 +12,7 @@ assert.equal((brand.match(/:generateContent\?key=/g) || []).length, 2,
 assert.ok(brand.includes('releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey)'),
   "Brand Strategy must release monthly request quota when no paid dispatch can occur");
 assert.ok(brand.includes('AI_COST_OUTCOME_UNCERTAIN'), "ambiguous provider outcomes must not fall through to a second model");
+assert.ok(brand.includes("AI_COST_UNCERTAIN_MARK_FAILED"), "failed uncertainty reconciliation must also stop model fallback");
 assert.ok(copilot.includes('require("./_shared/ai-cost-guard")'));
 assert.ok(copilot.includes("requestAiProviderWithCostGuard({"));
 assert.ok(copilot.includes('releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey)'));
