@@ -84,7 +84,7 @@ async function geminiScript(article) {
         const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!raw) throw new Error("Gemini returned no video script.");
         const parsed = JSON.parse(raw);
-        if (!parsed.narration || parsed.narration.trim().split(/\\s+/).length > 36) {
+        if (!parsed.narration || parsed.narration.trim().split(/\s+/).length > 36) {
           throw new Error("Narration is empty or exceeds the 15-second word limit.");
         }
         return parsed;
@@ -196,11 +196,11 @@ async function discoverNewsImages(article, directory) {
       }
       candidates.push(...reverseTags);
       // Inspect editorial image tags too; avoid obvious logos, avatars and trackers.
-      for (const match of html.matchAll(/<img\\b([^>]{0,1800})>/gi)) {
+      for (const match of html.matchAll(/<img\b([^>]{0,1800})>/gi)) {
         const attrs = match[1];
         const src = attrs.match(/(?:src|data-src|data-original)=[\"']([^\"']+)[\"']/i)?.[1];
         const alt = attrs.match(/alt=[\"']([^\"']*)[\"']/i)?.[1] || "";
-        const size = attrs.match(/(?:width|height)=[\"']?(\\d{2,4})/i)?.[1];
+        const size = attrs.match(/(?:width|height)=[\"']?(\d{2,4})/i)?.[1];
         if (src && (!size || Number(size) >= 250) && !/logo|avatar|icon|pixel|tracking|author/i.test(alt)) candidates.push(src);
       }
       for (const candidate of candidates) {
@@ -216,7 +216,7 @@ async function discoverNewsImages(article, directory) {
 
   // Fill remaining slots with explicitly reusable Wikimedia Commons images.
   if (assets.length < 3) {
-    const words = String(article.title || "").replace(/[^\\p{L}\\p{N} ]/gu, " ").split(/\\s+/).filter(word => word.length > 2).slice(0, 12);
+    const words = String(article.title || "").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(word => word.length > 2).slice(0, 12);
     const queries = [words.slice(0, 6).join(" "), words.slice(0, 4).join(" "), words.slice(0, 2).join(" "), article.category, "technology artificial intelligence computer"].filter(Boolean);
     for (const query of queries) {
       if (assets.length >= 4) break;
@@ -286,12 +286,12 @@ function run(command, args) {
 }
 
 function captionTimeline(narration, totalSeconds = 15) {
-  const words = String(narration || "").trim().split(/\\s+/).filter(Boolean);
+  const words = String(narration || "").trim().split(/\s+/).filter(Boolean);
   const chunkCount = Math.min(5, Math.max(3, Math.ceil(words.length / 6)));
   const chunks = [];
   const perChunk = Math.ceil(words.length / chunkCount);
   for (let i = 0; i < words.length; i += perChunk) chunks.push(words.slice(i, i + perChunk).join(" "));
-  const weights = chunks.map(chunk => chunk.split(/\\s+/).length);
+  const weights = chunks.map(chunk => chunk.split(/\s+/).length);
   const total = weights.reduce((sum, value) => sum + value, 0) || 1;
   let cursor = 0;
   return chunks.map((text, index) => {
@@ -338,7 +338,7 @@ async function render(article, script, directory) {
         const localStart = Math.max(0, caption.start - segmentStart);
         const localEnd = Math.min(duration, caption.end - segmentStart);
         if (localEnd <= localStart) return [];
-        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\\\\,${localStart.toFixed(2)}\\\\,${localEnd.toFixed(2)})'`];
+        return [`drawtext=textfile='${captionFiles[captionIndex]}':font='DejaVu Sans':fontcolor=white:fontsize=46:line_spacing=12:x=(w-text_w)/2:y=h*0.57:box=1:boxcolor=0x071426@0.88:boxborderw=24:enable='between(t\\,${localStart.toFixed(2)}\\\\,${localEnd.toFixed(2)})'`];
       }),
       `drawtext=textfile='${creditPath}':font='DejaVu Sans':fontcolor=white@0.82:fontsize=19:x=48:y=h-64:box=1:boxcolor=black@0.45:boxborderw=10`,
       "fade=t=in:st=0:d=0.22", `fade=t=out:st=${Math.max(0.1,duration-0.22)}:d=0.22`,
