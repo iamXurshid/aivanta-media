@@ -20,8 +20,6 @@ on:
       - "admin.js"
       - "admin.css"
       - "docs/ai-provider-cost-guard.md"
-      - "netlify/functions/video-batch-worker.js"
-      - "automation/video-render-worker.mjs"
       - "scripts/test-video-render-cost-guard.js"
       - "supabase/migrations/20261224150103_video_render_cost_rates.sql"
       - "scripts/test-creative-studio-cost-guard.js"
@@ -55,8 +53,6 @@ jobs:
           node --check netlify/functions/marketing-copilot.js
           node --check netlify/functions/social-ai-crud.js
           node --check netlify/functions/creative-studio.js
-          node --check netlify/functions/video-batch-worker.js
-          node --check automation/video-render-worker.mjs
           node --check admin.js
           node --check netlify/functions/video-batch-worker.js
           node --check automation/video-render-worker.mjs
@@ -66,6 +62,12 @@ jobs:
         run: node scripts/test-ai-cost-management.js
       - name: Test settlement serialization contract
         run: node scripts/test-ai-cost-settlement-serialization.js
+      - name: Test Brand Strategy, Copilot and Social AI cost guards
+        run: node scripts/test-marketing-ai-cost-guard.js
+      - name: Test Marketing Copilot integration
+        run: node scripts/test-marketing-copilot.js
+      - name: Test Social AI CRUD integration
+        run: node scripts/test-social-ai-crud.js
       - name: Test Creative Studio provider cost guard
         run: node scripts/test-creative-studio-cost-guard.js
       - name: Test ElevenLabs video cost guard
