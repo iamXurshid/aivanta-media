@@ -28,10 +28,10 @@ exports.handler = async (event) => {
       const [workspaces, budgets, rates, videoRates, ttsRates, renderRates, events] = await Promise.all([
         rest("workspaces?select=id,name,slug&order=name.asc&limit=500"),
         rest("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&order=updated_at.desc&limit=500"),
-        rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at&order=provider.asc,model.asc&limit=1000"),
-        rest("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at&order=model.asc,resolution.asc,duration_secs.asc&limit=1000"),
-        rest("elevenlabs_tts_cost_rates?select=model,output_format,usd_per_1000_characters,billing_basis,source_reference,enabled,updated_at&order=model.asc,output_format.asc&limit=1000"),
-        rest("video_render_cost_rates?select=runner_label,render_mode,usd_per_runner_minute,estimated_runner_minutes_per_output_minute,billing_basis,source_reference,enabled,updated_at&order=runner_label.asc,render_mode.asc&limit=1000"),
+        rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at,id,effective_from,effective_until&order=provider.asc,model.asc&limit=1000"),
+        rest("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=model.asc,resolution.asc,duration_secs.asc&limit=1000"),
+        rest("elevenlabs_tts_cost_rates?select=model,output_format,usd_per_1000_characters,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=model.asc,output_format.asc&limit=1000"),
+        rest("video_render_cost_rates?select=runner_label,render_mode,usd_per_runner_minute,estimated_runner_minutes_per_output_minute,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=runner_label.asc,render_mode.asc&limit=1000"),
         rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte." + encodeURIComponent(periodStart) + "&order=created_at.desc&limit=1000")
       ]);
       const totals = {};
@@ -104,12 +104,16 @@ exports.handler = async (event) => {
       if (!/^[a-z0-9_-]{2,40}$/.test(provider) || !MODEL_ID.test(model) || inputRate === null || outputRate === null || maxOutput === null || !Number.isInteger(maxOutput) || typeof body.enabled !== "boolean") {
         return noStoreJson(400, { error: "Provider, model, positive USD-per-million-token rates, output cap (1–8192), and enabled state are required." });
       }
-      const rows = await rest("ai_provider_model_rates?on_conflict=provider,model", {
-        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
-        body: JSON.stringify({ provider, model, input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled, updated_at: new Date().toISOString() })
-      });
-      await audit(auth.user.id, "ai_cost.model_rate_updated", "ai_provider_model_rate", provider + ":" + model, { input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled });
-      return noStoreJson(200, { ok: true, rate: rows?.[0] || null });
+      const effectiveFrom = body.effective_from ? new Date(body.effective_from) : new Date();
+      if (!Number.isFinite(effectiveFrom.getTime())) return noStoreJson(400, { error: "A valid UTC effective-from timestamp is required." });
+      const saved = await rest("rpc/aivanta_save_ai_provider_rate", { method: "POST", body: JSON.stringify({
+        p_provider: provider, p_model: model, p_input: inputRate, p_output: outputRate,
+        p_max_output: maxOutput, p_enabled: body.enabled, p_effective_from: effectiveFrom.toISOString()
+      }) });
+      const rate = Array.isArray(saved) ? saved[0] : saved;
+      await audit(auth.user.id, "ai_cost.model_rate_version_created", "ai_provider_model_rate", provider + ":" + model,
+        { input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
+      return noStoreJson(200, { ok: true, rate });
     }
 
     if (body.action === "save_video_rate") {
@@ -125,16 +129,18 @@ exports.handler = async (event) => {
           (sourceReference && !/^https:\/\//i.test(sourceReference)) || typeof body.enabled !== "boolean") {
         return noStoreJson(400, { error: "Model, supported resolution, integer duration (1–60s), audio flag, verified USD estimate, billing basis and enabled state are required." });
       }
-      const rows = await rest("elevenlabs_video_cost_rates?on_conflict=model,resolution,duration_secs,generate_audio", {
-        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
-        body: JSON.stringify({ model, resolution, duration_secs: duration, generate_audio: body.generate_audio,
-          estimated_usd: estimatedUsd, billing_basis: billingBasis, source_reference: sourceReference || null,
-          enabled: body.enabled, updated_at: new Date().toISOString() })
-      });
-      await audit(auth.user.id, "ai_cost.elevenlabs_video_rate_updated", "elevenlabs_video_cost_rate",
+      const effectiveFrom = body.effective_from ? new Date(body.effective_from) : new Date();
+      if (!Number.isFinite(effectiveFrom.getTime())) return noStoreJson(400, { error: "A valid UTC effective-from timestamp is required." });
+      const saved = await rest("rpc/aivanta_save_elevenlabs_video_rate", { method: "POST", body: JSON.stringify({
+        p_model: model, p_resolution: resolution, p_duration: duration, p_audio: body.generate_audio,
+        p_estimated_usd: estimatedUsd, p_basis: billingBasis, p_source: sourceReference || null,
+        p_enabled: body.enabled, p_effective_from: effectiveFrom.toISOString()
+      }) });
+      const videoRate = Array.isArray(saved) ? saved[0] : saved;
+      await audit(auth.user.id, "ai_cost.elevenlabs_video_rate_version_created", "elevenlabs_video_cost_rate",
         model + ":" + resolution + ":" + duration + ":" + body.generate_audio,
-        { estimated_usd: estimatedUsd, billing_basis: billingBasis, source_reference: sourceReference || null, enabled: body.enabled });
-      return noStoreJson(200, { ok: true, video_rate: rows?.[0] || null });
+        { estimated_usd: estimatedUsd, billing_basis: billingBasis, source_reference: sourceReference || null, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
+      return noStoreJson(200, { ok: true, video_rate: videoRate });
     }
 
     if (body.action === "settle_video_event") {
@@ -171,15 +177,16 @@ exports.handler = async (event) => {
           (sourceReference && !/^https:\/\//i.test(sourceReference)) || typeof body.enabled !== "boolean") {
         return noStoreJson(400, { error: "Exact TTS model, output format, verified USD per 1,000 characters, billing basis and enabled state are required." });
       }
-      const rows = await rest("elevenlabs_tts_cost_rates?on_conflict=model,output_format", {
-        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
-        body: JSON.stringify({ model, output_format: outputFormat, usd_per_1000_characters: rate,
-          billing_basis: billingBasis, source_reference: sourceReference || null,
-          enabled: body.enabled, updated_at: new Date().toISOString() })
-      });
-      await audit(auth.user.id, "ai_cost.elevenlabs_tts_rate_updated", "elevenlabs_tts_cost_rate",
-        model + ":" + outputFormat, { usd_per_1000_characters: rate, billing_basis: billingBasis, enabled: body.enabled });
-      return noStoreJson(200, { ok: true, tts_rate: rows?.[0] || null });
+      const effectiveFrom = body.effective_from ? new Date(body.effective_from) : new Date();
+      if (!Number.isFinite(effectiveFrom.getTime())) return noStoreJson(400, { error: "A valid UTC effective-from timestamp is required." });
+      const saved = await rest("rpc/aivanta_save_elevenlabs_tts_rate", { method: "POST", body: JSON.stringify({
+        p_model: model, p_format: outputFormat, p_rate: rate, p_basis: billingBasis,
+        p_source: sourceReference || null, p_enabled: body.enabled, p_effective_from: effectiveFrom.toISOString()
+      }) });
+      const ttsRate = Array.isArray(saved) ? saved[0] : saved;
+      await audit(auth.user.id, "ai_cost.elevenlabs_tts_rate_version_created", "elevenlabs_tts_cost_rate",
+        model + ":" + outputFormat, { usd_per_1000_characters: rate, billing_basis: billingBasis, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
+      return noStoreJson(200, { ok: true, tts_rate: ttsRate });
     }
 
     if (body.action === "save_render_rate") {
@@ -194,18 +201,18 @@ exports.handler = async (event) => {
           (sourceReference && !/^https:\/\//i.test(sourceReference)) || typeof body.enabled !== "boolean") {
         return noStoreJson(400, { error: "Runner label, preview/final mode, verified runner-minute price (zero is allowed for included minutes), measured runtime factor, billing basis and enabled state are required." });
       }
-      const rows = await rest("video_render_cost_rates?on_conflict=runner_label,render_mode", {
-        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
-        body: JSON.stringify({ runner_label: runnerLabel, render_mode: renderMode,
-          usd_per_runner_minute: usdPerMinute,
-          estimated_runner_minutes_per_output_minute: runtimeFactor,
-          billing_basis: billingBasis, source_reference: sourceReference || null,
-          enabled: body.enabled, updated_at: new Date().toISOString() })
-      });
-      await audit(auth.user.id, "ai_cost.video_render_rate_updated", "video_render_cost_rate",
+      const effectiveFrom = body.effective_from ? new Date(body.effective_from) : new Date();
+      if (!Number.isFinite(effectiveFrom.getTime())) return noStoreJson(400, { error: "A valid UTC effective-from timestamp is required." });
+      const saved = await rest("rpc/aivanta_save_video_render_rate", { method: "POST", body: JSON.stringify({
+        p_runner: runnerLabel, p_mode: renderMode, p_usd: usdPerMinute, p_factor: runtimeFactor,
+        p_basis: billingBasis, p_source: sourceReference || null, p_enabled: body.enabled,
+        p_effective_from: effectiveFrom.toISOString()
+      }) });
+      const renderRate = Array.isArray(saved) ? saved[0] : saved;
+      await audit(auth.user.id, "ai_cost.video_render_rate_version_created", "video_render_cost_rate",
         runnerLabel + ":" + renderMode, { usd_per_runner_minute: usdPerMinute,
-          estimated_runner_minutes_per_output_minute: runtimeFactor, billing_basis: billingBasis, enabled: body.enabled });
-      return noStoreJson(200, { ok: true, render_rate: rows?.[0] || null });
+          estimated_runner_minutes_per_output_minute: runtimeFactor, billing_basis: billingBasis, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
+      return noStoreJson(200, { ok: true, render_rate: renderRate });
     }
 
     return noStoreJson(400, { error: "Unsupported AI cost management action." });
