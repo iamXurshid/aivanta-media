@@ -42,6 +42,38 @@ async function runPublishTimeRefreshTests() {
   });
 
   try {
+    // A corrupt/old-key credential is an account-authentication failure, not a provider HTTP 422.
+    {
+      const calls = [];
+      global.fetch = async url => {
+        calls.push(String(url));
+        return makeResponse([{
+          id: "acct-unreadable", client_id: "client-1", platform: "youtube", status: "connected",
+          auth_method: "oauth", access_token_ciphertext: "broken-envelope",
+          token_expires_at: null, updated_at: "2026-12-25T05:00:00.000Z"
+        }]);
+      };
+      await assert.rejects(
+        () => ensureFreshAccountCredentials({ social_account_id: "acct-unreadable", client_id: "client-1", platform: "youtube" }),
+        err => err.status === 401 && err.code === "SOCIAL_CREDENTIALS_DECRYPTION_FAILED"
+      );
+      assert.equal(calls.length, 1, "credential decryption failure must stop before any provider token request");
+    }
+
+    // A missing server key is a configuration outage, not a customer reauthorization failure.
+    {
+      const currentKey = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+      delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+      try {
+        await assert.rejects(
+          () => ensureFreshAccountCredentials({ credentials_ciphertext: "v1.bad.envelope" }),
+          err => err.status === 503 && err.code === "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
+        );
+      } finally {
+        process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = currentKey;
+      }
+    }
+
     // 1. Expired YouTube token is refreshed at publish time and re-encrypted in Supabase
     {
       const patches = [];
