@@ -36,7 +36,8 @@ const FEATURE_REQUIREMENTS = Object.freeze({
   competitor_analysis: Object.freeze({ minimum_plan: "growth", label: "Competitor analysis" }),
   multi_account_management: Object.freeze({ minimum_plan: "business", label: "Multi-account management" }),
   advanced_analytics: Object.freeze({ minimum_plan: "business", label: "Advanced analytics" }),
-  priority_generation: Object.freeze({ minimum_plan: "business", label: "Priority AI generation" })
+  priority_generation: Object.freeze({ minimum_plan: "business", label: "Priority AI generation" }),
+  custom_ai_agents: Object.freeze({ minimum_plan: "business", label: "Custom AI agents" })
 });
 const METRIC_FEATURES = Object.freeze({
   monthly_ai_requests: "AI generation",
