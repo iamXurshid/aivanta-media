@@ -4,13 +4,16 @@ const code=fs.readFileSync("netlify/functions/social-token-refresh.js","utf8");
 const cryptoHelper=fs.readFileSync("netlify/functions/_shared/credential-crypto.js","utf8");
 const workflow=fs.readFileSync(".github/workflows/site-quality.yml","utf8");
 const oauthRefresh=fs.readFileSync("netlify/functions/_shared/oauth-token-refresh.js","utf8");
-for(const provider of ["youtube","tiktok","x","linkedin","threads"])assert.ok(code.includes('provider==="'+provider+'"'),"missing "+provider+" refresh adapter");
-for(const contract of ["decryptCredentialBundle","refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","invalid_grant","31 5 * * *"])assert.ok(code.includes(contract),"missing refresh safety contract "+contract);
+const oauthCallback=fs.readFileSync("netlify/functions/social-oauth-callback.js","utf8");
+assert.ok(code.includes("refreshSocialAccountToken") && code.includes("isPermanentRefreshError"),"scheduled worker must use shared refresh implementation");
+for(const contract of ["refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","31 5 * * *"])assert.ok(code.includes(contract),"missing refresh safety contract "+contract);
 assert.ok(cryptoHelper.includes("aes-256-gcm"),"shared credential helper must use authenticated AES-256-GCM");
 assert.ok(code.includes("platform=in.(youtube,tiktok,threads,linkedin,x)"),"only supported generic OAuth providers should be refreshed here");
 assert.ok(!code.includes("console.log(JSON.stringify(bundle))"),"never log credentials");
 assert.ok(workflow.includes("social-token-refresh.js")||workflow.includes("test-social-token-refresh.js"),"workflow must include refresh tests");
 assert.ok(oauthRefresh.includes("!latest || isTokenExpired(latest.token_expires_at)"),"a CAS loser must not return an expired concurrent token");
+assert.ok(oauthRefresh.includes("TIKTOK_SANDBOX_CLIENT_KEY") && oauthRefresh.includes("bundle.oauth_environment"),"TikTok refresh must select credentials from stored environment");
+assert.ok(oauthCallback.includes("oauth_environment:sandbox?"),"OAuth callback must persist TikTok environment in encrypted credentials");
 console.log("Social token refresh contract tests passed.");
 
 // Behavior tests: publish-time OAuth token refresh
@@ -380,4 +383,72 @@ async function runPublishTimeRefreshTests() {
 
 runPublishTimeRefreshTests()
   .then(() => console.log("Publish-time OAuth token refresh behavior tests passed."))
+  .then(() => runTikTokEnvironmentTests())
+  .then(() => console.log("TikTok Production/Sandbox/legacy/rotation tests passed."))
   .catch((error) => { console.error(error); process.exit(1); });
+
+
+// TikTok Production/Sandbox/legacy environment selection and refresh-token rotation.
+async function runTikTokEnvironmentTests() {
+  const crypto = require("node:crypto");
+  const key = crypto.randomBytes(32);
+  process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
+  process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test-key";
+  process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = key.toString("base64");
+  process.env.TIKTOK_CLIENT_KEY = "production-client-key";
+  process.env.TIKTOK_CLIENT_SECRET = "production-client-secret";
+  process.env.TIKTOK_SANDBOX_CLIENT_KEY = "sandbox-client-key";
+  process.env.TIKTOK_SANDBOX_CLIENT_SECRET = "sandbox-client-secret";
+  const { encryptCredentialBundle, decryptCredentialBundle } = require("../netlify/functions/_shared/credential-crypto");
+  const { refreshSocialAccountToken } = require("../netlify/functions/_shared/oauth-token-refresh");
+  const originalFetch = global.fetch;
+  const response = (body, status = 200) => ({
+    ok: status >= 200 && status < 300, status,
+    headers: { get: () => "application/json" },
+    text: async () => JSON.stringify(body), json: async () => body
+  });
+  try {
+    const scenarios = [
+      { name: "production", marker: "production", expectedKey: "production-client-key", expectedSecret: "production-client-secret" },
+      { name: "sandbox", marker: "sandbox", expectedKey: "sandbox-client-key", expectedSecret: "sandbox-client-secret" },
+      { name: "legacy defaults to production", marker: undefined, expectedKey: "production-client-key", expectedSecret: "production-client-secret" }
+    ];
+    for (const scenario of scenarios) {
+      let sentForm;
+      let savedPatch;
+      const account = {
+        id: "tiktok-" + scenario.name.replace(/[^a-z]+/g, "-"),
+        client_id: "client-1", platform: "tiktok", status: "connected",
+        access_token_ciphertext: encryptCredentialBundle({
+          access_token: "old-access", provider: "tiktok",
+          ...(scenario.marker ? { oauth_environment: scenario.marker } : {})
+        }),
+        refresh_token_ciphertext: encryptCredentialBundle({ refresh_token: "old-refresh" }),
+        token_expires_at: new Date(Date.now() - 60000).toISOString(),
+        refresh_expires_at: null, updated_at: "2026-12-25T05:00:00.000Z"
+      };
+      global.fetch = async (url, options = {}) => {
+        const target = String(url);
+        if (target === "https://open.tiktokapis.com/v2/oauth/token/") {
+          sentForm = new URLSearchParams(options.body);
+          return response({ data: { access_token: "new-access", refresh_token: "rotated-refresh", expires_in: 3600, refresh_expires_in: 86400 } });
+        }
+        if (target.includes("/rest/v1/social_accounts?") && options.method === "PATCH") {
+          savedPatch = JSON.parse(options.body);
+          return response([{ ...account, ...savedPatch }]);
+        }
+        throw new Error("Unexpected fetch: " + target);
+      };
+      const refreshed = await refreshSocialAccountToken(account);
+      assert.equal(sentForm.get("client_key"), scenario.expectedKey, scenario.name + " must choose correct client key");
+      assert.equal(sentForm.get("client_secret"), scenario.expectedSecret, scenario.name + " must choose correct client secret");
+      assert.equal(refreshed.credentials.access_token, "new-access");
+      assert.equal(refreshed.credentials.oauth_environment, scenario.marker || undefined);
+      assert.equal(decryptCredentialBundle(savedPatch.refresh_token_ciphertext).refresh_token, "rotated-refresh", "rotated refresh token must be encrypted and persisted");
+    }
+  } finally {
+    global.fetch = originalFetch;
+  }
+}
+

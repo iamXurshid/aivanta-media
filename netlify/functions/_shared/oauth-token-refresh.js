@@ -108,12 +108,15 @@ async function refreshSocialAccountToken(account) {
     });
   } else if (provider === "tiktok") {
     if (!refreshToken) throw Object.assign(new Error("Reauthorization required"), { reauthorize: true });
-    if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
-      throw new Error("TikTok OAuth app is not configured.");
+    const sandbox = String(bundle.oauth_environment || "production").toLowerCase() === "sandbox";
+    const clientKey = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_KEY : process.env.TIKTOK_CLIENT_KEY;
+    const clientSecret = sandbox ? process.env.TIKTOK_SANDBOX_CLIENT_SECRET : process.env.TIKTOK_CLIENT_SECRET;
+    if (!clientKey || !clientSecret) {
+      throw new Error(sandbox ? "TikTok Sandbox OAuth app is not configured." : "TikTok OAuth app is not configured.");
     }
     const raw = await postForm("https://open.tiktokapis.com/v2/oauth/token/", {
-      client_key: process.env.TIKTOK_CLIENT_KEY,
-      client_secret: process.env.TIKTOK_CLIENT_SECRET,
+      client_key: clientKey,
+      client_secret: clientSecret,
       grant_type: "refresh_token",
       refresh_token: refreshToken
     });
