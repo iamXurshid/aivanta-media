@@ -63,10 +63,11 @@ async function runPublishTimeRefreshTests() {
     // A missing server key is a configuration outage, not a customer reauthorization failure.
     {
       const currentKey = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+      const validEnvelope = encryptCredentialBundle({ access_token: "missing-key-test" });
       delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
       try {
         await assert.rejects(
-          () => ensureFreshAccountCredentials({ credentials_ciphertext: "v1.bad.envelope" }),
+          () => ensureFreshAccountCredentials({ credentials_ciphertext: validEnvelope }),
           err => err.status === 503 && err.code === "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
         );
       } finally {
