@@ -16,6 +16,26 @@ function numberIn(value, min, max) {
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
+async function fetchAllRows(path, order, pageSize = 500, maxPages = 100, fetchRows = rest) {
+  const rows = [];
+  const separator = path.includes("?") ? "&" : "?";
+  for (let page = 0; page < maxPages; page++) {
+    const query = path + separator + "order=" + encodeURIComponent(order) +
+      "&limit=" + pageSize + "&offset=" + (page * pageSize);
+    const batch = await fetchRows(query);
+    if (!Array.isArray(batch)) {
+      const error = new Error("AI cost management query returned an invalid page; refusing partial totals.");
+      error.status = 503;
+      throw error;
+    }
+    rows.push(...batch);
+    if (batch.length < pageSize) return rows;
+  }
+  const error = new Error("AI cost management query exceeded the safe pagination ceiling; refusing partial totals.");
+  error.status = 503;
+  throw error;
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return noStoreJson(200, { ok: true });
   if (!["GET", "POST"].includes(event.httpMethod)) return noStoreJson(405, { error: "Method not allowed." });
@@ -25,17 +45,18 @@ exports.handler = async (event) => {
 
     if (event.httpMethod === "GET") {
       const periodStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-      const [workspaces, budgets, rates, videoRates, ttsRates, renderRates, events] = await Promise.all([
-        rest("workspaces?select=id,name,slug&order=name.asc&limit=500"),
-        rest("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&order=updated_at.desc&limit=500"),
-        rest("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at,id,effective_from,effective_until&order=provider.asc,model.asc&limit=1000"),
-        rest("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=model.asc,resolution.asc,duration_secs.asc&limit=1000"),
-        rest("elevenlabs_tts_cost_rates?select=model,output_format,usd_per_1000_characters,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=model.asc,output_format.asc&limit=1000"),
-        rest("video_render_cost_rates?select=runner_label,render_mode,usd_per_runner_minute,estimated_runner_minutes_per_output_minute,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=runner_label.asc,render_mode.asc&limit=1000"),
-        rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,rate_catalog,rate_version_id,created_at,updated_at&period_start=gte." + encodeURIComponent(periodStart) + "&order=created_at.desc&limit=1000")
+      const [workspaces, budgets, rates, videoRates, ttsRates, renderRates, allEvents] = await Promise.all([
+        fetchAllRows("workspaces?select=id,name,slug", "name.asc,id.asc"),
+        fetchAllRows("workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at", "updated_at.desc,workspace_id.asc"),
+        fetchAllRows("ai_provider_model_rates?select=provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,max_output_tokens,enabled,updated_at,id,effective_from,effective_until", "id.asc"),
+        fetchAllRows("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until", "id.asc"),
+        fetchAllRows("elevenlabs_tts_cost_rates?select=model,output_format,usd_per_1000_characters,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until", "id.asc"),
+        fetchAllRows("video_render_cost_rates?select=runner_label,render_mode,usd_per_runner_minute,estimated_runner_minutes_per_output_minute,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until", "id.asc"),
+        fetchAllRows("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,rate_catalog,rate_version_id,created_at,updated_at&period_start=gte." + encodeURIComponent(periodStart), "created_at.desc,id.asc")
       ]);
+      const events = allEvents.slice(0, 1000);
       const totals = {};
-      for (const row of events || []) {
+      for (const row of allEvents) {
         const item = totals[row.workspace_id] || (totals[row.workspace_id] = { committed_usd: 0, settled_usd: 0, uncertain_count: 0, open_count: 0 });
         if (row.status === "reserved" || row.status === "uncertain") item.committed_usd += Number(row.reserved_usd || 0);
         else if (row.status === "settled") item.committed_usd += Number(row.actual_usd ?? row.reserved_usd ?? 0);
@@ -43,7 +64,7 @@ exports.handler = async (event) => {
         if (row.status === "uncertain") item.uncertain_count += 1;
         if (row.status === "reserved" || row.status === "uncertain") item.open_count += 1;
       }
-      return noStoreJson(200, { ok: true, workspaces, budgets, rates, video_rates: videoRates, tts_rates: ttsRates, render_rates: renderRates, events, totals, period_start: periodStart, events_truncated: (events || []).length === 1000 });
+      return noStoreJson(200, { ok: true, workspaces, budgets, rates, video_rates: videoRates, tts_rates: ttsRates, render_rates: renderRates, events, totals, period_start: periodStart, events_truncated: allEvents.length > events.length });
     }
 
     let body;
@@ -218,8 +239,9 @@ exports.handler = async (event) => {
     return noStoreJson(400, { error: "Unsupported AI cost management action." });
   } catch (error) {
     console.error("AIVANTA AI cost management error:", error.message);
-    return noStoreJson(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "AI cost management request failed." });
+    return noStoreJson(error.status ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "AI cost management request failed." });
   }
 };
 
+exports.__test = { fetchAllRows };
 exports.handler = withRuntimeGuard(exports.handler);
