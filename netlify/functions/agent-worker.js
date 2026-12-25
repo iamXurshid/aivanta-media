@@ -39,7 +39,7 @@ async function executeClaim(claim) {
 
   // Reserve USD first. If the separate monthly request quota blocks the run,
   // no provider request has been sent and the USD reservation can be released.
-  await reserveAiCost(run.workspace_id, costReference, estimateUsd, "gemini", model);
+  await reserveAiCost(run.workspace_id, costReference, estimateUsd, "gemini", model, "ai_provider_model_rates", providerRate.rate_id);
   try {
     await reserveAiRequest(run.workspace_id, "agent-run:" + run.id);
   } catch (error) {
