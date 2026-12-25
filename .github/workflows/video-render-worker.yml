@@ -5,13 +5,17 @@ on:
     paths:
       - "automation/video-render-worker.mjs"
       - "automation/video-render-smoke-test.mjs"
+      - "scripts/test-video-render-cost-guard.js"
+      - "scripts/test-video-render-worker-recovery.js"
+      - "supabase/migrations/20261224150103_video_render_cost_rates.sql"
+      - "netlify/functions/_shared/ai-cost-guard.js"
       - "supabase/migrations/202612180012_audio_assets.sql"
       - ".github/workflows/video-render-worker.yml"
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
 concurrency:
-  group: aivanta-video-render-worker
+  group: aivanta-video-render-worker-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -32,10 +36,14 @@ jobs:
         run: node --check automation/video-render-worker.mjs
       - name: Run FFmpeg integration smoke test
         run: node automation/video-render-smoke-test.mjs
+      - name: Test TTS and render cost reservations
+        run: node scripts/test-video-render-cost-guard.js
+      - name: Test stale render recovery cost safety
+        run: node scripts/test-video-render-worker-recovery.js
   render:
-    # Paid TTS and runner usage stay disabled until the shared USD cost guard is deployed,
-    # account-specific rates/budgets are configured, and an operator explicitly enables it.
-    if: github.event_name != 'pull_request' && vars.AIVANTA_ENABLE_VIDEO_RENDER_WORKER == 'true'
+    # Keep scheduled production rendering disabled until the cost guard migrations,
+    # verified provider/runner rates, and workspace budgets are deployed and configured.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AIVANTA_ENABLE_VIDEO_RENDER_WORKER == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -51,6 +59,7 @@ jobs:
         run: node --check automation/video-render-worker.mjs
       - name: Process approved video montage jobs
         env:
+          AIVANTA_RUNTIME_CONTEXT: production
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
