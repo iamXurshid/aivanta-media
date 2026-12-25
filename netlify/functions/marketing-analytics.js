@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate } = require("./_shared/aivanta");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 
 const ALLOWED_DAYS = new Set([7, 30, 90]);
 const POST_STATES = ["draft", "in_review", "approved", "scheduled", "publishing", "published", "rejected", "archived"];
@@ -114,7 +115,7 @@ async function membership(clientId, userId) {
   const client = clients?.[0];
   if (!client || client.status !== "active") return false;
   const members = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) + "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
-  return Boolean(members?.[0]?.role);
+  return members?.[0]?.role ? client : null;
 }
 
 exports.handler = async event => {
@@ -128,7 +129,9 @@ exports.handler = async event => {
   const days = ALLOWED_DAYS.has(requestedDays) ? requestedDays : 30;
 
   try {
-    if (!(await membership(clientId, auth.user.id))) return json(404, { error: "Client not found or access denied." });
+    const access = await membership(clientId, auth.user.id);
+    if (!access) return json(404, { error: "Client not found or access denied." });
+    await requireFeatureAccess(access.workspace_id, "marketing_analytics");
     const since = new Date(Date.now() - days * 86400000).toISOString();
     const filter = "&client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&order=created_at.desc&limit=1000";
     const [posts, publications, campaigns] = await Promise.all([
@@ -140,7 +143,8 @@ exports.handler = async event => {
   } catch (error) {
     console.error("Marketing analytics failed:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, {
-      error: error.status && error.status < 500 ? error.message : "Marketing analytics could not be loaded."
+      error: error.status && error.status < 500 ? error.message : "Marketing analytics could not be loaded.",
+      code: error.code || undefined, upgrade: error.upgrade || undefined
     });
   }
 };
