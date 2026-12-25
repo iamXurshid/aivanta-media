@@ -96,7 +96,7 @@ assert.ok(rateLinkMigration.includes("p_rate_catalog"));
 assert.ok(rateLinkMigration.includes("p_rate_version_id"));
 assert.ok(rateLinkMigration.includes("rate_version_not_active"));
 assert.ok(sharedGuard.includes("p_rate_version_id: rateVersionId"));
-for (const worker of [agentWorker, fs.readFileSync("netlify/functions/creative-studio.js", "utf8"), fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8"), renderWorker]) {
+for (const worker of [fs.readFileSync("netlify/functions/agent-worker.js", "utf8"), fs.readFileSync("netlify/functions/creative-studio.js", "utf8"), fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8"), fs.readFileSync("automation/video-render-worker.mjs", "utf8")]) {
   assert.ok(worker.includes("rate_id"), "every paid worker must persist the looked-up rate version");
 }
 
