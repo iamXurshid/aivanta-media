@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const plans = fs.readFileSync("netlify/functions/_shared/billing-plans.js", "utf8");
 const usage = fs.readFileSync("netlify/functions/_shared/usage-limits.js", "utf8");
 const summary = fs.readFileSync("netlify/functions/plan-usage-summary.js", "utf8");
-const migration = fs.readFileSync("supabase/migrations/20261225000100_monthly_ai_request_quota_preserve_subscription_lifecycle.sql", "utf8");
+const migration = fs.readFileSync("supabase/migrations/20261225042744_monthly_ai_request_quota_preserve_subscription_lifecycle.sql", "utf8");
 assert.match(plans, /monthly_ai_requests: 100/);
 assert.match(plans, /monthly_ai_requests: 400/);
 assert.match(plans, /monthly_ai_requests: 1200/);
