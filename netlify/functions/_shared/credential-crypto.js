@@ -2,15 +2,19 @@
 
 const crypto = require("node:crypto");
 
+function credentialError(message, code) {
+  return Object.assign(new Error(message), { code });
+}
+
 function readKey(name, required = false) {
   const raw = String(process.env[name] || "").trim();
   if (!raw) {
-    if (required) throw new Error("Token encryption key is not configured.");
+    if (required) throw credentialError("Token encryption key is not configured.", "TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED");
     return null;
   }
   const key = Buffer.from(raw, "base64");
   if (key.length !== 32 || key.toString("base64").replace(/=+$/, "") !== raw.replace(/=+$/, "")) {
-    throw new Error("Token encryption key configuration is invalid.");
+    throw credentialError("Token encryption key configuration is invalid.", "TOKEN_ENCRYPTION_KEY_INVALID");
   }
   return key;
 }
@@ -25,7 +29,7 @@ function getDecryptionKeys() {
   const previous = readKey("AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS");
   if (current) keys.push(current);
   if (previous && !keys.some(key => key.equals(previous))) keys.push(previous);
-  if (!keys.length) throw new Error("Token encryption key is not configured.");
+  if (!keys.length) throw credentialError("Token encryption key is not configured.", "TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED");
   return keys;
 }
 
@@ -39,13 +43,13 @@ function encryptCredentialBundle(value) {
 function decryptCredentialBundleWithKey(envelope) {
   const [version, ivText, tagText, dataText, ...extra] = String(envelope || "").split(".");
   if (version !== "v1" || !ivText || !tagText || !dataText || extra.length) {
-    throw new Error("Unsupported credential envelope.");
+    throw credentialError("Unsupported credential envelope.", "TOKEN_CREDENTIAL_ENVELOPE_INVALID");
   }
   const iv = Buffer.from(ivText, "base64");
   const tag = Buffer.from(tagText, "base64");
   const data = Buffer.from(dataText, "base64");
   if (iv.length !== 12 || tag.length !== 16 || !data.length) {
-    throw new Error("Invalid credential envelope.");
+    throw credentialError("Invalid credential envelope.", "TOKEN_CREDENTIAL_ENVELOPE_INVALID");
   }
   const keys = getDecryptionKeys();
   for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
@@ -58,7 +62,7 @@ function decryptCredentialBundleWithKey(envelope) {
       // Try the next explicitly configured key. Never expose crypto failure details.
     }
   }
-  throw new Error("Stored credentials could not be decrypted with the configured key ring.");
+  throw credentialError("Stored credentials could not be decrypted with the configured key ring.", "TOKEN_CREDENTIAL_DECRYPTION_FAILED");
 }
 
 function decryptCredentialBundle(envelope) {
