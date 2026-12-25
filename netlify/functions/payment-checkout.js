@@ -1,7 +1,7 @@
 "use strict";
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate } = require("./_shared/aivanta");
-const { PLANS } = require("./_shared/billing-plans");
+const { PLANS, isPaidPlan } = require("./_shared/billing-plans");
 const crypto = require("node:crypto");
 
 const SUPPORTED_STRIPE_COUNTRIES = new Set(("AU AT BE BR BG CA CI HR CY CZ DK EE FI FR DE GH GI GR HK HU IN ID IE IT JP KE LV LI LT LU MY MT MX NL NZ NG NO PL PT RO SG SK SI ZA ES SE CH TH AE GB US").split(" "));
@@ -135,7 +135,7 @@ exports.handler = async event => {
     const planId=String(body.plan_id||"").trim().toLowerCase();
     const provider=String(body.provider||"").trim().toLowerCase();
     const plan=PLANS[planId];
-    if(!plan||!available[provider])return json(422,{error:"Selected plan or payment provider is unavailable.",code:"PROVIDER_NOT_CONFIGURED"});
+    if(!plan||!isPaidPlan(planId)||!available[provider])return json(422,{error:"Selected paid plan or payment provider is unavailable.",code:"PROVIDER_NOT_CONFIGURED"});
     const subscriptions=await rest("workspace_subscriptions?workspace_id=eq."+encodeURIComponent(workspaceId)+
       "&select=plan_id,status,current_period_end,activated_at&limit=1");
     const current=subscriptions?.[0];

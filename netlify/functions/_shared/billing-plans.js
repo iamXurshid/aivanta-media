@@ -1,10 +1,15 @@
 "use strict";
 
-// AIVANTA paid plan catalog. Prices and quotas are the single source of truth.
+// AIVANTA plan catalog. Free and paid entitlements are the single source of truth.
 // Payments remain disabled until a verified payment provider and merchant account are configured.
 const LIVE_PAYMENTS_ENABLED = false;
 
 const PLANS = Object.freeze({
+  free: Object.freeze({
+    id: "free", name: "FREE", activation_usd: 0, monthly_usd: 0,
+    limits: Object.freeze({ monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 0, brands: 1 }),
+    features: Object.freeze(["1 Brand Profile", "Free local SVG logo editor", "Custom logo colors and typography", "SVG and PNG downloads"])
+  }),
   starter: Object.freeze({
     id: "starter", name: "STARTER", activation_usd: 99, monthly_usd: 49,
     limits: Object.freeze({ monthly_videos: 10, monthly_images: 50, monthly_stories: 30, monthly_ai_requests: 100, brands: 1 }),
@@ -62,4 +67,6 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
   };
 }
 
-module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, checkUsageAllowance, previewPlanChange };
+function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0 && plan.activation_usd > 0); }
+
+module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, isPaidPlan, checkUsageAllowance, previewPlanChange };

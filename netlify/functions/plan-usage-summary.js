@@ -38,15 +38,15 @@ exports.handler = async event => {
       }
       used.brands = (brands || []).length;
       const limits = plan?.limits || { monthly_videos: null, monthly_images: null, monthly_stories: null, monthly_ai_requests: null, brands: null };
-      const effectiveStatus = subscription.status === "active" &&
+      const effectiveStatus = subscription.plan_id === "free" ? "active" : subscription.status === "active" &&
         Date.parse(subscription.current_period_end) <= Date.now()
         ? (subscription.cancel_at_period_end ? "cancelled" : "past_due") : subscription.status;
       return {
         id, name: workspace.name || "Workspace", role: membership.role,
         plan_id: subscription.plan_id, status: effectiveStatus,
-        current_period_start: subscription.current_period_start,
-        current_period_end: subscription.current_period_end,
-        cancel_at_period_end: subscription.cancel_at_period_end,
+        current_period_start: subscription.plan_id === "free" ? null : subscription.current_period_start,
+        current_period_end: subscription.plan_id === "free" ? null : subscription.current_period_end,
+        cancel_at_period_end: subscription.plan_id === "free" ? false : subscription.cancel_at_period_end,
         cancellation_requested_at: subscription.cancellation_requested_at,
         past_due_since: subscription.past_due_since,
         grace_period_end: subscription.grace_period_end,

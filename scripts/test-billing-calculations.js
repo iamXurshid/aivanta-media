@@ -1,9 +1,16 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, checkUsageAllowance, previewPlanChange } = require("../netlify/functions/_shared/billing-plans");
+const { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, isPaidPlan, checkUsageAllowance, previewPlanChange } = require("../netlify/functions/_shared/billing-plans");
 
 assert.equal(LIVE_PAYMENTS_ENABLED, false);
-assert.deepEqual(Object.keys(PLANS), ["starter", "growth", "business"]);
+assert.deepEqual(Object.keys(PLANS), ["free", "starter", "growth", "business"]);
+assert.deepEqual([getPlan("free").activation_usd, getPlan("free").monthly_usd], [0,0]);
+assert.deepEqual(getPlan("free").limits, {monthly_videos:0,monthly_images:0,monthly_stories:0,monthly_ai_requests:0,brands:1});
+assert.equal(isPaidPlan("free"), false);
+assert.equal(isPaidPlan("starter"), true);
+assert.equal(checkUsageAllowance("free", {}, {brands:1}).ok, true);
+assert.equal(checkUsageAllowance("free", {}, {brands:2}).ok, false);
+assert.equal(checkUsageAllowance("free", {}, {monthly_ai_requests:1}).ok, false);
 assert.deepEqual([getPlan("starter").activation_usd, getPlan("starter").monthly_usd], [99,49]);
 assert.deepEqual([getPlan("growth").activation_usd, getPlan("growth").monthly_usd], [199,99]);
 assert.deepEqual([getPlan("business").activation_usd, getPlan("business").monthly_usd], [399,249]);
@@ -14,6 +21,9 @@ assert.equal(checkUsageAllowance("growth", {}, {monthly_videos:30,monthly_images
 assert.equal(checkUsageAllowance("business", {}, {monthly_videos:80,monthly_images:400,monthly_stories:240,brands:10}).ok, true);
 assert.equal(checkUsageAllowance("business", {}, {brands:11}).ok, false);
 assert.equal(checkUsageAllowance("unknown", {}, {}).reason, "unknown_plan");
+const freeUpgrade=previewPlanChange("free","starter",30,30);
+assert.equal(freeUpgrade.activation_fee_usd,99);
+assert.equal(freeUpgrade.monthly_delta_usd,49);
 const up=previewPlanChange("starter","growth",15,30);
 assert.equal(up.activation_fee_usd,199);
 assert.equal(up.monthly_delta_usd,50);
