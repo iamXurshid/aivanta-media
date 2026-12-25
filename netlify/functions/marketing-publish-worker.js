@@ -159,11 +159,7 @@ async function youtubePublish(job, credentials) {
   if (!token) throw Object.assign(new Error("YouTube credential bundle must include an OAuth access_token."), { status: 422 });
   const media = Array.isArray(job.media) ? job.media.find(item => item && item.url && (item.type === "video" || item.kind === "video" || /video/i.test(item.mime_type || ""))) : null;
   if (!media) throw Object.assign(new Error("YouTube Shorts/video publishing requires a media item with type=video and a public URL."), { status: 422 });
-  const videoResponse = await fetchApprovedMedia(media.url);
-  if (!videoResponse.ok) throw Object.assign(new Error("Could not retrieve the source video."), { status: 422 });
-  const bytes = Buffer.from(await videoResponse.arrayBuffer());
-  if (!bytes.length || bytes.length > 128 * 1024 * 1024) throw Object.assign(new Error("Video must be between 1 byte and 128 MB for this worker."), { status: 422 });
-  const mime = media.mime_type || videoResponse.headers.get("content-type") || "video/mp4";
+  const { bytes, mime } = await downloadPublishMedia(media, 128 * 1024 * 1024, "YouTube");
   const variant = job.platform_variant || {};
   const title = String(variant.title || job.title || "AIVANTA video").slice(0, 100);
   const description = String(variant.description || job.content || "").slice(0, 5000);
