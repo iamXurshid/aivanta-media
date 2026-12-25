@@ -184,14 +184,15 @@ async function main() {
       arrayBuffer: async () => { throw new Error("stream path should not call arrayBuffer"); }
     });
     await assert.rejects(
-      adapters.xPublish(
-        { content: "Oversized stream", media: [{ type: "image", mime_type: "image/jpeg", url: "https://media.test/image.jpg" }] },
-        { access_token: "mock-token" }
+      adapters.downloadPublishMedia(
+        { type: "image", mime_type: "image/jpeg", url: "https://media.test/image.jpg" },
+        5 * 1024 * 1024,
+        "Test"
       ),
       /exceeds the 5 MB size limit/
     );
-    assert.equal(calls.filter(c => c.url === "https://api.x.com/2/media/upload").length, 0,
-      "streamed oversized media must be rejected before X upload");
+    assert.equal(calls.filter(c => c.url === "https://media.test/image.jpg").length, 1,
+      "streaming media must be downloaded only once and stopped at the configured cap");
   });
 
   const ambiguousHttp = adapters.errorResult(Object.assign(new Error("provider timeout"), { status: 503 }));
