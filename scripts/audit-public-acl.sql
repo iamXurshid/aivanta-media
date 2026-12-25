@@ -68,7 +68,7 @@ column_acl_rows as (
     null::text as owner_role,
     grantee as principal,
     privilege_type as privilege,
-    is_grantable as grantable,
+    (is_grantable = 'YES') as grantable,
     true as effective,
     'information_schema.column_privileges'::text as detail
   from information_schema.column_privileges
@@ -85,7 +85,7 @@ function_acl_rows as (
     null::boolean as grantable,
     has_function_privilege(pr.role_name, p.oid, 'EXECUTE') as effective,
     case when p.prosecdef then 'SECURITY DEFINER' else 'invoker' end ||
-      '; search_path=' || coalesce(array_to_string(p.proconfig, ','), '<default>') as detail
+      '; settings=' || coalesce(array_to_string(p.proconfig, ','), '<default>') as detail
   from pg_proc p
   join pg_namespace n on n.oid=p.pronamespace
   cross join principals pr
