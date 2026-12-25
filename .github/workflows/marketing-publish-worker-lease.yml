@@ -1,13 +1,19 @@
 name: Marketing publish worker lease regression
+# Uses a disposable Postgres service for true multi-session claim race coverage.
 on:
   pull_request:
     paths:
       - "netlify/functions/marketing-publish-worker.js"
+      - "netlify/functions/marketing-analytics.js"
       - "scripts/test-marketing-publish-worker-lease.js"
       - "scripts/test-multi-platform-publishing.js"
       - "netlify/functions/_shared/publish-media-url.js"
       - "scripts/test-publish-media-url-guard.js"
       - "scripts/test-provider-adapter-mocks.js"
+      - "scripts/test-creative-media-attachment.js"
+      - "netlify/functions/_shared/creative-media.js"
+      - "scripts/publish-claim-concurrency-fixture.sql"
+      - "scripts/test-publish-claim-concurrency.sh"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -17,6 +23,22 @@ permissions:
 jobs:
   lease-regression:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aivanta_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aivanta_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/aivanta_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,6 +46,12 @@ jobs:
           node-version: "22"
       - name: Check worker syntax
         run: node --check netlify/functions/marketing-publish-worker.js
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare isolated claim concurrency database
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/publish-claim-concurrency-fixture.sql
+      - name: Verify concurrent claim exclusivity with separate database sessions
+        run: bash scripts/test-publish-claim-concurrency.sh
       - name: Run publishing media URL allowlist tests
         run: node scripts/test-publish-media-url-guard.js
       - name: Run lease ownership regression checks
@@ -32,3 +60,5 @@ jobs:
         run: node scripts/test-multi-platform-publishing.js
       - name: Run provider-specific adapter mock contracts
         run: node scripts/test-provider-adapter-mocks.js
+      - name: Run Creative Studio signed media attachment tests
+        run: node scripts/test-creative-media-attachment.js
