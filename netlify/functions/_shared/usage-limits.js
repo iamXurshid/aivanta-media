@@ -113,13 +113,14 @@ async function requireFeatureAccess(workspaceId, featureKey) {
   const requirement = FEATURE_REQUIREMENTS[featureKey];
   if (!requirement) throw Object.assign(new Error("Unknown AIVANTA feature entitlement."), { status: 500, code: "UNKNOWN_FEATURE_ENTITLEMENT" });
   const rows = await rest("workspace_subscriptions?workspace_id=eq." +
-    encodeURIComponent(workspaceId) + "&select=plan_id,status&limit=1");
+    encodeURIComponent(workspaceId) + "&select=plan_id,status,grace_period_end&limit=1");
   const subscription = rows?.[0];
   const planId = subscription?.plan_id || null;
   if (planId === "internal" && subscription?.status === "grandfathered") return { ok: true, plan: "internal", unlimited: true };
   const currentIndex = PLAN_ORDER.indexOf(String(planId || "").toLowerCase());
   const requiredIndex = PLAN_ORDER.indexOf(requirement.minimum_plan);
-  const active = ["active","trialing"].includes(subscription?.status);
+  const inGracePeriod = subscription?.status === "past_due" && subscription.grace_period_end && Date.parse(subscription.grace_period_end) > Date.now();
+  const active = ["active","trialing"].includes(subscription?.status) || Boolean(inGracePeriod);
   if (active && currentIndex >= requiredIndex) return { ok: true, plan: planId };
   const recommended = PLANS[requirement.minimum_plan] || null;
   const current = PLANS[planId] || null;
