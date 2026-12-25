@@ -107,7 +107,7 @@ for (const table of ["ai_provider_model_rates", "elevenlabs_video_cost_rates", "
 for (const rpc of [
   "aivanta_save_ai_provider_rate", "aivanta_save_elevenlabs_video_rate",
   "aivanta_save_elevenlabs_tts_rate", "aivanta_save_video_render_rate"
-]) assert.match(effectiveRateMigration, new RegExp("function public\\\\." + rpc));
+]) assert.match(effectiveRateMigration, new RegExp("function public\\." + rpc));
 
 
 const agentWorker = fs.readFileSync("netlify/functions/agent-worker.js", "utf8");
