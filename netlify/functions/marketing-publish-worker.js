@@ -552,7 +552,7 @@ async function holdForApproval(job) {
   const now = new Date().toISOString();
   const filter = "id=eq." + encodeURIComponent(job.publication_id) +
     "&lease_token=eq." + encodeURIComponent(job.lease_token);
-  await rest("marketing_publications?" + filter, {
+  const updated = await rest("marketing_publications?" + filter, {
     method: "PATCH",
     body: JSON.stringify({
       status: "awaiting_approval", lease_token: null, lease_expires_at: null,
@@ -560,8 +560,17 @@ async function holdForApproval(job) {
       last_error_code: "CLIENT_APPROVAL_REQUIRED",
       last_error_message: "Client switched to Copilot. Review and approve this post before publishing."
     }),
-    prefer: "return=minimal"
+    prefer: "return=representation"
   });
+  // A zero-row PATCH means this worker no longer owns the lease. Never change
+  // the post's approval state from a stale worker.
+  if (!Array.isArray(updated) || updated.length !== 1 ||
+      updated[0].id !== job.publication_id || updated[0].status !== "awaiting_approval") {
+    await audit(null, "marketing.publication.lease_lost", "marketing_publication", job.publication_id, {
+      client_id: job.client_id, platform: job.platform, stage: "approval_hold"
+    });
+    return false;
+  }
   await rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id), {
     method: "PATCH",
     body: JSON.stringify({
@@ -573,6 +582,7 @@ async function holdForApproval(job) {
   await audit(null, "marketing.publication.held_for_client_approval", "marketing_publication", job.publication_id, {
     client_id: job.client_id, platform: job.platform
   });
+  return true;
 }
 
 async function finish(job, result) {
@@ -582,16 +592,9 @@ async function finish(job, result) {
   const retryLater = result.outcome === "retry" && attempt < MAX_PUBLISH_ATTEMPTS;
   const state = published ? "published" : result.outcome === "ambiguous" ? "review_required" : retryLater ? "queued" : "failed";
   const exhausted = result.outcome === "retry" && !retryLater;
-  const filter = "id=eq." + encodeURIComponent(job.publication_id) + "&lease_token=eq." + encodeURIComponent(job.lease_token);
-  const patch = {
-    status: state, lease_token: null, lease_expires_at: null, updated_at: now,
-    last_error_code: published ? null : result.code,
-    last_error_message: published ? null : exhausted ? String(result.message + " Automatic retries exhausted after " + attempt + " attempts.").slice(0, 500) : result.message,
-    ...(retryLater ? { next_attempt_at: new Date(Date.now() + RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)]).toISOString() } : {}),
-    ...(!retryLater && !published ? { next_attempt_at: null } : {}),
-    ...(published ? { external_post_id: result.external_post_id, permalink: result.permalink, published_at: now } : {})
-  };
-  await rest("marketing_publications?" + filter, { method: "PATCH", body: JSON.stringify(patch), prefer: "return=minimal" });
+
+  // The attempt record describes the provider result, even if the lease expired
+  // while the request was in flight. Keep this separate from publication state.
   await rest("marketing_publication_attempts?publication_id=eq." + encodeURIComponent(job.publication_id) +
     "&attempt_number=eq." + encodeURIComponent(job.attempt_number), {
     method: "PATCH",
@@ -605,6 +608,30 @@ async function finish(job, result) {
     }),
     prefer: "return=minimal"
   });
+
+  const filter = "id=eq." + encodeURIComponent(job.publication_id) + "&lease_token=eq." + encodeURIComponent(job.lease_token);
+  const patch = {
+    status: state, lease_token: null, lease_expires_at: null, updated_at: now,
+    last_error_code: published ? null : result.code,
+    last_error_message: published ? null : exhausted ? String(result.message + " Automatic retries exhausted after " + attempt + " attempts.").slice(0, 500) : result.message,
+    ...(retryLater ? { next_attempt_at: new Date(Date.now() + RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)]).toISOString() } : {}),
+    ...(!retryLater && !published ? { next_attempt_at: null } : {}),
+    ...(published ? { external_post_id: result.external_post_id, permalink: result.permalink, published_at: now } : {})
+  };
+  const updated = await rest("marketing_publications?" + filter, {
+    method: "PATCH", body: JSON.stringify(patch), prefer: "return=representation"
+  });
+  if (!Array.isArray(updated) || updated.length !== 1 ||
+      updated[0].id !== job.publication_id || updated[0].status !== state) {
+    // Lease was reclaimed/expired. Preserve the RPC's review_required state and
+    // never let this stale worker mutate the parent post or a newer account state.
+    await audit(null, "marketing.publication.lease_lost", "marketing_publication", job.publication_id, {
+      client_id: job.client_id, platform: job.platform, attempt: job.attempt_number,
+      provider_outcome: result.outcome
+    });
+    return { lease_lost: true, state: "review_required" };
+  }
+
   if (!published && /^PROVIDER_HTTP_(401|403)$/.test(result.code || "")) {
     await rest("social_accounts?id=eq." + encodeURIComponent(job.social_account_id), {
       method: "PATCH",
@@ -622,6 +649,7 @@ async function finish(job, result) {
   await audit(null, "marketing.publication." + (retryLater ? "retry_scheduled" : state), "marketing_publication", job.publication_id, {
     client_id: job.client_id, platform: job.platform, attempt: job.attempt_number
   });
+  return { lease_lost: false, state };
 }
 
 exports.handler = async () => {
@@ -637,21 +665,25 @@ exports.handler = async () => {
           ? !policy.post_approved
           : !["approved", "not_required"].includes(policy.approval_status);
         if (requiresHold) {
-          await holdForApproval(job);
-          results.push({ publication_id: job.publication_id, status: "awaiting_approval", platform: job.platform });
+          const held = await holdForApproval(job);
+          results.push({ publication_id: job.publication_id, status: held ? "awaiting_approval" : "review_required",
+            platform: job.platform, ...(held ? {} : { code: "PUBLICATION_LEASE_LOST" }) });
           continue;
         }
         // Creative Studio references become fresh signed URLs only now, at delivery time.
         job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
         const delivery = await deliver(job);
-        await finish(job, { outcome: "published", ...delivery });
-        results.push({ publication_id: job.publication_id, status: "published", platform: job.platform });
+        const finalized = await finish(job, { outcome: "published", ...delivery });
+        results.push({ publication_id: job.publication_id, status: finalized.lease_lost ? "review_required" : "published",
+          platform: job.platform, ...(finalized.lease_lost ? { code: "PUBLICATION_LEASE_LOST" } : {}) });
       } catch (error) {
         const failure = errorResult(error);
-        await finish(job, failure);
-        const status = failure.outcome === "ambiguous" ? "review_required"
+        const finalized = await finish(job, failure);
+        const status = finalized.lease_lost ? "review_required"
+          : failure.outcome === "ambiguous" ? "review_required"
           : failure.outcome === "retry" && Number(job.attempt_number || 1) < MAX_PUBLISH_ATTEMPTS ? "retry_scheduled" : "failed";
-        results.push({ publication_id: job.publication_id, status, platform: job.platform, code: failure.code });
+        results.push({ publication_id: job.publication_id, status, platform: job.platform,
+          code: finalized.lease_lost ? "PUBLICATION_LEASE_LOST" : failure.code });
       }
     }
     return json(200, { processed: results.length, results });
