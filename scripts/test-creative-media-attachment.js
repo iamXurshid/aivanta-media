@@ -33,6 +33,7 @@ const assets = {
 let draftMedia = [];
 const writes = [];
 const signed = [];
+const signedRequests = [];
 const providerCalls = [];
 let claimedJobs = [];
 const rpcSubmissions = [];
@@ -68,6 +69,7 @@ global.fetch = async (input, options = {}) => {
   }
   if (url.includes("/storage/v1/object/sign/")) {
     signed.push(url);
+    signedRequests.push({ url, body: options.body ? JSON.parse(options.body) : null });
     const path = url.split("/storage/v1/object/sign/")[1];
     return jsonResponse({ signedURL: "/object/sign/" + path + "?token=fresh" });
   }
@@ -197,13 +199,15 @@ function lastPostWrite() { return writes.filter(w => w.table === "marketing_post
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const enc = Buffer.concat([cipher.update(JSON.stringify({ bot_token: "bot", chat_id: "@chan" })), cipher.final()]);
   const ciphertext = ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), enc.toString("base64")].join(".");
-  claimedJobs = [{ publication_id: "pub-1", client_id: CLIENT, post_id: DRAFT, social_account_id: "acc-1", platform: "telegram", attempt_number: 1, lease_token: "lease", content: "Hi", title: "", content_type: "post", platform_variant: {}, media: [{ source: "creative_studio", asset_id: IMG, type: "image" }], external_account_id: "@chan", credentials_ciphertext: ciphertext }];
+  claimedJobs = [{ publication_id: "pub-1", client_id: CLIENT, post_id: DRAFT, social_account_id: "acc-1", platform: "telegram", attempt_number: 1, lease_token: "lease", content: "Hi", title: "", content_type: "post", platform_variant: {}, media: [{ source: "creative_studio", asset_id: IMG, type: "image", url: "https://expired.example/old-signed-link" }], external_account_id: "@chan", credentials_ciphertext: ciphertext }];
   res = await worker.handler();
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(JSON.parse(res.body).results[0].status, "published", res.body);
   assert.equal(providerCalls.length, 1);
   assert.match(providerCalls[0].url, /sendPhoto$/);
   assert.match(providerCalls[0].body.photo, /\/object\/sign\/aivanta-creative-assets\/11111111-1111-4111-8111-111111111111\/img\.png\?token=fresh$/);
+  assert.notEqual(providerCalls[0].body.photo, "https://expired.example/old-signed-link", "worker must never reuse a stale signed URL saved with a creative reference");
+  assert.equal(signedRequests.at(-1).body.expiresIn, 6 * 60 * 60, "worker must mint a fresh six-hour signed URL at delivery time");
 
   // 9. Worker refuses media that is no longer approved, or belongs to another client, before contacting the provider.
   for (const assetId of [REVIEW, FOREIGN]) {
