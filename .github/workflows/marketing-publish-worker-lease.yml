@@ -14,6 +14,7 @@ on:
       - "netlify/functions/_shared/creative-media.js"
       - "scripts/publish-claim-concurrency-fixture.sql"
       - "scripts/test-publish-claim-concurrency.sh"
+      - "supabase/migrations/202612180004_marketing_publishing_engine.sql"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -50,7 +51,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Prepare isolated claim concurrency database
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/publish-claim-concurrency-fixture.sql
-      - name: Verify concurrent claim exclusivity with separate database sessions
+      - name: Verify production claim RPC concurrency with separate database sessions
+        env:
+          MIGRATION_FILE: supabase/migrations/202612180004_marketing_publishing_engine.sql
         run: bash scripts/test-publish-claim-concurrency.sh
       - name: Run publishing media URL allowlist tests
         run: node scripts/test-publish-media-url-guard.js

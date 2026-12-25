@@ -5,6 +5,18 @@ set -euo pipefail
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+: "${MIGRATION_FILE:?MIGRATION_FILE must point to the production claim migration}"
+
+# Load the authoritative claim function from the production migration. This prevents
+# the CI concurrency fixture from drifting away from the SQL deployed to production.
+sed -n '/^create or replace function public.aivanta_claim_marketing_publications(/,/^end;$/p' "$MIGRATION_FILE" >"$tmp/claim-function.sql"
+printf '%s\n' '$$;' >>"$tmp/claim-function.sql"
+if ! grep -q '^create or replace function public.aivanta_claim_marketing_publications(' "$tmp/claim-function.sql" || ! grep -q '^end;$' "$tmp/claim-function.sql"; then
+  echo "Could not extract aivanta_claim_marketing_publications from $MIGRATION_FILE" >&2
+  exit 1
+fi
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$tmp/claim-function.sql"
+
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 insert into public.workspace_clients(id,status)
 values ('10000000-0000-4000-8000-000000000001','active');
