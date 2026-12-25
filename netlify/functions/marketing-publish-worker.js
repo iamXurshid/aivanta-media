@@ -523,7 +523,7 @@ async function deliver(job) {
 async function clientPolicy(job) {
   const [clientRows, postRows] = await Promise.all([
     rest("workspace_clients?id=eq." + encodeURIComponent(job.client_id) +
-      "&select=id,status,approval_required&limit=1"),
+      "&select=id,workspace_id,status,approval_required&limit=1"),
     rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id) +
       "&client_id=eq." + encodeURIComponent(job.client_id) +
       "&select=id,status,approval_status,approved_at&limit=1")
@@ -537,6 +537,7 @@ async function clientPolicy(job) {
     throw Object.assign(new Error("Post is rejected, archived, or unavailable; publication was not sent."), { status: 409 });
   }
   return {
+    workspace_id: client.workspace_id || job.workspace_id || null,
     approval_required: Boolean(client.approval_required),
     approval_status: post.approval_status,
     post_approved: post.approval_status === "approved"
@@ -668,6 +669,9 @@ exports.handler = async () => {
             platform: job.platform, ...(held ? {} : { code: "PUBLICATION_LEASE_LOST" }) });
           continue;
         }
+        // Re-check the subscription at execution time so queued posts cannot publish
+        // after a workspace loses the required plan.
+        await requireFeatureAccess(policy.workspace_id, "social_publishing");
         // Creative Studio references become fresh signed URLs only now, at delivery time.
         job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
         const delivery = await deliver(job);
