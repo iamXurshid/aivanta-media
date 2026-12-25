@@ -203,7 +203,7 @@ async function loadAiCostManagement(){
   $('aiCostWorkspaceCount').textContent=workspaces.length.toLocaleString();
   $('aiCostBudgetCount').textContent=budgets.filter(b=>b.enabled).length.toLocaleString();
   $('aiCostCommitted').textContent=moneyUsd(Object.values(totals).reduce((sum,row)=>sum+Number(row.committed_usd||0),0));
-  $('aiCostUncertain').textContent=events.filter(e=>e.status==='uncertain').length.toLocaleString();
+  $('aiCostUncertain').textContent=Object.values(totals).reduce((sum,row)=>sum+Number(row.uncertain_count||0),0).toLocaleString();
   const select=$('aiCostWorkspace'),selected=select.value;
   select.innerHTML='<option value="">Select workspace</option>'+workspaces.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name||w.slug||w.id)+'</option>').join('');
   if(selected&&workspaces.some(w=>w.id===selected))select.value=selected;
