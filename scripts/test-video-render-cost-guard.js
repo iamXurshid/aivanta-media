@@ -18,8 +18,8 @@ global.fetch = async (url, init = {}) => {
   const render = await guard.getVideoRenderRate("ubuntu-latest", "final");
   assert.equal(guard.estimateVideoRenderCostUsd(60, render), 1.25);
   assert.equal(guard.estimateVideoRenderCostUsd(60, { usd_per_runner_minute: 0, estimated_runner_minutes_per_output_minute: 2 }), 0);
-  const reservationMigration = fs.readFileSync("supabase/migrations/20261225131000_workspace_ai_cost_guard.sql", "utf8");
-  const rateLinkMigration = fs.readFileSync("supabase/migrations/20261225140300_link_cost_events_to_rate_versions.sql", "utf8");
+  const reservationMigration = require("node:fs").readFileSync("supabase/migrations/20261225131000_workspace_ai_cost_guard.sql", "utf8");
+  const rateLinkMigration = require("node:fs").readFileSync("supabase/migrations/20261225140300_link_cost_events_to_rate_versions.sql", "utf8");
   assert.match(reservationMigration, /reserved_usd numeric\\(14,8\\) not null check \\(reserved_usd >= 0\\)/,
     "zero-cost included runner reservations must be representable in the ledger");
   assert.match(rateLinkMigration, /p_estimated_usd = 0 and not \\(p_provider = 'github_actions' and p_rate_catalog = 'video_render_cost_rates'\\)/,
