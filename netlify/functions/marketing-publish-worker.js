@@ -742,7 +742,7 @@ exports.config = { schedule: "* * * * *" };
 // without invoking the scheduled handler or making live provider requests.
 exports.__test = Object.freeze({
   telegramPublish, youtubePublish, xPublish, threadsPublish,
-  facebookPublish, instagramPublish, tiktokPublish, errorResult
+  facebookPublish, instagramPublish, tiktokPublish, errorResult, downloadPublishMedia
 });
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
