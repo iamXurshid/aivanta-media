@@ -129,6 +129,7 @@ async function main() {
   assert.equal(r2.statusCode, 201);
   assert.equal(geminiRequests[1].generationConfig.imageConfig.aspectRatio, "4:5");
   assert.equal(costCalls.filter(x=>x.action==="reserve").length,2,"each image request must reserve provider cost first");
+  assert.ok(costCalls.filter(x=>x.action==="reserve").every(x=>x.p_rate_catalog==="ai_provider_model_rates" && x.p_rate_version_id==="11111111-1111-4111-8111-111111111111"),"Gemini reservations must persist the exact rate version");
   assert.equal(costCalls.filter(x=>x.action==="settle").length,2,"each successful image response must settle from usage metadata");
   assert.equal(costCalls.find(x=>x.action==="settle").p_output_tokens,1130,"billable thinking tokens must be included");
 
