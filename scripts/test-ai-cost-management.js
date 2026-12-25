@@ -66,13 +66,7 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.events[0].status, "uncertain");
     assert.equal(payload.events[0].rate_catalog, "ai_provider_model_rates");
     assert.equal(payload.events[0].rate_version_id, "11111111-1111-4111-8111-111111111111");
-    assert.equal(payload.events[0].rate_catalog, "ai_provider_model_rates");
-    assert.equal(payload.events[0].rate_version_id, "11111111-1111-4111-8111-111111111111");
-    assert.equal(payload.events[0].rate_catalog, "ai_provider_model_rates");
-    assert.equal(payload.events[0].rate_version_id, "11111111-1111-4111-8111-111111111111");
-    assert.ok(eventQuery.url.includes("rate_version_id"), "admin audit must retrieve immutable rate version references");
     const eventQuery = calls.find(c => c.url.includes("/rest/v1/workspace_ai_cost_events?"));
-    assert.ok(eventQuery.url.includes("rate_version_id"), "admin audit must retrieve immutable rate version references");
     assert.ok(eventQuery.url.includes("rate_version_id"), "admin audit must retrieve immutable rate version references");
     assert.ok(eventQuery.url.includes("period_start=gte."), "dashboard event query must include a real period filter");
     assert.ok(!eventQuery.url.includes("${"), "dashboard event query must not send literal template placeholders");
