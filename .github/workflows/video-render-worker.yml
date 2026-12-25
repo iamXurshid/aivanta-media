@@ -41,7 +41,9 @@ jobs:
       - name: Test stale render recovery cost safety
         run: node scripts/test-video-render-worker-recovery.js
   render:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Keep scheduled production rendering disabled until the cost guard migrations,
+    # verified provider/runner rates, and workspace budgets are deployed and configured.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AIVANTA_ENABLE_VIDEO_RENDER_WORKER == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
