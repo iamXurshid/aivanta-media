@@ -25,12 +25,14 @@ const clear = JSON.stringify({ access_token: "test-token", login_type: "instagra
 const ciphertext = Buffer.concat([cipher.update(clear, "utf8"), cipher.final()]);
 const envelope = ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), ciphertext.toString("base64")].join(".");
 let metricCalls = 0;
+let planId = "business";
 global.fetch = async input => {
   const url = String(input);
   if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
   if (url.includes("/rest/v1/social_accounts")) return new Response(JSON.stringify([{ id: "account-1", client_id: "client-1", external_account_id: "ig-123", account_name: "Demo", scopes: ["instagram_business_manage_insights"], access_token_ciphertext: envelope }]), { status: 200 });
   if (url.includes("/rest/v1/workspace_clients")) return new Response(JSON.stringify([{ id: "client-1", workspace_id: "workspace-1", status: "active" }]), { status: 200 });
   if (url.includes("/rest/v1/workspace_members")) return new Response(JSON.stringify([{ role: "owner" }]), { status: 200 });
+  if (url.includes("/rest/v1/workspace_subscriptions")) return new Response(JSON.stringify([{ plan_id: planId, status: "active", grace_period_end: null }]), { status: 200 });
   if (url.includes("graph.instagram.com")) {
     metricCalls++;
     const metric = new URL(url).searchParams.get("metric");
@@ -46,6 +48,13 @@ global.fetch = async input => {
   assert.equal(body.metrics.length, 9);
   assert.equal(body.source, "Meta Instagram Insights API");
   assert.equal(metricCalls, 9);
+  planId = "growth";
+  const upgrade = await handler({ httpMethod: "GET", headers: { authorization: "Bearer test" }, queryStringParameters: { account_id: "account-1", days: "7" } });
+  assert.equal(upgrade.statusCode, 402);
+  const upgradeBody = JSON.parse(upgrade.body);
+  assert.equal(upgradeBody.code, "PLAN_UPGRADE_REQUIRED");
+  assert.equal(upgradeBody.upgrade.recommended_plan.id, "business");
+  assert.equal(metricCalls, 9, "Growth plan must be blocked before calling Instagram Insights API");
   const denied = await handler({ httpMethod: "GET", headers: { authorization: "Bearer test" }, queryStringParameters: {} });
   assert.equal(denied.statusCode, 400);
   process.stdout.write("Instagram Insights tests passed.\\n");
