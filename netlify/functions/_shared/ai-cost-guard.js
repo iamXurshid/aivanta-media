@@ -1,6 +1,27 @@
 "use strict";
 const { rest } = require("./aivanta");
 
+function estimateInputTokensConservatively(prompt, systemOverheadTokens = 1024) {
+  let serialized;
+  if (typeof prompt === "string") serialized = prompt;
+  else if (prompt == null) serialized = "";
+  else {
+    try {
+      serialized = JSON.stringify(prompt);
+    } catch (_) {
+      serialized = String(prompt);
+    }
+  }
+  const overhead = Number(systemOverheadTokens);
+  if (!Number.isSafeInteger(overhead) || overhead < 0 || overhead > 1000000) {
+    throw new TypeError("System token overhead must be a non-negative safe integer.");
+  }
+  // UTF-8 bytes are a conservative upper bound for text-token count. Include
+  // reserved headroom for provider-side instructions/tool schemas not present
+  // in the caller's prompt. estimateAiCostUsd applies its separate 25% margin.
+  return Math.max(1, Buffer.byteLength(serialized, "utf8") + overhead);
+}
+
 function estimateAiCostUsd(inputTokens, maxOutputTokens, rates = {}) {
   const inputRate = Number(rates.input_cost_per_1m_usd);
   const outputRate = Number(rates.output_cost_per_1m_usd);
@@ -177,7 +198,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
   if (typeof request !== "function") throw new TypeError("A provider request callback is required.");
   const rate = await getAiProviderRate(provider, model);
   const outputLimit = Math.max(1, Math.min(Number(rate.max_output_tokens || maxOutputTokens), maxOutputTokens));
-  const estimatedInputTokens = Math.max(1, Math.ceil(String(prompt || "").length / 2));
+  const estimatedInputTokens = estimateInputTokensConservatively(prompt);
   const rates = {
     input_cost_per_1m_usd: rate.input_cost_per_1m_usd,
     output_cost_per_1m_usd: rate.output_cost_per_1m_usd
@@ -259,7 +280,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
 }
 
 module.exports = {
-  estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, getElevenLabsVideoRate, reserveAiCost, settleAiCost,
+  estimateAiCostUsd, estimateInputTokensConservatively, actualAiCostUsd, getAiProviderRate, getElevenLabsVideoRate, reserveAiCost, settleAiCost,
   releaseAiCost, releaseConfirmedVideoCost, markAiCostUncertain, requestAiProviderWithCostGuard,
   getElevenLabsTtsRate, estimateElevenLabsTtsCostUsd, getVideoRenderRate, estimateVideoRenderCostUsd
 };
