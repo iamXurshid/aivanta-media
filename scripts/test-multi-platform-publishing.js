@@ -129,6 +129,31 @@ async function runWorkerApprovalBehaviorTests() {
     assert.ok(approvedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must be called for approved post");
     assert.ok(!approvedRun.calls.some(c => c.body?.status === "awaiting_approval"), "approved post must not be reset to awaiting_approval");
 
+    // End-to-end delivery record -> analytics contract: the final persisted publication
+    // state is the exact source consumed by Marketing analytics.
+    const finalPublicationPatch = approvedRun.calls.find(call =>
+      call.method === "PATCH" &&
+      call.url.includes("/rest/v1/marketing_publications?id=eq.pub-1&lease_token=eq.lease-1") &&
+      call.body?.status === "published"
+    );
+    assert.ok(finalPublicationPatch, "successful provider delivery must persist published state under the active lease");
+    assert.ok(finalPublicationPatch.body.external_post_id, "published state must retain the provider external ID");
+    assert.ok(finalPublicationPatch.body.published_at, "published state must record its delivery timestamp");
+
+    const analytics = require("../netlify/functions/marketing-analytics.js").summarizeAnalytics;
+    const analyticsSnapshot = analytics(
+      [{ id: "post-1", campaign_id: null, content_type: "post", status: "published", created_at: "2026-12-25T08:00:00.000Z" }],
+      [{ id: "pub-1", post_id: "post-1", platform: "telegram", status: finalPublicationPatch.body.status, created_at: "2026-12-25T08:00:00.000Z", published_at: finalPublicationPatch.body.published_at }],
+      [],
+      7,
+      new Date("2026-12-25T12:00:00.000Z")
+    );
+    assert.equal(analyticsSnapshot.metrics.posts_published, 1);
+    assert.equal(analyticsSnapshot.metrics.destinations_published, 1);
+    assert.equal(analyticsSnapshot.metrics.delivery_completion_rate, 100);
+    assert.equal(analyticsSnapshot.by_platform[0].platform, "telegram");
+    assert.equal(analyticsSnapshot.by_platform[0].published, 1);
+
     // 2. Copilot mode + post queued under Autopilot (approval_status = not_required) MUST be held for approval
     const heldRun = await runScenario({
       client: { id: "client-1", status: "active", approval_required: true },
