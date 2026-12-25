@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 
 const MODULES = new Set(["newsroom", "studio", "distribution", "analytics", "trust", "earn"]);
 const STATUSES = new Set(["draft", "active", "paused", "retired"]);
