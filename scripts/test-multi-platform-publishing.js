@@ -66,7 +66,7 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post }) {
+  async function runScenario({ client, post, loseLease = false }) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -82,6 +82,11 @@ async function runWorkerApprovalBehaviorTests() {
       }
       if (target.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) {
         return makeResponse([post]);
+      }
+      // Model PostgREST return=representation for the lease-token guarded update.
+      if (method === "PATCH" && target.includes("/rest/v1/marketing_publications?id=eq.pub-1&lease_token=eq.lease-1")) {
+        if (loseLease) return makeResponse([]);
+        return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
       if (target.includes("/rest/v1/social_accounts?")) {
         return makeResponse([{ id: "acct-1", client_id: "client-1", platform: "telegram", status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
@@ -146,6 +151,30 @@ async function runWorkerApprovalBehaviorTests() {
     assert.equal(rejectedRun.response.statusCode, 200);
     assert.equal(rejectedRun.body.results[0].status, "failed", "rejected post must fail");
     assert.ok(!rejectedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must not be called for rejected post");
+
+    // 5. Provider succeeded but the worker lost its lease: do not mark the parent post published.
+    const lostFinishRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      loseLease: true
+    });
+    assert.equal(lostFinishRun.response.statusCode, 200);
+    assert.equal(lostFinishRun.body.results[0].status, "review_required", "lost lease after provider success must require reconciliation");
+    assert.ok(lostFinishRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "mock provider should confirm the ambiguous real-world delivery boundary");
+    assert.ok(!lostFinishRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
+      "stale worker must not mark the parent post published");
+
+    // 6. Lost lease while holding for approval must not reset the post approval state.
+    const lostHoldRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: true },
+      post: { id: "post-1", status: "scheduled", approval_status: "not_required", approved_at: null },
+      loseLease: true
+    });
+    assert.equal(lostHoldRun.response.statusCode, 200);
+    assert.equal(lostHoldRun.body.results[0].status, "review_required", "lost lease during approval hold must require reconciliation");
+    assert.ok(!lostHoldRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider must not be called for approval hold");
+    assert.ok(!lostHoldRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1") && c.body?.approval_status === "pending"),
+      "stale approval worker must not mutate post approval state");
   } finally {
     global.fetch = originalFetch;
   }
