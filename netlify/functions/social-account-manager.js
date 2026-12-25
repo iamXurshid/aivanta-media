@@ -3,7 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit, decryptCredentialBundle } = require("./_shared/aivanta");
-const { requireFeatureAccess } = require("./_shared/usage-limits");
+const { requireFeatureAccess, upgradeContext } = require("./_shared/usage-limits");
 const {
   isTokenExpiringSoon,
   isTokenExpired,
@@ -230,14 +230,17 @@ exports.handler = async (event) => {
       if (!created || created.ok !== true) {
         const status = created?.reason === "limit_exceeded" ? 429 :
           created?.reason === "subscription_inactive" ? 402 : 503;
+        const upgrade = ["limit_exceeded","subscription_inactive"].includes(created?.reason)
+          ? await upgradeContext(workspaceId, "brands", created) : null;
         return json(status, {
           error: created?.reason === "limit_exceeded"
             ? "Your plan's brand limit has been reached. Upgrade to add another brand."
             : created?.reason === "subscription_inactive"
               ? "An active AIVANTA plan is required to add a brand."
               : "Could not verify your plan. The brand was not created.",
-          code: created?.reason || "BRAND_CREATION_FAILED",
-          usage: created || null
+          code: upgrade ? (created?.reason === "limit_exceeded" ? "PLAN_LIMIT_REACHED" : "PLAN_UPGRADE_REQUIRED") : (created?.reason || "BRAND_CREATION_FAILED"),
+          usage: created || null,
+          upgrade: upgrade || undefined
         });
       }
       const client = created.client;
