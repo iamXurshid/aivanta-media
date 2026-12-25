@@ -383,6 +383,8 @@ async function runPublishTimeRefreshTests() {
 
 runPublishTimeRefreshTests()
   .then(() => console.log("Publish-time OAuth token refresh behavior tests passed."))
+  .then(() => runTikTokEnvironmentTests())
+  .then(() => console.log("TikTok Production/Sandbox/legacy/rotation tests passed."))
   .catch((error) => { console.error(error); process.exit(1); });
 
 
@@ -449,6 +451,4 @@ async function runTikTokEnvironmentTests() {
     global.fetch = originalFetch;
   }
 }
-runTikTokEnvironmentTests()
-  .then(() => console.log("TikTok Production/Sandbox/legacy/rotation tests passed."))
-  .catch(error => { console.error(error); process.exit(1); });
+
