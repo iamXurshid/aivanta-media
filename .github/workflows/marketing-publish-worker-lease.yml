@@ -9,6 +9,8 @@ on:
       - "netlify/functions/_shared/publish-media-url.js"
       - "scripts/test-publish-media-url-guard.js"
       - "scripts/test-provider-adapter-mocks.js"
+      - "scripts/test-creative-media-attachment.js"
+      - "netlify/functions/_shared/creative-media.js"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -33,3 +35,5 @@ jobs:
         run: node scripts/test-multi-platform-publishing.js
       - name: Run provider-specific adapter mock contracts
         run: node scripts/test-provider-adapter-mocks.js
+      - name: Run Creative Studio signed media attachment tests
+        run: node scripts/test-creative-media-attachment.js
