@@ -117,7 +117,7 @@ async function processOne(){
   const renderEstimate=estimateVideoRenderCostUsd(Number(job.request?.duration_seconds),renderRate);
   if(renderEstimate>0){
    renderCostReference="creative-video-render:"+job.id+":attempt:"+renderAttempt;
-   await reserveAiCost(workspaceId,renderCostReference,renderEstimate,"github_actions",RENDER_RUNNER_LABEL+"|"+renderMode+"|ffmpeg-libx264");
+   await reserveAiCost(workspaceId,renderCostReference,renderEstimate,"github_actions",RENDER_RUNNER_LABEL+"|"+renderMode+"|ffmpeg-libx264","video_render_cost_rates",renderRate.rate_id);
    renderCostReserved=true;
    // Runner minutes accrue even if FFmpeg later fails; keep this estimate held for billing reconciliation.
    await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION");
@@ -163,7 +163,7 @@ async function processOne(){
    const ttsRate=await getElevenLabsTtsRate(ttsModel,TTS_OUTPUT_FORMAT);
    const ttsEstimate=estimateElevenLabsTtsCostUsd(narration.length,ttsRate);
    ttsCostReference="creative-video-tts:"+job.id+":attempt:"+renderAttempt;
-   await reserveAiCost(workspaceId,ttsCostReference,ttsEstimate,"elevenlabs",ttsModel+"|"+TTS_OUTPUT_FORMAT+"|"+narration.length+"chars");
+   await reserveAiCost(workspaceId,ttsCostReference,ttsEstimate,"elevenlabs",ttsModel+"|"+TTS_OUTPUT_FORMAT+"|"+narration.length+"chars","elevenlabs_tts_cost_rates",ttsRate.rate_id);
    ttsCostReserved=true;
   }
   voiceFile=await generateVoiceover(narration,directory,async()=>{ttsChunksCompleted++;});
