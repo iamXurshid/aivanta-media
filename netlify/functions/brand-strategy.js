@@ -264,7 +264,7 @@ exports.handler = async event => {
     console.error("AIVANTA brand strategy error:",error.stack||error.message);
     const status=error.status&&error.status<500?error.status:500;
     const safeMessage=String(error.message||"Unexpected server error.").slice(0,500);
-    return json(status,{error:status<500?safeMessage:"Strategy backend error: "+safeMessage});
+    return json(status,{error:status<500?safeMessage:"Strategy backend error: "+safeMessage,code:error.code||undefined,upgrade:error.upgrade||undefined});
   }
 };
 
