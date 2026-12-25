@@ -55,6 +55,7 @@ global.fetch = async (input, options = {}) => {
     return jsonResponse([{ id: CLIENT, workspace_id: "ws-1", approval_required: false, status: "active" }]);
   }
   if (url.includes("/rest/v1/workspace_members")) return jsonResponse([{ role: "editor" }]);
+  if (url.includes("/rest/v1/workspace_subscriptions")) return jsonResponse([{ plan_id: "business", status: "active", grace_period_end: null }]);
   if (url.includes("/rest/v1/brand_assets")) {
     const id = eq(url, "id");
     const clientId = eq(url, "client_id");
