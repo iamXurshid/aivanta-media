@@ -956,6 +956,8 @@
     ["Current plan","Joriy tarif","Текущий тариф"],
     ["Recommended plan","Tavsiya etilgan tarif","Рекомендуемый тариф"],
     ["Upgrade to unlock this feature","Bu imkoniyatni ochish uchun tarifni yangilang","Перейдите на другой тариф, чтобы открыть эту функцию"],
+    ["Upgrade your plan to continue","Davom etish uchun tarifni yangilang","Обновите тариф, чтобы продолжить"],
+    ["Plan limit reached","Tarif limiti tugadi","Лимит тарифа исчерпан"],
     ["View plans","Tariflarni ko‘rish","Посмотреть тарифы"],
     ["Not now","Hozir emas","Не сейчас"],
     ["Monthly limit: {used} / {limit}","Oylik limit: {used} / {limit}","Месячный лимит: {used} / {limit}"],
@@ -1130,7 +1132,7 @@
     const recommended = payload.recommended_plan || null;
     const locked = ["feature_not_included","subscription_inactive"].includes(payload.reason);
     const feature = t(payload.feature || "AI generation");
-    planUpgradeDialog.querySelector("h2").textContent = locked ? t("Upgrade to unlock this feature") : t("You have reached your plan limit for {feature}", {feature});
+    planUpgradeDialog.querySelector("h2").textContent = locked ? t("Upgrade to unlock this feature") : recommended ? t("Upgrade your plan to continue") : t("Plan limit reached");
     planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("Your current plan does not include {feature}.", {feature});
     if (!locked) planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("You have reached your plan limit for {feature}.", {feature});
     planUpgradeDialog.querySelector("[data-current-label]").textContent = t("Current plan");
