@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { reserveAiRequest } = require("./_shared/usage-limits");
+const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
 const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 async function membership(workspaceId,userId,write=false){
@@ -126,17 +127,21 @@ exports.handler=async event=>{
   for(let attempt=1;attempt<=maxAttempts;attempt++){
    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);
    try{
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-     method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,responseMimeType:"application/json",responseSchema:schema()}})
+    const guarded=await requestAiProviderWithCostGuard({
+     workspaceId:client.workspace_id,provider:"gemini",model:MODEL,prompt,maxOutputTokens:8192,
+     request:outputLimit=>fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+      method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,maxOutputTokens:outputLimit,responseMimeType:"application/json",responseSchema:schema()}})
+     })
     });
-    payload=await response.json().catch(()=>({}));
+    const response=guarded.response;
+    payload=guarded.payload;
     if(response.ok){lastStatus=response.status;break;}
     lastStatus=response.status;
     lastProviderCode=payload.error?.status||"PROVIDER_ERROR";
     lastProviderMessage=payload.error?.message||payload.message||"Brand identity provider request failed.";
     console.error("AIVANTA Brand OS provider error (attempt "+attempt+"/"+maxAttempts+"):",response.status,lastProviderMessage);
-    const isTransient=(response.status===502||response.status===503||response.status===504||lastProviderCode==="UNAVAILABLE");
+    const isTransient=false; // Ambiguous 408/5xx outcomes are held for reconciliation by the cost guard; never retry them.
     if(response.status===429||!isTransient||attempt===maxAttempts){
      if(response.status===429){
       return json(429,{error:"The AI brand generator quota is currently exhausted or rate-limited. Please try again later after quota resets.",code:"PROVIDER_QUOTA_EXHAUSTED",retryable:false});
