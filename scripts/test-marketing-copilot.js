@@ -5,16 +5,20 @@ process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 process.env.GEMINI_API_KEY = "gemini-test";
 let prompt = "";
+let planId = "growth";
+let geminiCalls = 0;
 global.fetch = async (input, options = {}) => {
   const url = String(input);
   if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
   if (url.includes("/rest/v1/workspace_clients")) return new Response(JSON.stringify([{ id: "client-1", workspace_id: "workspace-1", name: "Test brand", status: "active", brand_profile: { business_name: "Test brand", industry: "Education", target_audience: "Young adults", language: "Uzbek" } }]), { status: 200 });
   if (url.includes("/rest/v1/workspace_members")) return new Response(JSON.stringify([{ role: "viewer" }]), { status: 200 });
+  if (url.includes("/rest/v1/workspace_subscriptions")) return new Response(JSON.stringify([{ plan_id: planId, status: "active", grace_period_end: null }]), { status: 200 });
   if (url.includes("/rest/v1/marketing_strategies")) return new Response(JSON.stringify([{ version: 2, strategy: { positioning: "Practical English", content_pillars: [{ name: "Learning tips" }], calendar_30_days: [{ day: 1, topic: "Vocabulary" }] } }]), { status: 200 });
   if (url.includes("/rest/v1/marketing_campaigns")) return new Response(JSON.stringify([{ id: "c1", name: "Intake", status: "active", objective: "Enquiries" }]), { status: 200 });
   if (url.includes("/rest/v1/marketing_posts")) return new Response(JSON.stringify([{ id: "p1", title: "Speaking tips", status: "published", created_at: "2026-12-20T10:00:00Z" }]), { status: 200 });
   if (url.includes("/rest/v1/marketing_publications")) return new Response(JSON.stringify([{ post_id: "p1", platform: "telegram", status: "failed", last_error_message: "Provider timeout" }]), { status: 200 });
   if (url.includes("generativelanguage.googleapis.com")) {
+    geminiCalls++;
     prompt = JSON.parse(options.body).contents[0].parts[0].text;
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({
       executive_summary: "Publishing needs attention.", health: "attention",
@@ -41,6 +45,13 @@ const { handler } = require("../netlify/functions/marketing-copilot");
   assert.equal(body.analysis.priorities.length, 3);
   assert.match(prompt, /Test brand/);
   assert.match(prompt, /Provider timeout/);
+  planId = "starter";
+  const upgrade = await handler({ httpMethod: "POST", headers: { authorization: "Bearer test" }, body: JSON.stringify({ client_id: "client-1" }) });
+  assert.equal(upgrade.statusCode, 402);
+  const upgradeBody = JSON.parse(upgrade.body);
+  assert.equal(upgradeBody.code, "PLAN_UPGRADE_REQUIRED");
+  assert.equal(upgradeBody.upgrade.recommended_plan.id, "growth");
+  assert.equal(geminiCalls, 1, "Starter plan must be blocked before Copilot provider work");
   const invalid = await handler({ httpMethod: "POST", headers: { authorization: "Bearer test" }, body: "{}" });
   assert.equal(invalid.statusCode, 400);
   process.stdout.write("Marketing Copilot tests passed.\\n");
