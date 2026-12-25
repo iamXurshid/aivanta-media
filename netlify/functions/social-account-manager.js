@@ -608,7 +608,7 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Social account manager failed:", error.message);
     const status = error.status && error.status < 500 ? error.status : 500;
-    return json(status, { error: status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration." });
+    return json(status, { error: status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration.", code: error.code || undefined, upgrade: error.upgrade || undefined });
   }
 };
 
