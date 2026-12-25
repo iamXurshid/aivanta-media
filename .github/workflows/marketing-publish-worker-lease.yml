@@ -4,6 +4,7 @@ on:
     paths:
       - "netlify/functions/marketing-publish-worker.js"
       - "scripts/test-marketing-publish-worker-lease.js"
+      - "scripts/test-multi-platform-publishing.js"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
