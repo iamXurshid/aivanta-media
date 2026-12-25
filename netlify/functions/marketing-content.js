@@ -181,7 +181,8 @@ exports.handler = async event => {
   } catch (error) {
     console.error("Marketing AI draft failed:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, {
-      error: error.status && error.status < 500 ? clean(error.message, 220) : "Marketing AI draft generation failed."
+      error: error.status && error.status < 500 ? clean(error.message, 220) : "Marketing AI draft generation failed.",
+      code: error.code || undefined, upgrade: error.upgrade || undefined
     });
   }
 };
