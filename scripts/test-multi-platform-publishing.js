@@ -66,7 +66,7 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post, loseLease = false }) {
+  async function runScenario({ client, post, loseLease = false, providerStatus = 200 }) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -92,7 +92,9 @@ async function runWorkerApprovalBehaviorTests() {
         return makeResponse([{ id: "acct-1", client_id: "client-1", platform: "telegram", status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
       }
       if (target.startsWith("https://api.telegram.org/bot")) {
-        return makeResponse({ ok: true, result: { message_id: 9876 } });
+        return providerStatus === 200
+          ? makeResponse({ ok: true, result: { message_id: 9876 } })
+          : makeResponse({ ok: false, description: "Mock Telegram provider response" }, providerStatus);
       }
       if (target.includes("/rest/v1/marketing_publications?post_id=eq.post-1&status=not.eq.published")) {
         return makeResponse([]);
@@ -175,6 +177,30 @@ async function runWorkerApprovalBehaviorTests() {
     assert.ok(!lostHoldRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider must not be called for approval hold");
     assert.ok(!lostHoldRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1") && c.body?.approval_status === "pending"),
       "stale approval worker must not mutate post approval state");
+
+    // 7. Provider 429 is a bounded safe retry; the post is not marked published.
+    const rateLimitedRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      providerStatus: 429
+    });
+    assert.equal(rateLimitedRun.body.results[0].status, "retry_scheduled", "provider 429 should schedule a bounded retry");
+    assert.ok(rateLimitedRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "queued"),
+      "429 retry should return the owned publication to queued state");
+    assert.ok(!rateLimitedRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
+      "429 retry must not mark the post published");
+
+    // 8. Provider 5xx is ambiguous and must not be blindly retried.
+    const ambiguousRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      providerStatus: 500
+    });
+    assert.equal(ambiguousRun.body.results[0].status, "review_required", "provider 5xx must require reconciliation");
+    assert.ok(ambiguousRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "review_required"),
+      "ambiguous provider outcome must be preserved for reconciliation");
+    assert.ok(!ambiguousRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "queued"),
+      "ambiguous provider outcome must never be automatically requeued");
   } finally {
     global.fetch = originalFetch;
   }
