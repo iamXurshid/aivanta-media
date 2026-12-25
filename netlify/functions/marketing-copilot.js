@@ -207,7 +207,7 @@ exports.handler = async event => {
         : "This analysis does not include audience reach, impressions, views, engagement or conversions unless provider analytics are connected." });
   } catch (error) {
     console.error("Marketing Copilot failed:", error.message);
-    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? clean(error.message, 200) : "Marketing Copilot analysis failed." });
+    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? clean(error.message, 200) : "Marketing Copilot analysis failed.", code: error.code || undefined, upgrade: error.upgrade || undefined });
   }
 };
 
