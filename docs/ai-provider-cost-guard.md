@@ -101,17 +101,8 @@ Creative Studio video-scene submissions use ElevenLabs Image & Video credits, no
 4. Configure the exact tuple in `public.elevenlabs_video_cost_rates`. Example only — replace every placeholder with values verified for your account:
 
 ```sql
-insert into public.elevenlabs_video_cost_rates
-  (model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled)
-values
-  ('<EXACT_MODEL_ID>','720p',8,true,<VERIFIED_CONSERVATIVE_USD>,
-   '<PLAN_AND_CREDIT_CONVERSION_USED>','<OPTIONAL_PROVIDER_PRICING_REFERENCE>',true)
-on conflict (model,resolution,duration_secs,generate_audio) do update set
-  estimated_usd=excluded.estimated_usd,
-  billing_basis=excluded.billing_basis,
-  source_reference=excluded.source_reference,
-  enabled=excluded.enabled,
-  updated_at=now();
+-- Create each rate version through Admin → AI Cost Management.
+-- Do not use ON CONFLICT to update historical rate rows.
 ```
 
 5. Configure each supported duration separately. No wildcard or fallback rate is used. Missing exact tuples block the provider request.
@@ -152,7 +143,7 @@ FFmpeg is local open-source processing, not a paid ElevenLabs generation. The fi
 
 ### Migration and rollout
 
-Apply `20261224150103_video_render_cost_rates.sql` after the workspace cost guard and ElevenLabs video rate migrations, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
+Apply `20261224150103_video_render_cost_rates.sql` after the workspace cost guard and ElevenLabs video rate migrations, then apply `20261225140000_effective_dated_ai_cost_rates.sql` and `20261225140100_move_btree_gist_to_extensions.sql`, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
 
 
 ## Required migration order
@@ -163,13 +154,15 @@ Apply these migrations in timestamp order in an approved isolated staging enviro
 2. `20261224150101_ai_cost_settlement_serialization.sql` — serializes reservations and settlements on the workspace budget row.
 3. `20261224150102_elevenlabs_video_cost_rates.sql` — exact ElevenLabs Image & Video rate tuples and verified-failure release RPC.
 4. `20261224150103_video_render_cost_rates.sql` — ElevenLabs TTS and GitHub Actions render rate catalogs and lookup RPCs.
+5. `20261225140000_effective_dated_ai_cost_rates.sql` — immutable UTC rate windows, overlap protection, atomic version saves and time-aware lookups.
+6. `20261225140100_move_btree_gist_to_extensions.sql` — keeps the GiST support extension outside the exposed public schema.
 5. `20261225140000_effective_dated_ai_cost_rates.sql` — immutable effective-dated versions, non-overlap constraints, atomic version-save RPCs and fail-closed time-aware lookups.
 
 Do not apply only migration `20261224150103`. Review and apply the complete dependency chain on the selected branch, together with any earlier unapplied migrations in timestamp order.
 
 ## Final staging acceptance checklist
 
-- [ ] Apply migrations `20261224150100`–`20261224150103` to the isolated staging database in timestamp order; confirm all RPCs and constraints exist.
+- [ ] Apply migrations `20261224150100`–`20261224150103`, `20261225140000` and `20261225140100` to isolated staging in timestamp order; confirm all RPCs, effective windows and exclusion constraints exist.
 - [ ] Configure a monthly workspace USD budget and exact Gemini model rates for every active model in Agent Worker, Brand OS, Marketing Content, Brand Strategy, Marketing Copilot, Social AI CRUD and Creative Studio, using the account's actual billing tier.
 - [ ] Configure every enabled ElevenLabs video tuple (model, resolution, duration, audio flag) from the workspace's displayed credit charge and effective credit-to-USD conversion.
 - [ ] Configure TTS (model, output format) USD/1,000 characters from the actual account billing basis.
