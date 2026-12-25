@@ -27,7 +27,8 @@ for (const path of [
   "netlify/functions/marketing-copilot.js",
   "netlify/functions/marketing-publisher.js",
   "netlify/functions/marketing-analytics.js",
-  "netlify/functions/agent-manager.js"
+  "netlify/functions/agent-manager.js",
+  "netlify/functions/social-ai-crud.js"
 ]) {
   const source = read(path);
   assert.match(source, /upgrade:\s*error\.upgrade\s*\|\|\s*undefined/, path + " must return structured upgrade metadata");
