@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
 const { assertAllowedPublishMediaUrl } = require("./_shared/publish-media-url");
