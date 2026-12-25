@@ -3,6 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit, decryptCredentialBundle } = require("./_shared/aivanta");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 const {
   isTokenExpiringSoon,
   isTokenExpired,
@@ -541,6 +542,13 @@ exports.handler = async (event) => {
       const clientId = String(body.client_id || "");
       const client = await clientAccess(clientId, user.id, true);
       if (!client) return json(403, { error: "Client access denied. Workspace editor role or higher is required." });
+      const existingAccounts = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
+        "&select=id,external_account_id&limit=20");
+      const externalIdCandidate = cleanText(body.external_account_id, 200);
+      const isNewAccount = !(existingAccounts || []).some(row => String(row.external_account_id) === externalIdCandidate);
+      if (isNewAccount && (existingAccounts || []).length > 0) {
+        await requireFeatureAccess(client.workspace_id, "multi_account_management");
+      }
       const platform = String(body.platform || "").toLowerCase();
       const accountName = cleanText(body.account_name, 160);
       const externalId = cleanText(body.external_account_id, 200);
