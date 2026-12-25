@@ -74,6 +74,47 @@ async function runPublishTimeRefreshTests() {
       }
     }
 
+    // A previous-key token can be read, but rotation must stop safely if the primary write key is missing.
+    {
+      const currentKey = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+      const previousKey = process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+      const legacyKey = require("node:crypto").randomBytes(32).toString("base64");
+      const calls = [];
+      let legacyAccess, legacyRefresh;
+      process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = legacyKey;
+      delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+      legacyAccess = encryptCredentialBundle({ access_token: "legacy-access", provider: "youtube" });
+      legacyRefresh = encryptCredentialBundle({ refresh_token: "legacy-refresh" });
+      process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS = legacyKey;
+      delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+      const accountRow = {
+        id: "acct-missing-primary", client_id: "client-1", platform: "youtube", status: "connected",
+        auth_method: "oauth", access_token_ciphertext: legacyAccess, refresh_token_ciphertext: legacyRefresh,
+        token_expires_at: new Date(Date.now() - 60000).toISOString(), refresh_expires_at: null,
+        updated_at: "2026-12-25T05:00:00.000Z"
+      };
+      global.fetch = async (url, options = {}) => {
+        const target = String(url);
+        calls.push({ target, method: options.method || "GET" });
+        if (target.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return makeResponse([accountRow]);
+        if (target === "https://oauth2.googleapis.com/token") return makeResponse({ access_token: "fresh-but-unpersistable", expires_in: 3600, token_type: "Bearer" });
+        throw new Error("Unexpected fetch: " + target);
+      };
+      try {
+        await assert.rejects(
+          () => ensureFreshAccountCredentials({ social_account_id: "acct-missing-primary", client_id: "client-1", platform: "youtube" }),
+          err => err.status === 503 && err.code === "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
+        );
+        assert.equal(calls.filter(call => call.method === "PATCH").length, 0,
+          "never persist refreshed tokens when the active encryption key is missing");
+      } finally {
+        if (currentKey == null) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY;
+        else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = currentKey;
+        if (previousKey == null) delete process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS;
+        else process.env.AIVANTA_TOKEN_ENCRYPTION_KEY_PREVIOUS = previousKey;
+      }
+    }
+
     // 1. Expired YouTube token is refreshed at publish time and re-encrypted in Supabase
     {
       const patches = [];
