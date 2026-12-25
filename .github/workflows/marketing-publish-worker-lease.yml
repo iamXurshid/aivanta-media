@@ -1,4 +1,5 @@
 name: Marketing publish worker lease regression
+# Uses a disposable Postgres service for true multi-session claim race coverage.
 on:
   pull_request:
     paths:
