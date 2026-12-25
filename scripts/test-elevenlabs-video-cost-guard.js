@@ -17,7 +17,7 @@ global.fetch = async (url, options = {}) => {
     return new Response(JSON.stringify(configured ? {
       model: body.p_model, resolution: body.p_resolution,
       duration_secs: body.p_duration_secs, generate_audio: body.p_generate_audio,
-      estimated_usd: 0.22, billing_basis: "verified test plan"
+      estimated_usd: 0.22, rate_id: "11111111-1111-4111-8111-111111111111", billing_basis: "verified test plan"
     } : null), { status: 200 });
   }
   if (target.includes("/rpc/aivanta_reserve_ai_cost")) return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -43,8 +43,8 @@ global.fetch = async (url, options = {}) => {
       error => error.code === "ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED" && error.status === 503
     );
     configured = true;
-    await guard.reserveAiCost("workspace-1", "creative-video-scene:job-1", 0.22, "elevenlabs", "veo|720p|8s|audio");
-    await guard.markAiCostUncertain("workspace-1", "creative-video-scene:job-1", "ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
+    await guard.reserveAiCost("workspace-1", "creative-video-scene:job-1", 0.22, "elevenlabs", "veo|720p|8s|audio", "elevenlabs_video_cost_rates", rate.rate_id);
+    const reserveCall = calls.find(x => x.target.includes("/rpc/aivanta_reserve_ai_cost"));\n    assert.equal(JSON.parse(reserveCall.options.body).p_rate_version_id, rate.rate_id);\n    await guard.markAiCostUncertain("workspace-1", "creative-video-scene:job-1", "ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
     await guard.releaseConfirmedVideoCost("workspace-1", "creative-video-scene:job-failed");
 
     const source = fs.readFileSync(path.join(__dirname, "../netlify/functions/creative-studio.js"), "utf8");
