@@ -29,6 +29,14 @@ global.fetch = async (url, options = {}) => {
   if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status")) return new Response(JSON.stringify([{ status: eventStatus }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, status: eventStatus, created_at: new Date().toISOString() }]), { status: 200 });
   if (target.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) return new Response(JSON.stringify({ ok: true, actual_usd: 0.3 }), { status: 200 });
+  if (target.includes("/rest/v1/rpc/aivanta_save_ai_provider_rate") ||
+      target.includes("/rest/v1/rpc/aivanta_save_elevenlabs_video_rate") ||
+      target.includes("/rest/v1/rpc/aivanta_save_elevenlabs_tts_rate") ||
+      target.includes("/rest/v1/rpc/aivanta_save_video_render_rate")) {
+    const args = JSON.parse(options.body || "{}");
+    assert.ok(args.p_effective_from, "rate version writes must include UTC effective_from");
+    return new Response(JSON.stringify({ id: "rate-version-1", effective_from: args.p_effective_from }), { status: 200 });
+  }
   if (target.includes("/rest/v1/workspace_ai_cost_budgets?on_conflict=") || target.includes("/rest/v1/ai_provider_model_rates?on_conflict=") || target.includes("/rest/v1/elevenlabs_video_cost_rates?on_conflict=") || target.includes("/rest/v1/elevenlabs_tts_cost_rates?on_conflict=") || target.includes("/rest/v1/video_render_cost_rates?on_conflict=")) return new Response(JSON.stringify([{ ok: true }]), { status: 201 });
   if (target.includes("/rest/v1/audit_events")) return new Response("[]", { status: 201 });
   return new Response(JSON.stringify({ message: "Unexpected test fetch: " + target }), { status: 500 });
@@ -146,12 +154,12 @@ global.fetch = async (url, options = {}) => {
     }) });
     assert.equal(response.statusCode, 400, "invalid render runner rate must be rejected");
 
-    const writes = calls.filter(c => c.options.method === "POST" && (c.url.includes("on_conflict=") || c.url.includes("audit_events")));
+    const writes = calls.filter(c => c.options.method === "POST" && (c.url.includes("on_conflict=") || c.url.includes("audit_events") || c.url.includes("/rpc/aivanta_save_")));
     assert.ok(writes.some(c => c.url.includes("workspace_ai_cost_budgets?on_conflict=")));
-    assert.ok(writes.some(c => c.url.includes("ai_provider_model_rates?on_conflict=")));
-    assert.ok(writes.some(c => c.url.includes("elevenlabs_video_cost_rates?on_conflict=")));
-    assert.ok(writes.some(c => c.url.includes("elevenlabs_tts_cost_rates?on_conflict=")));
-    assert.ok(writes.some(c => c.url.includes("video_render_cost_rates?on_conflict=")));
+    for (const rpc of ["aivanta_save_ai_provider_rate","aivanta_save_elevenlabs_video_rate","aivanta_save_elevenlabs_tts_rate","aivanta_save_video_render_rate"]) {
+      assert.ok(writes.some(c => c.url.includes("/rpc/" + rpc)), "rate history uses atomic version RPC: " + rpc);
+    }
+    assert.ok(!writes.some(c => c.url.includes("ai_provider_model_rates?on_conflict=") || c.url.includes("elevenlabs_video_cost_rates?on_conflict=") || c.url.includes("elevenlabs_tts_cost_rates?on_conflict=") || c.url.includes("video_render_cost_rates?on_conflict=")), "rate versions must not be overwritten by upsert");
     console.log("AI cost management API tests passed: auth, admin gate, dashboard aggregation, budget/rate validation, verified-event reconciliation and audited writes.");
   } finally {
     global.fetch = originalFetch;
