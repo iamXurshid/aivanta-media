@@ -1154,9 +1154,23 @@
       try {
         const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
         if (url.includes("/.netlify/functions/") && response.status >= 400) {
-          response.clone().json().then(payload => {
-            if (payload?.upgrade && ["PLAN_UPGRADE_REQUIRED","PLAN_LIMIT_REACHED"].includes(payload.code)) showPlanUpgrade(payload.upgrade);
-          }).catch(() => {});
+          const payload = await response.clone().json().catch(() => null);
+          if (payload?.upgrade && ["PLAN_UPGRADE_REQUIRED","PLAN_LIMIT_REACHED"].includes(payload.code)) {
+            showPlanUpgrade(payload.upgrade);
+            const locked = ["feature_not_included","subscription_inactive"].includes(payload.upgrade.reason);
+            const feature = window.AIVANTA_I18N?.t(payload.upgrade.feature || "AI generation") || payload.upgrade.feature || "AI generation";
+            payload.error = window.AIVANTA_I18N?.t(
+              locked ? "Your current plan does not include {feature}." : "You have reached your plan limit for {feature}.",
+              { feature }
+            ) || payload.error;
+            const headers = new Headers(response.headers);
+            headers.delete("content-length");
+            headers.delete("content-encoding");
+            headers.set("content-type", "application/json; charset=utf-8");
+            return new Response(JSON.stringify(payload), {
+              status: response.status, statusText: response.statusText, headers
+            });
+          }
         }
       } catch (_) {}
       return response;
