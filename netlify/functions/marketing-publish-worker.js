@@ -551,7 +551,8 @@ async function clientPolicy(job) {
 async function holdForApproval(job) {
   const now = new Date().toISOString();
   const filter = "id=eq." + encodeURIComponent(job.publication_id) +
-    "&lease_token=eq." + encodeURIComponent(job.lease_token);
+    "&lease_token=eq." + encodeURIComponent(job.lease_token) +
+    "&lease_expires_at=gt." + encodeURIComponent(now);
   const updated = await rest("marketing_publications?" + filter, {
     method: "PATCH",
     body: JSON.stringify({
@@ -609,7 +610,9 @@ async function finish(job, result) {
     prefer: "return=minimal"
   });
 
-  const filter = "id=eq." + encodeURIComponent(job.publication_id) + "&lease_token=eq." + encodeURIComponent(job.lease_token);
+  const filter = "id=eq." + encodeURIComponent(job.publication_id) +
+    "&lease_token=eq." + encodeURIComponent(job.lease_token) +
+    "&lease_expires_at=gt." + encodeURIComponent(now);
   const patch = {
     status: state, lease_token: null, lease_expires_at: null, updated_at: now,
     last_error_code: published ? null : result.code,
