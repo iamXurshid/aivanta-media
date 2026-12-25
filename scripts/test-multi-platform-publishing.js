@@ -72,8 +72,9 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [], planId = "growth", subscriptionStatus = "active", connectedAccounts = 1 }) {
+  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [], planId = "growth", subscriptionStatus = "active", connectedAccounts = 1, repeatAfterSuccess = false }) {
     const calls = [];
+    let publicationStatus = "queued";
     global.fetch = async (url, options = {}) => {
       const target = String(url);
       const method = options.method || "GET";
@@ -81,7 +82,7 @@ async function runWorkerApprovalBehaviorTests() {
       calls.push({ url: target, method, body });
 
       if (target.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) {
-        return makeResponse([{ ...baseJob, platform, media }]);
+        return makeResponse(publicationStatus === "queued" ? [{ ...baseJob, platform, media }] : []);
       }
       if (target.includes("/rest/v1/workspace_clients?")) {
         return makeResponse([{ ...client, workspace_id: client.workspace_id || "workspace-1" }]);
@@ -95,6 +96,7 @@ async function runWorkerApprovalBehaviorTests() {
       // Model PostgREST return=representation for the lease-token guarded update.
       if (method === "PATCH" && target.includes("/rest/v1/marketing_publications?id=eq.pub-1&lease_token=eq.lease-1")) {
         if (loseLease || expireLease) return makeResponse([]);
+        publicationStatus = body?.status || publicationStatus;
         return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
       if (target.includes("/rest/v1/social_accounts?")) {
@@ -121,17 +123,22 @@ async function runWorkerApprovalBehaviorTests() {
     delete require.cache[require.resolve("../netlify/functions/_shared/aivanta.js")];
     const publishWorker = require("../netlify/functions/marketing-publish-worker.js");
     const response = await publishWorker.handler();
-    return { response, body: JSON.parse(response.body), calls };
+    const duplicateResponse = repeatAfterSuccess ? await publishWorker.handler() : null;
+    return { response, body: JSON.parse(response.body), duplicateResponse, duplicateBody: duplicateResponse ? JSON.parse(duplicateResponse.body) : null, calls };
   }
 
   try {
     // 1. Copilot mode + already approved post MUST publish, not reset to awaiting_approval
     const approvedRun = await runScenario({
       client: { id: "client-1", status: "active", approval_required: true },
-      post: { id: "post-1", status: "approved", approval_status: "approved", approved_at: "2026-12-20T10:00:00Z" }
+      post: { id: "post-1", status: "approved", approval_status: "approved", approved_at: "2026-12-20T10:00:00Z" },
+      repeatAfterSuccess: true
     });
     assert.equal(approvedRun.response.statusCode, 200);
     assert.equal(approvedRun.body.results[0].status, "published", "approved post in Copilot mode must publish");
+    assert.equal(approvedRun.duplicateResponse?.statusCode, 200, "a second worker tick after successful delivery should complete cleanly");
+    assert.equal(approvedRun.duplicateBody?.processed, 0, "a published publication must not be claimed again");
+    assert.equal(approvedRun.calls.filter(c => c.url.startsWith("https://api.telegram.org/bot")).length, 1, "a repeated worker tick must not duplicate the provider publication");
     assert.ok(approvedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must be called for approved post");
     assert.ok(!approvedRun.calls.some(c => c.body?.status === "awaiting_approval"), "approved post must not be reset to awaiting_approval");
 
