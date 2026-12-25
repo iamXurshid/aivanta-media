@@ -960,6 +960,19 @@
     ["Not now","Hozir emas","Не сейчас"],
     ["Monthly limit: {used} / {limit}","Oylik limit: {used} / {limit}","Месячный лимит: {used} / {limit}"],
     ["No higher plan is available. Your allowance resets at the start of the next billing period.","Yuqoriroq tarif mavjud emas. Limitingiz keyingi hisob-kitob davri boshida yangilanadi.","Более высокого тарифа нет. Лимит обновится в начале следующего расчётного периода."],
+
+    ["AI generation","AI generatsiya","Генерация ИИ"],
+    ["AI image generation","AI rasm yaratish","Генерация изображений ИИ"],
+    ["AI video generation","AI video yaratish","Генерация видео ИИ"],
+    ["AI story generation","AI story yaratish","Генерация историй ИИ"],
+    ["Additional Brand Profiles","Qo‘shimcha Brand Profile","Дополнительные профили бренда"],
+    ["Automated social publishing","Ijtimoiy tarmoqlarga avtomatik joylash","Автоматическая публикация в соцсетях"],
+    ["Marketing analytics and reports","Marketing tahlili va hisobotlar","Маркетинговая аналитика и отчёты"],
+    ["Competitor analysis","Raqobatchilar tahlili","Анализ конкурентов"],
+    ["Multi-account management","Bir nechta akkauntni boshqarish","Управление несколькими аккаунтами"],
+    ["Advanced analytics","Kengaytirilgan tahlil","Расширенная аналитика"],
+    ["Priority AI generation","Ustuvor AI generatsiya","Приоритетная генерация ИИ"],
+    ["Custom AI agents","Maxsus AI agentlar","Пользовательские AI-агенты"],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
@@ -1115,9 +1128,10 @@
     const current = payload.current_plan || {};
     const recommended = payload.recommended_plan || null;
     const locked = ["feature_not_included","subscription_inactive"].includes(payload.reason);
-    planUpgradeDialog.querySelector("h2").textContent = locked ? t("Upgrade to unlock this feature") : t("You have reached your plan limit for {feature}", {feature:payload.feature || "this feature"});
-    planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("Your current plan does not include {feature}.", {feature:payload.feature || "this feature"});
-    if (!locked) planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("You have reached your plan limit for {feature}.", {feature:payload.feature || "this feature"});
+    const feature = t(payload.feature || "AI generation");
+    planUpgradeDialog.querySelector("h2").textContent = locked ? t("Upgrade to unlock this feature") : t("You have reached your plan limit for {feature}", {feature});
+    planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("Your current plan does not include {feature}.", {feature});
+    if (!locked) planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("You have reached your plan limit for {feature}.", {feature});
     planUpgradeDialog.querySelector("[data-current-label]").textContent = t("Current plan");
     planUpgradeDialog.querySelector("[data-current-value]").textContent = current.name || "—";
     planUpgradeDialog.querySelector("[data-recommended-label]").textContent = t("Recommended plan");
