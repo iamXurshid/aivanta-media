@@ -90,6 +90,11 @@ global.fetch = async (input, options = {}) => {
   }
   if (url.includes("/rest/v1/marketing_publications")) {
     if (method === "POST") { writes.push({ table: "marketing_publications", method, body: JSON.parse(options.body) }); return jsonResponse([{ id: "pub-1" }], 201); }
+    if (method === "PATCH" && url.includes("lease_token=eq.lease")) {
+      const patch = JSON.parse(options.body);
+      writes.push({ table: "marketing_publications", method, body: patch });
+      return jsonResponse([{ id: "pub-1", status: patch.status }]);
+    }
     return jsonResponse([]);
   }
   if (url.includes("/rest/v1/social_accounts")) return jsonResponse([{ id: "acc-1", client_id: CLIENT, platform: "telegram", status: "connected", auth_method: "bot_token", external_account_id: "@chan" }]);
