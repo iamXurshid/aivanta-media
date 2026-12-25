@@ -90,6 +90,16 @@ assert.ok(effectiveRateMigration.includes("now()<r.effective_until"));
 const immutableRateMigration = fs.readFileSync("supabase/migrations/20261225140200_enforce_immutable_rate_history.sql", "utf8");
 assert.ok(immutableRateMigration.includes("rate_history_is_immutable"));
 assert.ok(immutableRateMigration.includes("rate_version_can_only_be_closed_once"));
+const rateLinkMigration = fs.readFileSync("supabase/migrations/20261225140300_link_cost_events_to_rate_versions.sql", "utf8");
+assert.ok(rateLinkMigration.includes("rate_catalog,rate_version_id"));
+assert.ok(rateLinkMigration.includes("p_rate_catalog"));
+assert.ok(rateLinkMigration.includes("p_rate_version_id"));
+assert.ok(rateLinkMigration.includes("rate_version_not_active"));
+assert.ok(sharedGuard.includes("p_rate_version_id: rateVersionId"));
+for (const worker of [agentWorker, fs.readFileSync("netlify/functions/creative-studio.js", "utf8"), fs.readFileSync("netlify/functions/video-batch-worker.js", "utf8"), renderWorker]) {
+  assert.ok(worker.includes("rate_id"), "every paid worker must persist the looked-up rate version");
+}
+
 for (const table of ["ai_provider_model_rates", "elevenlabs_video_cost_rates", "elevenlabs_tts_cost_rates", "video_render_cost_rates"]) {
   assert.ok(immutableRateMigration.includes("create trigger " + table + "_immutable"), "append-only trigger added to " + table);
 }
