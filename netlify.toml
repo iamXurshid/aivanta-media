@@ -95,3 +95,6 @@
 
 [functions."subscription-lifecycle-scheduled"]
   schedule = "0 * * * *"
+
+[functions."marketing-publish-worker"]
+  schedule = "* * * * *"
