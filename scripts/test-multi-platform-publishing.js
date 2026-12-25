@@ -3,14 +3,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const worker = fs.readFileSync("netlify/functions/marketing-publish-worker.js", "utf8");
 const publisher = fs.readFileSync("netlify/functions/marketing-publisher.js", "utf8");
+const accountManager = fs.readFileSync("netlify/functions/social-account-manager.js", "utf8");
 const queue = fs.readFileSync("supabase/migrations/202612180004_marketing_publishing_engine.sql", "utf8");
-for (const adapter of ["telegramPublish", "youtubePublish", "instagramPublish", "facebookPublish", "threadsPublish", "tiktokPublish", "linkedinPublish", "xPublish"]) {
+for (const adapter of ["telegramPublish", "youtubePublish", "instagramPublish", "facebookPublish", "threadsPublish", "tiktokPublish", "xPublish"]) {
   assert.match(worker, new RegExp("async function " + adapter + "\\("), "missing adapter " + adapter);
 }
-for (const platform of ["instagram", "facebook", "threads", "tiktok", "linkedin", "x", "youtube", "telegram"]) {
+assert.ok(!accountManager.includes('"linkedin"'), "LinkedIn must remain unavailable for new social account connections");
+assert.ok(!worker.includes('job.platform === "linkedin"'), "LinkedIn must not be dispatched by the publishing worker");
+for (const platform of ["instagram", "facebook", "threads", "tiktok", "x", "youtube", "telegram"]) {
   assert.ok(worker.includes('job.platform === "' + platform + '"'), "missing worker dispatch for " + platform);
 }
-for (const contract of ["threads_publish", "media_publish", "/post/publish/video/init/", "/post/publish/status/fetch/", "https://api.x.com/2/tweets", "https://api.linkedin.com/rest/posts", "tiktok_privacy_level", "LINKEDIN_API_VERSION", "review_required"]) {
+for (const contract of ["threads_publish", "media_publish", "/post/publish/video/init/", "/post/publish/status/fetch/", "https://api.x.com/2/tweets", "https://api.linkedin.com/rest/posts", "tiktok_privacy_level", "review_required"]) {
   assert.ok(worker.includes(contract), "missing publishing contract: " + contract);
 }
 const mediaUrlGuard = fs.readFileSync("netlify/functions/_shared/publish-media-url.js", "utf8");
