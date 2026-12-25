@@ -8,7 +8,7 @@ const usage = fs.readFileSync("netlify/functions/_shared/usage-limits.js", "utf8
 const releaseMigration = fs.readFileSync("supabase/migrations/202612220006_release_confirmed_failed_usage.sql", "utf8");
 assert.match(migration, /aivanta_create_workspace_client/);
 assert.match(migration, /for update/i);
-assert.match(migration, /when 'starter' then 1 when 'growth' then 3 when 'business' then 10/);
+assert.match(migration, /when 'free' then 1 when 'starter' then 1 when 'growth' then 3 when 'business' then 10/);
 assert.match(migration, /grant execute on function public\.aivanta_create_workspace_client[\s\S]*to service_role/i);
 assert.match(manager, /rpc\/aivanta_create_workspace_client/);
 assert.match(manager, /brand limit has been reached/i);
@@ -19,4 +19,13 @@ assert.match(creative, /releaseUsage\(workspaceId,"monthly_videos",job.idempoten
 assert.match(creative, /if\(job.idempotency_key\) await releaseUsage/);
 assert.match(releaseMigration, /for update/i);
 assert.match(releaseMigration, /grant execute on function public\.aivanta_release_usage[\s\S]*to service_role/i);
-console.log("Plan usage enforcement static tests: 13/13 passed.");
+const freeMigration = fs.readFileSync("supabase/migrations/20261225110000_free_plan_brand_onboarding.sql", "utf8");
+const plans = fs.readFileSync("netlify/functions/_shared/billing-plans.js", "utf8");
+const checkout = fs.readFileSync("netlify/functions/payment-checkout.js", "utf8");
+assert.match(freeMigration, /plan_id = 'free'/);
+assert.match(freeMigration, /when 'free' then 1/);
+assert.match(freeMigration, /monthly_ai_requests/);
+assert.match(plans, /free: Object\.freeze/);
+assert.match(plans, /monthly_ai_requests: 0, brands: 1/);
+assert.match(checkout, /isPaidPlan\(planId\)/);
+console.log("Plan usage enforcement static tests: 20/20 passed.");
