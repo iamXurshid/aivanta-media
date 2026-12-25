@@ -1123,7 +1123,7 @@
     planUpgradeDialog.querySelector("[data-recommended-label]").textContent = t("Recommended plan");
     planUpgradeDialog.querySelector("[data-recommended-value]").textContent = recommended ? recommended.name + " · $" + Number(recommended.monthly_usd || 0) + "/mo" : t("No higher plan is available. Your allowance resets at the start of the next billing period.");
     planUpgradeDialog.querySelector("[data-recommended-row]").hidden = !recommended;
-    planUpgradeDialog.querySelector("[data-upgrade-usage]").textContent = payload.usage ? t("Monthly limit: {used} / {limit}", {used:payload.usage.used,limit:payload.usage.limit}) : "";
+    planUpgradeDialog.querySelector("[data-upgrade-usage]").textContent = payload.usage ? t("Monthly limit: {used} / {limit}", {used:payload.usage.used,limit:payload.usage.limit}) : (!recommended ? t("No higher plan is available. Your allowance resets at the start of the next billing period.") : "");
     const link = planUpgradeDialog.querySelector("[data-upgrade-link]");
     link.textContent = t("View plans");
     link.href = payload.plan_url || "/pricing.html";
