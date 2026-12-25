@@ -522,12 +522,14 @@ async function deliver(job) {
 }
 
 async function clientPolicy(job) {
-  const [clientRows, postRows] = await Promise.all([
+  const [clientRows, postRows, connectedAccounts] = await Promise.all([
     rest("workspace_clients?id=eq." + encodeURIComponent(job.client_id) +
       "&select=id,workspace_id,status,approval_required&limit=1"),
     rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id) +
       "&client_id=eq." + encodeURIComponent(job.client_id) +
-      "&select=id,status,approval_status,approved_at&limit=1")
+      "&select=id,status,approval_status,approved_at&limit=1"),
+    rest("social_accounts?client_id=eq." + encodeURIComponent(job.client_id) +
+      "&status=eq.connected&select=id&limit=20")
   ]);
   const client = clientRows?.[0];
   if (!client || client.status !== "active") {
@@ -539,6 +541,7 @@ async function clientPolicy(job) {
   }
   return {
     workspace_id: client.workspace_id || job.workspace_id || null,
+    connected_accounts_count: (connectedAccounts || []).length,
     approval_required: Boolean(client.approval_required),
     approval_status: post.approval_status,
     post_approved: post.approval_status === "approved"
@@ -673,6 +676,9 @@ exports.handler = async () => {
         // Re-check the subscription at execution time so queued posts cannot publish
         // after a workspace loses the required plan.
         await requireFeatureAccess(policy.workspace_id, "social_publishing");
+        if (policy.connected_accounts_count > 1) {
+          await requireFeatureAccess(policy.workspace_id, "multi_account_management");
+        }
         // Creative Studio references become fresh signed URLs only now, at delivery time.
         job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
         const delivery = await deliver(job);
