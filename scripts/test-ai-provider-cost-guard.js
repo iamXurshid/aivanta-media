@@ -1,8 +1,16 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { estimateAiCostUsd, actualAiCostUsd } = require("../netlify/functions/_shared/ai-cost-guard");
+const { estimateAiCostUsd, estimateInputTokensConservatively, actualAiCostUsd } = require("../netlify/functions/_shared/ai-cost-guard");
 const rates = { input_cost_per_1m_usd: 0.5, output_cost_per_1m_usd: 2 };
 assert.equal(estimateAiCostUsd(1000, 2000, rates), 0.005625);
+assert.equal(estimateInputTokensConservatively("hello", 0), 5);
+assert.equal(estimateInputTokensConservatively("Salom, dunyo! Привет мир! 你好", 0),
+  Buffer.byteLength("Salom, dunyo! Привет мир! 你好", "utf8"));
+assert.equal(estimateInputTokensConservatively({ caption: "O'zbekcha", tags: ["你好", "тест"] }, 0),
+  Buffer.byteLength(JSON.stringify({ caption: "O'zbekcha", tags: ["你好", "тест"] }), "utf8"));
+assert.equal(estimateInputTokensConservatively("prompt"), Buffer.byteLength("prompt", "utf8") + 1024);
+assert.throws(() => estimateInputTokensConservatively("prompt", -1), /overhead/i);
+
 assert.equal(actualAiCostUsd(1000, 2000, rates), 0.0045);
 assert.throws(() => estimateAiCostUsd(100, 1000, {}), /pricing.*configured/i);
 assert.throws(() => estimateAiCostUsd(-1, 1000, rates), /pricing.*configured/i);
