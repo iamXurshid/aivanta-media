@@ -42,7 +42,7 @@ truncate public.marketing_publication_attempts, public.marketing_publications, p
 insert into public.marketing_posts(id,client_id,approval_status,status,content)
 values ('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','approved','approved','single');
 insert into public.marketing_publications(id,post_id,client_id,social_account_id,status,platform)
-values ('40000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','queued','telegram');
+values ('40000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','queued','telegram');
 SQL
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "$claim_query" >"$tmp/c" &
 pid_c=$!
