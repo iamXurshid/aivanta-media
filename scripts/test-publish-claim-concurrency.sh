@@ -20,7 +20,7 @@ values
  ('40000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','queued','telegram');
 SQL
 
-claim_query="select value->>'publication_id' || ':' || value->>'lease_token' from public.aivanta_claim_marketing_publications(1) as claimed(value)"
+claim_query="select (value->>'publication_id') || ':' || (value->>'lease_token') from public.aivanta_claim_marketing_publications(1) as claimed(value)"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "$claim_query" >"$tmp/a" &
 pid_a=$!
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "$claim_query" >"$tmp/b" &
