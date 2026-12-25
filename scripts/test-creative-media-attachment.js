@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 
 process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
+process.env.AIVANTA_MEDIA_HOSTS = "cdn.example.com";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
