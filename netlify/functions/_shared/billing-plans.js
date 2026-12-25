@@ -29,6 +29,15 @@ const PLANS = Object.freeze({
 
 
 const PLAN_ORDER = Object.freeze(["free", "starter", "growth", "business"]);
+const FEATURE_REQUIREMENTS = Object.freeze({
+  ai_generation: Object.freeze({ minimum_plan: "starter", label: "AI generation" }),
+  social_publishing: Object.freeze({ minimum_plan: "growth", label: "Automated social publishing" }),
+  marketing_analytics: Object.freeze({ minimum_plan: "growth", label: "Marketing analytics and reports" }),
+  competitor_analysis: Object.freeze({ minimum_plan: "growth", label: "Competitor analysis" }),
+  multi_account_management: Object.freeze({ minimum_plan: "business", label: "Multi-account management" }),
+  advanced_analytics: Object.freeze({ minimum_plan: "business", label: "Advanced analytics" }),
+  priority_generation: Object.freeze({ minimum_plan: "business", label: "Priority AI generation" })
+});
 const METRIC_FEATURES = Object.freeze({
   monthly_ai_requests: "AI generation",
   monthly_images: "AI image generation",
@@ -87,4 +96,4 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
 
 function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0 && plan.activation_usd > 0); }
 
-module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, PLAN_ORDER, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };
+module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, PLAN_ORDER, FEATURE_REQUIREMENTS, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };
