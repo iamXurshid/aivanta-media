@@ -87,6 +87,12 @@ assert.ok(effectiveRateMigration.includes("tstzrange(effective_from,effective_un
 assert.ok(effectiveRateMigration.includes("pg_advisory_xact_lock"));
 assert.ok(effectiveRateMigration.includes("effective_from<=now()"));
 assert.ok(effectiveRateMigration.includes("now()<r.effective_until"));
+const immutableRateMigration = fs.readFileSync("supabase/migrations/20261225140200_enforce_immutable_rate_history.sql", "utf8");
+assert.ok(immutableRateMigration.includes("rate_history_is_immutable"));
+assert.ok(immutableRateMigration.includes("rate_version_can_only_be_closed_once"));
+for (const table of ["ai_provider_model_rates", "elevenlabs_video_cost_rates", "elevenlabs_tts_cost_rates", "video_render_cost_rates"]) {
+  assert.ok(immutableRateMigration.includes("create trigger " + table + "_immutable"), "append-only trigger added to " + table);
+}
 for (const rpc of [
   "aivanta_save_ai_provider_rate", "aivanta_save_elevenlabs_video_rate",
   "aivanta_save_elevenlabs_tts_rate", "aivanta_save_video_render_rate"
