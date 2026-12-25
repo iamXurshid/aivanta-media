@@ -596,7 +596,7 @@ async function finish(job, result) {
   // The attempt record describes the provider result, even if the lease expired
   // while the request was in flight. Keep this separate from publication state.
   await rest("marketing_publication_attempts?publication_id=eq." + encodeURIComponent(job.publication_id) +
-    "&attempt_number=eq." + encodeURIComponent(job.attempt_number), {
+    "&attempt_number=eq." + encodeURIComponent(job.attempt_number) + "&outcome=in.(started,ambiguous)", {
     method: "PATCH",
     body: JSON.stringify({
       outcome: published ? "published" : result.outcome === "retry" ? "failed" : result.outcome,
