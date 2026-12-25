@@ -1,7 +1,9 @@
 -- Immutable, UTC-effective provider and media rate history.
 -- Windows are [effective_from, effective_until): start inclusive, end exclusive.
 -- The exclusion constraints prevent overlapping versions even under concurrent writes.
-create extension if not exists btree_gist;
+create schema if not exists extensions;
+create extension if not exists btree_gist with schema extensions;
+alter extension btree_gist set schema extensions;
 
 alter table public.ai_provider_model_rates
   add column if not exists id uuid not null default gen_random_uuid(),
