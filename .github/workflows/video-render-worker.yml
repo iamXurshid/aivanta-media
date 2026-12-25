@@ -33,7 +33,9 @@ jobs:
       - name: Run FFmpeg integration smoke test
         run: node automation/video-render-smoke-test.mjs
   render:
-    if: github.event_name != 'pull_request'
+    # Paid TTS and runner usage stay disabled until the shared USD cost guard is deployed,
+    # account-specific rates/budgets are configured, and an operator explicitly enables it.
+    if: github.event_name != 'pull_request' && vars.AIVANTA_ENABLE_VIDEO_RENDER_WORKER == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
