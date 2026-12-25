@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveUsage, reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveUsage, reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
+const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
@@ -118,45 +119,60 @@ exports.handler = async event => {
       "Additional user direction:", brief || "Choose a useful topic consistent with the strategy and campaign."
     ].join("\n\n");
 
-    await reserveAiRequest(client.workspace_id, "marketing-content:" + require("node:crypto").randomUUID());
-    let draft = null, usedModel = null, lastError = "AI provider temporarily unavailable.", lastStatus = 503;
+    const aiRequestKey = "marketing-content:" + require("node:crypto").randomUUID();
+    await reserveAiRequest(client.workspace_id, aiRequestKey);
+    let draft = null, usedModel = null, lastError = "AI provider temporarily unavailable.", lastStatus = 503, providerDispatched = false;
     for (const model of MODELS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
-      let response;
+      let response, guarded;
       try {
-        response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-          encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
-          method: "POST", signal: controller.signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.65, maxOutputTokens: 1100, responseMimeType: "application/json",
-              responseSchema: {
-                type: "OBJECT",
-                properties: {
-                  title: { type: "STRING" }, caption: { type: "STRING" },
-                  cta: { type: "STRING" }, hashtags: { type: "ARRAY", items: { type: "STRING" } }
-                },
-                required: ["title", "caption", "cta", "hashtags"]
+        guarded = await requestAiProviderWithCostGuard({
+          workspaceId: client.workspace_id, provider: "gemini", model, prompt, maxOutputTokens: 1100,
+          request: outputLimit => { providerDispatched = true; return fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
+            encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
+            method: "POST", signal: controller.signal,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.65, maxOutputTokens: outputLimit, responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    title: { type: "STRING" }, caption: { type: "STRING" },
+                    cta: { type: "STRING" }, hashtags: { type: "ARRAY", items: { type: "STRING" } }
+                  },
+                  required: ["title", "caption", "cta", "hashtags"]
+                }
               }
-            }
-          })
+            })
+          }); }
         });
+        response = guarded.response;
       } catch (error) {
-        lastStatus = 504;
-        lastError = controller.signal.aborted ? "Gemini request timed out." : clean(error.message, 220);
         clearTimeout(timer);
-        continue;
+        if (error.code === "AI_MODEL_RATE_NOT_CONFIGURED") {
+          lastStatus = 503; lastError = clean(error.message, 220); continue;
+        }
+        if (["AI_COST_OUTCOME_UNCERTAIN", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_SETTLEMENT_FAILED", "AI_COST_UNCERTAIN_MARK_FAILED"].includes(error.code)) throw error;
+        if (["COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED"].includes(error.code)) {
+          if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
+          throw error;
+        }
+        if (["COST_RESERVATION_FAILED", "COST_RESERVATION_DUPLICATE", "AI_COST_ALREADY_SETTLED", "AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)) {
+          if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
+          throw error;
+        }
+        throw error;
       }
       clearTimeout(timer);
-      const payload = await response.json().catch(() => ({}));
+      const payload = guarded.payload;
       if (!response.ok) {
         lastStatus = response.status;
         lastError = payload.error?.message || ("HTTP " + response.status);
         if (response.status === 404 || (response.status === 400 && /model|not found|not available/i.test(lastError))) continue;
-        if ([408, 429, 500, 502, 503, 504].includes(response.status)) continue;
+        if (response.status === 429) continue;
         return json(502, { error: "AI provider error: " + clean(lastError, 220) });
       }
       try {
