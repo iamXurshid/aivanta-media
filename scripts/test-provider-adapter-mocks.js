@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 
 process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 process.env.AIVANTA_MEDIA_HOSTS = "media.test";
@@ -203,6 +204,22 @@ async function main() {
   assert.equal(rateLimited.outcome, "retry", "provider 429 is a bounded retry outcome");
   const preflightRetry = adapters.errorResult(Object.assign(new Error("media download failed"), { retryable: true, status: 0, code: "MEDIA_DOWNLOAD_FAILED" }));
   assert.equal(preflightRetry.outcome, "retry", "pre-provider media download failures may be retried");
+  const credentialDecryptFailure = adapters.errorResult(Object.assign(
+    new Error("Stored credentials could not be decrypted."),
+    { status: 401, code: "SOCIAL_CREDENTIALS_DECRYPTION_FAILED" }
+  ));
+  assert.equal(credentialDecryptFailure.outcome, "failed");
+  assert.equal(credentialDecryptFailure.code, "SOCIAL_CREDENTIALS_DECRYPTION_FAILED",
+    "credential decryption failures must not be mislabeled as provider HTTP 422");
+  const encryptionConfigFailure = adapters.errorResult(Object.assign(
+    new Error("Server credential encryption configuration is unavailable."),
+    { status: 503, code: "CREDENTIAL_ENCRYPTION_CONFIG_INVALID" }
+  ));
+  assert.equal(encryptionConfigFailure.outcome, "failed");
+  assert.equal(encryptionConfigFailure.code, "CREDENTIAL_ENCRYPTION_CONFIG_INVALID");
+  const workerSource = fs.readFileSync("netlify/functions/marketing-publish-worker.js", "utf8");
+  assert.ok(workerSource.includes('result.code === "SOCIAL_CREDENTIALS_DECRYPTION_FAILED"'),
+    "credential decryption failures must mark the social account for reauthorization");
 
   console.log("Provider-specific mocked adapter contracts passed for Telegram, YouTube, X, Threads, Facebook, Instagram and TikTok.");
   console.log("Ambiguous provider outcomes are held for reconciliation; preflight/rate-limit retries remain classified separately.");

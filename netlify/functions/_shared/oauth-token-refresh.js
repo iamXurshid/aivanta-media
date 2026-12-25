@@ -243,8 +243,15 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
   let credentials;
   try {
     credentials = decryptCredentialBundle(ciphertext);
-  } catch {
-    throw Object.assign(new Error("Stored credentials could not be decrypted. Check the server encryption key and reconnect the account if needed."), { status: 422 });
+  } catch (error) {
+    if (["TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED", "TOKEN_ENCRYPTION_KEY_INVALID"].includes(error?.code)) {
+      throw Object.assign(new Error("Server credential encryption configuration is unavailable. Contact an administrator; reconnecting the account will not fix this."), {
+        status: 503, code: "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
+      });
+    }
+    throw Object.assign(new Error("Stored credentials could not be decrypted. Reconnect this social account."), {
+      status: 401, code: "SOCIAL_CREDENTIALS_DECRYPTION_FAILED"
+    });
   }
 
   if (!account || account.auth_method !== "oauth" || !isTokenExpiringSoon(account.token_expires_at, bufferMs)) {
@@ -255,6 +262,11 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     const refreshed = await refreshSocialAccountToken(account);
     return refreshed.credentials;
   } catch (error) {
+    if (["TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED", "TOKEN_ENCRYPTION_KEY_INVALID"].includes(error?.code)) {
+      throw Object.assign(new Error("Server credential encryption configuration is unavailable. Contact an administrator before retrying token refresh."), {
+        status: 503, code: "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
+      });
+    }
     if (Number(error?.status) === 409) throw error;
 
     const nowIso = new Date().toISOString();

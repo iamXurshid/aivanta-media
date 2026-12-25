@@ -56,11 +56,26 @@ test("dual-key rotation reads legacy ciphertext and writes only with the new pri
 test("rejects malformed keys, unsupported envelopes, and tampered ciphertext", () => {
   withKeys("not-a-valid-key", null, () => {
     const cryptoHelper = require(helperPath);
-    assert.throws(() => cryptoHelper.encryptCredentialBundle({ access_token: "x" }), /configuration is invalid/);
+    assert.throws(
+      () => cryptoHelper.encryptCredentialBundle({ access_token: "x" }),
+      err => err.message.includes("configuration is invalid") && err.code === "TOKEN_ENCRYPTION_KEY_INVALID"
+    );
+  });
+  let validEnvelope;
+  withKeys(key(), null, () => {
+    const cryptoHelper = require(helperPath);
+    validEnvelope = cryptoHelper.encryptCredentialBundle({ access_token: "key-missing-test" });
   });
   withKeys(null, null, () => {
     const cryptoHelper = require(helperPath);
-    assert.throws(() => cryptoHelper.decryptCredentialBundle("v2.a.b.c"), /Unsupported credential envelope/);
+    assert.throws(
+      () => cryptoHelper.decryptCredentialBundle("v2.a.b.c"),
+      err => err.message.includes("Unsupported credential envelope") && err.code === "TOKEN_CREDENTIAL_ENVELOPE_INVALID"
+    );
+    assert.throws(
+      () => cryptoHelper.decryptCredentialBundle(validEnvelope),
+      err => err.message.includes("not configured") && err.code === "TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED"
+    );
   });
   const active = key();
   withKeys(active, null, () => {
@@ -68,7 +83,10 @@ test("rejects malformed keys, unsupported envelopes, and tampered ciphertext", (
     const envelope = cryptoHelper.encryptCredentialBundle({ access_token: "tamper-test" });
     const parts = envelope.split(".");
     parts[3] = Buffer.from("tampered").toString("base64");
-    assert.throws(() => cryptoHelper.decryptCredentialBundle(parts.join(".")), /could not be decrypted/);
+    assert.throws(
+      () => cryptoHelper.decryptCredentialBundle(parts.join(".")),
+      err => err.message.includes("could not be decrypted") && err.code === "TOKEN_CREDENTIAL_DECRYPTION_FAILED"
+    );
   });
 });
 
