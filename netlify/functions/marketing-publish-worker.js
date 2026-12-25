@@ -52,19 +52,29 @@ async function downloadPublishMedia(item, maxBytes, label) {
   try {
     response = await fetchApprovedMedia(item.url);
   } catch (error) {
-    // Nothing has been sent to the platform yet, so a network failure here is safe to retry.
     if (!error.status) throw retryableError("Could not download the " + label + " media before publishing.", 0, "MEDIA_DOWNLOAD_FAILED");
     throw error;
   }
   if (!response.ok) {
+    // Expired/revoked signed URLs fail closed before any provider request.
     const temporary = response.status >= 500 || response.status === 429 || response.status === 408;
     const error = Object.assign(new Error("Could not retrieve the source " + label + " media (HTTP " + response.status + ")."), { status: temporary ? 424 : 422 });
     if (temporary) error.retryable = true;
     throw error;
   }
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) throw Object.assign(new Error(label + " media exceeds the " + Math.round(maxBytes / 1024 / 1024) + " MB limit."), { status: 422 });
+  const actualMime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const declaredMime = String(item.mime_type || "").split(";")[0].trim().toLowerCase();
+  const mime = actualMime || declaredMime;
+  const video = isVideoMedia(item);
+  const allowed = video ? ["video/mp4", "video/webm", "video/quicktime"] : ["image/jpeg", "image/png", "image/gif", "image/webp"];
+  if (!allowed.includes(mime)) throw Object.assign(new Error(label + " media has an unsupported or missing Content-Type."), { status: 422 });
+  if (actualMime && declaredMime && actualMime !== declaredMime) {
+    throw Object.assign(new Error(label + " media Content-Type does not match its declared MIME type."), { status: 422 });
+  }
   const bytes = Buffer.from(await response.arrayBuffer());
   if (!bytes.length || bytes.length > maxBytes) throw Object.assign(new Error(label + " media must be between 1 byte and " + Math.round(maxBytes / 1024 / 1024) + " MB."), { status: 422 });
-  const mime = String(item.mime_type || response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   return { bytes, mime };
 }
 
@@ -110,11 +120,7 @@ async function youtubePublish(job, credentials) {
   if (!token) throw Object.assign(new Error("YouTube credential bundle must include an OAuth access_token."), { status: 422 });
   const media = Array.isArray(job.media) ? job.media.find(item => item && item.url && (item.type === "video" || item.kind === "video" || /video/i.test(item.mime_type || ""))) : null;
   if (!media) throw Object.assign(new Error("YouTube Shorts/video publishing requires a media item with type=video and a public URL."), { status: 422 });
-  const videoResponse = await fetchApprovedMedia(media.url);
-  if (!videoResponse.ok) throw Object.assign(new Error("Could not retrieve the source video."), { status: 422 });
-  const bytes = Buffer.from(await videoResponse.arrayBuffer());
-  if (!bytes.length || bytes.length > 128 * 1024 * 1024) throw Object.assign(new Error("Video must be between 1 byte and 128 MB for this worker."), { status: 422 });
-  const mime = media.mime_type || videoResponse.headers.get("content-type") || "video/mp4";
+  const { bytes, mime } = await downloadPublishMedia(media, 128 * 1024 * 1024, "YouTube");
   const variant = job.platform_variant || {};
   const title = String(variant.title || job.title || "AIVANTA video").slice(0, 100);
   const description = String(variant.description || job.content || "").slice(0, 5000);
@@ -697,7 +703,7 @@ exports.config = { schedule: "* * * * *" };
 // without invoking the scheduled handler or making live provider requests.
 exports.__test = Object.freeze({
   telegramPublish, youtubePublish, xPublish, threadsPublish,
-  facebookPublish, instagramPublish, tiktokPublish, errorResult
+  facebookPublish, instagramPublish, tiktokPublish, errorResult, downloadPublishMedia
 });
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
