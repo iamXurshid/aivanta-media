@@ -84,7 +84,7 @@ async function downloadPublishMedia(item, maxBytes, label) {
   if (responseMime && responseMime !== "application/octet-stream" && responseMime !== mime) {
     throw Object.assign(new Error(label + " media Content-Type does not match its declared media type."), { status: 422 });
   }
-  if (!video && /^video\\//i.test(mime) || video && /^image\\//i.test(mime)) {
+  if (!video && /^video\//i.test(mime) || video && /^image\//i.test(mime)) {
     throw Object.assign(new Error(label + " media type does not match the selected image/video format."), { status: 422 });
   }
 
