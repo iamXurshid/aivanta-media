@@ -46,6 +46,8 @@ assert.match(read("netlify/functions/social-account-manager.js"), /requireFeatur
 assert.match(read("netlify/functions/instagram-insights.js"), /requireFeatureAccess\(access\.workspace_id, "advanced_analytics"\)/);
 assert.match(read("netlify/functions/instagram-insights.js"), /upgrade:\s*error\.upgrade\s*\|\|\s*undefined/);
 assert.match(read("netlify/functions/social-account-manager.js"), /upgrade:\s*error\.upgrade\s*\|\|\s*undefined/);
+assert.match(read("netlify/functions/social-account-manager.js"), /upgradeContext\(workspaceId, "brands", created\)/);
+assert.match(read("netlify/functions/social-account-manager.js"), /PLAN_LIMIT_REACHED/);
 assert.match(read("netlify/functions/marketing-publisher.js"), /requireFeatureAccess\(access\.workspace_id, "multi_account_management"\)/);
 assert.match(read("netlify/functions/marketing-publish-worker.js"), /requireFeatureAccess\(policy\.workspace_id, "multi_account_management"\)/);
 assert.match(read("netlify/functions/agent-manager.js"), /requireFeatureAccess\(String\(body\.workspace_id\), "custom_ai_agents"\)/);
