@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
-const { reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
+const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const MAX_PROFILE_BYTES = 12000;
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -115,7 +116,8 @@ exports.handler = async event => {
       const part=String(body.part||"");
       const spec=STRATEGY_PARTS[part];
       if(!spec) return json(400,{error:"Unknown strategy generation part."});
-      await reserveAiRequest(client.workspace_id, "brand-strategy-part:" + require("node:crypto").randomUUID());
+      const aiRequestKey = "brand-strategy-part:" + require("node:crypto").randomUUID();
+      await reserveAiRequest(client.workspace_id, aiRequestKey);
       const ranges={calendar_a:[1,5],calendar_b:[6,10],calendar_c:[11,15],calendar_d:[16,20],calendar_e:[21,25],calendar_f:[26,30]};
       const range=ranges[part];
       const task=part==="positioning"?"Create a concise positioning statement, value proposition and exactly 3 audience segments.":part==="content"?"Create exactly 4 content pillars and a practical channel strategy for the supplied channels.":part==="campaigns"?"Create exactly 3 realistic marketing campaigns with objective, offer and 3 concise steps each.":
@@ -124,25 +126,41 @@ exports.handler = async event => {
       const prompt=["Create this section of a practical marketing strategy. Return ONLY JSON matching the schema. Do not invent market statistics or competitor facts. Use the business profile as source of truth; keep the plan realistic for its budget, location, language and channels.",task,"Write human-readable fields in "+(profile.language||"Uzbek")+".","Business profile:",JSON.stringify(profile)].join("\n\n");
       // Use current, known Gemini model IDs for the chunked generator. Do not append a stale GEMINI_MODEL override here.
       const models=["gemini-3.5-flash-lite","gemini-3.8-flash"];
-      let result=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null;
+      let result=null,lastMessage="Provider temporarily unavailable.",lastStatus=503,usedModel=null,providerDispatched=false;
       for(const model of models){
         for(let attempt=0;attempt<1;attempt++){
           const controller=new AbortController();
           const timer=setTimeout(()=>controller.abort(),8000);
-          let response;
+          let guarded;
           try{
-            response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-              method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{temperature:0.2,maxOutputTokens:part.startsWith("calendar")?900:800,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+            guarded=await requestAiProviderWithCostGuard({
+              workspaceId:client.workspace_id,model,prompt:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":""),
+              maxOutputTokens:part.startsWith("calendar")?900:800,
+              request:outputLimit=>{
+                providerDispatched=true;
+                return fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+                  method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+                  body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt+(attempt?"\\n\\nReturn compact JSON only. Keep every value concise and complete.":"")}]}],generationConfig:{temperature:0.2,maxOutputTokens:outputLimit,responseMimeType:"application/json",responseSchema:{type:"OBJECT",properties:spec.properties,required:spec.required}}})
+                });
+              }
             });
           }catch(e){
-            lastMessage=controller.signal.aborted?"Model "+model+" timed out after 11 seconds.":(e.message||lastMessage);
-            lastStatus=504;
             clearTimeout(timer);
-            continue;
+            if(e.code==="AI_MODEL_RATE_NOT_CONFIGURED"){lastMessage=e.message;lastStatus=503;continue;}
+            if(["COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","AI_COST_ALREADY_SETTLED","AI_COST_RATES_NOT_CONFIGURED"].includes(e.code)){
+              if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
+              throw e;
+            }
+            if(["AI_COST_OUTCOME_UNCERTAIN","AI_COST_STATE_UPDATE_FAILED","AI_COST_SETTLEMENT_FAILED","AI_COST_UNCERTAIN_MARK_FAILED"].includes(e.code))throw e;
+            if(["COST_BUDGET_EXCEEDED","BUDGET_NOT_CONFIGURED"].includes(e.code)){
+              if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
+              throw e;
+            }
+            lastMessage=e.message||lastMessage;lastStatus=e.status||503;continue;
           }
           clearTimeout(timer);
-          const providerResult=await response.json().catch(()=>({}));
+          const response=guarded.response;
+          const providerResult=guarded.payload;
           if(!response.ok){
             lastStatus=response.status;
             lastMessage=providerResult.error?.message||("HTTP "+response.status);
@@ -164,7 +182,7 @@ exports.handler = async event => {
         }
         if(result)break;
       }
-      if(!result)return json(lastStatus===429?429:502,{error:"AI "+part+" bo‘limini to‘liq JSON formatida yarata olmadi. Oxirgi sabab: "+lastMessage.slice(0,180)});
+      if(!result){if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);return json(lastStatus===429?429:502,{error:"AI "+part+" bo‘limini to‘liq JSON formatida yarata olmadi. Oxirgi sabab: "+lastMessage.slice(0,180)});}
       if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
       return json(200,{part,result,model:usedModel});
     }
@@ -181,7 +199,8 @@ exports.handler = async event => {
     if (body.action === "generate_strategy" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
       if (!process.env.GEMINI_API_KEY) return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
-      await reserveAiRequest(client.workspace_id, "brand-strategy:" + require("node:crypto").randomUUID());
+      const aiRequestKey = "brand-strategy:" + require("node:crypto").randomUUID();
+      await reserveAiRequest(client.workspace_id, aiRequestKey);
       const prompt=[
         "Create a practical, evidence-aware marketing strategy for this business.",
         "Return ONLY valid JSON matching the requested schema. Do not invent market statistics, competitor facts, or performance guarantees.",
@@ -193,7 +212,7 @@ exports.handler = async event => {
       ].join("\n\n");
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
-      let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503;
+      let payload, usedModel=null, lastProviderMessage="The AI provider is temporarily unavailable.", lastProviderStatus=503, providerDispatched=false;
       const models=[...new Set(["gemini-3.5-flash-lite","gemini-3.8-flash",MODEL])];
       const requestBody={
         contents:[{role:"user",parts:[{text:prompt}]}],
@@ -214,14 +233,23 @@ exports.handler = async event => {
           const attempts=model===MODEL?2:1;
           for (let attempt=0;attempt<attempts;attempt++) {
             try {
-              const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-                method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody)
+              const guarded=await requestAiProviderWithCostGuard({
+                workspaceId:client.workspace_id,model,prompt,maxOutputTokens:4096,
+                request:outputLimit=>{
+                  providerDispatched=true;
+                  return fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+                    method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({...requestBody,generationConfig:{...requestBody.generationConfig,maxOutputTokens:outputLimit}})
+                  });
+                }
               });
-              const result=await response.json().catch(()=>({}));
+              const response=guarded.response;
+              const result=guarded.payload;
               if (response.ok) { payload=result; usedModel=model; break; }
               lastProviderStatus=response.status;
               lastProviderMessage=result.error?.message||"The AI provider rejected the request.";
-              const retryable=[408,429,500,502,503,504].includes(response.status);
+              if(response.status===404 || (response.status===400 && /model|not found|not available/i.test(lastProviderMessage)))break;
+              const retryable=[429].includes(response.status);
               if (!retryable) return json(502,{error:"AI provider error: "+lastProviderMessage});
               if (attempt+1<attempts) {
                 await new Promise(resolve=>setTimeout(resolve,700));
@@ -229,6 +257,16 @@ exports.handler = async event => {
               }
               break;
             } catch (error) {
+              if(error.code==="AI_MODEL_RATE_NOT_CONFIGURED"){lastProviderMessage=error.message;lastProviderStatus=503;break;}
+              if(["COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","AI_COST_ALREADY_SETTLED","AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)){
+                if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
+                throw error;
+              }
+              if(["AI_COST_OUTCOME_UNCERTAIN","AI_COST_STATE_UPDATE_FAILED","AI_COST_SETTLEMENT_FAILED","AI_COST_UNCERTAIN_MARK_FAILED"].includes(error.code))throw error;
+              if(["COST_BUDGET_EXCEEDED","BUDGET_NOT_CONFIGURED"].includes(error.code)){
+                if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
+                throw error;
+              }
               if (controller.signal.aborted) throw error;
               lastProviderMessage=error.message||lastProviderMessage;
               lastProviderStatus=503;
@@ -238,6 +276,7 @@ exports.handler = async event => {
           if (usedModel) break;
         }
         if (!usedModel) {
+          if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
           console.error("AIVANTA strategy provider exhausted fallback models:",lastProviderStatus,lastProviderMessage);
           return json(lastProviderStatus===429?429:503,{error:"AI strategiya xizmati hozir band. Bir necha daqiqadan keyin qayta urinib ko‘ring. Zaxira modellar ham vaqtincha javob bermadi."});
         }
@@ -262,7 +301,7 @@ exports.handler = async event => {
     return json(400,{error:"Unsupported action."});
   } catch(error) {
     console.error("AIVANTA brand strategy error:",error.stack||error.message);
-    const status=error.status&&error.status<500?error.status:500;
+    const status=error.status&&error.status<600?error.status:500;
     const safeMessage=String(error.message||"Unexpected server error.").slice(0,500);
     return json(status,{error:status<500?safeMessage:"Strategy backend error: "+safeMessage});
   }
