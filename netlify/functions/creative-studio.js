@@ -53,7 +53,7 @@ async function runGeminiWithCost(workspaceId,referenceKey,model,parts,generation
  const inputEstimate=Math.ceil(serialized.length/2);
  const outputCap=Math.max(1,Math.min(8192,Number(rate.max_output_tokens||2048)));
  const estimate=estimateAiCostUsd(inputEstimate,outputCap,rate);
- await reserveAiCost(workspaceId,referenceKey,estimate,"gemini",model);
+ await reserveAiCost(workspaceId,referenceKey,estimate,"gemini",model,"ai_provider_model_rates",rate.rate_id);
  const config={...(generationConfig||{})};
  if(!Array.isArray(config.responseModalities)||!config.responseModalities.includes("IMAGE")){
   const requested=Number(config.maxOutputTokens||outputCap);
@@ -219,7 +219,7 @@ async function generateVideoScene(clientId,userId,workspaceId,body){
   const videoRate=await getElevenLabsVideoRate(VIDEO_MODEL,"720p",Number(scene.duration_seconds)||8,true);
   const videoCostReference="creative-video-scene:"+job.id;
   const videoCostModel=VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio";
-  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",videoCostModel);
+  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",videoCostModel,"elevenlabs_video_cost_rates",videoRate.rate_id);
   videoCostReserved=true;
   const result=await elevenlabs("",{method:"POST",body:{
    model_id:VIDEO_MODEL,
