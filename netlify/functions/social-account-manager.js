@@ -546,9 +546,10 @@ exports.handler = async (event) => {
       const client = await clientAccess(clientId, user.id, true);
       if (!client) return json(403, { error: "Client access denied. Workspace editor role or higher is required." });
       const existingAccounts = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
-        "&select=id,external_account_id&limit=20");
+        "&select=id,platform,external_account_id&limit=20");
       const externalIdCandidate = cleanText(body.external_account_id, 200);
-      const isNewAccount = !(existingAccounts || []).some(row => String(row.external_account_id) === externalIdCandidate);
+      const platformCandidate = String(body.platform || "").toLowerCase();
+      const isNewAccount = !(existingAccounts || []).some(row => String(row.platform).toLowerCase() === platformCandidate && String(row.external_account_id) === externalIdCandidate);
       if (isNewAccount && (existingAccounts || []).length > 0) {
         await requireFeatureAccess(client.workspace_id, "multi_account_management");
       }
