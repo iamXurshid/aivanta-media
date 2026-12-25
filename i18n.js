@@ -973,6 +973,7 @@
     ["Advanced analytics","Kengaytirilgan tahlil","Расширенная аналитика"],
     ["Priority AI generation","Ustuvor AI generatsiya","Приоритетная генерация ИИ"],
     ["Custom AI agents","Maxsus AI agentlar","Пользовательские AI-агенты"],
+    ["{price} / month","Oyiga {price}","{price} / мес."],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
@@ -1135,7 +1136,7 @@
     planUpgradeDialog.querySelector("[data-current-label]").textContent = t("Current plan");
     planUpgradeDialog.querySelector("[data-current-value]").textContent = current.name || "—";
     planUpgradeDialog.querySelector("[data-recommended-label]").textContent = t("Recommended plan");
-    planUpgradeDialog.querySelector("[data-recommended-value]").textContent = recommended ? recommended.name + " · $" + Number(recommended.monthly_usd || 0) + "/mo" : t("No higher plan is available. Your allowance resets at the start of the next billing period.");
+    planUpgradeDialog.querySelector("[data-recommended-value]").textContent = recommended ? recommended.name + " · " + t("{price} / month", {price:"$" + Number(recommended.monthly_usd || 0)}) : t("No higher plan is available. Your allowance resets at the start of the next billing period.");
     planUpgradeDialog.querySelector("[data-recommended-row]").hidden = !recommended;
     planUpgradeDialog.querySelector("[data-upgrade-usage]").textContent = payload.usage ? t("Monthly limit: {used} / {limit}", {used:payload.usage.used,limit:payload.usage.limit}) : (!recommended ? t("No higher plan is available. Your allowance resets at the start of the next billing period.") : "");
     const link = planUpgradeDialog.querySelector("[data-upgrade-link]");
