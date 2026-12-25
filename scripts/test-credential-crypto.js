@@ -61,6 +61,11 @@ test("rejects malformed keys, unsupported envelopes, and tampered ciphertext", (
       err => err.message.includes("configuration is invalid") && err.code === "TOKEN_ENCRYPTION_KEY_INVALID"
     );
   });
+  let validEnvelope;
+  withKeys(key(), null, () => {
+    const cryptoHelper = require(helperPath);
+    validEnvelope = cryptoHelper.encryptCredentialBundle({ access_token: "key-missing-test" });
+  });
   withKeys(null, null, () => {
     const cryptoHelper = require(helperPath);
     assert.throws(
@@ -68,7 +73,7 @@ test("rejects malformed keys, unsupported envelopes, and tampered ciphertext", (
       err => err.message.includes("Unsupported credential envelope") && err.code === "TOKEN_CREDENTIAL_ENVELOPE_INVALID"
     );
     assert.throws(
-      () => cryptoHelper.decryptCredentialBundle("v1.a.b.c"),
+      () => cryptoHelper.decryptCredentialBundle(validEnvelope),
       err => err.message.includes("not configured") && err.code === "TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED"
     );
   });
