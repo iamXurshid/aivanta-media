@@ -34,6 +34,8 @@ for (const path of [
 }
 
 assert.match(read("netlify/functions/marketing-publisher.js"), /requireFeatureAccess\(access\.workspace_id, "social_publishing"\)/);
+assert.match(read("netlify/functions/marketing-publish-worker.js"), /requireFeatureAccess\(policy\.workspace_id, "social_publishing"\)/);
+assert.match(usage, /grace_period_end/);
 assert.match(read("netlify/functions/marketing-analytics.js"), /requireFeatureAccess\(access\.workspace_id, "marketing_analytics"\)/);
 assert.match(read("netlify/functions/agent-manager.js"), /requireFeatureAccess\(String\(body\.workspace_id\), "custom_ai_agents"\)/);
 assert.match(read("i18n.js"), /Joriy tarifingizda \{feature\} mavjud emas/);
