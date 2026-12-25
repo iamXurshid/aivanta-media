@@ -72,7 +72,7 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [], planId = "growth", subscriptionStatus = "active" }) {
+  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [], planId = "growth", subscriptionStatus = "active", connectedAccounts = 1 }) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -98,7 +98,10 @@ async function runWorkerApprovalBehaviorTests() {
         return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
       if (target.includes("/rest/v1/social_accounts?")) {
-        return makeResponse([{ id: "acct-1", client_id: "client-1", platform, status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
+        return makeResponse(Array.from({ length: connectedAccounts }, (_, index) => ({
+          id: "acct-" + (index + 1), client_id: "client-1", platform, status: "connected",
+          auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null
+        })));
       }
       if (target.startsWith("https://api.telegram.org/bot")) {
         return providerStatus === 200
@@ -163,6 +166,17 @@ async function runWorkerApprovalBehaviorTests() {
     assert.equal(downgradedRun.response.statusCode, 200);
     assert.notEqual(downgradedRun.body.results[0].status, "published", "Free plan must not publish queued posts");
     assert.ok(!downgradedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider must not be called after plan downgrade");
+
+    // Multi-account publishing requires Business even if a Growth workspace has queued work.
+    const multiAccountRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "approved", approved_at: "2026-12-20T10:00:00Z" },
+      planId: "growth",
+      connectedAccounts: 2
+    });
+    assert.equal(multiAccountRun.response.statusCode, 200);
+    assert.notEqual(multiAccountRun.body.results[0].status, "published", "Growth must not publish queued multi-account posts");
+    assert.ok(!multiAccountRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider must not be called for multi-account posts below Business");
 
     // 4. Rejected post MUST fail and never call provider
     const rejectedRun = await runScenario({
