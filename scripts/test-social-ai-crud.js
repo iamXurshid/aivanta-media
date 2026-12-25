@@ -159,10 +159,10 @@ global.fetch = async (input, options = {}) => {
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }
   if (url.includes("/rest/v1/rpc/aivanta_get_ai_provider_rate")) {
-    return new Response(JSON.stringify({ input_cost_per_1m_usd: 0.15, output_cost_per_1m_usd: 0.6, max_output_tokens: 2048 }), { status: 200 });
+    return new Response(JSON.stringify({ input_cost_per_1m_usd: 0.15, output_cost_per_1m_usd: 0.6, max_output_tokens: 2048, rate_id: "11111111-1111-4111-8111-111111111111" }), { status: 200 });
   }
   if (url.includes("/rest/v1/rpc/aivanta_reserve_ai_cost")) {
-    aiCostReservations.push(JSON.parse(options.body || "{}"));
+    const reservation = JSON.parse(options.body || "{}");\n    if (reservation.p_rate_catalog !== "ai_provider_model_rates" || reservation.p_rate_version_id !== "11111111-1111-4111-8111-111111111111") throw new Error("Missing immutable rate version on Social AI reservation.");\n    aiCostReservations.push(reservation);
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }
   if (url.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) {
