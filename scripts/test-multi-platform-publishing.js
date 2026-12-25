@@ -66,7 +66,7 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post, loseLease = false, providerStatus = 200 }) {
+  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200 }) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -85,7 +85,7 @@ async function runWorkerApprovalBehaviorTests() {
       }
       // Model PostgREST return=representation for the lease-token guarded update.
       if (method === "PATCH" && target.includes("/rest/v1/marketing_publications?id=eq.pub-1&lease_token=eq.lease-1")) {
-        if (loseLease) return makeResponse([]);
+        if (loseLease || expireLease) return makeResponse([]);
         return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
       if (target.includes("/rest/v1/social_accounts?")) {
@@ -165,6 +165,8 @@ async function runWorkerApprovalBehaviorTests() {
     assert.ok(lostFinishRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "mock provider should confirm the ambiguous real-world delivery boundary");
     assert.ok(!lostFinishRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
       "stale worker must not mark the parent post published");
+    assert.ok(lostFinishRun.calls.some(c => c.method === "PATCH" && c.url.includes("lease_expires_at=gt.")),
+      "finalization must require an unexpired lease, not only a matching lease token");
 
     // 6. Lost lease while holding for approval must not reset the post approval state.
     const lostHoldRun = await runScenario({
@@ -201,6 +203,16 @@ async function runWorkerApprovalBehaviorTests() {
       "ambiguous provider outcome must be preserved for reconciliation");
     assert.ok(!ambiguousRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "queued"),
       "ambiguous provider outcome must never be automatically requeued");
+
+    // 9. Even before another worker reclaims it, an expired lease cannot finalize.
+    const expiredLeaseRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      expireLease: true
+    });
+    assert.equal(expiredLeaseRun.body.results[0].status, "review_required", "expired lease must require reconciliation");
+    assert.ok(!expiredLeaseRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
+      "expired lease must never mark parent post published");
   } finally {
     global.fetch = originalFetch;
   }
