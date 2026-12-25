@@ -12,6 +12,7 @@ assert.equal(plans.recommendedPlanFor("free", "brands").id, "growth");
 assert.equal(plans.FEATURE_REQUIREMENTS.social_publishing.minimum_plan, "growth");
 assert.equal(plans.FEATURE_REQUIREMENTS.marketing_analytics.minimum_plan, "growth");
 assert.equal(plans.FEATURE_REQUIREMENTS.custom_ai_agents.minimum_plan, "business");
+assert.equal(plans.FEATURE_REQUIREMENTS.multi_account_management.minimum_plan, "business");
 
 const usage = read("netlify/functions/_shared/usage-limits.js");
 assert.match(usage, /PLAN_UPGRADE_REQUIRED/);
@@ -40,6 +41,9 @@ assert.match(read("netlify/functions/marketing-publish-worker.js"), /require\("\
 assert.match(read("netlify/functions/agent-manager.js"), /require\("\.\/\_shared\/usage-limits"\)/);
 assert.match(usage, /grace_period_end/);
 assert.match(read("netlify/functions/marketing-analytics.js"), /requireFeatureAccess\(access\.workspace_id, "marketing_analytics"\)/);
+assert.match(read("netlify/functions/social-account-manager.js"), /requireFeatureAccess\(client\.workspace_id, "multi_account_management"\)/);
+assert.match(read("netlify/functions/marketing-publisher.js"), /requireFeatureAccess\(access\.workspace_id, "multi_account_management"\)/);
+assert.match(read("netlify/functions/marketing-publish-worker.js"), /requireFeatureAccess\(policy\.workspace_id, "multi_account_management"\)/);
 assert.match(read("netlify/functions/agent-manager.js"), /requireFeatureAccess\(String\(body\.workspace_id\), "custom_ai_agents"\)/);
 assert.match(read("i18n.js"), /Joriy tarifingizda \{feature\} mavjud emas/);
 assert.match(read("i18n.js"), /В ваш текущий тариф не входит функция/);
