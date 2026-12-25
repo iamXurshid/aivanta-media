@@ -66,7 +66,7 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post }) {
+  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200 }) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -83,11 +83,18 @@ async function runWorkerApprovalBehaviorTests() {
       if (target.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) {
         return makeResponse([post]);
       }
+      // Model PostgREST return=representation for the lease-token guarded update.
+      if (method === "PATCH" && target.includes("/rest/v1/marketing_publications?id=eq.pub-1&lease_token=eq.lease-1")) {
+        if (loseLease || expireLease) return makeResponse([]);
+        return makeResponse([{ id: "pub-1", status: body?.status }]);
+      }
       if (target.includes("/rest/v1/social_accounts?")) {
         return makeResponse([{ id: "acct-1", client_id: "client-1", platform: "telegram", status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
       }
       if (target.startsWith("https://api.telegram.org/bot")) {
-        return makeResponse({ ok: true, result: { message_id: 9876 } });
+        return providerStatus === 200
+          ? makeResponse({ ok: true, result: { message_id: 9876 } })
+          : makeResponse({ ok: false, description: "Mock Telegram provider response" }, providerStatus);
       }
       if (target.includes("/rest/v1/marketing_publications?post_id=eq.post-1&status=not.eq.published")) {
         return makeResponse([]);
@@ -146,6 +153,66 @@ async function runWorkerApprovalBehaviorTests() {
     assert.equal(rejectedRun.response.statusCode, 200);
     assert.equal(rejectedRun.body.results[0].status, "failed", "rejected post must fail");
     assert.ok(!rejectedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must not be called for rejected post");
+
+    // 5. Provider succeeded but the worker lost its lease: do not mark the parent post published.
+    const lostFinishRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      loseLease: true
+    });
+    assert.equal(lostFinishRun.response.statusCode, 200);
+    assert.equal(lostFinishRun.body.results[0].status, "review_required", "lost lease after provider success must require reconciliation");
+    assert.ok(lostFinishRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "mock provider should confirm the ambiguous real-world delivery boundary");
+    assert.ok(!lostFinishRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
+      "stale worker must not mark the parent post published");
+    assert.ok(lostFinishRun.calls.some(c => c.method === "PATCH" && c.url.includes("lease_expires_at=gt.")),
+      "finalization must require an unexpired lease, not only a matching lease token");
+
+    // 6. Lost lease while holding for approval must not reset the post approval state.
+    const lostHoldRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: true },
+      post: { id: "post-1", status: "scheduled", approval_status: "not_required", approved_at: null },
+      loseLease: true
+    });
+    assert.equal(lostHoldRun.response.statusCode, 200);
+    assert.equal(lostHoldRun.body.results[0].status, "review_required", "lost lease during approval hold must require reconciliation");
+    assert.ok(!lostHoldRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider must not be called for approval hold");
+    assert.ok(!lostHoldRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1") && c.body?.approval_status === "pending"),
+      "stale approval worker must not mutate post approval state");
+
+    // 7. Provider 429 is a bounded safe retry; the post is not marked published.
+    const rateLimitedRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      providerStatus: 429
+    });
+    assert.equal(rateLimitedRun.body.results[0].status, "retry_scheduled", "provider 429 should schedule a bounded retry");
+    assert.ok(rateLimitedRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "queued"),
+      "429 retry should return the owned publication to queued state");
+    assert.ok(!rateLimitedRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
+      "429 retry must not mark the post published");
+
+    // 8. Provider 5xx is ambiguous and must not be blindly retried.
+    const ambiguousRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      providerStatus: 500
+    });
+    assert.equal(ambiguousRun.body.results[0].status, "review_required", "provider 5xx must require reconciliation");
+    assert.ok(ambiguousRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "review_required"),
+      "ambiguous provider outcome must be preserved for reconciliation");
+    assert.ok(!ambiguousRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_publications?id=eq.pub-1") && c.body?.status === "queued"),
+      "ambiguous provider outcome must never be automatically requeued");
+
+    // 9. Even before another worker reclaims it, an expired lease cannot finalize.
+    const expiredLeaseRun = await runScenario({
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null },
+      expireLease: true
+    });
+    assert.equal(expiredLeaseRun.body.results[0].status, "review_required", "expired lease must require reconciliation");
+    assert.ok(!expiredLeaseRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
+      "expired lease must never mark parent post published");
   } finally {
     global.fetch = originalFetch;
   }
