@@ -1,6 +1,16 @@
--- Isolated Postgres fixture for concurrent publication claim regression.
--- This schema is disposable CI-only and is never applied to Supabase.
+-- Disposable CI schema for the production publication-claim RPC regression.
+-- The function definition below is kept byte-for-byte equivalent in behavior to
+-- pg_get_functiondef(public.aivanta_claim_marketing_publications(integer)) on
+-- production as audited 2026-12-25. Update it alongside the authoritative migration.
 create extension if not exists pgcrypto;
+
+do $roles$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin; end if;
+end;
+$roles$;
 
 create table public.workspace_clients (
   id uuid primary key,
@@ -54,11 +64,12 @@ create table public.marketing_publication_attempts (
   primary key(publication_id, attempt_number)
 );
 
+-- Exact production function definition: empty search_path and schema-qualified objects.
 create or replace function public.aivanta_claim_marketing_publications(batch_size integer default 5)
 returns setof jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path to ''
 as $$
 declare
   item record;
@@ -82,7 +93,8 @@ begin
         finished_at = now()
     where a.outcome = 'started'
       and a.publication_id in (
-        select p.id from public.marketing_publications p
+        select p.id
+        from public.marketing_publications p
         where p.status = 'review_required'
           and p.last_error_code = 'WORKER_LEASE_EXPIRED'
       );
@@ -90,8 +102,10 @@ begin
   for item in
     select p.id
     from public.marketing_publications p
-    join public.marketing_posts mp on mp.id = p.post_id and mp.client_id = p.client_id
-    join public.workspace_clients wc on wc.id = p.client_id
+    join public.marketing_posts mp
+      on mp.id = p.post_id and mp.client_id = p.client_id
+    join public.workspace_clients wc
+      on wc.id = p.client_id
     where p.status = 'queued'
       and (p.scheduled_at is null or p.scheduled_at <= now())
       and (p.next_attempt_at is null or p.next_attempt_at <= now())
@@ -103,6 +117,7 @@ begin
     for update of p skip locked
   loop
     lease_id := gen_random_uuid();
+
     update public.marketing_publications
       set status = 'publishing',
           lease_token = lease_id,
@@ -137,15 +152,19 @@ begin
         'credentials_ciphertext', sa.access_token_ciphertext
       )
       from public.marketing_publications p
-      join public.marketing_posts mp on mp.id = p.post_id and mp.client_id = p.client_id
-      join public.social_accounts sa on sa.id = p.social_account_id and sa.client_id = p.client_id
+      join public.marketing_posts mp
+        on mp.id = p.post_id and mp.client_id = p.client_id
+      join public.social_accounts sa
+        on sa.id = p.social_account_id and sa.client_id = p.client_id
       where p.id = item.id;
   end loop;
 end;
 $$;
 
--- Artificially hold the first claimant's row lock so the second session
--- overlaps the transaction and must use SKIP LOCKED rather than duplicate it.
+revoke all on function public.aivanta_claim_marketing_publications(integer) from public, anon, authenticated;
+grant execute on function public.aivanta_claim_marketing_publications(integer) to service_role;
+
+-- Hold the first claimant's row lock so the second session overlaps the transaction.
 create or replace function public.test_slow_claim_update()
 returns trigger language plpgsql as $$
 begin

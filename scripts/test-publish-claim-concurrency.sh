@@ -36,6 +36,11 @@ test "$claim_count" -eq 2
 test "$id_count" -eq 2
 test "$token_count" -eq 2
 
+publishing_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from public.marketing_publications where status='publishing' and lease_token is not null and lease_expires_at > now()")"
+started_attempt_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from public.marketing_publication_attempts where outcome='started'")"
+test "$publishing_count" -eq 2
+test "$started_attempt_count" -eq 2
+
 # Repeat with only one eligible row: exactly one concurrent worker may claim it.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 truncate public.marketing_publication_attempts, public.marketing_publications, public.marketing_posts;
@@ -53,4 +58,9 @@ wait "$pid_d"
 single_count="$(cat "$tmp/c" "$tmp/d" | sed '/^$/d' | wc -l | tr -d ' ')"
 test "$single_count" -eq 1
 
-echo "Isolated Postgres publishing claim concurrency tests passed (two distinct claims; one-row race claimed exactly once)."
+single_publishing_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from public.marketing_publications where status='publishing' and lease_token is not null")"
+single_started_attempt_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from public.marketing_publication_attempts where outcome='started'")"
+test "$single_publishing_count" -eq 1
+test "$single_started_attempt_count" -eq 1
+
+echo "Production RPC snapshot concurrency tests passed (two distinct leases; one-row race claimed exactly once; persisted state and attempts verified)."
