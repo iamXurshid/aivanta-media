@@ -22,6 +22,7 @@ assert.match(releaseMigration, /grant execute on function public\.aivanta_releas
 const freeMigration = fs.readFileSync("supabase/migrations/20261225110000_free_plan_brand_onboarding.sql", "utf8");
 const strategy = fs.readFileSync("netlify/functions/brand-strategy.js", "utf8");
 const lifecycleMigration = fs.readFileSync("supabase/migrations/20261225120000_free_plan_lifecycle_guard.sql", "utf8");
+const freeLogoMigration = fs.readFileSync("supabase/migrations/20261225130000_free_brand_logo_asset.sql", "utf8");
 const summary = fs.readFileSync("netlify/functions/plan-usage-summary.js", "utf8");
 const subscriptionUi = fs.readFileSync("subscription.js", "utf8");
 const plans = fs.readFileSync("netlify/functions/_shared/billing-plans.js", "utf8");
@@ -36,6 +37,8 @@ assert.match(strategy, /body.action === "save_profile"/);
 assert.match(strategy, /reserveAiRequest\(client.workspace_id/);
 assert.match(lifecycleMigration, /plan_id not in \(\x27internal\x27,\x27free\x27\)/);
 assert.match(lifecycleMigration, /sub.plan_id<>\x27free\x27/);
+assert.match(freeLogoMigration, /values\(created.id,\x27logo\x27,\x27Free vector logo\x27/);
+assert.match(freeLogoMigration, /\x27local_svg\x27/);
 assert.match(summary, /subscription.plan_id === "free" \? "active"/);
 assert.match(subscriptionUi, /Free forever/);
 console.log("Plan usage enforcement static tests: 24/24 passed.");
