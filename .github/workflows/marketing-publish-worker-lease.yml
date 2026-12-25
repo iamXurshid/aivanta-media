@@ -22,3 +22,5 @@ jobs:
         run: node --check netlify/functions/marketing-publish-worker.js
       - name: Run lease ownership regression checks
         run: node scripts/test-marketing-publish-worker-lease.js
+      - name: Run mocked publishing approval and stale-lease scenarios
+        run: node scripts/test-multi-platform-publishing.js
