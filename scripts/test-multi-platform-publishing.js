@@ -72,8 +72,9 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [] }) {
+  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [], credentialsBundle = { bot_token: "bot-token-123", chat_id: "@aivanta_test" }, mediaFetchStatus = 200, mediaContentType = "image/jpeg", mediaBytes = Buffer.from("mock-media") }) {
     const calls = [];
+    const scenarioCiphertext = encrypt(credentialsBundle);
     global.fetch = async (url, options = {}) => {
       const target = String(url);
       const method = options.method || "GET";
@@ -81,7 +82,7 @@ async function runWorkerApprovalBehaviorTests() {
       calls.push({ url: target, method, body });
 
       if (target.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) {
-        return makeResponse([{ ...baseJob, platform, media }]);
+        return makeResponse([{ ...baseJob, platform, media, credentials_ciphertext: scenarioCiphertext }]);
       }
       if (target.includes("/rest/v1/workspace_clients?")) {
         return makeResponse([client]);
@@ -95,7 +96,16 @@ async function runWorkerApprovalBehaviorTests() {
         return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
       if (target.includes("/rest/v1/social_accounts?")) {
-        return makeResponse([{ id: "acct-1", client_id: "client-1", platform, status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
+        return makeResponse([{ id: "acct-1", client_id: "client-1", platform, status: "connected", auth_method: "manual_token", access_token_ciphertext: scenarioCiphertext, token_expires_at: null }]);
+      }
+      if (target.startsWith("https://avzwtwbwzbzsbaknpoxm.supabase.co/storage/")) {
+        return {
+          ok: mediaFetchStatus >= 200 && mediaFetchStatus < 300,
+          status: mediaFetchStatus,
+          headers: { get: (name) => name.toLowerCase() === "content-type" ? mediaContentType : null },
+          text: async () => "mock media response",
+          arrayBuffer: async () => mediaBytes.buffer.slice(mediaBytes.byteOffset, mediaBytes.byteOffset + mediaBytes.byteLength)
+        };
       }
       if (target.startsWith("https://api.telegram.org/bot")) {
         return providerStatus === 200
@@ -233,6 +243,43 @@ async function runWorkerApprovalBehaviorTests() {
       assert.equal(blockedRun.body.results[0].status, "failed", platform + " must fail closed for an unapproved media host");
       assert.ok(!blockedRun.calls.some(c => !c.url.includes("/rest/v1/")), platform + " must not call its provider for an unapproved media URL");
     }
+
+    // 11. Expired signed media URLs must fail before any provider request.
+    const mediaUrl = "https://avzwtwbwzbzsbaknpoxm.supabase.co/storage/v1/object/sign/aivanta-creative-assets/mock.jpg?token=expired";
+    const expiredMediaRun = await runScenario({
+      platform: "x",
+      credentialsBundle: { access_token: "x-test-token", scope: "media.write" },
+      media: [{ url: mediaUrl, type: "image" }],
+      mediaFetchStatus: 403,
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null }
+    });
+    assert.equal(expiredMediaRun.body.results[0].status, "failed", "expired signed media URL must fail closed");
+    assert.ok(!expiredMediaRun.calls.some(c => c.url.includes("api.x.com")), "expired signed URL must not reach X");
+
+    // 12. Unsupported image content types must fail before X media upload or post creation.
+    const invalidMimeRun = await runScenario({
+      platform: "x",
+      credentialsBundle: { access_token: "x-test-token", scope: "media.write" },
+      media: [{ url: mediaUrl, type: "image" }],
+      mediaContentType: "text/html",
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null }
+    });
+    assert.equal(invalidMimeRun.body.results[0].status, "failed", "unsupported image MIME must fail closed");
+    assert.ok(!invalidMimeRun.calls.some(c => c.url.includes("api.x.com")), "invalid MIME must not reach X");
+
+    // 13. Oversized image payloads must be rejected before provider upload.
+    const oversizedMediaRun = await runScenario({
+      platform: "x",
+      credentialsBundle: { access_token: "x-test-token", scope: "media.write" },
+      media: [{ url: mediaUrl, type: "image" }],
+      mediaBytes: Buffer.alloc(5 * 1024 * 1024 + 1),
+      client: { id: "client-1", status: "active", approval_required: false },
+      post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null }
+    });
+    assert.equal(oversizedMediaRun.body.results[0].status, "failed", "oversized image must fail closed");
+    assert.ok(!oversizedMediaRun.calls.some(c => c.url.includes("api.x.com")), "oversized image must not reach X");
   } finally {
     global.fetch = originalFetch;
   }
