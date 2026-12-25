@@ -262,6 +262,11 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     const refreshed = await refreshSocialAccountToken(account);
     return refreshed.credentials;
   } catch (error) {
+    if (["TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED", "TOKEN_ENCRYPTION_KEY_INVALID"].includes(error?.code)) {
+      throw Object.assign(new Error("Server credential encryption configuration is unavailable. Contact an administrator before retrying token refresh."), {
+        status: 503, code: "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
+      });
+    }
     if (Number(error?.status) === 409) throw error;
 
     const nowIso = new Date().toISOString();
