@@ -276,7 +276,9 @@ exports.handler = async (event) => {
       const rows = await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId) +
         "&select=id,post_id,client_id,social_account_id,status&limit=1");
       const publication = rows?.[0];
-      if (!publication || !(await membership(publication.client_id, user.id, true))) return json(404, { error: "Publication not found or access denied." });
+      const access = publication && await membership(publication.client_id, user.id, true);
+      if (!publication || !access) return json(404, { error: "Publication not found or access denied." });
+      await requireFeatureAccess(access.workspace_id, "social_publishing");
       if (publication.status !== "failed") return json(409, { error: "Only definite failures can be retried. Ambiguous outcomes require reconciliation." });
       const account = await rest("social_accounts?id=eq." + encodeURIComponent(publication.social_account_id) +
         "&client_id=eq." + encodeURIComponent(publication.client_id) + "&select=status&limit=1");
