@@ -65,7 +65,6 @@ begin
       select 1 from public.elevenlabs_video_cost_rates r
       where r.id=p_rate_version_id and r.enabled and r.effective_from<=now()
         and (r.effective_until is null or now()<r.effective_until)
-        and (p_estimated_usd > 0 or r.usd_per_runner_minute = 0)
     ) into rate_is_active;
   elsif p_rate_catalog = 'elevenlabs_tts_cost_rates' and p_provider='elevenlabs' then
     select exists(
@@ -78,6 +77,7 @@ begin
       select 1 from public.video_render_cost_rates r
       where r.id=p_rate_version_id and r.enabled and r.effective_from<=now()
         and (r.effective_until is null or now()<r.effective_until)
+        and (p_estimated_usd > 0 or r.usd_per_runner_minute = 0)
     ) into rate_is_active;
   end if;
 
