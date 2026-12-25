@@ -12,24 +12,19 @@ This migration intentionally inserts no default budgets or provider prices. Unti
 
 1. Confirm the official Gemini model input/output prices and unit (USD per 1,000,000 tokens) from the provider's current pricing page.
 2. Decide the workspace monthly AI-provider budget with the workspace owner. Do not infer it from the subscription price.
-3. Insert or update the model price in `public.ai_provider_model_rates` using the exact provider/model identifier used by the worker.
+3. Create a new model-price version in Admin → AI Cost Management using the exact provider/model identifier used by the worker. Never update an existing historical row.
 4. Insert or update the workspace budget in `public.workspace_ai_cost_budgets`.
 5. Verify the values using a read-only query before enabling agent runs.
 
-Example templates (replace every placeholder; never execute them unchanged):
+The Admin API writes rate versions through transaction-scoped RPCs. It closes the prior open-ended version at the new `effective_from` and inserts a new immutable row. The Admin form accepts a local date/time and converts it to an explicit UTC timestamp. Budget rows remain upserted separately.
+
+Rate windows use `[effective_from, effective_until)`: the start is inclusive and the end is exclusive. A missing end means the version remains open until a later version is created. Database exclusion constraints reject overlapping windows, including concurrent inserts. Runtime lookup returns a rate only when exactly one enabled version is active; missing, disabled, future, expired or ambiguous prices return `NULL` and block provider dispatch.
+
+Do not use old rate-table `ON CONFLICT ... DO UPDATE` examples; historical rate rows must never be overwritten. Example templates (replace every placeholder; never execute them unchanged):
 
 ```sql
-insert into public.ai_provider_model_rates
-  (provider, model, input_cost_per_1m_usd, output_cost_per_1m_usd, max_output_tokens, enabled)
-values
-  ('gemini', '<EXACT_MODEL_ID>', <INPUT_USD_PER_1M>, <OUTPUT_USD_PER_1M>, 2048, true)
-on conflict (provider, model) do update set
-  input_cost_per_1m_usd = excluded.input_cost_per_1m_usd,
-  output_cost_per_1m_usd = excluded.output_cost_per_1m_usd,
-  max_output_tokens = excluded.max_output_tokens,
-  enabled = excluded.enabled,
-  updated_at = now();
-
+-- Rate versions are created through the audited Admin API/RPCs.
+-- Do not upsert or update an existing historical rate row.
 insert into public.workspace_ai_cost_budgets (workspace_id, monthly_budget_usd, enabled)
 values ('<WORKSPACE_UUID>', <APPROVED_MONTHLY_BUDGET_USD>, true)
 on conflict (workspace_id) do update set
@@ -168,6 +163,7 @@ Apply these migrations in timestamp order in an approved isolated staging enviro
 2. `20261224150101_ai_cost_settlement_serialization.sql` — serializes reservations and settlements on the workspace budget row.
 3. `20261224150102_elevenlabs_video_cost_rates.sql` — exact ElevenLabs Image & Video rate tuples and verified-failure release RPC.
 4. `20261224150103_video_render_cost_rates.sql` — ElevenLabs TTS and GitHub Actions render rate catalogs and lookup RPCs.
+5. `20261225140000_effective_dated_ai_cost_rates.sql` — immutable effective-dated versions, non-overlap constraints, atomic version-save RPCs and fail-closed time-aware lookups.
 
 Do not apply only migration `20261224150103`. Review and apply the complete dependency chain on the selected branch, together with any earlier unapplied migrations in timestamp order.
 
@@ -178,6 +174,8 @@ Do not apply only migration `20261224150103`. Review and apply the complete depe
 - [ ] Configure every enabled ElevenLabs video tuple (model, resolution, duration, audio flag) from the workspace's displayed credit charge and effective credit-to-USD conversion.
 - [ ] Configure TTS (model, output format) USD/1,000 characters from the actual account billing basis.
 - [ ] Configure the exact GitHub Actions runner label and render mode; enter measured runner minutes per output minute. Use zero only after confirming included minutes.
+- [ ] Test effective-window boundaries: exact start is active; exact end is expired; future and expired rates are blocked; UTC midnight transitions work.
+- [ ] Test overlapping rate versions are rejected under concurrent transactions; gaps, disabled rows and ambiguous lookup results fail closed.
 - [ ] Test a successful Gemini request and verify settlement against provider-reported usage.
 - [ ] Test duplicate idempotency keys, concurrent reservations at the workspace budget boundary, exhausted budget, and missing/disabled rates.
 - [ ] Test provider 4xx rejection releases only the pre-dispatch reservation; timeout, network failure, 5xx and missing usage metadata remain uncertain.
