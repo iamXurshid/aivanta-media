@@ -31,12 +31,12 @@
     $("subscription-details").hidden = false;
     $("subscription-plan").textContent = String(sub.plan_id || "—").toUpperCase();
     $("subscription-status").textContent = String(sub.status || "unknown").replaceAll("_", " ");
-    $("subscription-period").textContent = date(sub.current_period_start) + " — " + date(sub.current_period_end);
+    $("subscription-period").textContent = sub.plan_id === "free" ? "No billing period · Free forever" : date(sub.current_period_start) + " — " + date(sub.current_period_end);
     $("subscription-grace").textContent = sub.status === "past_due" ? date(sub.grace_period_end) : "Not applicable";
-    $("subscription-cancel-state").textContent = sub.cancel_at_period_end
+    $("subscription-cancel-state").textContent = sub.plan_id === "free" ? "Free plan · no cancellation or renewal required." : sub.cancel_at_period_end
       ? "Cancellation scheduled. Access remains available until " + date(sub.current_period_end) + "."
       : "No cancellation is scheduled.";
-    $("cancel-subscription").hidden = !(!sub.cancel_at_period_end && sub.status === "active" && new Date(sub.current_period_end) > new Date() && sub.plan_id !== "internal");
+    $("cancel-subscription").hidden = !(!sub.cancel_at_period_end && sub.status === "active" && new Date(sub.current_period_end) > new Date() && sub.plan_id !== "free" && !["internal", "free"].includes(sub.plan_id));
     $("reinstate-subscription").hidden = !(sub.cancel_at_period_end && sub.status === "active" && new Date(sub.current_period_end) > new Date());
     $("subscription-history").replaceChildren();
     if (!notifications.length) {
