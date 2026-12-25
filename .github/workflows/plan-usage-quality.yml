@@ -12,6 +12,7 @@ on:
       - "netlify/functions/marketing-publish-worker.js"
       - "netlify/functions/marketing-analytics.js"
       - "netlify/functions/agent-manager.js"
+      - "netlify/functions/social-ai-crud.js"
       - "i18n.js"
       - "scripts/test-plan-upgrade-experience.js"
       - "scripts/test-ai-request-quota.js"
@@ -60,6 +61,7 @@ jobs:
           node --check netlify/functions/marketing-publish-worker.js
           node --check netlify/functions/marketing-analytics.js
           node --check netlify/functions/agent-manager.js
+          node --check netlify/functions/social-ai-crud.js
           node --check i18n.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/_shared/usage-limits.js
