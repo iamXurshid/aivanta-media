@@ -113,7 +113,7 @@ async function runWorkerApprovalBehaviorTests() {
       if (target.includes("/storage/v1/object/sign/aivanta-creative-assets/") && method === "POST") {
         return makeResponse({ signedURL: "https://avzwtwbwzbzsbaknpoxm.supabase.co/storage/v1/object/sign/aivanta-creative-assets/client-1/assets/approved.png?token=fresh-test-token" });
       }
-      if (target.includes("/rest/v1/social_accounts?"))
+      if (target.includes("/rest/v1/social_accounts?")) {
         return makeResponse(Array.from({ length: connectedAccounts }, (_, index) => ({
           id: "acct-" + (index + 1), client_id: "client-1", platform, status: "connected",
           auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null
