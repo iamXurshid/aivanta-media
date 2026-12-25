@@ -62,10 +62,59 @@ async function downloadPublishMedia(item, maxBytes, label) {
     if (temporary) error.retryable = true;
     throw error;
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > maxBytes) throw Object.assign(new Error(label + " media must be between 1 byte and " + Math.round(maxBytes / 1024 / 1024) + " MB."), { status: 422 });
-  const mime = String(item.mime_type || response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  return { bytes, mime };
+
+  // Reject oversized objects from their headers before reading the body, then
+  // enforce the same cap while streaming so a missing/false Content-Length
+  // cannot cause an unbounded Buffer allocation.
+  const contentLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw Object.assign(new Error(label + " media exceeds the " + Math.round(maxBytes / 1024 / 1024) + " MB size limit."), { status: 422 });
+  }
+
+  const responseMime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const declaredMime = String(item.mime_type || "").split(";")[0].trim().toLowerCase();
+  const mime = declaredMime || responseMime;
+  const allowedImageMime = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+  const allowedVideoMime = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+  const video = isVideoMedia(item);
+  const allowed = video ? allowedVideoMime : allowedImageMime;
+  if (!allowed.has(mime)) {
+    throw Object.assign(new Error(label + " media has an unsupported or missing Content-Type."), { status: 422 });
+  }
+  if (responseMime && responseMime !== "application/octet-stream" && responseMime !== mime) {
+    throw Object.assign(new Error(label + " media Content-Type does not match its declared media type."), { status: 422 });
+  }
+  if (!video && /^video\\//i.test(mime) || video && /^image\\//i.test(mime)) {
+    throw Object.assign(new Error(label + " media type does not match the selected image/video format."), { status: 422 });
+  }
+
+  const chunks = [];
+  let total = 0;
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        const chunk = Buffer.from(part.value);
+        total += chunk.length;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw Object.assign(new Error(label + " media exceeds the " + Math.round(maxBytes / 1024 / 1024) + " MB size limit."), { status: 422 });
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      try { reader.releaseLock(); } catch {}
+    }
+  } else {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    total = bytes.length;
+    if (total > maxBytes) throw Object.assign(new Error(label + " media exceeds the " + Math.round(maxBytes / 1024 / 1024) + " MB size limit."), { status: 422 });
+    chunks.push(bytes);
+  }
+  if (!total) throw Object.assign(new Error(label + " media must not be empty."), { status: 422 });
+  return { bytes: Buffer.concat(chunks, total), mime };
 }
 
 async function telegramPublish(job, credentials) {
