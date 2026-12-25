@@ -50,7 +50,7 @@ async function getAiProviderRate(provider, model) {
   });
   if (!result || !Number.isFinite(Number(result.input_cost_per_1m_usd)) ||
       !Number.isFinite(Number(result.output_cost_per_1m_usd)) ||
-      Number(result.input_cost_per_1m_usd) <= 0 || Number(result.output_cost_per_1m_usd) <= 0) {
+      Number(result.input_cost_per_1m_usd) <= 0 || Number(result.output_cost_per_1m_usd) <= 0 || !result.rate_id) {
     const error = new Error("This AI model has no active server-managed provider price. Generation was blocked for safety.");
     error.status = 503;
     error.code = "AI_MODEL_RATE_NOT_CONFIGURED";
@@ -65,7 +65,7 @@ async function getElevenLabsVideoRate(model, resolution, durationSecs, generateA
     p_generate_audio: Boolean(generateAudio)
   });
   const estimate = Number(result?.estimated_usd);
-  if (!result || !Number.isFinite(estimate) || estimate <= 0 || estimate > 100) {
+  if (!result || !result.rate_id || !Number.isFinite(estimate) || estimate <= 0 || estimate > 100) {
     const error = new Error("This ElevenLabs video configuration has no active administrator-verified USD estimate. Generation was blocked.");
     error.status = 503;
     error.code = "ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED";
@@ -77,7 +77,7 @@ async function getElevenLabsVideoRate(model, resolution, durationSecs, generateA
 async function getElevenLabsTtsRate(model, outputFormat) {
   const result = await rpc("aivanta_get_elevenlabs_tts_rate", { p_model: model, p_output_format: outputFormat });
   const rate = Number(result?.usd_per_1000_characters);
-  if (!result || !Number.isFinite(rate) || rate <= 0 || rate > 1000) {
+  if (!result || !result.rate_id || !Number.isFinite(rate) || rate <= 0 || rate > 1000) {
     const error = new Error("This ElevenLabs TTS model/output format has no active administrator-verified USD rate. Voiceover generation was blocked.");
     error.status = 503; error.code = "ELEVENLABS_TTS_RATE_NOT_CONFIGURED"; throw error;
   }
@@ -94,7 +94,7 @@ function estimateElevenLabsTtsCostUsd(characters, rate) {
 async function getVideoRenderRate(runnerLabel, renderMode) {
   const result = await rpc("aivanta_get_video_render_rate", { p_runner_label: runnerLabel, p_render_mode: renderMode });
   const rate = Number(result?.usd_per_runner_minute), multiplier = Number(result?.estimated_runner_minutes_per_output_minute);
-  if (!result || !Number.isFinite(rate) || rate < 0 || rate > 100 || !Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 120) {
+  if (!result || !result.rate_id || !Number.isFinite(rate) || rate < 0 || rate > 100 || !Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 120) {
     const error = new Error("This video render runner/mode has no active administrator-verified infrastructure rate. Final rendering was blocked.");
     error.status = 503; error.code = "VIDEO_RENDER_RATE_NOT_CONFIGURED"; throw error;
   }
@@ -111,12 +111,12 @@ function estimateVideoRenderCostUsd(outputSeconds, rate) {
   return Math.max(0.000001, Math.ceil((duration / 60 * factor * usdPerMinute * 1.25) * 100000000) / 100000000);
 }
 
-async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model) {
+async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model, rateCatalog, rateVersionId) {
   const result = await rpc("aivanta_reserve_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey,
     p_provider: provider, p_model: model, p_estimated_usd: estimatedUsd
   });
-  if (result?.ok === true && result.duplicate === true) {
+  if (!rateCatalog || !rateVersionId) {\n    const error = new Error("An immutable provider rate version is required before reserving AI cost.");\n    error.status = 503; error.code = "AI_COST_RATE_VERSION_REQUIRED"; throw error;\n  }\n  if (result?.ok === true && result.duplicate === true) {
     const error = new Error("This agent attempt already has a cost reservation and will not be sent to the provider again.");
     error.status = 409;
     error.code = "COST_RESERVATION_DUPLICATE";
@@ -205,7 +205,7 @@ async function requestAiProviderWithCostGuard({ workspaceId, provider = "gemini"
   };
   const estimatedUsd = estimateAiCostUsd(estimatedInputTokens, outputLimit, rates);
   const referenceKey = "provider-request:" + require("node:crypto").randomUUID();
-  await reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model);
+  await reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model, "ai_provider_model_rates", rate.rate_id);
   let response, payload;
   try {
     response = await request(outputLimit);
