@@ -4,6 +4,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
+const { assertAllowedPublishMediaUrl } = require("./_shared/publish-media-url");
 
 // Bounded automatic retry: at most MAX_PUBLISH_ATTEMPTS deliveries per publication
 // (the claim function increments attempt_count on every claim).
@@ -89,22 +90,14 @@ async function telegramPublish(job, credentials) {
   return { external_post_id: String(message.message_id || ""), permalink: chatId.startsWith("@") ? "https://t.me/" + chatId.slice(1) + "/" + message.message_id : null };
 }
 
-function mediaHostAllowed(url) {
-  const allowed = (process.env.AIVANTA_MEDIA_HOSTS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  try { if (process.env.SUPABASE_URL) allowed.push(new URL(process.env.SUPABASE_URL).hostname.toLowerCase()); } catch {}
-  return url.protocol === "https:" && allowed.includes(url.hostname.toLowerCase());
-}
-
 async function fetchApprovedMedia(source) {
-  let current;
-  try { current = new URL(source); } catch { throw Object.assign(new Error("Invalid media URL."), { status: 422 }); }
+  let current = assertAllowedPublishMediaUrl(source, "media");
   for (let hop = 0; hop < 4; hop++) {
-    if (!mediaHostAllowed(current)) throw Object.assign(new Error("Video source host is not allowlisted. Configure AIVANTA_MEDIA_HOSTS for your public media CDN."), { status: 422 });
     const response = await fetch(current, { redirect: "manual" });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
       if (!location || hop === 3) throw Object.assign(new Error("Video source redirect could not be safely followed."), { status: 422 });
-      current = new URL(location, current);
+      current = assertAllowedPublishMediaUrl(new URL(location, current).toString(), "redirected media");
       continue;
     }
     return response;
@@ -471,7 +464,7 @@ async function tiktokPublish(job, credentials) {
   if (!token) throw Object.assign(new Error("TikTok OAuth access token is missing."), { status: 422 });
   const media = Array.isArray(job.media) ? job.media.find(item => item?.url && item.type === "video") : null;
   if (!media) throw Object.assign(new Error("TikTok Direct Post currently requires a video media item."), { status: 422 });
-  if (!mediaHostAllowed(new URL(media.url))) throw Object.assign(new Error("TikTok media URL host must be verified and allowlisted in AIVANTA_MEDIA_HOSTS."), { status: 422 });
+  assertAllowedPublishMediaUrl(media.url, "TikTok");
   const variant = job.platform_variant || {};
   const privacy = String(variant.tiktok_privacy_level || "");
   if (!privacy) throw Object.assign(new Error("TikTok requires the user to select a privacy level before publishing. Set platform_variants.tiktok.tiktok_privacy_level from the creator's available privacy options."), { status: 422 });
@@ -513,6 +506,9 @@ async function tiktokPublish(job, credentials) {
 }
 
 async function deliver(job) {
+  // All providers that fetch media by URL (including Telegram, Meta and Threads)
+  // must receive an HTTPS URL on an explicitly approved media host.
+  for (const item of mediaItems(job)) assertAllowedPublishMediaUrl(item.url, job.platform);
   const credentials = await ensureFreshAccountCredentials(job);
   if (job.platform === "telegram") return telegramPublish(job, credentials);
   if (job.platform === "youtube") return youtubePublish(job, credentials);
