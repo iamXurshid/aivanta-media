@@ -8,7 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Install the exact function definition from the production migration rather than
 # maintaining a hand-copied test double that could drift from production.
-sed -n '/^create or replace function public.aivanta_claim_marketing_publications(/,/^\\$\\$;/p' "$MIGRATION_FILE" >"$tmp/claim-function.sql"
+sed -n '/^create or replace function public.aivanta_claim_marketing_publications(/,/^end;$/p' "$MIGRATION_FILE" >"$tmp/claim-function.sql"
+printf '$$;\n' >>"$tmp/claim-function.sql"
 if ! grep -q '^create or replace function public.aivanta_claim_marketing_publications(' "$tmp/claim-function.sql"; then
   echo "Could not extract aivanta_claim_marketing_publications from $MIGRATION_FILE" >&2
   exit 1
