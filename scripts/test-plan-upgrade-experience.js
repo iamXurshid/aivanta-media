@@ -57,6 +57,7 @@ assert.match(read("i18n.js"), /AI rasm yaratish/);
 assert.match(read("i18n.js"), /Генерация изображений ИИ/);
 assert.match(read("i18n.js"), /Oyiga \{price\}/);
 assert.match(read("i18n.js"), /\{price\} \/ мес\./);
+assert.doesNotMatch(read("i18n.js"), /\\]\\s*\\n\\s*\\n\\s*\\[/, "translation rows must be comma-separated; adjacent arrays can silently become property lookups");
 assert.match(read("i18n.js"), /installPlanUpgradeInterceptor/);
 assert.match(read("i18n.js"), /aivanta-plan-upgrade/);
 assert.match(read("i18n.js"), /return new Response\(JSON\.stringify\(payload\)/);
