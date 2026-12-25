@@ -289,54 +289,20 @@ async function xMediaTests() {
 }
 
 async function linkedinTests() {
+  // LinkedIn is outside the current AIVANTA product scope. Legacy queued work
+  // must fail closed and must never reach LinkedIn's API.
   const li = { access_token_ciphertext: encrypt({ access_token: "li", user_id: "member-1" }) };
-  const image = [{ url: "https://cdn.aivanta.test/a.jpg", type: "image", mime_type: "image/jpeg", title: "Alt" }];
-  let r = await runWorker({
-    job: { platform: "linkedin", media: image }, account: li,
-    provider: async (url, method, options) => {
-      if (url === "https://cdn.aivanta.test/a.jpg") return reply(Buffer.from("jpg"), 200, { "content-type": "image/jpeg" });
-      if (url === "https://api.linkedin.com/rest/images?action=initializeUpload") {
-        assert.equal(JSON.parse(options.body).initializeUploadRequest.owner, "urn:li:person:member-1");
-        return reply({ value: { uploadUrl: "https://www.linkedin.com/dms-uploads/abc", image: "urn:li:image:abc" } });
-      }
-      if (url === "https://www.linkedin.com/dms-uploads/abc") { assert.equal(method, "PUT"); return reply(null, 201); }
-      if (url === "https://api.linkedin.com/rest/posts") {
-        assert.deepEqual(JSON.parse(options.body).content, { media: { id: "urn:li:image:abc", altText: "Alt" } });
-        return reply(null, 201, { "x-restli-id": "urn:li:share:1" });
-      }
+  const r = await runWorker({
+    job: { platform: "linkedin" }, account: li,
+    provider: async (url) => {
+      if (url.startsWith("https://api.linkedin.com/")) throw new Error("LinkedIn provider must remain disabled: " + url);
       return null;
     }
   });
-  assert.equal(r.publicationPatch.body.status, "published", JSON.stringify(r.publicationPatch.body));
-  assert.equal(r.publicationPatch.body.external_post_id, "urn:li:share:1");
-  ok("LinkedIn uploads an image and creates a post with the image URN");
-
-  r = await runWorker({
-    job: { platform: "linkedin", media: image }, account: li,
-    provider: async (url) => {
-      if (url === "https://cdn.aivanta.test/a.jpg") return reply(Buffer.from("jpg"), 200, { "content-type": "image/jpeg" });
-      if (url.includes("initializeUpload")) return reply({ value: { uploadUrl: "https://attacker.test/upload", image: "urn:li:image:abc" } });
-      throw new Error("must not upload to " + url);
-    }
-  });
   assert.equal(r.publicationPatch.body.status, "failed");
-  assert.match(r.publicationPatch.body.last_error_message, /unexpected upload host/);
-  ok("LinkedIn refuses an upload URL outside linkedin.com");
-
-  r = await runWorker({
-    job: { platform: "linkedin", media: [{ url: "https://cdn.aivanta.test/v.mp4", type: "video" }] }, account: li,
-    provider: async () => null
-  });
-  assert.equal(r.publicationPatch.body.status, "failed");
-  assert.match(r.publicationPatch.body.last_error_message, /video upload is not enabled/);
-  ok("LinkedIn video is still refused with a clear message");
-
-  r = await runWorker({ job: { platform: "linkedin" }, account: li, provider: async (url, method, options) => {
-    if (url === "https://api.linkedin.com/rest/posts") { assert.equal(JSON.parse(options.body).content, undefined); return reply(null, 201, { "x-restli-id": "urn:li:share:2" }); }
-    return null;
-  } });
-  assert.equal(r.publicationPatch.body.status, "published");
-  ok("LinkedIn text-only posts are unchanged");
+  assert.match(r.publicationPatch.body.last_error_message, /not yet enabled for linkedin/i);
+  assert.ok(!r.calls.some(c => c.url.startsWith("https://api.linkedin.com/")), "legacy LinkedIn publication must not call provider");
+  ok("LinkedIn is disabled for legacy queued work and no provider request is sent");
 }
 
 async function metaRefreshTests() {

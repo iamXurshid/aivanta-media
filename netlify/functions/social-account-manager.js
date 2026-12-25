@@ -10,7 +10,7 @@ const {
   refreshSocialAccountToken
 } = require("./_shared/oauth-token-refresh");
 
-const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
+const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "x"]);
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const SAFE_ACCOUNT_FIELDS = ["account_name", "account_handle", "account_url", "credential_label"];
 

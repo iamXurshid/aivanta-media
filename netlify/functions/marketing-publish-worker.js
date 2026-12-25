@@ -514,7 +514,6 @@ async function deliver(job) {
   if (job.platform === "youtube") return youtubePublish(job, credentials);
   if (job.platform === "x") return xPublish(job, credentials);
   if (job.platform === "threads") return threadsPublish(job, credentials);
-  if (job.platform === "linkedin") return linkedinPublish(job, credentials);
   if (job.platform === "facebook") return facebookPublish(job, credentials);
   if (job.platform === "instagram") return instagramPublish(job, credentials);
   if (job.platform === "tiktok") return tiktokPublish(job, credentials);

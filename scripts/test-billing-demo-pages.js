@@ -39,7 +39,7 @@ ok("billing admin page and script are published", () => {
   assert.ok(PUBLIC_FILES.includes("billing-admin.html"));
   assert.ok(PUBLIC_FILES.includes("billing-admin.js"));
 });
-ok("pricing and plans expose the Free Brand Profile tier", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["Free", "$0", "1 Brand Profile", "Create free brand", "AI generation and publishing not included"]) assert.ok(html.includes(token), token); } });
+ok("pricing and plans expose the Free Brand Profile tier", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["Free", "$0"]) assert.ok(html.includes(token), token); assert.match(html, /AI (?:strategy )?generation and publishing (?:not included|require a paid plan)/i); assert.match(html, /(?:Create free brand|Open free Brand Profile)/i); assert.match(html, /1(?: editable)? Brand Profile/); } });
 ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$99", "$49", "$199", "$99", "$399", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
 ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
 
