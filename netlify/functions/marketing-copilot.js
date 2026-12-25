@@ -2,7 +2,8 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
-const { reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
+const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
 
 function clean(value, max = 500) {
@@ -96,38 +97,56 @@ exports.handler = async event => {
       "CLIENT SNAPSHOT:", JSON.stringify(snapshot)
     ].join("\n\n");
 
-    await reserveAiRequest(client.workspace_id, "marketing-copilot:" + require("node:crypto").randomUUID());
+    const aiRequestKey = "marketing-copilot:" + require("node:crypto").randomUUID();
+    await reserveAiRequest(client.workspace_id, aiRequestKey);
+    let providerDispatched = false;
     let result = null, model = null, lastError = "Provider temporarily unavailable."
     for (const candidate of MODELS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 18000);
-      let response;
+      let guarded;
       try {
-        response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidate) +
-          ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
-          method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.25, maxOutputTokens: 1400, responseMimeType: "application/json",
-              responseSchema: { type: "OBJECT", properties: {
-                executive_summary: { type: "STRING" }, health: { type: "STRING", enum: ["healthy", "attention", "blocked"] },
-                priorities: { type: "ARRAY", items: { type: "OBJECT", properties: {
-                  title: { type: "STRING" }, reason: { type: "STRING" }, action: { type: "STRING" },
-                  effort: { type: "STRING" }, impact: { type: "STRING" }, composer_brief: { type: "STRING" }
-                }, required: ["title", "reason", "action", "effort", "impact", "composer_brief"] } },
-                missing_information: { type: "ARRAY", items: { type: "STRING" } },
-                next_7_days: { type: "ARRAY", items: { type: "STRING" } }
-              }, required: ["executive_summary", "health", "priorities", "missing_information", "next_7_days"] }
-            }
-          })
+        guarded = await requestAiProviderWithCostGuard({
+          workspaceId: client.workspace_id, model: candidate, prompt, maxOutputTokens: 1400,
+          request: outputLimit => {
+            providerDispatched = true;
+            return fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(candidate) +
+              ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
+              method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.25, maxOutputTokens: outputLimit, responseMimeType: "application/json",
+                  responseSchema: { type: "OBJECT", properties: {
+                    executive_summary: { type: "STRING" }, health: { type: "STRING", enum: ["healthy", "attention", "blocked"] },
+                    priorities: { type: "ARRAY", items: { type: "OBJECT", properties: {
+                      title: { type: "STRING" }, reason: { type: "STRING" }, action: { type: "STRING" },
+                      effort: { type: "STRING" }, impact: { type: "STRING" }, composer_brief: { type: "STRING" }
+                    }, required: ["title", "reason", "action", "effort", "impact", "composer_brief"] } },
+                    missing_information: { type: "ARRAY", items: { type: "STRING" } },
+                    next_7_days: { type: "ARRAY", items: { type: "STRING" } }
+                  }, required: ["executive_summary", "health", "priorities", "missing_information", "next_7_days"] }
+                }
+              })
+            });
+          }
         });
       } catch (error) {
-        lastError = controller.signal.aborted ? "AI request timed out." : clean(error.message, 180);
         clearTimeout(timer);
-        continue;
+        if (error.code === "AI_MODEL_RATE_NOT_CONFIGURED") { lastError = clean(error.message, 180); continue; }
+        if (["AI_COST_OUTCOME_UNCERTAIN", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_SETTLEMENT_FAILED"].includes(error.code)) throw error;
+        if (["COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED"].includes(error.code)) {
+          if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
+          throw error;
+        }
+        if (["COST_RESERVATION_FAILED", "COST_RESERVATION_DUPLICATE", "AI_COST_ALREADY_SETTLED", "AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)) {
+          if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
+          throw error;
+        }
+        throw error;
       }
       clearTimeout(timer);
-      const payload = await response.json().catch(() => ({}));
+      const response = guarded.response;
+      const payload = guarded.payload;
       if (!response.ok) {
         lastError = payload.error?.message || ("HTTP " + response.status);
         if (response.status === 404 || (response.status === 400 && /model|not found|not available/i.test(lastError))) continue;
@@ -154,6 +173,7 @@ exports.handler = async event => {
     }
     let fallbackUsed = false;
     if (!result) {
+      if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
       fallbackUsed = true;
       const priorities = [];
       if (!strategy) priorities.push({
@@ -207,7 +227,8 @@ exports.handler = async event => {
         : "This analysis does not include audience reach, impressions, views, engagement or conversions unless provider analytics are connected." });
   } catch (error) {
     console.error("Marketing Copilot failed:", error.message);
-    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? clean(error.message, 200) : "Marketing Copilot analysis failed." });
+    const status = error.status && error.status < 600 ? error.status : 500;
+    return json(status, { error: status < 500 || status === 503 ? clean(error.message, 200) : "Marketing Copilot analysis failed." });
   }
 };
 
