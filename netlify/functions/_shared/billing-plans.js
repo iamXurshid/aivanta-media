@@ -27,6 +27,24 @@ const PLANS = Object.freeze({
   })
 });
 
+
+const PLAN_ORDER = Object.freeze(["free", "starter", "growth", "business"]);
+const METRIC_FEATURES = Object.freeze({
+  monthly_ai_requests: "AI generation",
+  monthly_images: "AI image generation",
+  monthly_videos: "AI video generation",
+  monthly_stories: "AI story generation",
+  brands: "Additional Brand Profiles"
+});
+function recommendedPlanFor(planId, metric) {
+  const current = PLAN_ORDER.indexOf(String(planId || "").toLowerCase());
+  if (current < 0) return null;
+  // A second brand is only available from Growth; Starter also includes one.
+  const minimum = metric === "brands" && current === 0 ? 2 : current + 1;
+  const next = Math.max(minimum, 1);
+  return PLAN_ORDER[next] ? PLANS[PLAN_ORDER[next]] : null;
+}
+
 function getPlan(planId) {
   const key = String(planId || "").toLowerCase().trim();
   return Object.prototype.hasOwnProperty.call(PLANS, key) ? PLANS[key] : null;
@@ -69,4 +87,4 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
 
 function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0 && plan.activation_usd > 0); }
 
-module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, isPaidPlan, checkUsageAllowance, previewPlanChange };
+module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, PLAN_ORDER, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };
