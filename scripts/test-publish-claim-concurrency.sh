@@ -2,8 +2,18 @@
 set -euo pipefail
 
 : "${DATABASE_URL:?DATABASE_URL is required}"
+: "${MIGRATION_FILE:?MIGRATION_FILE must point to the production claim migration}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+
+# Install the exact function definition from the production migration rather than
+# maintaining a hand-copied test double that could drift from production.
+sed -n '/^create or replace function public.aivanta_claim_marketing_publications(/,/^\\$\\$;/p' "$MIGRATION_FILE" >"$tmp/claim-function.sql"
+if ! grep -q '^create or replace function public.aivanta_claim_marketing_publications(' "$tmp/claim-function.sql"; then
+  echo "Could not extract aivanta_claim_marketing_publications from $MIGRATION_FILE" >&2
+  exit 1
+fi
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$tmp/claim-function.sql"
 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
 insert into public.workspace_clients(id,status)
