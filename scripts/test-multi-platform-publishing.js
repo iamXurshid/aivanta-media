@@ -68,7 +68,7 @@ async function runWorkerApprovalBehaviorTests() {
     credentials_ciphertext: encrypt({ bot_token: "bot-token-123", chat_id: "@aivanta_test" })
   };
 
-  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200 }) {
+  async function runScenario({ client, post, loseLease = false, expireLease = false, providerStatus = 200, platform = "telegram", media = [] }) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -77,7 +77,7 @@ async function runWorkerApprovalBehaviorTests() {
       calls.push({ url: target, method, body });
 
       if (target.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) {
-        return makeResponse([baseJob]);
+        return makeResponse([{ ...baseJob, platform, media }]);
       }
       if (target.includes("/rest/v1/workspace_clients?")) {
         return makeResponse([client]);
@@ -91,7 +91,7 @@ async function runWorkerApprovalBehaviorTests() {
         return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
       if (target.includes("/rest/v1/social_accounts?")) {
-        return makeResponse([{ id: "acct-1", client_id: "client-1", platform: "telegram", status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
+        return makeResponse([{ id: "acct-1", client_id: "client-1", platform, status: "connected", auth_method: "manual_token", access_token_ciphertext: baseJob.credentials_ciphertext, token_expires_at: null }]);
       }
       if (target.startsWith("https://api.telegram.org/bot")) {
         return providerStatus === 200
@@ -215,6 +215,20 @@ async function runWorkerApprovalBehaviorTests() {
     assert.equal(expiredLeaseRun.body.results[0].status, "review_required", "expired lease must require reconciliation");
     assert.ok(!expiredLeaseRun.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?id=eq.post-1&") && c.body?.status === "published"),
       "expired lease must never mark parent post published");
+
+    // 10. The shared URL guard must reject untrusted media before every in-scope provider adapter.
+    // These are mocked worker runs only; no provider request is allowed to escape.
+    for (const platform of ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"]) {
+      const blockedRun = await runScenario({
+        platform,
+        media: [{ url: "https://attacker.invalid/payload.mp4", type: platform === "youtube" || platform === "tiktok" ? "video" : "image", mime_type: platform === "youtube" || platform === "tiktok" ? "video/mp4" : "image/jpeg" }],
+        client: { id: "client-1", status: "active", approval_required: false },
+        post: { id: "post-1", status: "approved", approval_status: "not_required", approved_at: null }
+      });
+      assert.equal(blockedRun.response.statusCode, 200, platform + " blocked-media scenario should be handled by the worker");
+      assert.equal(blockedRun.body.results[0].status, "failed", platform + " must fail closed for an unapproved media host");
+      assert.ok(!blockedRun.calls.some(c => !c.url.includes("/rest/v1/")), platform + " must not call its provider for an unapproved media URL");
+    }
   } finally {
     global.fetch = originalFetch;
   }
