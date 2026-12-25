@@ -8,7 +8,7 @@ const PLANS = Object.freeze({
   free: Object.freeze({
     id: "free", name: "FREE", activation_usd: 0, monthly_usd: 0,
     limits: Object.freeze({ monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 0, brands: 1 }),
-    features: Object.freeze(["1 Brand Profile", "Logo upload", "Brand colors and typography", "Free local SVG logo editor"])
+    features: Object.freeze(["1 Brand Profile", "Free local SVG logo editor", "Custom logo colors and typography", "SVG and PNG downloads"])
   }),
   starter: Object.freeze({
     id: "starter", name: "STARTER", activation_usd: 99, monthly_usd: 49,
