@@ -693,6 +693,13 @@ exports.handler = async () => {
 
 exports.config = { schedule: "* * * * *" };
 
+// Private test seam: lets isolated Node tests exercise the real provider adapters
+// without invoking the scheduled handler or making live provider requests.
+exports.__test = Object.freeze({
+  telegramPublish, youtubePublish, xPublish, threadsPublish,
+  facebookPublish, instagramPublish, tiktokPublish, errorResult
+});
+
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
 exports.handler = withRuntimeGuard(exports.handler);
