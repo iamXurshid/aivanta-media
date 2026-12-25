@@ -123,6 +123,7 @@ exports.handler = async (event) => {
       if (!content || content.length > 10000) return json(400, { error: "Content is required and must be under 10,000 characters." });
       if (!["post", "story", "reel", "short", "video", "carousel", "article"].includes(contentType)) return json(400, { error: "Unsupported content type." });
       if (!accountIds.length) return json(400, { error: "Select at least one connected social account." });
+      if (accountIds.length > 1) await requireFeatureAccess(access.workspace_id, "multi_account_management");
       const accounts = await rest("social_accounts?id=in.(" + accountIds.map(encodeURIComponent).join(",") +
         ")&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.connected&select=id,platform,external_account_id");
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
@@ -208,6 +209,7 @@ exports.handler = async (event) => {
       }
       const accountIds = Array.isArray(body.account_ids) ? [...new Set(body.account_ids.map(String))].slice(0, 10) : [];
       if (!accountIds.length) return json(400, { error: "Select at least one connected account before submitting this draft." });
+      if (accountIds.length > 1) await requireFeatureAccess(access.workspace_id, "multi_account_management");
       const accounts = await rest("social_accounts?id=in.(" + accountIds.map(encodeURIComponent).join(",") + ")&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.connected&select=id,platform");
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
