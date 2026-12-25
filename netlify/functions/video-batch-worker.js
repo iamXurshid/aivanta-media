@@ -113,7 +113,7 @@ async function processBatch(batch){
   await reserveUsage(workspaceId,"monthly_videos",1,idempotency);
   const videoRate=await getElevenLabsVideoRate(VIDEO_MODEL,"720p",Number(scene.duration_seconds)||8,true);
   const videoCostReference="creative-video-scene:"+job.id;
-  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio");
+  await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio","elevenlabs_video_cost_rates",videoRate.rate_id);
   videoCostReserved=true;
   const result=await provider("",{method:"POST",body:{
    model_id:VIDEO_MODEL,prompt:prompt+" Cinematic, coherent motion, no captions, no logos, no watermarks.",
