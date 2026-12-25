@@ -5,6 +5,8 @@ on:
       - "netlify/functions/marketing-publish-worker.js"
       - "scripts/test-marketing-publish-worker-lease.js"
       - "scripts/test-multi-platform-publishing.js"
+      - "netlify/functions/_shared/publish-media-url.js"
+      - "scripts/test-publish-media-url-guard.js"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -21,6 +23,8 @@ jobs:
           node-version: "22"
       - name: Check worker syntax
         run: node --check netlify/functions/marketing-publish-worker.js
+      - name: Run publishing media URL allowlist tests
+        run: node scripts/test-publish-media-url-guard.js
       - name: Run lease ownership regression checks
         run: node scripts/test-marketing-publish-worker-lease.js
       - name: Run mocked publishing approval and stale-lease scenarios
