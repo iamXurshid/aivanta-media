@@ -47,7 +47,8 @@ begin
      or p_reference_key is null or length(trim(p_reference_key)) < 8
      or p_provider is null or length(trim(p_provider)) = 0
      or p_model is null or length(trim(p_model)) = 0
-     or p_estimated_usd is null or p_estimated_usd <= 0 or p_estimated_usd > 100
+     or p_estimated_usd is null or p_estimated_usd < 0 or p_estimated_usd > 100
+     or (p_estimated_usd = 0 and not (p_provider = 'github_actions' and p_rate_catalog = 'video_render_cost_rates'))
      or p_rate_catalog is null or p_rate_version_id is null then
     return jsonb_build_object('ok',false,'reason','invalid_request');
   end if;
@@ -64,6 +65,7 @@ begin
       select 1 from public.elevenlabs_video_cost_rates r
       where r.id=p_rate_version_id and r.enabled and r.effective_from<=now()
         and (r.effective_until is null or now()<r.effective_until)
+        and (p_estimated_usd > 0 or r.usd_per_runner_minute = 0)
     ) into rate_is_active;
   elsif p_rate_catalog = 'elevenlabs_tts_cost_rates' and p_provider='elevenlabs' then
     select exists(
