@@ -36,6 +36,7 @@ on:
       - "scripts/test-site-i18n-coverage.mjs"
       - "brand-strategy.html"
       - "brand-strategy.js"
+      - "scripts/test-free-brand-onboarding-ux.js"
       - "brand-os.html"
       - "brand-os.js"
       - "creative-studio.html"
@@ -94,6 +95,8 @@ on:
       - "*.html"
       - "scripts/test-site-i18n-coverage.mjs"
       - "brand-strategy.html"
+      - "brand-strategy.js"
+      - "scripts/test-free-brand-onboarding-ux.js"
       - "brand-os.html"
       - "brand-os.js"
       - "creative-studio.html"
@@ -129,6 +132,7 @@ jobs:
           node --check i18n.js
           node scripts/test-site-i18n-coverage.mjs
           node --check brand-strategy.js
+          node scripts/test-free-brand-onboarding-ux.js
           node --check brand-os.js
           node --check creative-studio.js
           node --check marketing-connections.js
