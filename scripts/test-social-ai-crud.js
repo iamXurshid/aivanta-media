@@ -35,6 +35,10 @@ let storageDeletes;
 let dbPatches;
 let dbDeletes;
 let ytRefreshMode = "success";
+let aiCostReservations = [];
+let aiCostSettlements = [];
+let aiUsageReservations = [];
+let aiUsageReleases = [];
 
 function resetState() {
   storageUploads = [];
@@ -42,6 +46,7 @@ function resetState() {
   dbPatches = [];
   dbDeletes = [];
   ytRefreshMode = "success";
+  aiCostReservations = []; aiCostSettlements = []; aiUsageReservations = []; aiUsageReleases = [];
   state = {
     members: [
       { workspace_id: WS_A, user_id: USER_A.id, role: "owner" },
@@ -144,6 +149,32 @@ global.fetch = async (input, options = {}) => {
     return new Response(JSON.stringify({ error: "Invalid JWT" }), { status: 401 });
   }
 
+  // AI usage and provider cost guard RPCs
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage")) {
+    aiUsageReservations.push(JSON.parse(options.body || "{}"));
+    return new Response(JSON.stringify({ ok: true, plan: "growth", used: 1, limit: 400 }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_release_usage")) {
+    aiUsageReleases.push(JSON.parse(options.body || "{}"));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_get_ai_provider_rate")) {
+    return new Response(JSON.stringify({ input_cost_per_1m_usd: 0.15, output_cost_per_1m_usd: 0.6, max_output_tokens: 2048, rate_id: "11111111-1111-4111-8111-111111111111" }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_ai_cost")) {
+    const reservation = JSON.parse(options.body || "{}");
+    if (reservation.p_rate_catalog !== "ai_provider_model_rates" || reservation.p_rate_version_id !== "11111111-1111-4111-8111-111111111111") throw new Error("Missing immutable rate version on Social AI reservation.");
+    aiCostReservations.push(reservation);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) {
+    aiCostSettlements.push(JSON.parse(options.body || "{}"));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_release_ai_cost") || url.includes("/rest/v1/rpc/aivanta_mark_ai_cost_uncertain")) {
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }
+
   // Google OAuth token refresh
   if (url === "https://oauth2.googleapis.com/token") {
     if (ytRefreshMode === "permanent_fail") {
@@ -174,7 +205,7 @@ global.fetch = async (input, options = {}) => {
     } else {
       payload = { title: "Niners Weekend Club", caption: "Practice speaking English with confidence.", cta: "DM us today!", hashtags: ["Niners", "Tashkent", "English"] };
     }
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50 }, candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }), { status: 200 });
   }
 
   // Supabase Storage
@@ -424,6 +455,9 @@ async function run() {
     assert.equal(data.published, false);
     assert.equal(data.post.status, "draft");
     assert.equal(data.post.approval_status, "pending");
+    assert.equal(aiCostReservations.length, 1);
+    assert.equal(aiCostSettlements.length, 1);
+    assert.equal(aiUsageReservations.length, 1);
   });
 
   await test("AI CRUD ai_update_draft updates pending draft and refuses published posts", async () => {
@@ -437,6 +471,8 @@ async function run() {
     }));
     assert.equal(ok.statusCode, 200);
     assert.equal(JSON.parse(ok.body).post.title, "Updated Edu Draft");
+    assert.equal(aiCostReservations.length, 1);
+    assert.equal(aiCostSettlements.length, 1);
   });
 
   await test("AI CRUD ai_manage_account is approval-gated (preview before confirm, safe apply on confirm)", async () => {
@@ -458,6 +494,8 @@ async function run() {
     const aData = JSON.parse(applied.body);
     assert.equal(aData.applied, true);
     assert.equal(aData.account.account_name, "Niners Edu YouTube");
+    assert.equal(aiCostReservations.length, 1);
+    assert.equal(aiCostSettlements.length, 1);
   });
 
   await test("AI CRUD sensitive actions block direct publish & disconnect, and gate draft delete", async () => {
@@ -485,7 +523,7 @@ async function run() {
 
   // 3. User & AI Media CRUD with Tenant Isolation & Approval Gate
   await test("User Media CRUD: upload base64 PNG, attach to draft, list, update, delete & tenant isolate", async () => {
-    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG0sAAAAASUVORK5CYII=";
     const created = await mediaManager(req("POST", "token-user-a", {
       client_id: CLIENT_EDU,
       social_account_id: ACC_YT,
@@ -534,6 +572,8 @@ async function run() {
     }));
     assert.equal(created.statusCode, 201);
     const assetId = JSON.parse(created.body).media.id;
+    assert.equal(aiCostReservations.length, 1);
+    assert.equal(aiCostSettlements.length, 1);
 
     const listed = await aiCrud(req("POST", "token-user-a", {
       action: "ai_list_media", client_id: CLIENT_EDU, social_account_id: ACC_YT
@@ -545,6 +585,8 @@ async function run() {
     }));
     assert.equal(updated.statusCode, 200);
     assert.equal(JSON.parse(updated.body).media.title, "Improved Poster");
+    assert.equal(aiCostReservations.length, 2);
+    assert.equal(aiCostSettlements.length, 2);
 
     // Approval-gated AI delete
     const delUnconfirmed = await aiCrud(req("POST", "token-user-a", {
