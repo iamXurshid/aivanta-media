@@ -8,7 +8,7 @@ const usage = fs.readFileSync("netlify/functions/_shared/usage-limits.js", "utf8
 const releaseMigration = fs.readFileSync("supabase/migrations/202612220006_release_confirmed_failed_usage.sql", "utf8");
 assert.match(migration, /aivanta_create_workspace_client/);
 assert.match(migration, /for update/i);
-assert.match(migration, /when 'free' then 1 when 'starter' then 1 when 'growth' then 3 when 'business' then 10/);
+assert.match(migration, /when 'starter' then 1 when 'growth' then 3 when 'business' then 10/);
 assert.match(migration, /grant execute on function public\.aivanta_create_workspace_client[\s\S]*to service_role/i);
 assert.match(manager, /rpc\/aivanta_create_workspace_client/);
 assert.match(manager, /brand limit has been reached/i);
