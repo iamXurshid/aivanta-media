@@ -19,6 +19,9 @@ function retryableError(message, status, code) {
 function errorResult(error) {
   const status = Number(error?.status || 0);
   const message = String(error?.message || "Provider rejected the request.").slice(0, 500);
+  if (["SOCIAL_CREDENTIALS_DECRYPTION_FAILED", "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"].includes(error?.code)) {
+    return { outcome: "failed", code: error.code, message };
+  }
   // Only failures that provably happened before anything could be published are retried.
   if (error?.retryable === true && status !== 401 && status !== 403) {
     return { outcome: "retry", code: error.code || (status ? "TEMPORARY_HTTP_" + status : "TEMPORARY_FAILURE"), message };
@@ -681,7 +684,9 @@ async function finish(job, result) {
     return { lease_lost: true, state: "review_required" };
   }
 
-  if (!published && /^PROVIDER_HTTP_(401|403)$/.test(result.code || "")) {
+  const requiresReauthorization = /^PROVIDER_HTTP_(401|403)$/.test(result.code || "") ||
+    result.code === "SOCIAL_CREDENTIALS_DECRYPTION_FAILED";
+  if (!published && requiresReauthorization) {
     await rest("social_accounts?id=eq." + encodeURIComponent(job.social_account_id), {
       method: "PATCH",
       body: JSON.stringify({ status: "reauthorization_required", last_error_code: result.code, updated_at: now }),
