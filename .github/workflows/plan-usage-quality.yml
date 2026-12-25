@@ -8,6 +8,11 @@ on:
       - "netlify/functions/brand-os.js"
       - "netlify/functions/brand-strategy.js"
       - "netlify/functions/marketing-copilot.js"
+      - "netlify/functions/marketing-publisher.js"
+      - "netlify/functions/marketing-analytics.js"
+      - "netlify/functions/agent-manager.js"
+      - "i18n.js"
+      - "scripts/test-plan-upgrade-experience.js"
       - "scripts/test-ai-request-quota.js"
       - "netlify/functions/social-account-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
@@ -50,6 +55,10 @@ jobs:
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/brand-strategy.js
           node --check netlify/functions/marketing-copilot.js
+          node --check netlify/functions/marketing-publisher.js
+          node --check netlify/functions/marketing-analytics.js
+          node --check netlify/functions/agent-manager.js
+          node --check i18n.js
           node --check netlify/functions/social-account-manager.js
           node --check netlify/functions/_shared/usage-limits.js
           node --check netlify/functions/plan-usage-summary.js
@@ -63,6 +72,8 @@ jobs:
         run: node scripts/test-billing-calculations.js
       - name: Run monthly AI request quota checks
         run: node scripts/test-ai-request-quota.js
+      - name: Run smart plan upgrade experience checks
+        run: node scripts/test-plan-upgrade-experience.js
       - name: Run plan usage enforcement checks
         run: node scripts/test-plan-usage-enforcement.js
       - name: Run subscription lifecycle checks
