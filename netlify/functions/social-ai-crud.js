@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
+const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 "use strict";
 
 // Social media rows live in brand_assets with metadata.source set by the social media endpoints.
@@ -152,39 +153,62 @@ async function loadTenantContext(clientId) {
   };
 }
 
-async function callGeminiJson(prompt) {
+async function callGeminiJson(prompt, workspaceId, action) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY is not configured." };
+  const requestKey = "social-ai:" + clean(action, 80) + ":" + require("node:crypto").randomUUID();
+  await reserveAiRequest(workspaceId, requestKey);
   let lastError = "AI service unavailable.";
+  let providerDispatched = false;
   for (const model of getModels()) {
     try {
-      const response = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.4, responseMimeType: "application/json" }
-          }),
-          signal: AbortSignal.timeout(25000)
+      const guarded = await requestAiProviderWithCostGuard({
+        workspaceId, model, prompt, maxOutputTokens: 2048,
+        request: outputLimit => {
+          providerDispatched = true;
+          return fetch(
+            "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(apiKey),
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.4, maxOutputTokens: outputLimit, responseMimeType: "application/json" }
+              }),
+              signal: AbortSignal.timeout(25000)
+            }
+          );
         }
-      );
-      const payload = await response.json().catch(() => ({}));
+      });
+      const response = guarded.response;
+      const payload = guarded.payload;
       if (!response.ok) {
         lastError = payload.error?.message || ("HTTP " + response.status);
-        if (response.status === 404 || [408, 429, 500, 502, 503, 504].includes(response.status) || (response.status === 400 && /model|not found|not available/i.test(lastError))) {
-          continue;
-        }
+        if (response.status === 404 || response.status === 429 ||
+            (response.status === 400 && /model|not found|not available/i.test(lastError))) continue;
         return { ok: false, error: clean(lastError, 200) };
       }
       const raw = (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("");
       const parsed = parseJson(raw);
       return { ok: true, data: parsed, model };
     } catch (error) {
+      if (error.code === "AI_MODEL_RATE_NOT_CONFIGURED") {
+        lastError = clean(error.message, 200);
+        continue;
+      }
+      if (["COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED"].includes(error.code)) {
+        if (!providerDispatched) await releaseUsage(workspaceId, "monthly_ai_requests", requestKey);
+        throw error;
+      }
+      if (["COST_RESERVATION_FAILED", "COST_RESERVATION_DUPLICATE", "AI_COST_ALREADY_SETTLED", "AI_COST_RATES_NOT_CONFIGURED"].includes(error.code)) {
+        if (!providerDispatched) await releaseUsage(workspaceId, "monthly_ai_requests", requestKey);
+        throw error;
+      }
+      if (["AI_COST_OUTCOME_UNCERTAIN", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_SETTLEMENT_FAILED", "AI_COST_UNCERTAIN_MARK_FAILED"].includes(error.code)) throw error;
       lastError = clean(error.message || "AI request failed.", 200);
     }
   }
+  if (!providerDispatched) await releaseUsage(workspaceId, "monthly_ai_requests", requestKey);
   return { ok: false, error: lastError };
 }
 
@@ -328,8 +352,8 @@ exports.handler = async (event) => {
         "User brief: " + brief
       ].join("\n\n");
 
-      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
-      const ai = await callGeminiJson(prompt);
+
+      const ai = await callGeminiJson(prompt, client.workspace_id, action);
       let draft;
       let model = ai.model || "Rules-based fallback";
       let fallback = false;
@@ -406,8 +430,8 @@ exports.handler = async (event) => {
         "Instruction: " + instruction
       ].join("\n\n");
 
-      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
-      const ai = await callGeminiJson(prompt);
+
+      const ai = await callGeminiJson(prompt, client.workspace_id, action);
       let nextTitle = existing.title;
       let nextContent = existing.content;
       let model = ai.model || "Rules-based fallback";
@@ -474,8 +498,8 @@ exports.handler = async (event) => {
           "Current account: " + JSON.stringify(safeAccount(account)),
           "Instruction: " + instruction
         ].join("\n\n");
-        if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
-      const ai = await callGeminiJson(prompt);
+  
+      const ai = await callGeminiJson(prompt, client.workspace_id, action);
         if (ai.ok && ai.data && typeof ai.data === "object") {
           candidateChanges = ai.data;
           model = ai.model;
@@ -635,8 +659,8 @@ exports.handler = async (event) => {
         "Target account: " + JSON.stringify(account || { platform: body.platform || "social" }),
         "Brief: " + brief
       ].join("\n\n");
-      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
-      const ai = await callGeminiJson(prompt);
+
+      const ai = await callGeminiJson(prompt, client.workspace_id, action);
       const title = clean((ai.ok && ai.data?.title) || body.title || brief, 160);
       const altText = clean((ai.ok && ai.data?.alt_text) || body.alt_text || (title + " for " + client.name), 400);
       const caption = clean((ai.ok && ai.data?.caption) || body.caption || brief, 2000);
@@ -699,8 +723,8 @@ exports.handler = async (event) => {
         "Current media: " + JSON.stringify({ title: existing.title, alt_text: existing.metadata?.alt_text || "", caption: existing.metadata?.caption || "" }),
         "Instruction: " + instruction
       ].join("\n\n");
-      if (process.env.GEMINI_API_KEY) await reserveAiRequest(client.workspace_id, "social-ai:" + action + ":" + require("node:crypto").randomUUID());
-      const ai = await callGeminiJson(prompt);
+
+      const ai = await callGeminiJson(prompt, client.workspace_id, action);
       const nextTitle = clean((ai.ok && ai.data?.title) || body.title || existing.title, 160);
       const nextAlt = clean((ai.ok && ai.data?.alt_text) || body.alt_text || existing.metadata?.alt_text || "", 400) || null;
       const nextCaption = clean((ai.ok && ai.data?.caption) || body.caption || existing.metadata?.caption || instruction, 2000) || null;
@@ -760,8 +784,8 @@ exports.handler = async (event) => {
     return json(400, { error: "Unsupported action." });
   } catch (error) {
     console.error("Social AI CRUD failed:", error.message);
-    const status = error.status && error.status < 500 ? error.status : 500;
-    return json(status, { error: status < 500 ? clean(error.message, 220) : "AI social media action failed." });
+    const status = error.status && error.status < 600 ? error.status : 500;
+    return json(status, { error: status < 500 || status === 503 ? clean(error.message, 220) : "AI social media action failed." });
   }
 };
 
