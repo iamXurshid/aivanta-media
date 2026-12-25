@@ -63,6 +63,7 @@ async function downloadPublishMedia(item, maxBytes, label) {
     throw error;
   }
 
+  // This guard is shared by every adapter that downloads media into worker memory.
   // Reject oversized objects from their headers before reading the body, then
   // enforce the same cap while streaming so a missing/false Content-Length
   // cannot cause an unbounded Buffer allocation.
