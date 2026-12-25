@@ -59,4 +59,6 @@ assert.match(read("i18n.js"), /Oyiga \{price\}/);
 assert.match(read("i18n.js"), /\{price\} \/ мес\./);
 assert.match(read("i18n.js"), /installPlanUpgradeInterceptor/);
 assert.match(read("i18n.js"), /aivanta-plan-upgrade/);
+assert.match(read("i18n.js"), /return new Response\(JSON\.stringify\(payload\)/);
+assert.match(read("i18n.js"), /payload\.error = window\.AIVANTA_I18N/);
 console.log("Smart plan access and upgrade recommendation checks passed.");
