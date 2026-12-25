@@ -77,6 +77,22 @@ for (const route of [
 ]) assert.ok(costRunbook.includes(route), "runbook must list guarded route: " + route);
 assert.ok(!costRunbook.includes("Apply migrations 008–010"), "runbook must not reference the old migration chain");
 
+const effectiveRateMigration = fs.readFileSync("supabase/migrations/20261225140000_effective_dated_ai_cost_rates.sql", "utf8");
+for (const table of ["ai_provider_model_rates", "elevenlabs_video_cost_rates", "elevenlabs_tts_cost_rates", "video_render_cost_rates"]) {
+  assert.match(effectiveRateMigration, new RegExp("alter table public\\\\." + table));
+  assert.match(effectiveRateMigration, new RegExp(table + "_no_overlap"));
+  assert.match(effectiveRateMigration, new RegExp(table + "_valid_window"));
+}
+assert.match(effectiveRateMigration, /tstzrange\\(effective_from,effective_until,'\\[\\)'\\)/);
+assert.match(effectiveRateMigration, /pg_advisory_xact_lock/);
+assert.match(effectiveRateMigration, /effective_from<=now\\(\\)/);
+assert.match(effectiveRateMigration, /now\\(\\)<r\\.effective_until/);
+for (const rpc of [
+  "aivanta_save_ai_provider_rate", "aivanta_save_elevenlabs_video_rate",
+  "aivanta_save_elevenlabs_tts_rate", "aivanta_save_video_render_rate"
+]) assert.match(effectiveRateMigration, new RegExp("function public\\\\." + rpc));
+
+
 const agentWorker = fs.readFileSync("netlify/functions/agent-worker.js", "utf8");
 
 const renderWorker = fs.readFileSync("automation/video-render-worker.mjs", "utf8");
