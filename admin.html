@@ -143,7 +143,7 @@
                   <div><label for="aiCostInputRate">Input USD / 1M</label><input id="aiCostInputRate" type="number" min="0.00000001" step="0.00000001" required></div>
                   <div><label for="aiCostOutputRate">Output USD / 1M</label><input id="aiCostOutputRate" type="number" min="0.00000001" step="0.00000001" required></div>
                 </div>
-                <label for="aiCostRateEffectiveFrom">Effective from (UTC)</label><input id="aiCostRateEffectiveFrom" type="datetime-local" step="1"><label for="aiCostMaxOutput">Max output tokens (1–8192)</label><input id="aiCostMaxOutput" type="number" min="1" max="8192" step="1" value="2048" required>
+                <label for="aiCostRateEffectiveFrom">Effective from (local time; stored as UTC)</label><input id="aiCostRateEffectiveFrom" type="datetime-local" step="1"><label for="aiCostMaxOutput">Max output tokens (1–8192)</label><input id="aiCostMaxOutput" type="number" min="1" max="8192" step="1" value="2048" required>
                 <label class="ai-cost-check"><input id="aiCostRateEnabled" type="checkbox" checked> Model pricing enabled</label>
                 <button class="admin-primary-button" type="submit">Save model pricing</button>
               </form>
@@ -161,7 +161,7 @@
                 <label for="aiCostVideoRate">Verified estimate (USD)</label><input id="aiCostVideoRate" type="number" min="0.000001" max="100" step="0.000001" required>
                 <label for="aiCostVideoBasis">Verified billing basis</label><input id="aiCostVideoBasis" maxlength="240" placeholder="Account plan and credit conversion checked" required>
                 <label for="aiCostVideoSource">Pricing reference URL (optional)</label><input id="aiCostVideoSource" type="url" maxlength="500" placeholder="https://...">
-                <label for="aiCostVideoEffectiveFrom">Effective from (UTC)</label><input id="aiCostVideoEffectiveFrom" type="datetime-local" step="1"><label class="ai-cost-check"><input id="aiCostVideoEnabled" type="checkbox" checked> Video pricing enabled</label>
+                <label for="aiCostVideoEffectiveFrom">Effective from (local time; stored as UTC)</label><input id="aiCostVideoEffectiveFrom" type="datetime-local" step="1"><label class="ai-cost-check"><input id="aiCostVideoEnabled" type="checkbox" checked> Video pricing enabled</label>
                 <button class="admin-primary-button" type="submit">Save video pricing</button>
               </form>
               <div id="aiCostVideoRateList" class="ai-cost-list"><div class="empty">No video pricing loaded.</div></div>
@@ -174,7 +174,7 @@
                 <label for="aiCostTtsRate">USD / 1,000 characters</label><input id="aiCostTtsRate" type="number" min="0.000001" max="1000" step="0.000001" required>
                 <label for="aiCostTtsBasis">Verified billing basis</label><input id="aiCostTtsBasis" maxlength="240" placeholder="Account plan and credit conversion checked" required>
                 <label for="aiCostTtsSource">Pricing reference URL (optional)</label><input id="aiCostTtsSource" type="url" maxlength="500" placeholder="https://...">
-                <label for="aiCostTtsEffectiveFrom">Effective from (UTC)</label><input id="aiCostTtsEffectiveFrom" type="datetime-local" step="1"><label class="ai-cost-check"><input id="aiCostTtsEnabled" type="checkbox" checked> TTS pricing enabled</label>
+                <label for="aiCostTtsEffectiveFrom">Effective from (local time; stored as UTC)</label><input id="aiCostTtsEffectiveFrom" type="datetime-local" step="1"><label class="ai-cost-check"><input id="aiCostTtsEnabled" type="checkbox" checked> TTS pricing enabled</label>
                 <button class="admin-primary-button" type="submit">Save TTS pricing</button>
               </form>
               <div id="aiCostTtsRateList" class="ai-cost-list"><div class="empty">No TTS pricing loaded.</div></div>
@@ -190,7 +190,7 @@
                 </div>
                 <label for="aiCostRenderBasis">Verified billing / benchmark basis</label><input id="aiCostRenderBasis" maxlength="240" placeholder="GitHub plan rate and measured benchmark" required>
                 <label for="aiCostRenderSource">Pricing reference URL (optional)</label><input id="aiCostRenderSource" type="url" maxlength="500" placeholder="https://...">
-                <label for="aiCostRenderEffectiveFrom">Effective from (UTC)</label><input id="aiCostRenderEffectiveFrom" type="datetime-local" step="1"><label class="ai-cost-check"><input id="aiCostRenderEnabled" type="checkbox" checked> Render cost guard enabled</label>
+                <label for="aiCostRenderEffectiveFrom">Effective from (local time; stored as UTC)</label><input id="aiCostRenderEffectiveFrom" type="datetime-local" step="1"><label class="ai-cost-check"><input id="aiCostRenderEnabled" type="checkbox" checked> Render cost guard enabled</label>
                 <button class="admin-primary-button" type="submit">Save render pricing</button>
               </form>
               <div id="aiCostRenderRateList" class="ai-cost-list"><div class="empty">No render pricing loaded.</div></div>
