@@ -58,7 +58,7 @@ async function main() {
       const model = JSON.parse(init.body || "{}").p_model;
       costCalls.push({ action: "get_rate", model });
       if (costGuardMode === "no_rate") return jsonRes(null);
-      return jsonRes({ provider: "gemini", model, input_cost_per_1m_usd: model === "gemini-3.1-flash-image" ? 0.5 : 0.75, output_cost_per_1m_usd: model === "gemini-3.1-flash-image" ? 60 : 3.75, max_output_tokens: model === "gemini-3.1-flash-image" ? 2520 : 4096 });
+      return jsonRes({ provider: "gemini", model, input_cost_per_1m_usd: model === "gemini-3.1-flash-image" ? 0.5 : 0.75, output_cost_per_1m_usd: model === "gemini-3.1-flash-image" ? 60 : 3.75, max_output_tokens: model === "gemini-3.1-flash-image" ? 2520 : 4096, rate_id: "11111111-1111-4111-8111-111111111111" });
     }
     if (p.startsWith("rpc/aivanta_reserve_ai_cost")) {
       costCalls.push({ action: "reserve", ...JSON.parse(init.body || "{}") });
