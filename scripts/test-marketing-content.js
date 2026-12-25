@@ -69,11 +69,11 @@ global.fetch = async (input, options = {}) => {
     const rate = JSON.parse(options.body || "{}");
     if (missingRate) return new Response("null", { status: 200 });
     if (rate.p_provider !== "gemini" || !rate.p_model) throw new Error("Unexpected AI provider rate lookup payload.");
-    return new Response(JSON.stringify({ input_cost_per_1m_usd: 0.1, output_cost_per_1m_usd: 0.4, max_output_tokens: 1100 }), { status: 200 });
+    return new Response(JSON.stringify({ input_cost_per_1m_usd: 0.1, output_cost_per_1m_usd: 0.4, max_output_tokens: 1100, rate_id: "11111111-1111-4111-8111-111111111111" }), { status: 200 });
   }
   if (url.includes("/rest/v1/rpc/aivanta_reserve_ai_cost")) {
     const reservation = JSON.parse(options.body || "{}");
-    if (reservation.p_workspace_id !== "workspace-1" || reservation.p_provider !== "gemini" || !reservation.p_reference_key || !(reservation.p_estimated_usd > 0)) {
+    if (reservation.p_workspace_id !== "workspace-1" || reservation.p_provider !== "gemini" || !reservation.p_reference_key || !(reservation.p_estimated_usd > 0) || reservation.p_rate_catalog !== "ai_provider_model_rates" || reservation.p_rate_version_id !== "11111111-1111-4111-8111-111111111111") {
       throw new Error("Unexpected AI provider cost reservation payload.");
     }
     return new Response(JSON.stringify(rejectCostBudget ? { ok: false, reason: "cost_budget_exceeded" } : { ok: true }), { status: 200 });
