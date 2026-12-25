@@ -1,6 +1,14 @@
+# Legacy automation documentation — archived
+
+> **Not part of the current AIVANTA Marketing OS release.** The Newsroom and article-driven video scripts documented below are retained as historical/reference code only. The current repository has no scheduled workflow that runs `automation/newsroom.mjs` or `automation/video-pipeline.mjs`, and `netlify.toml` does not schedule them. Do not manually run these scripts or re-enable an external scheduler: they still contain direct Gemini/TTS provider calls outside the shared USD cost guard. Confirm any external cron/automation is disabled before release.
+>
+> The separate Marketing OS video-render worker in `.github/workflows/video-render-worker.yml` is fail-closed and runs only when `AIVANTA_ENABLE_VIDEO_RENDER_WORKER == 'true'`; keep that variable unset/false until PR #204 is deployed and account-specific rates and budgets are verified.
+>
+> The remaining sections are preserved for historical recovery context and do not describe active production schedules.
+
 # AIVANTA autonomous agents (free-first)
 
-Agent 1 (Newsroom) runs on a GitHub Actions 5-minute schedule:
+Legacy Agent 1 (Newsroom) script (not scheduled in the current repository):
 RSS discovery -> dedupe -> Gemini editorial -> Supabase publish.
 
 Required GitHub repository Actions secrets:
@@ -15,7 +23,7 @@ Run the schema migration in Supabase SQL Editor:
 alter table public.articles add column if not exists image_url text;
 ```
 
-First workflow run is available via Actions > AIVANTA Newsroom AI > Run workflow.
+There is no current AIVANTA Newsroom workflow in this repository. Do not create or invoke a replacement schedule without first adding the shared USD cost guard and an explicit product decision.
 Scheduled workflows can be delayed by GitHub and may run less frequently during inactivity. The pipeline only considers RSS items in the last 6 hours, picks up to 3 candidates per cycle, asks the model to publish at most one, and skips duplicate slugs.
 
 
@@ -49,9 +57,9 @@ permanently marking it failed. To resume generation promptly, restore Gemini
 quota (wait for reset or enable billing/use a key with sufficient quota).
 
 
-## Conservative twice-daily YouTube video automation
+## Historical: twice-daily YouTube video automation (not active)
 
-The video-generation workflow runs twice daily (09:00 and 17:00 Tashkent time)
+The historical video-generation workflow description below is not an active schedule in the current repository. The video-generation workflow formerly ran twice daily (09:00 and 17:00 Tashkent time)
 and processes one queued article per run. Each video uses one script-generation
 request and one sequential TTS request, then collects editorial/source and
 reusable Wikimedia Commons images, renders the 15-second video, and stores it
