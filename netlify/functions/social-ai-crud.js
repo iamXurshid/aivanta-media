@@ -761,7 +761,7 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Social AI CRUD failed:", error.message);
     const status = error.status && error.status < 500 ? error.status : 500;
-    return json(status, { error: status < 500 ? clean(error.message, 220) : "AI social media action failed." });
+    return json(status, { error: status < 500 ? clean(error.message, 220) : "AI social media action failed.", code: error.code || undefined, upgrade: error.upgrade || undefined });
   }
 };
 
