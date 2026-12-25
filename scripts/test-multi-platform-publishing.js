@@ -99,6 +99,20 @@ async function runWorkerApprovalBehaviorTests() {
         publicationStatus = body?.status || publicationStatus;
         return makeResponse([{ id: "pub-1", status: body?.status }]);
       }
+      if (target.includes("/rest/v1/brand_assets?")) {
+        return makeResponse([{
+          id: "11111111-1111-4111-8111-111111111111",
+          client_id: "client-1",
+          title: "Approved test creative",
+          status: "approved",
+          storage_path: "client-1/assets/approved.png",
+          asset_type: "image",
+          metadata: { mime_type: "image/png" }
+        }]);
+      }
+      if (target.includes("/storage/v1/object/sign/aivanta-creative-assets/") && method === "POST") {
+        return makeResponse({ signedURL: "https://avzwtwbwzbzsbaknpoxm.supabase.co/storage/v1/object/sign/aivanta-creative-assets/client-1/assets/approved.png?token=fresh-test-token" });
+      }
       if (target.includes("/rest/v1/social_accounts?")) {
         return makeResponse(Array.from({ length: connectedAccounts }, (_, index) => ({
           id: "acct-" + (index + 1), client_id: "client-1", platform, status: "connected",
@@ -132,6 +146,7 @@ async function runWorkerApprovalBehaviorTests() {
     const approvedRun = await runScenario({
       client: { id: "client-1", status: "active", approval_required: true },
       post: { id: "post-1", status: "approved", approval_status: "approved", approved_at: "2026-12-20T10:00:00Z" },
+      media: [{ source: "creative_studio", asset_id: "11111111-1111-4111-8111-111111111111", type: "image", mime_type: "image/png", title: "Approved test creative", url: "https://attacker.invalid/untrusted-client-url.png" }],
       repeatAfterSuccess: true
     });
     assert.equal(approvedRun.response.statusCode, 200);
@@ -140,6 +155,13 @@ async function runWorkerApprovalBehaviorTests() {
     assert.equal(approvedRun.duplicateBody?.processed, 0, "a published publication must not be claimed again");
     assert.equal(approvedRun.calls.filter(c => c.url.startsWith("https://api.telegram.org/bot")).length, 1, "a repeated worker tick must not duplicate the provider publication");
     assert.ok(approvedRun.calls.some(c => c.url.startsWith("https://api.telegram.org/bot")), "provider API must be called for approved post");
+    const assetLookup = approvedRun.calls.find(c => c.url.includes("/rest/v1/brand_assets?"));
+    assert.ok(assetLookup?.url.includes("client_id=eq.client-1"), "Creative Studio asset must be re-checked against the publication client");
+    const signedUrlCall = approvedRun.calls.find(c => c.method === "POST" && c.url.includes("/storage/v1/object/sign/aivanta-creative-assets/"));
+    assert.equal(signedUrlCall?.body?.expiresIn, 6 * 60 * 60, "worker must request a fresh six-hour signed media URL at delivery time");
+    const telegramMediaCall = approvedRun.calls.find(c => c.url.startsWith("https://api.telegram.org/bot"));
+    assert.equal(telegramMediaCall?.body?.photo, "https://avzwtwbwzbzsbaknpoxm.supabase.co/storage/v1/object/sign/aivanta-creative-assets/client-1/assets/approved.png?token=fresh-test-token", "provider must receive the freshly signed Creative Studio URL");
+    assert.ok(!JSON.stringify(telegramMediaCall?.body || {}).includes("attacker.invalid"), "client-supplied media URL must never reach the provider");
     assert.ok(!approvedRun.calls.some(c => c.body?.status === "awaiting_approval"), "approved post must not be reset to awaiting_approval");
 
     // End-to-end delivery record -> analytics contract: the final persisted publication
