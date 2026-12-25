@@ -189,15 +189,19 @@ exports.handler = async event => {
         lastError = clean(error.message, 220);
       }
     }
-    if (!draft) return json(lastStatus === 429 ? 429 : 502, { error: "AI draft could not be completed. " + clean(lastError, 180) });
+    if (!draft) {
+      if (!providerDispatched) await releaseUsage(client.workspace_id, "monthly_ai_requests", aiRequestKey);
+      return json(lastStatus === 429 ? 429 : lastStatus === 503 ? 503 : 502, { error: "AI draft could not be completed. " + clean(lastError, 180) });
+    }
     await audit(user.id, "marketing.ai_draft.generated", "workspace_client", clientId, {
       campaign_id: campaign?.id || null, calendar_day: calendarItem?.day || null, content_type: contentType, platforms, model: usedModel
     });
     return json(200, { draft, model: usedModel, platforms, message: "AI draft generated. Review and edit it before publishing." });
   } catch (error) {
     console.error("Marketing AI draft failed:", error.message);
-    return json(error.status && error.status < 500 ? error.status : 500, {
-      error: error.status && error.status < 500 ? clean(error.message, 220) : "Marketing AI draft generation failed.",
+    const status = error.status && error.status < 600 ? error.status : 500;
+    return json(status, {
+      error: status < 500 || status === 503 ? clean(error.message, 220) : "Marketing AI draft generation failed.",
       code: error.code || undefined, upgrade: error.upgrade || undefined
     });
   }
