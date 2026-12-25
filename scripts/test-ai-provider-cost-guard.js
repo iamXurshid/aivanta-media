@@ -67,7 +67,8 @@ for (const migrationName of [
   "20261224150100_workspace_ai_cost_guard.sql",
   "20261224150101_ai_cost_settlement_serialization.sql",
   "20261224150102_elevenlabs_video_cost_rates.sql",
-  "20261224150103_video_render_cost_rates.sql",\n  "20261225140300_link_cost_events_to_rate_versions.sql"
+  "20261224150103_video_render_cost_rates.sql",
+  "20261225140300_link_cost_events_to_rate_versions.sql"
 ]) assert.ok(costRunbook.includes(migrationName), "runbook must document " + migrationName);
 assert.ok(costRunbook.includes("Final staging acceptance checklist"));
 
