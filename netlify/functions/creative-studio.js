@@ -548,26 +548,39 @@ exports.handler=async event=>{
    const type=["logo","logo_variant","social_template","banner","product_image","ad_creative","other"].includes(body.asset_type)?body.asset_type:"ad_creative";
    const aspectRatio=body.aspect_ratio===undefined||body.aspect_ratio===""?"1:1":clean(body.aspect_ratio,16);
    if(!IMAGE_ASPECT_RATIOS.has(aspectRatio))return json(400,{error:"Unsupported aspect ratio. Use 1:1, 4:5, 9:16, or 16:9."});
-   const imageReservationKey="image:"+crypto.randomUUID();
-   await reserveUsage(client.workspace_id,"monthly_images",1,imageReservationKey);
-   if(process.env.GEMINI_API_KEY){
-    try{
-     await reserveAiRequest(client.workspace_id,"creative-image:"+crypto.randomUUID());
-    }catch(error){
-     await releaseUsage(client.workspace_id,"monthly_images",imageReservationKey).catch(releaseError=>console.error("Could not release image quota after AI quota rejection:",releaseError.message));
-     throw error;
-    }
+   const imageUsageKey="image:"+crypto.randomUUID();
+   await reserveUsage(client.workspace_id,"monthly_images",1,imageUsageKey);
+   let result;
+   try{
+    result=await saveImage(clientId,user.id,client.workspace_id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
+   }catch(error){
+    if(!error.retainUsageReservation){try{await releaseUsage(client.workspace_id,"monthly_images",imageUsageKey);}
+    catch(releaseError){console.error("Could not release failed image quota reservation:",releaseError.message);}}
+    throw error;
    }
-   const result=await saveImage(clientId,user.id,prompt,clean(body.title,160)||"AI image",type,aspectRatio);
    return json(201,result);
   }
   if(action==="create_video_plan"){
-   if(process.env.GEMINI_API_KEY)await reserveAiRequest(client.workspace_id,"creative-video-plan:"+crypto.randomUUID());
-   const result=await createVideoPlan(clientId,user.id,body,client.brand_profile||{});
-   return json(201,result);
+   if(!clean(body.brief,5000))return json(400,{error:"Add a video brief first."});
+   if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+   const videoPlanUsageKey="creative-video-plan:"+crypto.randomUUID();
+   await reserveAiRequest(client.workspace_id,videoPlanUsageKey);
+   try{
+    const result=await createVideoPlan(clientId,user.id,client.workspace_id,body,client.brand_profile||{});
+    return json(201,result);
+   }catch(error){
+    if(!error.retainUsageReservation){try{await releaseUsage(client.workspace_id,"monthly_ai_requests",videoPlanUsageKey);}
+     catch(releaseError){console.error("Could not release failed video-plan AI request reservation:",releaseError.message);}}
+    throw error;
+   }
   }
   return json(400,{error:"Unsupported creative action."});
- }catch(error){console.error("AIVANTA Creative Studio error:",error.message);const status=error.status&&error.status<500?error.status:500;return json(status,{error:status===500?"Creative generation failed. Check provider and storage configuration.":error.message,code:error.code||undefined,upgrade:error.upgrade||undefined});}
+ }catch(error){
+  console.error("AIVANTA Creative Studio error:",error.message);
+  const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:500;
+  const safeCostError=["AI_MODEL_RATE_NOT_CONFIGURED","AI_COST_RATES_NOT_CONFIGURED","BUDGET_NOT_CONFIGURED","COST_BUDGET_EXCEEDED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED","ELEVENLABS_TTS_RATE_NOT_CONFIGURED","VIDEO_RENDER_RATE_NOT_CONFIGURED"].includes(error.code);
+  return json(status,{error:status>=500&&!safeCostError?"Creative generation failed. Check provider and storage configuration.":error.message,code:error.code||undefined,upgrade:error.upgrade||undefined});
+ }
 };
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
