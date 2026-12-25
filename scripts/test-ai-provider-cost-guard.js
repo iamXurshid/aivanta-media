@@ -79,14 +79,14 @@ assert.ok(!costRunbook.includes("Apply migrations 008–010"), "runbook must not
 
 const effectiveRateMigration = fs.readFileSync("supabase/migrations/20261225140000_effective_dated_ai_cost_rates.sql", "utf8");
 for (const table of ["ai_provider_model_rates", "elevenlabs_video_cost_rates", "elevenlabs_tts_cost_rates", "video_render_cost_rates"]) {
-  assert.match(effectiveRateMigration, new RegExp("alter table public\\\\." + table));
-  assert.match(effectiveRateMigration, new RegExp(table + "_no_overlap"));
-  assert.match(effectiveRateMigration, new RegExp(table + "_valid_window"));
+  assert.ok(effectiveRateMigration.includes("alter table public." + table), "effective windows added to " + table);
+  assert.ok(effectiveRateMigration.includes(table + "_no_overlap"), "overlap constraint added to " + table);
+  assert.ok(effectiveRateMigration.includes(table + "_valid_window"), "validity check added to " + table);
 }
-assert.match(effectiveRateMigration, /tstzrange\\(effective_from,effective_until,'\\[\\)'\\)/);
-assert.match(effectiveRateMigration, /pg_advisory_xact_lock/);
-assert.match(effectiveRateMigration, /effective_from<=now\\(\\)/);
-assert.match(effectiveRateMigration, /now\\(\\)<r\\.effective_until/);
+assert.ok(effectiveRateMigration.includes("tstzrange(effective_from,effective_until,'[)')"));
+assert.ok(effectiveRateMigration.includes("pg_advisory_xact_lock"));
+assert.ok(effectiveRateMigration.includes("effective_from<=now()"));
+assert.ok(effectiveRateMigration.includes("now()<r.effective_until"));
 for (const rpc of [
   "aivanta_save_ai_provider_rate", "aivanta_save_elevenlabs_video_rate",
   "aivanta_save_elevenlabs_tts_rate", "aivanta_save_video_render_rate"
