@@ -33,6 +33,7 @@ on:
       - "site-menu.js"
       - "site-menu.css"
       - "scripts/test-global-plan-usage-menu.js"
+      - "scripts/test-plan-usage-pagination.js"
       - "supabase/migrations/**"
       - "scripts/test-billing-*.js"
       - "scripts/test-plan-usage-enforcement.js"
@@ -88,5 +89,7 @@ jobs:
         run: node scripts/test-payment-env-preflight.js
       - name: Run global plan usage menu checks
         run: node scripts/test-global-plan-usage-menu.js
+      - name: Run plan usage pagination checks
+        run: node scripts/test-plan-usage-pagination.js
       - name: Run billing demo page checks
         run: node scripts/test-billing-demo-pages.js

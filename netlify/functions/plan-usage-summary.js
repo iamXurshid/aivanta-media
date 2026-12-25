@@ -4,14 +4,29 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate } = require("./_shared/aivanta");
 const { PLANS } = require("./_shared/billing-plans");
 
+// Read every page or fail closed; never display a silently truncated usage total.
+async function fetchAllRows(path, order, pageSize = 500, maxPages = 100, fetchRows = rest) {
+  const rows = [];
+  const separator = path.includes("?") ? "&" : "?";
+  for (let page = 0; page < maxPages; page++) {
+    const query = path + separator + "order=" + encodeURIComponent(order) +
+      "&limit=" + pageSize + "&offset=" + (page * pageSize);
+    const batch = await fetchRows(query);
+    if (!Array.isArray(batch)) throw new Error("Usage query returned an invalid page.");
+    rows.push(...batch);
+    if (batch.length < pageSize) return rows;
+  }
+  throw new Error("Usage query exceeded the safe pagination ceiling; refusing to show partial totals.");
+}
+
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
   try {
     const auth = await authenticate(event);
     if (auth.error) return auth.error;
-    const memberships = await rest("workspace_members?user_id=eq." +
-      encodeURIComponent(auth.user.id) + "&select=workspace_id,role&limit=20");
+    const memberships = await fetchAllRows("workspace_members?user_id=eq." +
+      encodeURIComponent(auth.user.id) + "&select=workspace_id,role", "workspace_id.asc", 100, 20);
     if (!memberships?.length) return json(200, { workspaces: [] });
 
     const workspaces = await Promise.all(memberships.map(async membership => {
@@ -27,10 +42,10 @@ exports.handler = async event => {
 
       const plan = PLANS[subscription.plan_id] || null;
       const [events, brands] = await Promise.all([
-        rest("workspace_usage_events?workspace_id=eq." + encodeURIComponent(id) +
+        fetchAllRows("workspace_usage_events?workspace_id=eq." + encodeURIComponent(id) +
           "&created_at=gte." + encodeURIComponent(subscription.current_period_start) +
-          "&select=metric,units&limit=5000"),
-        rest("workspace_clients?workspace_id=eq." + encodeURIComponent(id) + "&select=id&limit=100")
+          "&select=id,metric,units", "id.asc", 500, 100),
+        fetchAllRows("workspace_clients?workspace_id=eq." + encodeURIComponent(id) + "&select=id", "id.asc", 100, 100)
       ]);
       const used = { monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 0 };
       for (const row of events || []) {
@@ -60,6 +75,9 @@ exports.handler = async event => {
     return json(503, { error: "Plan usage is temporarily unavailable." });
   }
 };
+
+// Export the pure paging helper for deterministic tests; the request handler remains guarded.
+exports.__test = { fetchAllRows };
 
 // Runtime context guard: blocks Supabase access unless runtime and project match.
 exports.handler = withRuntimeGuard(exports.handler);
