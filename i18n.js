@@ -950,6 +950,16 @@
     ["identika","identifikatsiya","айдентика"],
     ["identity","identifikatsiya","идентичность"],
     ["8 social platforms supported","8 ta ijtimoiy tarmoq qo‘llab-quvvatlanadi","Поддерживается 8 социальных платформ"]
+
+    ["Your current plan does not include {feature}.","Joriy tarifingizda {feature} mavjud emas.","В ваш текущий тариф не входит функция «{feature}»."],
+    ["You have reached your plan limit for {feature}.","{feature} bo‘yicha tarif limitingiz tugadi.","Вы исчерпали лимит тарифа для функции «{feature}»."],
+    ["Current plan","Joriy tarif","Текущий тариф"],
+    ["Recommended plan","Tavsiya etilgan tarif","Рекомендуемый тариф"],
+    ["Upgrade to unlock this feature","Bu imkoniyatni ochish uchun tarifni yangilang","Перейдите на другой тариф, чтобы открыть эту функцию"],
+    ["View plans","Tariflarni ko‘rish","Посмотреть тарифы"],
+    ["Not now","Hozir emas","Не сейчас"],
+    ["Monthly limit: {used} / {limit}","Oylik limit: {used} / {limit}","Месячный лимит: {used} / {limit}"],
+    ["No higher plan is available. Your allowance resets at the start of the next billing period.","Yuqoriroq tarif mavjud emas. Limitingiz keyingi hisob-kitob davri boshida yangilanadi.","Более высокого тарифа нет. Лимит обновится в начале следующего расчётного периода."],
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
@@ -1085,8 +1095,62 @@
     document.addEventListener("DOMContentLoaded", start, { once: true });
   } else start();
 
+
+  let planUpgradeDialog = null;
+  function showPlanUpgrade(payload) {
+    if (!payload || !document.body) return;
+    if (!planUpgradeDialog) {
+      const style = document.createElement("style");
+      style.textContent = "#aivanta-plan-upgrade{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:20px;background:rgba(5,5,12,.76);backdrop-filter:blur(10px)}#aivanta-plan-upgrade .plan-upgrade-card{width:min(440px,100%);padding:26px;border:1px solid #51466f;border-radius:22px;background:#151321;color:#f7f4ff;box-shadow:0 24px 80px #0009;font:500 14px/1.55 system-ui,sans-serif}#aivanta-plan-upgrade h2{margin:0 0 10px;font:700 24px/1.15 system-ui,sans-serif}#aivanta-plan-upgrade p{color:#c9c2d9}#aivanta-plan-upgrade .plan-upgrade-row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid #393348}#aivanta-plan-upgrade .plan-upgrade-actions{display:flex;gap:10px;margin-top:20px}#aivanta-plan-upgrade button,#aivanta-plan-upgrade a{flex:1;text-align:center;border:0;border-radius:12px;padding:12px 14px;font:700 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}#aivanta-plan-upgrade a{background:linear-gradient(110deg,#8b5cf6,#6d4aff);color:white}#aivanta-plan-upgrade button{background:#292538;color:#e9e3f7}";
+      document.head.appendChild(style);
+      planUpgradeDialog = document.createElement("div");
+      planUpgradeDialog.id = "aivanta-plan-upgrade";
+      planUpgradeDialog.hidden = true;
+      planUpgradeDialog.innerHTML = '<section class="plan-upgrade-card" role="dialog" aria-modal="true" aria-labelledby="aivanta-plan-upgrade-title"><h2 id="aivanta-plan-upgrade-title"></h2><p data-upgrade-description></p><div class="plan-upgrade-row"><span data-current-label></span><strong data-current-value></strong></div><div class="plan-upgrade-row" data-recommended-row><span data-recommended-label></span><strong data-recommended-value></strong></div><p data-upgrade-usage></p><div class="plan-upgrade-actions"><a data-upgrade-link></a><button type="button" data-upgrade-close></button></div></section>';
+      planUpgradeDialog.addEventListener("click", event => { if (event.target === planUpgradeDialog || event.target.closest("[data-upgrade-close]")) planUpgradeDialog.hidden = true; });
+      document.body.appendChild(planUpgradeDialog);
+      document.addEventListener("keydown", event => { if (event.key === "Escape" && planUpgradeDialog) planUpgradeDialog.hidden = true; });
+    }
+    const t = (key, vars) => window.AIVANTA_I18N?.t(key, vars) || key;
+    const current = payload.current_plan || {};
+    const recommended = payload.recommended_plan || null;
+    const locked = ["feature_not_included","subscription_inactive"].includes(payload.reason);
+    planUpgradeDialog.querySelector("h2").textContent = locked ? t("Upgrade to unlock this feature") : t("You have reached your plan limit for {feature}", {feature:payload.feature || "this feature"});
+    planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("Your current plan does not include {feature}.", {feature:payload.feature || "this feature"});
+    if (!locked) planUpgradeDialog.querySelector("[data-upgrade-description]").textContent = t("You have reached your plan limit for {feature}.", {feature:payload.feature || "this feature"});
+    planUpgradeDialog.querySelector("[data-current-label]").textContent = t("Current plan");
+    planUpgradeDialog.querySelector("[data-current-value]").textContent = current.name || "—";
+    planUpgradeDialog.querySelector("[data-recommended-label]").textContent = t("Recommended plan");
+    planUpgradeDialog.querySelector("[data-recommended-value]").textContent = recommended ? recommended.name + " · $" + Number(recommended.monthly_usd || 0) + "/mo" : t("No higher plan is available. Your allowance resets at the start of the next billing period.");
+    planUpgradeDialog.querySelector("[data-recommended-row]").hidden = !recommended;
+    planUpgradeDialog.querySelector("[data-upgrade-usage]").textContent = payload.usage ? t("Monthly limit: {used} / {limit}", {used:payload.usage.used,limit:payload.usage.limit}) : "";
+    const link = planUpgradeDialog.querySelector("[data-upgrade-link]");
+    link.textContent = t("View plans");
+    link.href = payload.plan_url || "/pricing.html";
+    planUpgradeDialog.querySelector("[data-upgrade-close]").textContent = t("Not now");
+    planUpgradeDialog.hidden = false;
+  }
+  function installPlanUpgradeInterceptor() {
+    if (window.__aivantaPlanUpgradeFetchInstalled || typeof window.fetch !== "function") return;
+    window.__aivantaPlanUpgradeFetchInstalled = true;
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const response = await nativeFetch(...args);
+      try {
+        const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+        if (url.includes("/.netlify/functions/") && response.status >= 400) {
+          response.clone().json().then(payload => {
+            if (payload?.upgrade && ["PLAN_UPGRADE_REQUIRED","PLAN_LIMIT_REACHED"].includes(payload.code)) showPlanUpgrade(payload.upgrade);
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      return response;
+    };
+  }
+
   function start() {
     initializeAccountPreferenceSync();
+    installPlanUpgradeInterceptor();
     applyTranslations();
     mountSwitcher();
     if (observer) observer.disconnect();
