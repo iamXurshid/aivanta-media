@@ -106,4 +106,37 @@ async function reserveAiRequest(workspaceId, referenceKey) {
   return reserveUsage(workspaceId, "monthly_ai_requests", 1, referenceKey);
 }
 
-module.exports = { reserveUsage, releaseUsage, reserveAiRequest, upgradeContext };
+
+/** Enforces non-metered product capabilities (publishing, analytics, multi-account, etc.). */
+async function requireFeatureAccess(workspaceId, featureKey) {
+  const { FEATURE_REQUIREMENTS, PLAN_ORDER } = require("./billing-plans");
+  const requirement = FEATURE_REQUIREMENTS[featureKey];
+  if (!requirement) throw Object.assign(new Error("Unknown AIVANTA feature entitlement."), { status: 500, code: "UNKNOWN_FEATURE_ENTITLEMENT" });
+  const rows = await rest("workspace_subscriptions?workspace_id=eq." +
+    encodeURIComponent(workspaceId) + "&select=plan_id,status&limit=1");
+  const subscription = rows?.[0];
+  const planId = subscription?.plan_id || null;
+  if (planId === "internal" && subscription?.status === "grandfathered") return { ok: true, plan: "internal", unlimited: true };
+  const currentIndex = PLAN_ORDER.indexOf(String(planId || "").toLowerCase());
+  const requiredIndex = PLAN_ORDER.indexOf(requirement.minimum_plan);
+  const active = ["active","trialing"].includes(subscription?.status);
+  if (active && currentIndex >= requiredIndex) return { ok: true, plan: planId };
+  const recommended = PLANS[requirement.minimum_plan] || null;
+  const current = PLANS[planId] || null;
+  const upgrade = {
+    reason: !active ? "subscription_inactive" : "feature_not_included",
+    feature: requirement.label,
+    metric: featureKey,
+    current_plan: current ? { id: current.id, name: current.name, monthly_usd: current.monthly_usd } : { id: planId || "unknown", name: planId || "Unknown" },
+    recommended_plan: recommended ? { id: recommended.id, name: recommended.name, activation_usd: recommended.activation_usd, monthly_usd: recommended.monthly_usd } : null,
+    usage: null,
+    plan_url: "/pricing.html" + (recommended ? "?recommended=" + encodeURIComponent(recommended.id) : "")
+  };
+  const error = new Error("This feature is not included in your current plan.");
+  error.status = 402;
+  error.code = "PLAN_UPGRADE_REQUIRED";
+  error.upgrade = upgrade;
+  throw error;
+}
+
+module.exports = { reserveUsage, releaseUsage, reserveAiRequest, upgradeContext, requireFeatureAccess };
