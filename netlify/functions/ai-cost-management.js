@@ -32,7 +32,7 @@ exports.handler = async (event) => {
         rest("elevenlabs_video_cost_rates?select=model,resolution,duration_secs,generate_audio,estimated_usd,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=model.asc,resolution.asc,duration_secs.asc&limit=1000"),
         rest("elevenlabs_tts_cost_rates?select=model,output_format,usd_per_1000_characters,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=model.asc,output_format.asc&limit=1000"),
         rest("video_render_cost_rates?select=runner_label,render_mode,usd_per_runner_minute,estimated_runner_minutes_per_output_minute,billing_basis,source_reference,enabled,updated_at,id,effective_from,effective_until&order=runner_label.asc,render_mode.asc&limit=1000"),
-        rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at,updated_at&period_start=gte." + encodeURIComponent(periodStart) + "&order=created_at.desc&limit=1000")
+        rest("workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,rate_catalog,rate_version_id,created_at,updated_at&period_start=gte." + encodeURIComponent(periodStart) + "&order=created_at.desc&limit=1000")
       ]);
       const totals = {};
       for (const row of events || []) {
