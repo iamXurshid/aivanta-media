@@ -27,7 +27,7 @@ global.fetch = async (url, options = {}) => {
   if (target.includes("/rest/v1/video_render_cost_rates?")) return new Response(JSON.stringify([{ runner_label: "ubuntu-latest", render_mode: "final", usd_per_runner_minute: 0, estimated_runner_minutes_per_output_minute: 2, billing_basis: "Included minutes verified" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status,provider")) return new Response(JSON.stringify([{ status: eventStatus, provider: "elevenlabs" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status")) return new Response(JSON.stringify([{ status: eventStatus }]), { status: 200 });
-  if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, status: eventStatus, created_at: new Date().toISOString() }]), { status: 200 });
+  if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, rate_catalog: "ai_provider_model_rates", rate_version_id: "11111111-1111-4111-8111-111111111111", status: eventStatus, created_at: new Date().toISOString() }]), { status: 200 });
   if (target.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) return new Response(JSON.stringify({ ok: true, actual_usd: 0.3 }), { status: 200 });
   if (target.includes("/rest/v1/rpc/aivanta_save_ai_provider_rate") ||
       target.includes("/rest/v1/rpc/aivanta_save_elevenlabs_video_rate") ||
@@ -63,7 +63,7 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.video_rates[0].billing_basis, "Pro plan verified");
     assert.equal(payload.tts_rates[0].output_format, "mp3_44100_128");
     assert.equal(payload.render_rates[0].usd_per_runner_minute, 0);
-    assert.equal(payload.events[0].status, "uncertain");
+    assert.equal(payload.events[0].status, "uncertain");\n    assert.equal(payload.events[0].rate_catalog, "ai_provider_model_rates");\n    assert.equal(payload.events[0].rate_version_id, "11111111-1111-4111-8111-111111111111");\n    assert.ok(eventQuery.url.includes("rate_version_id"), "admin audit must retrieve immutable rate version references");
     const eventQuery = calls.find(c => c.url.includes("/rest/v1/workspace_ai_cost_events?"));
     assert.ok(eventQuery.url.includes("period_start=gte."), "dashboard event query must include a real period filter");
     assert.ok(!eventQuery.url.includes("${"), "dashboard event query must not send literal template placeholders");
