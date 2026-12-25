@@ -9,6 +9,7 @@ const originalFetch = global.fetch;
 const calls = [];
 let isAdmin = true;
 let eventStatus = "uncertain";
+let eventRows = Array.from({ length: 1201 }, (_, index) => ({ id: String(index + 1).padStart(8, "0"), workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:" + index, provider: "gemini", model: "gemini-test", reserved_usd: 0.4, actual_usd: null, status: "uncertain", rate_catalog: "ai_provider_model_rates", rate_version_id: "11111111-1111-4111-8111-111111111111", created_at: new Date(Date.now() - index).toISOString() }));
 global.fetch = async (url, options = {}) => {
   const target = String(url);
   calls.push({ url: target, options });
@@ -27,7 +28,12 @@ global.fetch = async (url, options = {}) => {
   if (target.includes("/rest/v1/video_render_cost_rates?")) return new Response(JSON.stringify([{ runner_label: "ubuntu-latest", render_mode: "final", usd_per_runner_minute: 0, estimated_runner_minutes_per_output_minute: 2, billing_basis: "Included minutes verified" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status,provider")) return new Response(JSON.stringify([{ status: eventStatus, provider: "elevenlabs" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_events?") && target.includes("select=status")) return new Response(JSON.stringify([{ status: eventStatus }]), { status: 200 });
-  if (target.includes("/rest/v1/workspace_ai_cost_events?")) return new Response(JSON.stringify([{ id: "event-1", workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:1", provider: "gemini", model: "gemini-test", reserved_usd: 0.4, rate_catalog: "ai_provider_model_rates", rate_version_id: "11111111-1111-4111-8111-111111111111", status: eventStatus, created_at: new Date().toISOString() }]), { status: 200 });
+  if (target.includes("/rest/v1/workspace_ai_cost_events?")) {
+    const parsed = new URL(target);
+    const offset = Number(parsed.searchParams.get("offset") || 0);
+    const limit = Number(parsed.searchParams.get("limit") || 1000);
+    return new Response(JSON.stringify(eventRows.slice(offset, offset + limit)), { status: 200 });
+  }
   if (target.includes("/rest/v1/rpc/aivanta_settle_ai_cost")) return new Response(JSON.stringify({ ok: true, actual_usd: 0.3 }), { status: 200 });
   if (target.includes("/rest/v1/rpc/aivanta_save_ai_provider_rate") ||
       target.includes("/rest/v1/rpc/aivanta_save_elevenlabs_video_rate") ||
@@ -63,14 +69,20 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.video_rates[0].billing_basis, "Pro plan verified");
     assert.equal(payload.tts_rates[0].output_format, "mp3_44100_128");
     assert.equal(payload.render_rates[0].usd_per_runner_minute, 0);
+    assert.equal(payload.events.length, 1000, "admin event history should return only the newest 1,000 rows");
     assert.equal(payload.events[0].status, "uncertain");
+    assert.equal(payload.events_truncated, true, "history truncation must be explicit while totals remain complete");
     assert.equal(payload.events[0].rate_catalog, "ai_provider_model_rates");
     assert.equal(payload.events[0].rate_version_id, "11111111-1111-4111-8111-111111111111");
     const eventQuery = calls.find(c => c.url.includes("/rest/v1/workspace_ai_cost_events?"));
     assert.ok(eventQuery.url.includes("rate_version_id"), "admin audit must retrieve immutable rate version references");
     assert.ok(eventQuery.url.includes("period_start=gte."), "dashboard event query must include a real period filter");
     assert.ok(!eventQuery.url.includes("${"), "dashboard event query must not send literal template placeholders");
-    assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].uncertain_count, 1);
+    assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].uncertain_count, 1201, "totals must include every page, not only the displayed history window");
+    assert.equal(payload.totals["22222222-2222-4222-8222-222222222222"].committed_usd, 480.4);
+    const pagedEventQueries = calls.filter(c => c.url.includes("/rest/v1/workspace_ai_cost_events?") && c.url.includes("select=id,workspace_id"));
+    assert.equal(pagedEventQueries.length, 3, "all event pages must be fetched");
+    assert.ok(pagedEventQueries.some(c => new URL(c.url).searchParams.get("offset") === "1000"));
 
     response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
       action: "settle_event", workspace_id: "22222222-2222-4222-8222-222222222222",
@@ -78,6 +90,18 @@ global.fetch = async (url, options = {}) => {
     }) });
     assert.equal(response.statusCode, 200, "uncertain provider event should reconcile with verified usage");
     eventStatus = "reserved";
+    const { __test } = require("../netlify/functions/ai-cost-management");
+    await assert.rejects(
+      () => __test.fetchAllRows("workspace_ai_cost_events?select=id", "id.asc", 10, 2, async () => Array.from({ length: 10 }, (_, index) => ({ id: index }))),
+      /safe pagination ceiling/,
+      "a full final page must fail closed instead of reporting partial cost totals"
+    );
+    await assert.rejects(
+      () => __test.fetchAllRows("workspace_ai_cost_events?select=id", "id.asc", 10, 2, async () => null),
+      /invalid page/,
+      "invalid database pages must fail closed"
+    );
+
     response = await handler({ httpMethod: "POST", headers: { authorization: "Bearer valid-session" }, body: JSON.stringify({
       action: "settle_event", workspace_id: "22222222-2222-4222-8222-222222222222",
       reference_key: "agent-run:test:1", actual_usd: 0.3, input_tokens: 1200, output_tokens: 800
@@ -163,7 +187,7 @@ global.fetch = async (url, options = {}) => {
       assert.ok(writes.some(c => c.url.includes("/rpc/" + rpc)), "rate history uses atomic version RPC: " + rpc);
     }
     assert.ok(!writes.some(c => c.url.includes("ai_provider_model_rates?on_conflict=") || c.url.includes("elevenlabs_video_cost_rates?on_conflict=") || c.url.includes("elevenlabs_tts_cost_rates?on_conflict=") || c.url.includes("video_render_cost_rates?on_conflict=")), "rate versions must not be overwritten by upsert");
-    console.log("AI cost management API tests passed: auth, admin gate, dashboard aggregation, budget/rate validation, verified-event reconciliation and audited writes.");
+    console.log("AI cost management API tests passed: auth, admin gate, full paginated dashboard aggregation, bounded event history, fail-closed pagination, budget/rate validation, verified-event reconciliation and audited writes.");
   } finally {
     global.fetch = originalFetch;
   }
