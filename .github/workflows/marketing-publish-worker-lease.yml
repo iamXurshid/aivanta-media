@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "netlify/functions/marketing-publish-worker.js"
+      - "netlify/functions/marketing-analytics.js"
       - "scripts/test-marketing-publish-worker-lease.js"
       - "scripts/test-multi-platform-publishing.js"
       - "netlify/functions/_shared/publish-media-url.js"
