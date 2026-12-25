@@ -9,6 +9,7 @@ on:
       - "netlify/functions/brand-strategy.js"
       - "netlify/functions/marketing-copilot.js"
       - "netlify/functions/marketing-publisher.js"
+      - "netlify/functions/marketing-publish-worker.js"
       - "netlify/functions/marketing-analytics.js"
       - "netlify/functions/agent-manager.js"
       - "i18n.js"
@@ -56,6 +57,7 @@ jobs:
           node --check netlify/functions/brand-strategy.js
           node --check netlify/functions/marketing-copilot.js
           node --check netlify/functions/marketing-publisher.js
+          node --check netlify/functions/marketing-publish-worker.js
           node --check netlify/functions/marketing-analytics.js
           node --check netlify/functions/agent-manager.js
           node --check i18n.js
