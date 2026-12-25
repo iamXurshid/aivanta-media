@@ -157,7 +157,7 @@ Apply these migrations in timestamp order in an approved isolated staging enviro
 5. `20261225140000_effective_dated_ai_cost_rates.sql` — UTC rate windows, overlap protection, atomic version saves and time-aware lookups.
 6. `20261225140100_move_btree_gist_to_extensions.sql` — keeps the GiST support extension outside the exposed public schema.
 7. `20261225140200_enforce_immutable_rate_history.sql` — append-only trigger guards; only closing an open version once is allowed.
-5. `20261225140000_effective_dated_ai_cost_rates.sql` — immutable effective-dated versions, non-overlap constraints, atomic version-save RPCs and fail-closed time-aware lookups.
+8. `20261225140300_link_cost_events_to_rate_versions.sql` — records the immutable rate catalog and version ID on every new cost reservation; validates the selected version is active before budget reservation.
 
 Do not apply only migration `20261224150103`. Review and apply the complete dependency chain on the selected branch, together with any earlier unapplied migrations in timestamp order.
 
