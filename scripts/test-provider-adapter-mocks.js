@@ -10,6 +10,7 @@ const adapters = require("../netlify/functions/marketing-publish-worker.js").__t
 assert.ok(adapters, "worker must expose the private provider-adapter test seam");
 
 const calls = [];
+let mediaResponseOverride = null;
 const jsonResponse = (body, status = 200, headers = {}) => ({
   ok: status >= 200 && status < 300,
   status,
@@ -22,13 +23,15 @@ const jsonResponse = (body, status = 200, headers = {}) => ({
 async function withMockFetch(fn) {
   const originalFetch = global.fetch;
   calls.length = 0;
+  mediaResponseOverride = null;
+  const setMediaResponse = response => { mediaResponseOverride = response; };
   global.fetch = async (url, options = {}) => {
     const target = String(url);
     const method = options.method || "GET";
     calls.push({ url: target, method, options });
 
     if (target === "https://media.test/video.mp4" || target === "https://media.test/image.jpg") {
-      return jsonResponse({}, 200, { "content-type": target.endsWith(".mp4") ? "video/mp4" : "image/jpeg" });
+      return mediaResponseOverride || jsonResponse({}, 200, { "content-type": target.endsWith(".mp4") ? "video/mp4" : "image/jpeg" });
     }
     if (target.includes("api.telegram.org")) {
       return jsonResponse({ ok: true, result: { message_id: 12345 } });
@@ -74,12 +77,12 @@ async function withMockFetch(fn) {
     }
     throw new Error("Unexpected mocked provider request: " + method + " " + target);
   };
-  try { return await fn(); }
+  try { return await fn(setMediaResponse); }
   finally { global.fetch = originalFetch; }
 }
 
 async function main() {
-  await withMockFetch(async () => {
+  await withMockFetch(async setMediaResponse => {
     const telegram = await adapters.telegramPublish(
       { content: "Telegram test", external_account_id: "@aivanta_test" },
       { bot_token: "mock-token", chat_id: "@aivanta_test" }
@@ -131,6 +134,64 @@ async function main() {
     assert.ok(calls.some(c => c.url.endsWith("/creator_info/query/")));
     assert.ok(calls.some(c => c.url.endsWith("/video/init/")));
     assert.ok(calls.some(c => c.url.endsWith("/status/fetch/")));
+
+    // Adversarial media: reject oversized objects from headers before reading bytes or contacting a provider.
+    calls.length = 0;
+    setMediaResponse(jsonResponse({}, 200, {
+      "content-type": "video/mp4",
+      "content-length": String(129 * 1024 * 1024)
+    }));
+    await assert.rejects(
+      adapters.youtubePublish(
+        { title: "Oversized", media: [{ type: "video", mime_type: "video/mp4", url: "https://media.test/video.mp4" }] },
+        { access_token: "mock-token" }
+      ),
+      /exceeds the 128 MB size limit/
+    );
+    assert.equal(calls.filter(c => c.url.includes("youtube/v3/videos") || c.url.includes("upload.youtube.test")).length, 0,
+      "oversized media must be rejected before YouTube upload initialization");
+
+    // A declared video whose response is actually an image must fail closed.
+    calls.length = 0;
+    setMediaResponse(jsonResponse({}, 200, { "content-type": "image/jpeg", "content-length": "16" }));
+    await assert.rejects(
+      adapters.youtubePublish(
+        { title: "Mismatched MIME", media: [{ type: "video", mime_type: "video/mp4", url: "https://media.test/video.mp4" }] },
+        { access_token: "mock-token" }
+      ),
+      /Content-Type/
+    );
+    assert.equal(calls.filter(c => c.url.includes("youtube/v3/videos") || c.url.includes("upload.youtube.test")).length, 0,
+      "MIME mismatch must be rejected before YouTube upload initialization");
+
+    // A missing Content-Length cannot bypass the streaming byte cap.
+    calls.length = 0;
+    let readCount = 0;
+    setMediaResponse({
+      ok: true,
+      status: 200,
+      headers: { get: name => name.toLowerCase() === "content-type" ? "image/jpeg" : null },
+      body: {
+        getReader: () => ({
+          read: async () => {
+            readCount++;
+            return readCount <= 2 ? { done: false, value: Buffer.alloc(3 * 1024 * 1024) } : { done: true };
+          },
+          cancel: async () => {},
+          releaseLock: () => {}
+        })
+      },
+      arrayBuffer: async () => { throw new Error("stream path should not call arrayBuffer"); }
+    });
+    await assert.rejects(
+      adapters.xPublish(
+        { content: "Oversized stream", media: [{ type: "image", mime_type: "image/jpeg", url: "https://media.test/image.jpg" }] },
+        { access_token: "mock-token" }
+      ),
+      /exceeds the 5 MB size limit/
+    );
+    assert.equal(calls.filter(c => c.url === "https://api.x.com/2/media/upload").length, 0,
+      "streamed oversized media must be rejected before X upload");
   });
 
   const ambiguousHttp = adapters.errorResult(Object.assign(new Error("provider timeout"), { status: 503 }));
