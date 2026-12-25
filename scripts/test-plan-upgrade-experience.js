@@ -1,0 +1,43 @@
+"use strict";
+const assert = require("node:assert/strict");
+const plans = require("../netlify/functions/_shared/billing-plans");
+const fs = require("node:fs");
+const read = path => fs.readFileSync(path, "utf8");
+
+assert.equal(plans.recommendedPlanFor("free", "monthly_ai_requests").id, "starter");
+assert.equal(plans.recommendedPlanFor("starter", "monthly_images").id, "growth");
+assert.equal(plans.recommendedPlanFor("growth", "monthly_videos").id, "business");
+assert.equal(plans.recommendedPlanFor("business", "monthly_ai_requests"), null);
+assert.equal(plans.recommendedPlanFor("free", "brands").id, "growth");
+assert.equal(plans.FEATURE_REQUIREMENTS.social_publishing.minimum_plan, "growth");
+assert.equal(plans.FEATURE_REQUIREMENTS.marketing_analytics.minimum_plan, "growth");
+assert.equal(plans.FEATURE_REQUIREMENTS.custom_ai_agents.minimum_plan, "business");
+
+const usage = read("netlify/functions/_shared/usage-limits.js");
+assert.match(usage, /PLAN_UPGRADE_REQUIRED/);
+assert.match(usage, /PLAN_LIMIT_REACHED/);
+assert.match(usage, /recommended_plan/);
+assert.match(usage, /requireFeatureAccess/);
+
+for (const path of [
+  "netlify/functions/brand-strategy.js",
+  "netlify/functions/brand-os.js",
+  "netlify/functions/creative-studio.js",
+  "netlify/functions/marketing-content.js",
+  "netlify/functions/marketing-copilot.js",
+  "netlify/functions/marketing-publisher.js",
+  "netlify/functions/marketing-analytics.js",
+  "netlify/functions/agent-manager.js"
+]) {
+  const source = read(path);
+  assert.match(source, /upgrade:\s*error\.upgrade\s*\|\|\s*undefined/, path + " must return structured upgrade metadata");
+}
+
+assert.match(read("netlify/functions/marketing-publisher.js"), /requireFeatureAccess\(access\.workspace_id, "social_publishing"\)/);
+assert.match(read("netlify/functions/marketing-analytics.js"), /requireFeatureAccess\(access\.workspace_id, "marketing_analytics"\)/);
+assert.match(read("netlify/functions/agent-manager.js"), /requireFeatureAccess\(String\(body\.workspace_id\), "custom_ai_agents"\)/);
+assert.match(read("i18n.js"), /Joriy tarifingizda \{feature\} mavjud emas/);
+assert.match(read("i18n.js"), /В ваш текущий тариф не входит функция/);
+assert.match(read("i18n.js"), /installPlanUpgradeInterceptor/);
+assert.match(read("i18n.js"), /aivanta-plan-upgrade/);
+console.log("Smart plan access and upgrade recommendation checks passed.");
