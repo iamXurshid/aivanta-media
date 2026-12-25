@@ -3,6 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 
 function bearer(event) {
   return event.headers?.authorization || event.headers?.Authorization || "";
@@ -94,6 +95,7 @@ exports.handler = async (event) => {
       const clientId = String(body.client_id || "");
       const access = await membership(clientId, user.id, true);
       if (!access) return json(404, { error: "Client not found or you do not have editor access." });
+      if (body.intent !== "draft") await requireFeatureAccess(access.workspace_id, "social_publishing");
 
       if (body.intent === "draft") {
         const title = String(body.title || "").trim().slice(0, 180);
@@ -121,6 +123,7 @@ exports.handler = async (event) => {
       if (!content || content.length > 10000) return json(400, { error: "Content is required and must be under 10,000 characters." });
       if (!["post", "story", "reel", "short", "video", "carousel", "article"].includes(contentType)) return json(400, { error: "Unsupported content type." });
       if (!accountIds.length) return json(400, { error: "Select at least one connected social account." });
+      if (accountIds.length > 1) await requireFeatureAccess(access.workspace_id, "multi_account_management");
       const accounts = await rest("social_accounts?id=in.(" + accountIds.map(encodeURIComponent).join(",") +
         ")&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.connected&select=id,platform,external_account_id");
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
@@ -182,6 +185,7 @@ exports.handler = async (event) => {
       const draft = rows?.[0];
       const access = draft && await membership(draft.client_id, user.id, true);
       if (!draft || !access || draft.status !== "draft" || draft.approval_status !== "pending") return json(404, { error: "Editable draft not found." });
+      if (action === "submit_draft") await requireFeatureAccess(access.workspace_id, "social_publishing");
       if (action === "delete_draft") {
         await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "DELETE", prefer: "return=minimal" });
         await audit(user.id, "marketing.draft.deleted", "marketing_post", postId, { client_id: draft.client_id });
@@ -205,6 +209,7 @@ exports.handler = async (event) => {
       }
       const accountIds = Array.isArray(body.account_ids) ? [...new Set(body.account_ids.map(String))].slice(0, 10) : [];
       if (!accountIds.length) return json(400, { error: "Select at least one connected account before submitting this draft." });
+      if (accountIds.length > 1) await requireFeatureAccess(access.workspace_id, "multi_account_management");
       const accounts = await rest("social_accounts?id=in.(" + accountIds.map(encodeURIComponent).join(",") + ")&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.connected&select=id,platform");
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
@@ -273,7 +278,9 @@ exports.handler = async (event) => {
       const rows = await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId) +
         "&select=id,post_id,client_id,social_account_id,status&limit=1");
       const publication = rows?.[0];
-      if (!publication || !(await membership(publication.client_id, user.id, true))) return json(404, { error: "Publication not found or access denied." });
+      const access = publication && await membership(publication.client_id, user.id, true);
+      if (!publication || !access) return json(404, { error: "Publication not found or access denied." });
+      await requireFeatureAccess(access.workspace_id, "social_publishing");
       if (publication.status !== "failed") return json(409, { error: "Only definite failures can be retried. Ambiguous outcomes require reconciliation." });
       const account = await rest("social_accounts?id=eq." + encodeURIComponent(publication.social_account_id) +
         "&client_id=eq." + encodeURIComponent(publication.client_id) + "&select=status&limit=1");
@@ -292,7 +299,9 @@ exports.handler = async (event) => {
     const found = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
       "&select=id,client_id,status,approval_status&limit=1");
     const post = found?.[0];
-    if (!post || !(await membership(post.client_id, user.id, true))) return json(404, { error: "Post not found or access denied." });
+    const access = post && await membership(post.client_id, user.id, true);
+    if (!post || !access) return json(404, { error: "Post not found or access denied." });
+    if (["approve","schedule"].includes(action)) await requireFeatureAccess(access.workspace_id, "social_publishing");
 
     if (action === "approve") {
       if (post.approval_status !== "pending") return json(409, { error: "This post is not awaiting approval." });
@@ -328,7 +337,8 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Marketing publisher API failed:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, {
-      error: error.status && error.status < 500 ? error.message : "Marketing publishing request failed."
+      error: error.status && error.status < 500 ? error.message : "Marketing publishing request failed.",
+      code: error.code || undefined, upgrade: error.upgrade || undefined
     });
   }
 };

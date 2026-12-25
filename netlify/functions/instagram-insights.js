@@ -3,6 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const crypto = require("node:crypto");
 const { json, rest, authenticate, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 
 const ALLOWED_DAYS = new Set([7, 30, 90]);
 const METRICS = [
@@ -65,7 +66,7 @@ async function membership(clientId, userId) {
   if (!client || client.status !== "active") return false;
   const members = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
     "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
-  return Boolean(members?.[0]?.role);
+  return members?.[0]?.role ? client : null;
 }
 
 exports.handler = async event => {
@@ -84,9 +85,11 @@ exports.handler = async event => {
     const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
       "&platform=eq.instagram&status=eq.connected&select=id,client_id,external_account_id,account_name,account_handle,scopes,access_token_ciphertext&limit=1");
     const account = rows?.[0];
-    if (!account || !(await membership(account.client_id, auth.user.id))) {
+    const access = account && await membership(account.client_id, auth.user.id);
+    if (!account || !access) {
       return json(404, { error: "Connected Instagram account not found or access denied." });
     }
+    await requireFeatureAccess(access.workspace_id, "advanced_analytics");
 
     const credentials = decryptCredentialBundle(account.access_token_ciphertext);
     const token = credentials.access_token || credentials.instagram_access_token || credentials.token;
@@ -143,7 +146,8 @@ exports.handler = async event => {
   } catch (error) {
     console.error("Instagram Insights failed:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, {
-      error: error.status && error.status < 500 ? error.message : "Instagram Insights could not be loaded."
+      error: error.status && error.status < 500 ? error.message : "Instagram Insights could not be loaded.",
+      code: error.code || undefined, upgrade: error.upgrade || undefined
     });
   }
 };

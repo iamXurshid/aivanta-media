@@ -61,6 +61,7 @@ on:
       - "scripts/test-multi-platform-publishing.js"
       - "docs/social-publishing-provider-setup.md"
       - "scripts/test-marketing-analytics.js"
+      - "scripts/test-marketing-copilot.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
       - "netlify/functions/_shared/runtime-supabase-guard.js"

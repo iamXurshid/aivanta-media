@@ -27,6 +27,34 @@ const PLANS = Object.freeze({
   })
 });
 
+
+const PLAN_ORDER = Object.freeze(["free", "starter", "growth", "business"]);
+const FEATURE_REQUIREMENTS = Object.freeze({
+  ai_generation: Object.freeze({ minimum_plan: "starter", label: "AI generation" }),
+  social_publishing: Object.freeze({ minimum_plan: "growth", label: "Automated social publishing" }),
+  marketing_analytics: Object.freeze({ minimum_plan: "growth", label: "Marketing analytics and reports" }),
+  competitor_analysis: Object.freeze({ minimum_plan: "growth", label: "Competitor analysis" }),
+  multi_account_management: Object.freeze({ minimum_plan: "business", label: "Multi-account management" }),
+  advanced_analytics: Object.freeze({ minimum_plan: "business", label: "Advanced analytics" }),
+  priority_generation: Object.freeze({ minimum_plan: "business", label: "Priority AI generation" }),
+  custom_ai_agents: Object.freeze({ minimum_plan: "business", label: "Custom AI agents" })
+});
+const METRIC_FEATURES = Object.freeze({
+  monthly_ai_requests: "AI generation",
+  monthly_images: "AI image generation",
+  monthly_videos: "AI video generation",
+  monthly_stories: "AI story generation",
+  brands: "Additional Brand Profiles"
+});
+function recommendedPlanFor(planId, metric) {
+  const current = PLAN_ORDER.indexOf(String(planId || "").toLowerCase());
+  if (current < 0) return null;
+  // A second brand is only available from Growth; Starter also includes one.
+  const minimum = metric === "brands" && current === 0 ? 2 : current + 1;
+  const next = Math.max(minimum, 1);
+  return PLAN_ORDER[next] ? PLANS[PLAN_ORDER[next]] : null;
+}
+
 function getPlan(planId) {
   const key = String(planId || "").toLowerCase().trim();
   return Object.prototype.hasOwnProperty.call(PLANS, key) ? PLANS[key] : null;
@@ -69,4 +97,4 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
 
 function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0 && plan.activation_usd > 0); }
 
-module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, getPlan, isPaidPlan, checkUsageAllowance, previewPlanChange };
+module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, PLAN_ORDER, FEATURE_REQUIREMENTS, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };

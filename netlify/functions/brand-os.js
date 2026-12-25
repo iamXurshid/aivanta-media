@@ -169,7 +169,7 @@ exports.handler=async event=>{
   console.error("AIVANTA Brand OS error:",error.message);
   if(error.name==="AbortError")return json(504,{error:"Brand identity generation timed out. Please try again."});
   const status=error.status&&error.status<500?error.status:500;
-  return json(status,{error:status<500?error.message:"Could not generate the brand identity: "+error.message});
+  return json(status,{error:status<500?error.message:"Could not generate the brand identity: "+error.message,code:error.code||undefined,upgrade:error.upgrade||undefined});
  }
 };
 

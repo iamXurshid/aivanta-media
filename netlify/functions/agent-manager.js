@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { requireFeatureAccess } = require("./_shared/usage-limits");
 
 const MODULES = new Set(["newsroom", "studio", "distribution", "analytics", "trust", "earn"]);
 const STATUSES = new Set(["draft", "active", "paused", "retired"]);
@@ -36,6 +37,7 @@ exports.handler = async (event) => {
     if (event.httpMethod === "POST" && body.action === "create_agent") {
       const required = ["workspace_id", "name", "agent_key", "module"];
       if (required.some((key) => !String(body[key] || "").trim())) return json(400, { error: "Workspace, name, key and module are required." });
+      await requireFeatureAccess(String(body.workspace_id), "custom_ai_agents");
       if (!MODULES.has(body.module)) return json(400, { error: "Invalid agent module." });
       const name = String(body.name).trim().slice(0, 100);
       const agentKey = String(body.agent_key).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 80);
@@ -100,6 +102,7 @@ exports.handler = async (event) => {
       const agents = await rest(`ai_agents?id=eq.${encodeURIComponent(body.agent_id)}&select=id,workspace_id,status,provider,model,max_retries&limit=1`);
       const agent = agents?.[0];
       if (!agent) return json(404, { error: "Agent not found." });
+      await requireFeatureAccess(agent.workspace_id, "custom_ai_agents");
       if (agent.status !== "active") return json(409, { error: "Activate this agent before queuing a task." });
       const runs = await rest("agent_runs", {
         method: "POST",
@@ -136,7 +139,7 @@ exports.handler = async (event) => {
     return json(400, { error: "Unsupported action." });
   } catch (error) {
     console.error("AIVANTA agent-manager error:", error.message);
-    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "Agent Manager request failed." });
+    return json(error.status && error.status < 500 ? error.status : 500, { error: error.status && error.status < 500 ? error.message : "Agent Manager request failed.", code: error.code || undefined, upgrade: error.upgrade || undefined });
   }
 };
 

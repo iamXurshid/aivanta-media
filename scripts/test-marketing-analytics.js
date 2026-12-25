@@ -35,11 +35,13 @@ assert.equal(result.by_day.find(row => row.date === "2026-12-20").destinations_p
 assert.match(result.limitations[0], /not audience performance/i);
 assert.equal(buildInsights({ postCounts: { in_review: 0 }, deliveryCounts: { failed: 2, review_required: 1, awaiting_approval: 0, published: 0 }, totalDestinations: 3, postsCount: 1 }).length, 2);
 
+let planId = "growth";
 global.fetch = async (input) => {
   const url = String(input);
   if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "user-1" }), { status: 200 });
   if (url.includes("/rest/v1/workspace_clients")) return new Response(JSON.stringify(url.includes("id=eq.client-1") ? [{ id: "client-1", workspace_id: "workspace-1", status: "active" }] : []), { status: 200 });
   if (url.includes("/rest/v1/workspace_members")) return new Response(JSON.stringify([{ role: "viewer" }]), { status: 200 });
+  if (url.includes("/rest/v1/workspace_subscriptions")) return new Response(JSON.stringify([{ plan_id: planId, status: "active", grace_period_end: null }]), { status: 200 });
   if (url.includes("/rest/v1/marketing_posts")) return new Response(JSON.stringify(posts), { status: 200 });
   if (url.includes("/rest/v1/marketing_publications")) return new Response(JSON.stringify(publications), { status: 200 });
   if (url.includes("/rest/v1/marketing_campaigns")) return new Response(JSON.stringify([{ id: "c1", name: "Launch" }]), { status: 200 });
@@ -49,6 +51,12 @@ global.fetch = async (input) => {
   const response = await handler({ httpMethod: "GET", headers: { authorization: "Bearer test" }, queryStringParameters: { client_id: "client-1", days: "7" } });
   assert.equal(response.statusCode, 200);
   assert.equal(JSON.parse(response.body).metrics.posts_created, 3);
+  planId = "starter";
+  const upgrade = await handler({ httpMethod: "GET", headers: { authorization: "Bearer test" }, queryStringParameters: { client_id: "client-1", days: "7" } });
+  assert.equal(upgrade.statusCode, 402);
+  const upgradeBody = JSON.parse(upgrade.body);
+  assert.equal(upgradeBody.code, "PLAN_UPGRADE_REQUIRED");
+  assert.equal(upgradeBody.upgrade.recommended_plan.id, "growth");
   const denied = await handler({ httpMethod: "GET", headers: { authorization: "Bearer test" }, queryStringParameters: { client_id: "other-client" } });
   assert.equal(denied.statusCode, 404);
   process.stdout.write("Marketing analytics tests passed.\\n");

@@ -3,6 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit, decryptCredentialBundle } = require("./_shared/aivanta");
+const { requireFeatureAccess, upgradeContext } = require("./_shared/usage-limits");
 const {
   isTokenExpiringSoon,
   isTokenExpired,
@@ -229,14 +230,17 @@ exports.handler = async (event) => {
       if (!created || created.ok !== true) {
         const status = created?.reason === "limit_exceeded" ? 429 :
           created?.reason === "subscription_inactive" ? 402 : 503;
+        const upgrade = ["limit_exceeded","subscription_inactive"].includes(created?.reason)
+          ? await upgradeContext(workspaceId, "brands", created) : null;
         return json(status, {
           error: created?.reason === "limit_exceeded"
             ? "Your plan's brand limit has been reached. Upgrade to add another brand."
             : created?.reason === "subscription_inactive"
               ? "An active AIVANTA plan is required to add a brand."
               : "Could not verify your plan. The brand was not created.",
-          code: created?.reason || "BRAND_CREATION_FAILED",
-          usage: created || null
+          code: upgrade ? (created?.reason === "limit_exceeded" ? "PLAN_LIMIT_REACHED" : "PLAN_UPGRADE_REQUIRED") : (created?.reason || "BRAND_CREATION_FAILED"),
+          usage: created || null,
+          upgrade: upgrade || undefined
         });
       }
       const client = created.client;
@@ -541,6 +545,14 @@ exports.handler = async (event) => {
       const clientId = String(body.client_id || "");
       const client = await clientAccess(clientId, user.id, true);
       if (!client) return json(403, { error: "Client access denied. Workspace editor role or higher is required." });
+      const existingAccounts = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
+        "&select=id,platform,external_account_id&limit=20");
+      const externalIdCandidate = cleanText(body.external_account_id, 200);
+      const platformCandidate = String(body.platform || "").toLowerCase();
+      const isNewAccount = !(existingAccounts || []).some(row => String(row.platform).toLowerCase() === platformCandidate && String(row.external_account_id) === externalIdCandidate);
+      if (isNewAccount && (existingAccounts || []).length > 0) {
+        await requireFeatureAccess(client.workspace_id, "multi_account_management");
+      }
       const platform = String(body.platform || "").toLowerCase();
       const accountName = cleanText(body.account_name, 160);
       const externalId = cleanText(body.external_account_id, 200);
@@ -600,7 +612,7 @@ exports.handler = async (event) => {
   } catch (error) {
     console.error("Social account manager failed:", error.message);
     const status = error.status && error.status < 500 ? error.status : 500;
-    return json(status, { error: status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration." });
+    return json(status, { error: status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration.", code: error.code || undefined, upgrade: error.upgrade || undefined });
   }
 };
 
