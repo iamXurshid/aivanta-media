@@ -112,11 +112,16 @@ function estimateVideoRenderCostUsd(outputSeconds, rate) {
 }
 
 async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, model, rateCatalog, rateVersionId) {
+  if (!rateCatalog || !rateVersionId) {
+    const error = new Error("An immutable provider rate version is required before reserving AI cost.");
+    error.status = 503; error.code = "AI_COST_RATE_VERSION_REQUIRED"; throw error;
+  }
   const result = await rpc("aivanta_reserve_ai_cost", {
     p_workspace_id: workspaceId, p_reference_key: referenceKey,
-    p_provider: provider, p_model: model, p_estimated_usd: estimatedUsd
+    p_provider: provider, p_model: model, p_estimated_usd: estimatedUsd,
+    p_rate_catalog: rateCatalog, p_rate_version_id: rateVersionId
   });
-  if (!rateCatalog || !rateVersionId) {\n    const error = new Error("An immutable provider rate version is required before reserving AI cost.");\n    error.status = 503; error.code = "AI_COST_RATE_VERSION_REQUIRED"; throw error;\n  }\n  if (result?.ok === true && result.duplicate === true) {
+  if (result?.ok === true && result.duplicate === true) {
     const error = new Error("This agent attempt already has a cost reservation and will not be sent to the provider again.");
     error.status = 409;
     error.code = "COST_RESERVATION_DUPLICATE";
@@ -128,7 +133,9 @@ async function reserveAiCost(workspaceId, referenceKey, estimatedUsd, provider, 
       ? "This workspace has reached its monthly AI provider cost budget."
       : reason === "budget_not_configured"
         ? "AI generation is temporarily unavailable until an administrator configures this workspace's monthly AI cost budget."
-        : "Could not reserve AI provider cost. Generation was blocked for safety.");
+        : reason === "rate_version_not_active"
+          ? "The selected provider price version is no longer active. Refresh pricing before retrying."
+          : "Could not reserve AI provider cost. Generation was blocked for safety.");
     error.status = reason === "cost_budget_exceeded" ? 429 : 503;
     error.code = reason.toUpperCase();
     error.details = result || null;
