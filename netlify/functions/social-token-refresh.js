@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
-const { rest, encryptCredentialBundle } = require("./_shared/aivanta");
+const { rest } = require("./_shared/aivanta");
+const { encryptCredentialBundle } = require("./_shared/credential-crypto");
 const { refreshSocialAccountToken, isPermanentRefreshError } = require("./_shared/oauth-token-refresh");
 
 exports.config = { schedule: "31 5 * * *" };
