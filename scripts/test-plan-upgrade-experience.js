@@ -53,6 +53,10 @@ assert.match(read("netlify/functions/marketing-publish-worker.js"), /requireFeat
 assert.match(read("netlify/functions/agent-manager.js"), /requireFeatureAccess\(String\(body\.workspace_id\), "custom_ai_agents"\)/);
 assert.match(read("i18n.js"), /Joriy tarifingizda \{feature\} mavjud emas/);
 assert.match(read("i18n.js"), /В ваш текущий тариф не входит функция/);
+assert.match(read("i18n.js"), /AI rasm yaratish/);
+assert.match(read("i18n.js"), /Генерация изображений ИИ/);
+assert.match(read("i18n.js"), /Oyiga \{price\}/);
+assert.match(read("i18n.js"), /\{price\} \/ мес\./);
 assert.match(read("i18n.js"), /installPlanUpgradeInterceptor/);
 assert.match(read("i18n.js"), /aivanta-plan-upgrade/);
 console.log("Smart plan access and upgrade recommendation checks passed.");
