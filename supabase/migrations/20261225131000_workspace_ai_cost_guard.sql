@@ -52,7 +52,7 @@ create table if not exists public.workspace_ai_cost_events (
   provider text not null,
   model text not null,
   period_start timestamptz not null,
-  reserved_usd numeric(14,8) not null check (reserved_usd > 0),
+  reserved_usd numeric(14,8) not null check (reserved_usd >= 0),
   actual_usd numeric(14,8),
   input_tokens bigint,
   output_tokens bigint,
