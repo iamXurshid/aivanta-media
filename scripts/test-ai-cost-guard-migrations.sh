@@ -97,4 +97,117 @@ BEGIN
 END $$;
 SQL
 
-echo "AI Cost Guard migration chain and PostgreSQL security invariants passed."
+# Exercise real PostgreSQL RPC behavior against the disposable migration-chain DB.
+# No staging/production data or external provider calls are involved.
+psql -v ON_ERROR_STOP=1 <<'SQL'
+DO $$
+DECLARE
+  workspace_id uuid := gen_random_uuid();
+  rate jsonb;
+  rate_id uuid;
+  future_rate jsonb;
+  future_rate_id uuid;
+  render_rate jsonb;
+  render_rate_id uuid;
+  result jsonb;
+  event_row public.workspace_ai_cost_events%rowtype;
+BEGIN
+  INSERT INTO public.workspaces(id) VALUES (workspace_id);
+  INSERT INTO public.workspace_ai_cost_budgets(workspace_id, monthly_budget_usd, enabled)
+    VALUES (workspace_id, 1.00, true);
+
+  rate := public.aivanta_save_ai_provider_rate(
+    'gemini','migration-test-model',1.00,2.00,2048,true,now()
+  );
+  rate_id := (rate->>'id')::uuid;
+
+  result := public.aivanta_reserve_ai_cost(
+    workspace_id,'migration-test-reserve-001','gemini','migration-test-model',
+    0.40,'ai_provider_model_rates',rate_id
+  );
+  IF coalesce((result->>'ok')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'valid_cost_reservation_failed:%', result;
+  END IF;
+
+  result := public.aivanta_reserve_ai_cost(
+    workspace_id,'migration-test-reserve-001','gemini','migration-test-model',
+    0.40,'ai_provider_model_rates',rate_id
+  );
+  IF coalesce((result->>'duplicate')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'idempotent_reservation_failed:%', result;
+  END IF;
+
+  result := public.aivanta_reserve_ai_cost(
+    workspace_id,'migration-test-over-budget','gemini','migration-test-model',
+    0.70,'ai_provider_model_rates',rate_id
+  );
+  IF result->>'reason' <> 'cost_budget_exceeded' THEN
+    RAISE EXCEPTION 'budget_limit_not_enforced:%', result;
+  END IF;
+
+  result := public.aivanta_mark_ai_cost_uncertain(
+    workspace_id,'migration-test-reserve-001','TEST_OUTCOME_UNKNOWN'
+  );
+  IF coalesce((result->>'uncertain')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'uncertain_transition_failed:%', result;
+  END IF;
+
+  result := public.aivanta_release_ai_cost(
+    workspace_id,'migration-test-reserve-001','TEST_RELEASE'
+  );
+  IF coalesce((result->>'released')::boolean,false) IS TRUE THEN
+    RAISE EXCEPTION 'uncertain_reservation_must_not_be_released:%', result;
+  END IF;
+
+  result := public.aivanta_settle_ai_cost(
+    workspace_id,'migration-test-reserve-001',0.55,1000,500
+  );
+  IF coalesce((result->>'ok')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'uncertain_settlement_failed:%', result;
+  END IF;
+
+  result := public.aivanta_settle_ai_cost(
+    workspace_id,'migration-test-reserve-001',0.55,1000,500
+  );
+  IF result->>'reason' <> 'reservation_not_open' THEN
+    RAISE EXCEPTION 'settlement_must_be_single_transition:%', result;
+  END IF;
+
+  SELECT * INTO event_row FROM public.workspace_ai_cost_events
+   WHERE workspace_id=workspace_id AND reference_key='migration-test-reserve-001';
+  IF event_row.status <> 'settled'
+     OR event_row.rate_catalog <> 'ai_provider_model_rates'
+     OR event_row.rate_version_id <> rate_id
+     OR event_row.actual_usd <> 0.55 THEN
+    RAISE EXCEPTION 'settlement_or_rate_linkage_invalid:%', row_to_json(event_row);
+  END IF;
+
+  future_rate := public.aivanta_save_ai_provider_rate(
+    'gemini','migration-test-model',1.00,2.00,2048,true,now()+interval '1 day'
+  );
+  future_rate_id := (future_rate->>'id')::uuid;
+  result := public.aivanta_reserve_ai_cost(
+    workspace_id,'migration-test-future-rate','gemini','migration-test-model',
+    0.10,'ai_provider_model_rates',future_rate_id
+  );
+  IF result->>'reason' <> 'rate_version_not_active' THEN
+    RAISE EXCEPTION 'future_rate_must_not_be_used:%', result;
+  END IF;
+
+  render_rate := public.aivanta_save_video_render_rate(
+    'ubuntu-latest','final',0,2,'Verified included runner minutes',null,true,now()
+  );
+  render_rate_id := (render_rate->>'id')::uuid;
+  result := public.aivanta_reserve_ai_cost(
+    workspace_id,'migration-test-zero-render','github_actions','ubuntu-latest-final',
+    0,'video_render_cost_rates',render_rate_id
+  );
+  IF coalesce((result->>'ok')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'verified_zero_cost_render_rate_failed:%', result;
+  END IF;
+
+  DELETE FROM public.workspaces WHERE id=workspace_id;
+END $$;
+SQL
+
+echo "AI Cost Guard migration chain, RPC lifecycle, rate-window, RLS, and privilege checks passed."
