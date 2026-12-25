@@ -61,7 +61,7 @@ Inspect current-period events:
 
 ```sql
 select workspace_id, reference_key, provider, model, reserved_usd, actual_usd,
-       status, error_code, created_at, updated_at
+       status, error_code, rate_catalog, rate_version_id, created_at, updated_at
 from public.workspace_ai_cost_events
 where period_start = date_trunc('month', now())
 order by created_at desc;
@@ -143,7 +143,7 @@ FFmpeg is local open-source processing, not a paid ElevenLabs generation. The fi
 
 ### Migration and rollout
 
-Apply `20261224150103_video_render_cost_rates.sql` after the workspace cost guard and ElevenLabs video rate migrations, then apply `20261225140000_effective_dated_ai_cost_rates.sql`, `20261225140100_move_btree_gist_to_extensions.sql` and `20261225140200_enforce_immutable_rate_history.sql`, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
+Apply `20261224150103_video_render_cost_rates.sql` after the workspace cost guard and ElevenLabs video rate migrations, then apply `20261225140000_effective_dated_ai_cost_rates.sql`, `20261225140100_move_btree_gist_to_extensions.sql` and `20261225140200_enforce_immutable_rate_history.sql` and `20261225140300_link_cost_events_to_rate_versions.sql`, in the approved environment only. Configure all required exact rates before enabling paid video generation or final rendering. No production data or provider prices are seeded by this change.
 
 
 ## Required migration order
@@ -163,7 +163,7 @@ Do not apply only migration `20261224150103`. Review and apply the complete depe
 
 ## Final staging acceptance checklist
 
-- [ ] Apply migrations `20261224150100`–`20261224150103`, `20261225140000` `20261225140100` and `20261225140200` to isolated staging in timestamp order; confirm all RPCs, effective windows and exclusion constraints exist.
+- [ ] Apply migrations `20261224150100`–`20261224150103`, `20261225140000`–`20261225140300` to isolated staging in timestamp order; confirm all RPCs, effective windows, exclusion constraints and cost-event rate-version linkage exist.
 - [ ] Configure a monthly workspace USD budget and exact Gemini model rates for every active model in Agent Worker, Brand OS, Marketing Content, Brand Strategy, Marketing Copilot, Social AI CRUD and Creative Studio, using the account's actual billing tier.
 - [ ] Configure every enabled ElevenLabs video tuple (model, resolution, duration, audio flag) from the workspace's displayed credit charge and effective credit-to-USD conversion.
 - [ ] Configure TTS (model, output format) USD/1,000 characters from the actual account billing basis.
