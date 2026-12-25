@@ -44,7 +44,9 @@ global.fetch = async (url, options = {}) => {
     );
     configured = true;
     await guard.reserveAiCost("workspace-1", "creative-video-scene:job-1", 0.22, "elevenlabs", "veo|720p|8s|audio", "elevenlabs_video_cost_rates", rate.rate_id);
-    const reserveCall = calls.find(x => x.target.includes("/rpc/aivanta_reserve_ai_cost"));\n    assert.equal(JSON.parse(reserveCall.options.body).p_rate_version_id, rate.rate_id);\n    await guard.markAiCostUncertain("workspace-1", "creative-video-scene:job-1", "ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
+    const reserveCall = calls.find(x => x.target.includes("/rpc/aivanta_reserve_ai_cost"));
+    assert.equal(JSON.parse(reserveCall.options.body).p_rate_version_id, rate.rate_id);
+    await guard.markAiCostUncertain("workspace-1", "creative-video-scene:job-1", "ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
     await guard.releaseConfirmedVideoCost("workspace-1", "creative-video-scene:job-failed");
 
     const source = fs.readFileSync(path.join(__dirname, "../netlify/functions/creative-studio.js"), "utf8");
