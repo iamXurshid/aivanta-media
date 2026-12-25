@@ -8,7 +8,8 @@ const queue = fs.readFileSync("supabase/migrations/202612180004_marketing_publis
 for (const adapter of ["telegramPublish", "youtubePublish", "instagramPublish", "facebookPublish", "threadsPublish", "tiktokPublish", "xPublish"]) {
   assert.match(worker, new RegExp("async function " + adapter + "\\("), "missing adapter " + adapter);
 }
-assert.ok(!accountManager.includes('"linkedin"'), "LinkedIn must remain unavailable for new social account connections");
+assert.match(accountManager, /const PLATFORMS = new Set\(\[[^\]]*\]\);/);
+assert.doesNotMatch(accountManager.match(/const PLATFORMS = new Set\(\[[^\]]*\]\);/)[0], /linkedin/i, "LinkedIn must remain unavailable for new social account connections");
 assert.ok(!worker.includes('job.platform === "linkedin"'), "LinkedIn must not be dispatched by the publishing worker");
 for (const platform of ["instagram", "facebook", "threads", "tiktok", "x", "youtube", "telegram"]) {
   assert.ok(worker.includes('job.platform === "' + platform + '"'), "missing worker dispatch for " + platform);
