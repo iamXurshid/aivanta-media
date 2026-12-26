@@ -43,3 +43,12 @@ assert.match(shell,/run\.input_summary/,"agent run history must render task summ
 assert.match(shell,/run\.total_tokens/,"agent run history must show token usage when available");
 assert.match(studio,/\?resource=runs&workspace_id=/,"AI Agents view must request workspace-scoped run history");
 assert.match(css,/av-agent-run-status\.is-failed/,"agent run history must distinguish failed runs");
+
+assert.match(shell,/token_expired/,"Social Accounts must identify expired credentials");
+assert.match(shell,/token_expiring_soon/,"Social Accounts must warn before credentials expire");
+assert.match(shell,/Reconnect required/,"Social Accounts must label accounts requiring reauthorization");
+assert.match(shell,/last_error_code/,"Social Accounts must show safe connection error codes");
+assert.match(shell,/last_verified_at/,"Social Accounts must show last verification time");
+assert.match(shell,/marketing-connections\.html/,"Social Accounts must provide a route to reconnect/manage accounts");
+assert.match(css,/av-social-summary/,"Social Accounts health summary must be styled");
+assert.match(css,/av-social-card\.has-attention/,"Social Accounts attention state must be visually distinct");
