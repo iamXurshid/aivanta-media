@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
 const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
+const { downloadVideoForJob, MAX_VIDEO_BYTES } = require("./_shared/private-video-storage");
 async function patchUpload(id, patch, filter = "") {
   return rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}${filter}`, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
 }
@@ -27,17 +28,10 @@ exports.handler = async (event) => {
     if (!claimed?.length) return;
     const requests = await rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}&select=video_job_id&limit=1`);
     if (!requests?.[0]) throw new Error("Upload request was not found.");
-    const jobs = await rest(`video_jobs?id=eq.${encodeURIComponent(requests[0].video_job_id)}&status=eq.rendered&select=id,video_url,script,articles(title,excerpt)&limit=1`);
+    const jobs = await rest(`video_jobs?id=eq.${encodeURIComponent(requests[0].video_job_id)}&status=eq.rendered&select=id,video_url,storage_path,script,articles(title,excerpt)&limit=1`);
     const job = jobs?.[0];
-    if (!job?.video_url) throw new Error("Rendered video is no longer available.");
-    const source = new URL(job.video_url), supabase = new URL(process.env.SUPABASE_URL);
-    if (source.protocol !== "https:" || source.hostname !== supabase.hostname || !source.pathname.includes("/storage/v1/object/")) throw new Error("Video URL is not a trusted AIVANTA Supabase Storage URL.");
-    const file = await fetch(source, { signal: AbortSignal.timeout(60000) });
-    if (!file.ok) throw new Error(`Could not download MP4 from storage (HTTP ${file.status}).`);
-    const max = 64 * 1024 * 1024, declared = Number(file.headers.get("content-length") || 0);
-    if (declared > max) throw new Error("Private test uploader supports MP4 files up to 64 MB.");
-    const bytes = Buffer.from(await file.arrayBuffer());
-    if (!bytes.length || bytes.length > max) throw new Error("MP4 is empty or exceeds the 64 MB limit.");
+    if (!job?.storage_path && !job?.video_url) throw new Error("Rendered video is no longer available.");
+    const bytes = await downloadVideoForJob(job, MAX_VIDEO_BYTES);
     const token = await accessToken(), article = Array.isArray(job.articles) ? job.articles[0] : job.articles, script = job.script || {};
     const title = String(script.title || article?.title || "AIVANTA").slice(0, 100);
     const description = String(script.caption || article?.excerpt || "AIVANTA").slice(0, 4500);
