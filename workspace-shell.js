@@ -71,7 +71,7 @@
     const posts=snapshot.posts||[],accounts=snapshot.accounts||[],campaigns=snapshot.campaigns||[];
     const connected=accounts.filter(a=>a.status==="connected").length;
     const scheduled=(snapshot.publications||[]).filter(p=>["queued","awaiting_approval","publishing"].includes(p.status)).length;
-    root.innerHTML='<div class="av-overview-heading"><div><span class="av-view-eyebrow">WORKSPACE OVERVIEW</span><h2>Good to see you. Let’s grow your brand.</h2><p>Live activity from your selected workspace and brand.</p></div><span class="av-live-status"><i></i> LIVE DATA</span></div><div class="av-overview-metrics">'+metric("CONTENT THIS MONTH",posts.length,"Posts and drafts in this brand") + metric("CONNECTED CHANNELS",connected,accounts.length+" total account records") + metric("IN PUBLISHING QUEUE",scheduled,"Queued and awaiting approval") + metric("CAMPAIGNS",campaigns.length,"Campaigns in this workspace")+'</div>';
+    root.innerHTML='<div class="av-overview-heading"><div><span class="av-view-eyebrow">WORKSPACE OVERVIEW</span><h2>Good to see you. Let’s grow your brand.</h2><p>Live activity from your selected workspace and brand.</p></div><span class="av-live-status"><i></i> LIVE DATA</span></div><div class="av-overview-metrics">'+metric("POSTS & DRAFTS",posts.length,"Records for this brand") + metric("CONNECTED CHANNELS",connected,accounts.length+" total account records") + metric("IN PUBLISHING QUEUE",scheduled,"Queued and awaiting approval") + metric("CAMPAIGNS",campaigns.length,"Campaigns in this workspace")+'</div>';
   }
   function renderCalendar(){
     const root=$("av-calendar-live");if(!root)return;
