@@ -116,7 +116,7 @@ export async function recordArticleAsset(context, article) {
 }
 
 export async function recordVideoAsset(context, article, uploaded, script) {
-  if (!context?.workspaceId || !article?.title || !uploaded?.videoUrl) return;
+  if (!context?.workspaceId || !article?.title || !uploaded?.storagePath) return;
   try {
     await request("content_assets", {
       method: "POST",
@@ -125,7 +125,6 @@ export async function recordVideoAsset(context, article, uploaded, script) {
         asset_type: "video",
         title: `15-second short: ${String(article.title).slice(0, 260)}`,
         status: "approved",
-        public_url: uploaded.videoUrl,
         storage_path: uploaded.storagePath || null,
         source_url: article.source_urls?.[0] || null,
         metadata: {
