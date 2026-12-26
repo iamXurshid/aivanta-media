@@ -35,6 +35,9 @@ async function main() {
     if (p.startsWith("user_profiles?")) {
       return jsonRes([{ id: "user-admin-1", role: "admin" }]);
     }
+    if (p.startsWith("workspace_members?")) {
+      return jsonRes(p.includes("workspace_id=eq.ws-1") ? [{ role: "owner" }] : []);
+    }
     if (p.startsWith("audit_events") && method === "POST") {
       audits.push(body);
       return jsonRes([{ id: "aud-" + audits.length }], 201);
@@ -112,6 +115,21 @@ async function main() {
   const created = JSON.parse(rCreate.body).agent;
   assert.equal(created.model, "gemini-3.8-flash");
   assert.equal(created.status, "active");
+
+  // 1b. Workspace agent reads require a matching membership
+  const rListAgents = await manager.handler({
+    httpMethod: "GET",
+    headers: authHeaders,
+    queryStringParameters: { resource: "agents", workspace_id: "ws-1" }
+  }, {});
+  assert.equal(rListAgents.statusCode, 200);
+  assert.equal(JSON.parse(rListAgents.body).agents.length, 1);
+  const rForeignAgents = await manager.handler({
+    httpMethod: "GET",
+    headers: authHeaders,
+    queryStringParameters: { resource: "agents", workspace_id: "ws-other" }
+  }, {});
+  assert.equal(rForeignAgents.statusCode, 403);
 
   // 2. Edit agent & verify custom/gemini-3.8-flash model persistence
   const rEdit = await manager.handler({
