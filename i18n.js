@@ -949,7 +949,7 @@
     ["YouTube long-form","YouTube uzun video","Длинное видео YouTube"],
     ["identika","identifikatsiya","айдентика"],
     ["identity","identifikatsiya","идентичность"],
-    ["8 social platforms supported","8 ta ijtimoiy tarmoq qo‘llab-quvvatlanadi","Поддерживается 8 социальных платформ"],
+    ["7 social platforms supported","7 ta ijtimoiy tarmoq qo‘llab-quvvatlanadi","Поддерживается 7 социальных платформ"],
 
     ["Your current plan does not include {feature}.","Joriy tarifingizda {feature} mavjud emas.","В ваш текущий тариф не входит функция «{feature}»."],
     ["You have reached your plan limit for {feature}.","{feature} bo‘yicha tarif limitingiz tugadi.","Вы исчерпали лимит тарифа для функции «{feature}»."],
