@@ -95,7 +95,7 @@ function renderVideos(){
  const rows=filtered.slice(0,videoVisible);
  const cards=rows.map(v=>{
   const article=Array.isArray(v.articles)?v.articles[0]:v.articles,url=safeVideoUrl(v.video_url),statusText='rendered',title=article?.title||'Article deleted or unavailable';
-  const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">Preview not available</div>';
+  const preview=url?'<video controls playsinline preload="metadata" src="'+esc(url)+'">Video playback is unsupported.</video>':'<div class="video-no-preview">'+(v.video_url_error?esc(v.video_url_error):'Preview not available')+'</div>';
   const download=url?'<a class="video-download" href="'+esc(url)+'" download target="_blank" rel="noopener">↓ Download MP4</a>':'';
   const pubs=(v.video_publications||[]).map(p=>'<span class="video-platform">'+esc(p.platform)+' · '+esc(p.status)+'</span>').join('');
   const testUpload=youtubeUploads.find(x=>x.video_job_id===v.id&&x.youtube_video_id&&x.status==='published');
