@@ -1,4 +1,4 @@
-/* Interactive, safe homepage product demo. All actions are local and never publish or connect accounts. */
+/* Interactive, safe homepage product demo. Safe interactive preview: all actions are local and never publish or connect accounts. */
 (() => {
   "use strict";
   const top=document.querySelector(".site-top");
