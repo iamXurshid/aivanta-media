@@ -75,7 +75,12 @@
     ["Contact workspace administrator","Workspace administratoriga murojaat qiling","Обратитесь к администратору рабочей области"],
     ["Review provider rejection","Platforma rad javobini tekshiring","Проверьте отказ платформы"]
   ];
-  window.AIVANTA_I18N?.register(reconciliationTranslations);
+  const registerReconciliationTranslations = () => window.AIVANTA_I18N?.register(reconciliationTranslations);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", registerReconciliationTranslations, { once: true });
+  } else {
+    registerReconciliationTranslations();
+  }
   const tr = key => window.AIVANTA_I18N?.t(key) || key;
   let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [], reconciliationSnapshot = null;
 
