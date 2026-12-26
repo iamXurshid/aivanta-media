@@ -101,6 +101,13 @@ on:
       - "netlify/functions/status.js"
       - "scripts/test-preview-runtime-isolation.js"
       - "scripts/test-function-runtime-positive.js"
+      - "netlify/functions/_shared/private-video-storage.js"
+      - "netlify/functions/videos.js"
+      - "netlify/functions/youtube-private-test-start.js"
+      - "netlify/functions/youtube-private-test-upload.js"
+      - "netlify/functions/youtube-private-test-upload-background.js"
+      - "scripts/test-private-video-storage.js"
+      - ".github/workflows/private-video-storage.yml"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
@@ -152,6 +159,13 @@ on:
       - "netlify/functions/marketing-*.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
+      - "netlify/functions/_shared/private-video-storage.js"
+      - "netlify/functions/videos.js"
+      - "netlify/functions/youtube-private-test-start.js"
+      - "netlify/functions/youtube-private-test-upload.js"
+      - "netlify/functions/youtube-private-test-upload-background.js"
+      - "scripts/test-private-video-storage.js"
+      - ".github/workflows/private-video-storage.yml"
       - ".github/workflows/site-quality.yml"
 jobs:
   syntax-and-contract:
@@ -248,6 +262,12 @@ jobs:
           node scripts/test-youtube-analytics.js
           node --check netlify/functions/marketing-publish-worker.js
           node scripts/test-multi-platform-publishing.js
+          node --check netlify/functions/_shared/private-video-storage.js
+          node --check netlify/functions/videos.js
+          node --check netlify/functions/youtube-private-test-start.js
+          node --check netlify/functions/youtube-private-test-upload.js
+          node --check netlify/functions/youtube-private-test-upload-background.js
+          node scripts/test-private-video-storage.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js
