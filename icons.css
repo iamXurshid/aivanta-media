@@ -1,0 +1,20 @@
+.av-icon-svg{display:block;width:1em;height:1em;flex:0 0 auto;stroke:currentColor;filter:drop-shadow(0 1px 4px rgba(164,130,255,.12));}
+.avm-ico,.social-connect-icon,.admin-nav-item>span:first-child,.metric-label>span,.social-icon,.feature .ico,.workflow-icon,.nav-link>span:first-child,.icon-button,.create-button>span,.mobile-nav button>span:first-child{display:inline-flex;align-items:center;justify-content:center;}
+.avm-ico .av-icon-svg{font-size:16px;width:17px;height:17px}
+.social-connect-icon .av-icon-svg{width:21px;height:21px}
+.social-connect-icon{background:linear-gradient(145deg,rgba(156,120,255,.17),rgba(108,83,180,.09))!important;border:1px solid rgba(184,154,255,.15);color:#c7b2ff!important}
+.admin-nav-item>span:first-child .av-icon-svg{width:17px;height:17px}
+.metric-label>span .av-icon-svg{width:16px;height:16px}
+.social-icon .av-icon-svg{width:23px;height:23px}
+.feature .ico .av-icon-svg{width:20px;height:20px}
+.workflow-icon .av-icon-svg{width:19px;height:19px}
+.workflow-icon{font-size:0!important;color:#c6b2ff}
+.nav-link>span:first-child .av-icon-svg{width:19px;height:19px}
+.icon-button .av-icon-svg{width:18px;height:18px}
+.create-button>span .av-icon-svg{width:19px;height:19px}
+.mobile-nav button>span:first-child .av-icon-svg{width:20px;height:20px}
+.av-inline-icon{display:inline-flex;vertical-align:-.14em;margin-inline:.12em;color:#bda5ff}
+.av-inline-icon .av-icon-svg{width:.82em;height:.82em;stroke-width:2}
+.av-icon-svg{transition:transform .22s ease,color .22s ease}
+button:hover>.av-icon-svg,button:hover .av-icon-svg,a:hover .av-icon-svg{transform:translateY(-1px)}
+@media(prefers-reduced-motion:reduce){.av-icon-svg{transition:none!important}button:hover>.av-icon-svg,button:hover .av-icon-svg,a:hover .av-icon-svg{transform:none!important}}
