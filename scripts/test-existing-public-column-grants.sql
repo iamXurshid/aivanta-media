@@ -32,6 +32,7 @@ GRANT SELECT ON public.workspace_members, public.workspaces TO authenticated;
 -- Simulate migration 2 first: table-level anon SELECT is removed.
 REVOKE SELECT ON public.workspace_members, public.workspaces FROM anon;
 -- Explicit column grants may remain independently of table-level grants.
+-- Seed the residual column ACLs after the table-level revoke so this fixture isolates the exact PostgreSQL 17 rollback contract.
 -- Seed them after the table-level revoke to model that residual ACL state.
 GRANT SELECT (user_id, workspace_id, role, created_at) ON public.workspace_members TO anon, authenticated;
 GRANT SELECT (id, name, slug, status, created_at, updated_at) ON public.workspaces TO anon, authenticated;
