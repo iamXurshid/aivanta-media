@@ -7,6 +7,7 @@ on:
       - "netlify/functions/_shared/youtube-resumable-url.js"
       - "scripts/test-youtube-resumable-url.js"
       - "netlify/functions/videos.js"
+      - "netlify/functions/media-admin.js"
       - "netlify/functions/youtube-private-test-start.js"
       - "netlify/functions/youtube-private-test-upload.js"
       - "netlify/functions/youtube-private-test-upload-background.js"
@@ -27,6 +28,7 @@ jobs:
           node --check netlify/functions/_shared/private-video-storage.js
           node --check netlify/functions/_shared/youtube-resumable-url.js
           node --check netlify/functions/videos.js
+          node --check netlify/functions/media-admin.js
           node --check netlify/functions/youtube-private-test-start.js
           node --check netlify/functions/youtube-private-test-upload.js
           node --check netlify/functions/youtube-private-test-upload-background.js
