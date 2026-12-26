@@ -10,7 +10,7 @@ GRANT ALL PRIVILEGES ON TABLE
 TO anon, authenticated;
 
 GRANT ALL PRIVILEGES ON TABLE public.social_notifications TO anon;
-GRANT SELECT, INSERT, DELETE ON TABLE public.social_notifications TO authenticated;
+GRANT SELECT, DELETE ON TABLE public.social_notifications TO authenticated;
 
 GRANT ALL PRIVILEGES ON TABLE public.social_posts, public.social_profiles TO anon;
 GRANT SELECT, DELETE ON TABLE public.social_posts, public.social_profiles TO authenticated;
