@@ -74,6 +74,14 @@ label small,.form small{color:var(--mkt-muted);font-weight:400;line-height:1.55}
 .status-pill{border:1px solid var(--mkt-line);border-radius:999px}
 #app:not([hidden]){display:flex;flex-direction:column;gap:16px}
 #app:not([hidden])>.panel{margin:0}
+#connections-header{order:1}
+#client-portfolio{order:2}
+#connect-channels{order:3}
+#connected-accounts{order:4}
+#brand-profile-panel{order:5}
+#ai-control-panel{order:6}
+#instagram-insights-panel{order:7}
+#telegram-setup{order:8}
 #workspace-header{order:1}
 #workspace-selector{order:2}
 #marketing-quick-actions{order:3}
