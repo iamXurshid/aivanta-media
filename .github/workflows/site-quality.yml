@@ -31,6 +31,9 @@ on:
       - "scripts/test-instagram-insights.js"
       - "scripts/test-youtube-analytics.js"
       - "index.html"
+      - "home.js"
+      - "home.css"
+      - "scripts/test-homepage-demo.js"
       - "i18n.js"
       - "auth-ui.css"
       - "marketing-ui.css"
@@ -156,6 +159,8 @@ jobs:
       - name: Check Marketing OS browser JavaScript
         run: |
           node --check i18n.js
+          node --check home.js
+          node scripts/test-homepage-demo.js
           node scripts/test-site-i18n-coverage.mjs
           node --check brand-strategy.js
           node scripts/test-free-brand-onboarding-ux.js
