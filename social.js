@@ -45,6 +45,9 @@ async function hydratePosts(posts){
     return error?null:data?.signedUrl||null;
   };
   const thumbnailPathFromUrl=value=>{
+    if(typeof value!=='string')return null;
+    const storagePrefix='storage://aivanta-social/';
+    if(value.startsWith(storagePrefix))return value.slice(storagePrefix.length);
     try{
       const url=new URL(value);
       const marker='/storage/v1/object/public/aivanta-social/';
@@ -55,7 +58,7 @@ async function hydratePosts(posts){
   return Promise.all(posts.map(async post=>{
     const [mediaUrl,thumbnailUrl]=await Promise.all([
       post.media_path?signMedia(post.media_path):Promise.resolve(null),
-      signMedia(post.media_thumbnail_path||thumbnailPathFromUrl(post.media_thumbnail_url))
+      signMedia(thumbnailPathFromUrl(post.media_thumbnail_url))
     ]);
     return {
       ...post,
@@ -106,7 +109,7 @@ $('feedTabs').addEventListener('click',e=>{if(e.target.closest('[data-feed]'))st
 function openComposer(type){$('postForm').reset();$('postType').value=type||'text';syncComposerFields();message('postMessage','');$('composerDialog').showModal()}
 $('openComposer').addEventListener('click',()=>openComposer());$('composerPrompt').addEventListener('click',()=>openComposer());$('mobileCreate').addEventListener('click',()=>openComposer());$('quickPhoto').addEventListener('click',()=>openComposer('photo'));$('quickVideo').addEventListener('click',()=>openComposer('reel'));document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $('postType').addEventListener('change',syncComposerFields);
-function clearMediaStudio(){if(state.mediaPreviewUrl)URL.revokeObjectURL(state.mediaPreviewUrl);state.mediaPreviewUrl=null;state.coverBlob=null;state.coverUrl=null;$('mediaStudio').hidden=true;$('mediaImagePreview').hidden=true;$('mediaVideoPreview').hidden=true;$('mediaVideoPreview').removeAttribute('src');$('mediaImagePreview').removeAttribute('src');$('mediaPreviewEmpty').hidden=false;$('coverTools').hidden=true;$('coverStatus').textContent='Move the slider to choose a frame.'}
+function clearMediaStudio(){if(state.mediaPreviewUrl)URL.revokeObjectURL(state.mediaPreviewUrl);state.mediaPreviewUrl=null;state.coverBlob=null;state.coverUrl='storage://aivanta-social/'+coverPath;$('mediaStudio').hidden=true;$('mediaImagePreview').hidden=true;$('mediaVideoPreview').hidden=true;$('mediaVideoPreview').removeAttribute('src');$('mediaImagePreview').removeAttribute('src');$('mediaPreviewEmpty').hidden=false;$('coverTools').hidden=true;$('coverStatus').textContent='Move the slider to choose a frame.'}
 function syncComposerFields(){const t=$('postType').value;$('mediaField').hidden=!['photo','reel','video'].includes(t);$('mediaStudio').hidden=true;$('postTitleWrap').hidden=!['article','video'].includes(t);$('sourceField').hidden=t!=='article';$('postMedia').accept=t==='photo'?'image/jpeg,image/png,image/webp,image/gif':'video/mp4,video/webm,video/quicktime';$('mediaHint').textContent=t==='photo'?'JPG, PNG, WebP or GIF · up to 100 MB.':t==='reel'?'MP4, WebM or MOV · vertical 9:16 recommended · up to 100 MB.':'MP4, WebM or MOV · up to 100 MB.'}
 function formatBytes(bytes){if(!bytes)return '0 B';const units=['B','KB','MB','GB'];const i=Math.min(units.length-1,Math.floor(Math.log(bytes)/Math.log(1024)));return (bytes/Math.pow(1024,i)).toFixed(i?1:0)+' '+units[i]}
 function updateVideoMeta(){const video=$('mediaVideoPreview');if(!video.videoWidth||!video.videoHeight)return;const w=video.videoWidth,h=video.videoHeight,ratio=w/h,orientation=ratio<.8?'Portrait':ratio>1.2?'Landscape':'Square';$('mediaFileMeta').textContent=w+' × '+h+' px · '+orientation+' · '+(Number.isFinite(video.duration)?Math.floor(video.duration/60)+':'+String(Math.floor(video.duration%60)).padStart(2,'0'):'Duration unavailable');$('mediaFormatHint').textContent=$('postType').value==='reel'&&ratio>=1?'For Reels, a portrait 9:16 video usually fills the screen best.':'Video preview is ready.';$('coverTools').hidden=false;$('coverFrame').max=String(Math.max(1,Math.floor(video.duration*100)));$('coverFrame').value='0'}
@@ -138,7 +141,7 @@ $('postForm').addEventListener('submit',async e=>{
    }
   }
   message('postMessage','Publishing your post…');
-  const postPayload={author_id:state.user.id,post_type:type,body,title:title||null,media_path:mediaPath,media_url:mediaUrl,media_mime:file?.type||null,media_size:file?.size||null,source_url:$('postSource').value.trim()||null,visibility:$('postVisibility').value,status:'published'};if(coverPath)postPayload.media_thumbnail_path=coverPath;
+  const postPayload={author_id:state.user.id,post_type:type,body,title:title||null,media_path:mediaPath,media_url:mediaUrl,media_mime:file?.type||null,media_size:file?.size||null,source_url:$('postSource').value.trim()||null,visibility:$('postVisibility').value,status:'published'};if(coverUrl)postPayload.media_thumbnail_url=coverUrl;
   const{error}=await socialClient.from('social_posts').insert(postPayload);if(error)throw error;
   $('composerDialog').close();await loadFeed(true,true);
  }catch(error){const cleanup=[mediaPath,coverPath].filter(Boolean);if(cleanup.length)await socialClient.storage.from('aivanta-social').remove(cleanup);message('postMessage',error.message||'Upload failed. Please try again.')}
