@@ -505,6 +505,7 @@
     if ($("onboarding")) $("onboarding").hidden = true;
     $("login").hidden = true; $("app").hidden = false;
     document.documentElement.classList.add("aivanta-auth-ready");
+    document.body.classList.add("aivanta-workspace-active");
     $("user-label").textContent = session.user.email || "Marketing workspace";
     $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
     await loadWorkspace();
@@ -575,7 +576,7 @@
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadNewsroom(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
@@ -612,7 +613,7 @@
         media: composerMedia() };
       if (editingDraftId) await call("marketing-publisher", "PATCH", { ...payload, action: "update_draft", post_id: editingDraftId });
       else await call("marketing-publisher", "POST", { ...payload, intent: "draft" });
-      editingDraftId = null; $("publish-button").textContent = "Create and queue";
+      editingDraftId = null; $("publish-button").textContent = "Add to publishing queue";
       $("title").value = ""; $("content").value = ""; resetComposerMedia();
       message("compose-msg", "Draft saved. No channel delivery was created."); await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
@@ -628,7 +629,7 @@
       editingDraftId = post.id; $("title").value = post.title || ""; $("content").value = post.content || "";
       $("content-type").value = post.content_type || "post"; $("campaign").value = post.campaign_id || "";
       restoreComposerMedia(post);
-      $("publish-button").textContent = "Submit draft to channels";
+      $("publish-button").textContent = "Submit to channels";
       message("compose-msg", "Editing saved draft. Save changes or select channels and submit for approval.");
       $("compose-form").scrollIntoView({ behavior: "smooth", block: "center" });
     } else if (remove) {
@@ -655,7 +656,7 @@
         : await call("marketing-publisher", "POST", { client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, account_ids: accountIds,
             media: composerMedia(), scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null });
       message("compose-msg", payload.message || "Post created.");
-      editingDraftId = null; $("publish-button").textContent = "Create and queue"; $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; resetComposerMedia();
+      editingDraftId = null; $("publish-button").textContent = "Add to publishing queue"; $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; resetComposerMedia();
       document.querySelectorAll('input[name="account"]').forEach(input => input.checked = false);
       await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }

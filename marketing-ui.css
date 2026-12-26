@@ -1,0 +1,134 @@
+/* AIVANTA Marketing OS — consistent conversion-first workspace UI. */
+:root{
+  color-scheme:dark;
+  --mkt-bg:#090711;
+  --mkt-surface:#12101d;
+  --mkt-surface-raised:#191528;
+  --mkt-line:rgba(190,165,255,.17);
+  --mkt-text:#f7f4ff;
+  --mkt-muted:#aaa2bb;
+  --mkt-accent:#b89aff;
+  --mkt-accent-strong:#9672f2;
+  --mkt-danger:#ff9daa;
+}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
+body{background:radial-gradient(ellipse at 16% -10%,rgba(130,88,220,.2),transparent 38rem),var(--mkt-bg);color:var(--mkt-text)}
+header,.bar{position:sticky;top:0;z-index:30;min-height:68px;background:rgba(9,7,17,.88);border-bottom:1px solid var(--mkt-line);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%)}
+header .brand,.bar .brand{font-weight:850;letter-spacing:-.045em}
+header nav a,.bar-right a{transition:color .18s ease}
+header nav a:hover,.bar-right a:hover{color:#fff}
+main{width:min(1240px,calc(100% - 48px));max-width:1240px;margin:38px auto 76px;padding:0}
+.shell{width:min(1240px,calc(100% - 48px));max-width:1240px;margin:38px auto 76px;padding:0}
+.intro{max-width:860px;margin:0 0 28px}
+.intro h1{font-size:clamp(38px,5.7vw,66px);line-height:1.02;letter-spacing:-.055em;margin:12px 0 16px}
+.intro h1 em,.intro h1 i{color:var(--mkt-accent);font-style:normal}
+.intro p,.intro .lead{max-width:720px;color:var(--mkt-muted);font-size:15px;line-height:1.7}
+.eyebrow{color:#c3aaff;font-size:10px;font-weight:850;letter-spacing:.16em}
+.panel,.card{min-width:0;border:1px solid var(--mkt-line);border-radius:20px;background:linear-gradient(145deg,rgba(25,21,40,.96),rgba(15,13,24,.98));box-shadow:0 16px 48px rgba(0,0,0,.22)}
+.panel{padding:clamp(18px,2.2vw,26px)}
+.panel h2{font-size:clamp(18px,2vw,22px);letter-spacing:-.025em;line-height:1.2}
+.panel h3{letter-spacing:-.015em}
+.panel p,.muted,.hint{color:var(--mkt-muted);line-height:1.65}
+.section-head,.panel-heading,.toolbar,.top{gap:14px;flex-wrap:wrap}
+.section-head{align-items:center}
+.section-head>div:first-child{min-width:0}
+button,.button,.btn,a.button{
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:11px 16px;
+  border:1px solid transparent;
+  border-radius:12px;
+  background:linear-gradient(120deg,#9874f3,#7652d7);
+  color:#fff;
+  font:750 13px/1.25 Inter,ui-sans-serif,system-ui,sans-serif;
+  text-decoration:none;
+  cursor:pointer;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease;
+}
+button:hover:not(:disabled),.button:hover,.btn:hover,a.button:hover{transform:translateY(-1px);box-shadow:0 10px 28px rgba(130,91,220,.22)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #c7adff;outline-offset:3px}
+button:disabled,.button[aria-disabled="true"],.btn[disabled]{opacity:.52;cursor:not-allowed;transform:none;box-shadow:none}
+button.secondary,.secondary,button.btn-secondary,.button.secondary,.btn.secondary,a.secondary{
+  background:#211c31;border-color:var(--mkt-line);color:#e7ddff;box-shadow:none
+}
+button.danger,.danger{background:#3b1d2b;border-color:rgba(255,157,170,.25);color:#ffb8c4}
+input,select,textarea{
+  min-width:0;max-width:100%;border:1px solid rgba(190,165,255,.2);border-radius:11px;
+  background:#0b0914;color:var(--mkt-text);padding:12px 14px;font:inherit
+}
+input,select{min-height:44px}
+textarea{line-height:1.6;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:#9e83f4;outline:none;box-shadow:0 0 0 3px rgba(158,131,244,.13)}
+label{min-width:0;color:#ddd5ed;font-weight:600}
+label small,.form small{color:var(--mkt-muted);font-weight:400;line-height:1.55}
+.msg{min-height:18px;color:#cbb9ff;font-size:12px;line-height:1.5}
+.msg.error{color:var(--mkt-danger)}
+.empty,.analytics-empty{color:var(--mkt-muted);line-height:1.65}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.form,.client-form,.campaign-form-grid,.brand-form{gap:14px}
+.accounts{gap:10px}
+.account,.social-connect-card,.edit-panel{border-color:var(--mkt-line);border-radius:14px;background:rgba(12,10,20,.65)}
+.status-pill{border:1px solid var(--mkt-line);border-radius:999px}
+#app:not([hidden]){display:flex;flex-direction:column;gap:16px}
+#app:not([hidden])>.panel{margin:0}
+#workspace-header{order:1}
+#workspace-selector{order:2}
+#marketing-quick-actions{order:3}
+#publishing-workflow{order:4}
+#campaign-panel{order:5}
+#copilot-panel{order:6}
+#analytics-panel{order:7}
+#ai-social-crud-panel{order:8}
+#publishing-readiness{order:9}
+#newsroom-panel{display:none!important}
+body.aivanta-workspace-active>main>.intro{display:none}
+.marketing-quick-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.marketing-quick-actions a{
+  min-width:0;min-height:54px;display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:12px 14px;border:1px solid var(--mkt-line);border-radius:14px;
+  background:linear-gradient(145deg,#191528,#100e19);color:#e9e0ff;text-align:center;
+  font-size:13px;font-weight:750;line-height:1.35;text-decoration:none;transition:transform .18s ease,border-color .18s ease,background .18s ease
+}
+.marketing-quick-actions a:hover{transform:translateY(-2px);border-color:rgba(184,154,255,.55);background:#211a35}
+.marketing-quick-actions a.primary-action{background:linear-gradient(120deg,#9874f3,#7652d7);border-color:transparent;color:#fff;box-shadow:0 10px 26px rgba(130,91,220,.2)}
+#publishing-workflow{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(320px,.82fr);gap:16px}
+#publishing-workflow>.panel{min-width:0;margin:0}
+#workspace-selector .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#workspace-header{align-items:center}
+#workspace-header h2{margin:5px 0 0}
+#content-composer .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#content-composer .wide{grid-column:1/-1}
+#recent-posts-panel{min-width:0}
+#recent-posts-panel #posts{display:grid;gap:10px}
+#campaign-panel .campaign-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#campaign-panel .campaign-form-grid .wide{grid-column:1/-1}
+#analytics-panel .analytics-toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+#analytics-panel .analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+#ai-social-crud-panel .studio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#ai-social-crud-panel .form{min-width:0}
+#ai-social-crud-panel hr{border-color:var(--mkt-line)!important}
+.login-panel,#login{width:min(100%,500px)}
+@media(max-width:900px){
+  main,.shell{width:min(100% - 32px,760px);margin-top:28px}
+  #publishing-workflow{grid-template-columns:1fr}
+  .marketing-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .section-head{align-items:flex-start}
+}
+@media(max-width:620px){
+  main,.shell{width:calc(100% - 24px);margin-top:22px;padding:0}
+  .panel{padding:17px;border-radius:16px}
+  .intro h1{font-size:clamp(36px,11vw,48px)}
+  .marketing-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .marketing-quick-actions a{min-height:50px;padding:10px 8px;font-size:12px}
+  #workspace-selector .row,#content-composer .form,#campaign-panel .campaign-form-grid,#ai-social-crud-panel .studio-grid{grid-template-columns:1fr}
+  #content-composer .wide,#campaign-panel .campaign-form-grid .wide{grid-column:auto}
+  .row,.section-head,.toolbar,.top{align-items:stretch}
+  .row>button,.section-head>button,.toolbar>button{max-width:100%}
+  .account{align-items:flex-start;flex-direction:column}
+  .account-actions{width:100%;justify-content:flex-start}
+  .account-actions button{flex:1 1 auto}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}button,.button,.btn,.marketing-quick-actions a{transition:none}}

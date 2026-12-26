@@ -27,7 +27,7 @@ const PUBLIC_FILES = [
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
-  "marketing-connections.css", "auth-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css",
+  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css",
   // browser scripts
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",

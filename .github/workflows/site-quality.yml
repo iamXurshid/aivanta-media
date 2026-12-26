@@ -33,6 +33,8 @@ on:
       - "index.html"
       - "i18n.js"
       - "auth-ui.css"
+      - "marketing-ui.css"
+      - "scripts/test-marketing-ux-flow.js"
       - "social.js"
       - "billing-admin.js"
       - "checkout.js"
@@ -150,6 +152,7 @@ jobs:
           node --check checkout.js
           node --check platform.js
           node scripts/test-auth-first-paint.js
+          node scripts/test-marketing-ux-flow.js
       - name: Check Marketing OS server functions
         run: |
           node --check netlify/functions/brand-strategy.js

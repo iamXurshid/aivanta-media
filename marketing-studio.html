@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/site-menu.css">
   <script src="/site-menu.js" defer></script>
   <link rel="stylesheet" href="/auth-ui.css">
+  <link rel="stylesheet" href="/marketing-ui.css">
 </head>
 <body>
 <header><a class="brand" href="/">AI<span>VANTA</span></a><nav><a href="/brand-strategy.html">Brand Strategy</a><a href="/brand-os.html">Brand OS</a><a href="/creative-studio.html">Creative Studio</a><a href="/marketing-connections.html">Connections</a></nav></header>
@@ -27,10 +28,11 @@
 <p class="hint"><button type="button" id="onboarding-signout" class="secondary">Sign out</button></p>
 </section>
 <section id="app" hidden>
-<div class="panel top"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
-<div class="panel"><div class="row"><label style="flex:1">Workspace<select id="workspace"></select></label><label style="flex:1">Client / brand<select id="client"></select></label></div><p id="load-msg" class="msg"></p></div>
-<section class="panel">
-  <div class="section-head"><div><div class="eyebrow">PRODUCTION READINESS</div><h2>System diagnostics</h2><p class="muted">Check server configuration, required database tables and active publishing adapters.</p></div><button id="run-readiness" class="secondary" type="button">Run system check</button></div>
+<div class="panel top" id="workspace-header"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
+<div class="panel" id="workspace-selector"><div class="row"><label style="flex:1">Workspace<select id="workspace"></select></label><label style="flex:1">Client / brand<select id="client"></select></label></div><p id="load-msg" class="msg"></p></div>
+<section class="marketing-quick-actions" id="marketing-quick-actions" aria-label="Marketing quick actions"><a class="primary-action" href="#content-composer">Create a post <span aria-hidden="true">↗</span></a><a href="#campaign-panel">Plan campaign <span aria-hidden="true">↗</span></a><a href="/marketing-connections.html">Connect channels <span aria-hidden="true">↗</span></a><a href="#analytics">View performance <span aria-hidden="true">↗</span></a></section>
+<section class="panel" id="publishing-readiness">
+  <div class="section-head"><div><div class="eyebrow">PUBLISHING CHECK</div><h2>Publishing readiness</h2><p class="muted">Confirm your connected channels and publishing setup are ready before you schedule content.</p></div><button id="run-readiness" class="secondary" type="button">Check publishing setup</button></div>
   <div id="readiness-results"><p class="empty">Run a system check before production use.</p></div>
 </section>
 <section id="analytics" class="panel analytics-panel">
@@ -47,13 +49,13 @@
   </div>
   <p id="analytics-limitations" class="analytics-note">Reach, impressions, views, clicks and conversions are not inferred from publishing records.</p>
 </section>
-<section class="panel copilot-panel">
-  <div class="section-head"><div><div class="eyebrow">AIVANTA AI MARKETING MANAGER</div><h2>Client Copilot ✦</h2><p class="muted">AI reviews this client's brand profile, saved strategy, campaigns and publishing records to recommend the next best actions.</p></div><button id="copilot-run" type="button">Analyze client ✦</button></div>
+<section class="panel copilot-panel" id="copilot-panel">
+  <div class="section-head"><div><div class="eyebrow">AIVANTA AI MARKETING MANAGER</div><h2>AI marketing advisor ✦</h2><p class="muted">Review your brand strategy, campaigns and publishing results to discover the next best actions.</p></div><button id="copilot-run" type="button">Get recommendations ✦</button></div>
   <p id="copilot-message" class="msg">Analysis is generated on demand. Recommendations never publish or change anything automatically.</p>
   <div id="copilot-result"><p class="analytics-empty">Select a client, then run the AI marketing manager.</p></div>
 </section>
 <section class="panel" id="ai-social-crud-panel">
-  <div class="section-head"><div><div class="eyebrow">AI SOCIAL MANAGER · APPROVAL-GATED CRUD</div><h2>AI Social &amp; Media Manager ✦</h2><p class="muted">Create and update personalized drafts, propose connected-account setting changes, and manage media for this client's own connected accounts. Publishing, disconnecting, and AI deletions always require confirmation.</p></div><button id="social-media-refresh" type="button" class="secondary">Refresh media</button></div>
+  <div class="section-head"><div><div class="eyebrow">ADVANCED WORKSPACE TOOLS</div><h2>Advanced AI tools ✦</h2><p class="muted">Create and update personalized drafts, propose connected-account setting changes, and manage media for this client's own connected accounts. Publishing, disconnecting, and AI deletions always require confirmation.</p></div><button id="social-media-refresh" type="button" class="secondary">Refresh media</button></div>
   <div class="studio-grid" style="margin-top:14px">
     <form id="ai-crud-draft-form" class="form">
       <div class="wide"><b>AI Draft Creator</b></div>
@@ -62,34 +64,34 @@
       <p id="ai-crud-draft-msg" class="msg wide" role="status"></p>
     </form>
     <form id="ai-crud-account-form" class="form">
-      <div class="wide"><b>AI Account Settings (Approval-Gated)</b></div>
+      <div class="wide"><b>Account update suggestions</b></div>
       <label>Connected account<select id="ai-crud-account"><option value="">No connected accounts</option></select></label>
       <label>Instruction<input id="ai-crud-account-instruction" maxlength="600" placeholder="e.g. Standardize display name and label" required></label>
-      <div class="wide"><button id="ai-crud-account-propose" type="submit" class="secondary">Propose changes ✦</button></div>
+      <div class="wide"><button id="ai-crud-account-propose" type="submit" class="secondary">Suggest updates ✦</button></div>
       <div id="ai-crud-account-proposal" class="wide" hidden></div>
       <p id="ai-crud-account-msg" class="msg wide" role="status"></p>
     </form>
   </div>
   <hr style="border:0;border-top:1px solid #282b42;margin:18px 0">
   <form id="social-media-form" class="form">
-    <div class="wide"><b>Connected Account Media CRUD</b><p class="muted">Upload an image/MP4 or register an HTTPS media URL tied to this client's connected social account and drafts.</p></div>
+    <div class="wide"><b>Manage channel media</b><p class="muted">Add images and videos to this client’s media library for use in future posts.</p></div>
     <label>Connected account<select id="sm-account"><option value="">All client channels</option></select></label>
     <label>Media title<input id="sm-title" maxlength="160" placeholder="Campaign visual" required></label>
     <label>Upload file (PNG/JPG/WebP/MP4, max 10MB)<input id="sm-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4"></label>
     <label>Or HTTPS media URL<input id="sm-url" type="url" maxlength="2000" placeholder="https://…"></label>
     <label>Alt text<input id="sm-alt" maxlength="400" placeholder="Accessible description"></label>
     <label>Caption note<input id="sm-caption" maxlength="1000" placeholder="Short media caption"></label>
-    <div class="wide"><button id="sm-submit" type="submit">Save media asset</button></div>
+    <div class="wide"><button id="sm-submit" type="submit">Add media to library</button></div>
   </form>
   <p id="sm-msg" class="msg" role="status"></p>
   <div id="sm-list" class="accounts"><p class="empty">Select a client to view media assets.</p></div>
 </section>
-<section class="panel newsroom-panel">
+<section class="panel newsroom-panel" id="newsroom-panel">
 <div class="eyebrow">NEWSROOM INTEGRATION</div><div class="section-head"><div><h2>Published newsroom stories</h2><p class="muted">Import an editorial story into this client as a draft. Nothing is published automatically.</p></div><button id="newsroom-refresh" class="secondary" type="button">Refresh stories</button></div>
 <div class="row newsroom-tools"><input id="newsroom-search" type="search" placeholder="Search published stories"><select id="newsroom-category"><option value="">All categories</option><option>AI</option><option>Business</option><option>Finance</option><option>Technology</option></select></div><p id="newsroom-msg" class="msg"></p><div id="newsroom-articles" class="newsroom-grid"><p class="empty">Choose a client to load published stories.</p></div>
 </section>
-<section class="panel campaign-panel">
-  <div class="section-head"><div><div class="eyebrow">CAMPAIGN OPERATIONS</div><h2>Campaign command center</h2><p class="muted">Track campaign posts and publishing destinations, then manage each campaign lifecycle.</p></div></div>
+<section class="panel campaign-panel" id="campaign-panel">
+  <div class="section-head"><div><div class="eyebrow">CAMPAIGN OPERATIONS</div><h2>Campaigns</h2><p class="muted">Plan, track and improve each campaign from one place.</p></div></div>
   <form id="campaign-form" class="campaign-form-grid">
     <label>Campaign name<input id="campaign-name" maxlength="180" required placeholder="e.g. Spring enrollment"></label>
     <label>Objective<input id="campaign-objective" maxlength="500" placeholder="Increase qualified enquiries"></label>
@@ -101,9 +103,9 @@
   <p id="campaign-msg" class="msg"></p>
   <div id="campaign-list" class="campaign-grid"><p class="empty">Choose a client to load campaigns.</p></div>
 </section>
-<div class="studio-grid">
-<section class="panel">
-<div class="eyebrow">CONTENT COMPOSER</div><h2>Create a post</h2>
+<div class="studio-grid" id="publishing-workflow">
+<section class="panel" id="content-composer">
+<div class="eyebrow">CONTENT CREATION</div><h2>Create a post</h2>
 <form id="compose-form" class="form">
 <label class="wide">Post title<input id="title" maxlength="180" placeholder="Campaign title"></label>
 <div class="wide"><div class="section-head"><label style="flex:1">Campaign<select id="campaign"><option value="">No campaign</option></select></label><button id="create-campaign" type="button" class="secondary">New campaign</button></div><p class="muted">Attach this post to a client campaign, or leave it unassigned.</p></div>
@@ -118,11 +120,11 @@
 <label>Media type<select id="media-type"><option value="image">Image</option><option value="photo">Photo</option><option value="video">Video</option></select></label>
 <label>MIME type<input id="media-mime" maxlength="100" placeholder="video/mp4"></label>
 <div class="wide"><div class="section-head"><b>Publish to</b><a href="/marketing-connections.html">Manage connections ↗</a></div><div id="account-picks" class="accounts"><p class="empty">Select a client.</p></div></div>
-<div class="wide"><div class="row"><button id="save-draft" type="button" class="secondary">Save as draft</button><button id="publish-button" type="submit">Create and queue</button></div></div>
+<div class="wide"><div class="row"><button id="save-draft" type="button" class="secondary">Save as draft</button><button id="publish-button" type="submit">Add to publishing queue</button></div></div>
 </form><p id="compose-msg" class="msg"></p>
 </section>
-<section class="panel">
-<div class="eyebrow">CONTENT PIPELINE</div><div class="section-head"><h2>Recent posts</h2><button id="refresh" class="secondary">Refresh</button></div>
+<section class="panel" id="recent-posts-panel">
+<div class="eyebrow">CONTENT PIPELINE</div><div class="section-head"><h2>Publishing queue &amp; recent posts</h2><button id="refresh" class="secondary">Refresh</button></div>
 <div id="posts"><p class="empty">Choose a client to view posts.</p></div>
 </section>
 </div>
