@@ -25,11 +25,11 @@ assert.doesNotMatch(executableSql, /\b(insert|update|delete|merge|alter|drop|cre
 for (const required of [
   "pg_default_acl", "aclexplode", "has_table_privilege",
   "has_sequence_privilege", "has_function_privilege",
-  "information_schema.column_privileges", "pg_has_role"
+  "information_schema.column_privileges", "pg_has_role", "global_function_default", "defaclnamespace=0"
 ]) {
   assert.ok(audit.includes(required), "ACL audit missing required inventory: " + required);
 }
-assert.ok(docs.includes("Do not assume a `postgres` migration can alter `supabase_admin` defaults"));
+assert.ok(docs.includes("Do not attempt to alter `supabase_admin` defaults from `postgres`"));
 assert.ok(docs.includes("social_posts.media_thumbnail_url"));
 
 // Preserve the current authenticated column-only thumbnail flow; do not widen it to anon.
