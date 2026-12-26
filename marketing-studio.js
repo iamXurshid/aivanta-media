@@ -498,14 +498,14 @@
       warning: true
     };
     if (code === "OAUTH_REFRESH_TEMPORARY_FAILURE" || /429|RATE_LIMIT|TEMPORARY_HTTP/.test(code)) return {
-      reason: "Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again.",
-      steps: ["Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again."],
-      action: "Reconnect account"
-    };
-    if (/401|403|OAUTH|TOKEN|AUTH|PERMISSION/.test(code)) return {
       reason: "The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again.",
       steps: ["The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again."],
       action: "Wait, then verify"
+    };
+    if (/401|403|OAUTH|TOKEN|AUTH|PERMISSION/.test(code)) return {
+      reason: "Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again.",
+      steps: ["Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again."],
+      action: "Reconnect account"
     };
     if (/MEDIA|422|CONTENT|INVALID|FORMAT|SIZE/.test(code)) return {
       reason: "Review the media file, format, size and caption requirements for this platform. Replace invalid media before creating a new attempt.",
