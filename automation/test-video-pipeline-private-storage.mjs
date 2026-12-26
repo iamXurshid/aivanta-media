@@ -1,11 +1,12 @@
-"use strict";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
+const here = path.dirname(fileURLToPath(import.meta.url));
 
-const pipeline = fs.readFileSync(path.join(__dirname, "../automation/video-pipeline.mjs"), "utf8");
-const observability = fs.readFileSync(path.join(__dirname, "../automation/agent-observability.mjs"), "utf8");
+const pipeline = fs.readFileSync(path.join(here, "video-pipeline.mjs"), "utf8");
+const observability = fs.readFileSync(path.join(here, "agent-observability.mjs"), "utf8");
 
 assert.match(pipeline, /return \{ storagePath \};/);
 assert.match(pipeline, /video_url: null/);
