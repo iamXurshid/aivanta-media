@@ -1,4 +1,5 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
+import { getPublishedVideoObjectPath } from "./published-video-object-path.mjs";
 // Delete only the Supabase MP4 object after a confirmed YouTube publication is at least 24 hours old.
 // Article rows, video_jobs, video_publications, YouTube IDs, permalinks and timestamps are retained.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -20,15 +21,17 @@ async function main() {
   for (const pub of pubs) {
     const jobs = await request(`video_jobs?id=eq.${encodeURIComponent(pub.job_id)}&select=id,storage_path,video_url`);
     const job = jobs?.[0];
-    if (!job?.storage_path) continue;
-    if (!job.storage_path.startsWith("articles/") || !job.storage_path.endsWith(".mp4") || job.storage_path.includes("..")) {
-      console.warn("Refusing unexpected storage path for job", job.id);
+    let objectPath;
+    try { objectPath = getPublishedVideoObjectPath(job, base); }
+    catch (error) {
+      console.warn("Refusing unexpected storage path for job", job?.id, error.message);
       continue;
     }
+    if (!objectPath) continue;
     const del = await fetch(`${base}/storage/v1/object/aivanta-videos`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ prefixes: [job.storage_path] }),
+      body: JSON.stringify({ prefixes: [objectPath] }),
       signal: AbortSignal.timeout(30000),
     });
     if (!del.ok) {
