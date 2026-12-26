@@ -55,7 +55,7 @@ assert.equal((pricing.match(/class="plan free-plan"/g) || []).length, 1, "Pricin
 assert.ok(menuJs.includes('["/marketing-studio.html#analytics", "Analytics", "chart"]'), "Analytics menu must deep-link into the live workspace analytics panel.");
 assert.ok(marketingHtml.includes('<section id="analytics" class="panel analytics-panel">'), "Marketing Studio analytics section must expose a stable anchor.");
 assert.ok(menuJs.includes('["/agents.html", "AI Agents · Admin", "bot"]'), "Admin-only agent manager must be labeled in navigation.");
-assert.ok(menuJs.includes('["/billing.html", "Billing preview", "$"]'), "Demo billing page must be labeled as a preview.");
+assert.ok(menuJs.includes('["/billing.html", "Billing preview", "dollar"]'), "Demo billing page must be labeled as a preview.");
 assert.ok(agentsHtml.includes("Administrator sign in"), "Agent Manager must remain clearly administrator-only.");
 
 console.log("AIVANTA product quality checks: all assertions passed.");
