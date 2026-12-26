@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
 const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
 const { downloadVideoForJob, MAX_VIDEO_BYTES } = require("./_shared/private-video-storage");
+const { validateYoutubeResumableUploadUrl } = require("./_shared/youtube-resumable-url");
 async function patchUpload(id, patch, filter = "") {
   return rest(`youtube_private_test_uploads?id=eq.${encodeURIComponent(id)}${filter}`, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
 }
@@ -41,9 +42,8 @@ exports.handler = async (event) => {
       signal: AbortSignal.timeout(30000)
     });
     if (!init.ok) throw new Error(`YouTube upload initialization failed (HTTP ${init.status}): ${(await init.text()).slice(0, 500)}`);
-    const url = init.headers.get("location");
-    if (!url) throw new Error("YouTube did not return a resumable upload URL.");
-    const uploaded = await fetch(url, { method: "PUT", headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.length) }, body: bytes, signal: AbortSignal.timeout(180000) });
+    const url = validateYoutubeResumableUploadUrl(init.headers.get("location"));
+    const uploaded = await fetch(url, { method: "PUT", redirect: "error", headers: { "Content-Type": "video/mp4", "Content-Length": String(bytes.length) }, body: bytes, signal: AbortSignal.timeout(180000) });
     const result = await uploaded.json().catch(() => ({}));
     if (!uploaded.ok || !result.id) throw new Error(`YouTube upload failed (HTTP ${uploaded.status}): ${JSON.stringify(result).slice(0, 600)}`);
     await patchUpload(id, { status: "published", youtube_video_id: result.id, published_at: new Date().toISOString(), error_message: null });
