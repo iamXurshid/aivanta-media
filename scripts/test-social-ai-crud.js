@@ -192,6 +192,16 @@ global.fetch = async (input, options = {}) => {
     }
   }
 
+  // Supabase REST: usage reservation RPC used by metered AI draft/media actions.
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage") && method === "POST") {
+    return new Response(JSON.stringify({
+      ok: true,
+      reservation_id: "usage-test-reservation",
+      metric: "monthly_ai_requests",
+      reserved_units: 1
+    }), { status: 200 });
+  }
+
   // Supabase REST: audit logs
   if (url.includes("/rest/v1/audit_events") || url.includes("/rest/v1/audit_logs")) {
     return new Response(JSON.stringify([{ id: "audit-1" }]), { status: 201 });
