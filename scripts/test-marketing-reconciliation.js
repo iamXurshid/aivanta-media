@@ -37,6 +37,7 @@ const translations = [
 for (const phrase of translations) assert.ok(ui.includes(phrase), "missing localized recovery guidance: " + phrase);
 assert.ok(ui.includes("function reconciliationGuide(item)"), "error guidance must be selected from safe error categories");
 assert.match(ui, /PROVIDER_OUTCOME_UNKNOWN/, "unknown provider outcomes must be treated as ambiguous");
+assert.ok(ui.indexOf('if (code === "OAUTH_REFRESH_TEMPORARY_FAILURE"') < ui.indexOf('if (/401|403|OAUTH|TOKEN|AUTH|PERMISSION/'), "temporary OAuth refresh errors must not be mislabeled as revoked permissions");
 assert.match(ui, /WORKER_LEASE_EXPIRED/, "expired worker leases must be treated as ambiguous");
 assert.ok(ui.includes('window.addEventListener("aivanta:languagechange"'), "guidance must rerender when the user changes locale");
 assert.doesNotMatch(ui, /retry-publication|force-publish|requeue-publication/, "guidance must not add blind retry actions");
