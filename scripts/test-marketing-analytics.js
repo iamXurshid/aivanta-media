@@ -17,20 +17,22 @@ const publications = [
   { id: "d2", post_id: "p1", platform: "telegram", status: "failed" },
   { id: "d3", post_id: "p2", platform: "youtube", status: "awaiting_approval" },
   { id: "d4", post_id: "p2", platform: "telegram", status: "review_required" },
-  { id: "d5", post_id: "p3", platform: "youtube", status: "cancelled" }
+  { id: "d5", post_id: "p3", platform: "youtube", status: "cancelled" },
+  // Created before the selected period but published inside it: must be included.
+  { id: "d6", post_id: "p1", platform: "youtube", status: "published", created_at: "2026-12-10T10:00:00Z", published_at: "2026-12-19T15:00:00Z" }
 ];
 
 const result = summarizeAnalytics(posts, publications, [{ id: "c1", name: "Launch" }], 7, now);
 assert.equal(result.metrics.posts_created, 3);
-assert.equal(result.metrics.total_destinations, 5);
-assert.equal(result.metrics.destinations_published, 1);
+assert.equal(result.metrics.total_destinations, 6);
+assert.equal(result.metrics.destinations_published, 2);
 assert.equal(result.metrics.destinations_failed, 1);
 assert.equal(result.metrics.destinations_queued, 1);
 assert.equal(result.metrics.destinations_needing_review, 1);
-assert.equal(result.metrics.delivery_completion_rate, 20);
-assert.equal(result.by_platform.find(row => row.platform === "youtube").total, 3);
+assert.equal(result.metrics.delivery_completion_rate, 33.3);
+assert.equal(result.by_platform.find(row => row.platform === "youtube").total, 4);
 assert.equal(result.top_campaigns[0].name, "Launch");
-assert.equal(result.top_campaigns[0].published_destinations, 1);
+assert.equal(result.top_campaigns[0].published_destinations, 2);
 assert.equal(result.by_day.find(row => row.date === "2026-12-20").destinations_published, 1);
 assert.match(result.limitations[0], /not audience performance/i);
 assert.equal(buildInsights({ postCounts: { in_review: 0 }, deliveryCounts: { failed: 2, review_required: 1, awaiting_approval: 0, published: 0 }, totalDestinations: 3, postsCount: 1 }).length, 2);
