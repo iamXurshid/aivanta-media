@@ -16,6 +16,8 @@ assert.match(migration, /p\.author_id = \(select auth\.uid\(\)\)/i);
 assert.match(client, /createSignedUrl\(path,3600\)/);
 assert.match(client, /media_path\?mediaUrl:null/);
 assert.match(client, /thumbnailPathFromUrl/);
+assert.match(client, /coverUrl='storage:\/\/aivanta-social\/'\+coverPath/);
+assert.match(client, /state\.coverUrl=null/);
 assert.match(client, /storage:\/\/aivanta-social\//);
 assert.match(client, /\.not\('media_path','is',null\)/);
 assert.doesNotMatch(client, /getPublicUrl\(/);
