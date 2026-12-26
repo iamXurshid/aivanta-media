@@ -30,3 +30,10 @@ assert.match(studio,/syncWorkspaceShell\(\)/,"workspace data refreshes must upda
 assert.match(css,/prefers-reduced-motion:reduce/,"workspace navigation must respect reduced motion");
 assert.match(css,/@media\(max-width:680px\)/,"workspace navigation must be responsive");
 console.log("Unified live workspace dashboard contract tests passed.");
+
+assert.match(shell,/Recent workspace activity/,"overview must show recent workspace activity");
+assert.match(shell,/NEXT SCHEDULED PUBLICATION/,"overview must show the next scheduled publication");
+assert.match(shell,/snapshot\.publications/,"overview insights must use real publication records");
+assert.match(shell,/snapshot\.campaigns/,"overview activity must use real campaign records");
+assert.match(css,/av-overview-lower/,"overview activity panels must have responsive layout");
+assert.match(css,/av-activity-row/,"overview activity rows must be styled");
