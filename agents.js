@@ -15,8 +15,9 @@
     if (!response.ok) throw new Error(payload.error || "Agent Manager request failed.");
     return payload;
   }
-  function showLogin(message = "") { $("login-panel").hidden = false; if ($("access-denied")) $("access-denied").hidden = true; $("app").hidden = true; $("login-message").textContent = message; }
+  function showLogin(message = "") { document.documentElement.classList.add("aivanta-auth-ready"); $("login-panel").hidden = false; if ($("access-denied")) $("access-denied").hidden = true; $("app").hidden = true; $("login-message").textContent = message; }
   function showAccessDenied(message) {
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("login-panel").hidden = true; $("app").hidden = true;
     if ($("access-denied")) {
       $("access-denied").hidden = false;
@@ -37,7 +38,7 @@
     session = data.session;
     const { data: admin, error: adminError } = await db.from("admin_users").select("user_id").eq("user_id", session.user.id).maybeSingle();
     if (adminError || !admin) { return showAccessDenied(adminError ? explainAdminError(adminError) : "Your account is signed in, but does not have AI Agent Manager administrator permissions. Your active session has been preserved."); }
-    $("login-panel").hidden = true; if ($("access-denied")) $("access-denied").hidden = true; $("app").hidden = false; $("welcome").textContent = session.user.email || "Administrator";
+    $("login-panel").hidden = true; if ($("access-denied")) $("access-denied").hidden = true; $("app").hidden = false; document.documentElement.classList.add("aivanta-auth-ready"); $("welcome").textContent = session.user.email || "Administrator";
     await loadWorkspaces();
   }
   async function loadWorkspaces() {
