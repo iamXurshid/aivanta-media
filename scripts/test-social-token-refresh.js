@@ -459,6 +459,8 @@ runPublishTimeRefreshTests()
   .then(() => console.log("Publish-time OAuth token refresh behavior tests passed."))
   .then(() => runTikTokEnvironmentTests())
   .then(() => console.log("TikTok Production/Sandbox/legacy/rotation tests passed."))
+  .then(() => runMetaRefreshClassificationTests())
+  .then(() => console.log("Meta refresh transient/permanent classification tests passed."))
   .catch((error) => { console.error(error); process.exit(1); });
 
 
@@ -526,3 +528,26 @@ async function runTikTokEnvironmentTests() {
   }
 }
 
+
+
+// Meta/Threads/Instagram refresh errors: transient API failures must not revoke accounts.
+async function runMetaRefreshClassificationTests() {
+  const { isPermanentMetaRefreshFailure } = require("../netlify/functions/_shared/oauth-token-refresh");
+  const cases = [
+    { name: "rate limit HTTP 429", status: 429, body: { error: { code: 4 } }, expected: false },
+    { name: "server HTTP 503", status: 503, body: { error: { message: "Temporarily unavailable" } }, expected: false },
+    { name: "Meta transient code 4", status: 400, body: { error: { code: 4, message: "Application request limit reached" } }, expected: false },
+    { name: "Meta transient flag", status: 400, body: { error: { code: 999, is_transient: true } }, expected: false },
+    { name: "invalid OAuth token code 190", status: 400, body: { error: { code: 190, message: "Invalid OAuth access token" } }, expected: true },
+    { name: "expired token subcode 463", status: 400, body: { error: { code: 190, error_subcode: 463 } }, expected: true },
+    { name: "explicit invalid OAuth session", status: 400, body: { error: { type: "OAuthException", message: "The access token has expired" } }, expected: true },
+    { name: "unauthorized HTTP 401", status: 401, body: { error: { message: "Unauthorized" } }, expected: true }
+  ];
+  for (const item of cases) {
+    assert.equal(
+      isPermanentMetaRefreshFailure(item.status, item.body),
+      item.expected,
+      item.name + " must be classified correctly"
+    );
+  }
+}

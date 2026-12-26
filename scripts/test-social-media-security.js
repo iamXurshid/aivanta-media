@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
-const migration = fs.readFileSync(path.join(root, "supabase/migrations/202612260001_social_private_media_visibility.sql"), "utf8");
+const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261226050829_social_private_media_visibility.sql"), "utf8");
 const client = fs.readFileSync(path.join(root, "social.js"), "utf8");
 assert.match(migration, /set public = false[\s\S]*?where id = 'aivanta-social'/i);
 assert.match(migration, /drop policy if exists "social media is publicly readable"/i);
