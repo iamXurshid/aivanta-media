@@ -3,7 +3,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const read=p=>fs.readFileSync(path.join(root,p),"utf8");
-const pages=[["brand-os.html","brand-os.js"],["brand-strategy.html","brand-strategy.js"],["creative-studio.html","creative-studio.js"],["marketing-connections.html","marketing-connections.js"],["marketing-studio.html","marketing-studio.js"],["agents.html","agents.js"],["billing-admin.html","billing-admin.js"],["checkout.html","checkout.js"],["social.html","social.js"]];
+const pages=[["brand-os.html","brand-os.js"],["brand-strategy.html","brand-strategy.js"],["creative-studio.html","creative-studio.js"],["marketing-connections.html","marketing-connections.js"],["marketing-studio.html","marketing-studio.js"],["agents.html","agents.js"],["billing-admin.html","billing-admin.js"],["checkout.html","checkout.js"],["social.html","social.js"],["admin.html","admin.js"],["platform.html","platform.js"]];
 const css=read("auth-ui.css");
 assert.ok(css.includes("html:not(.aivanta-auth-ready)"),"auth gate must hide protected page flash until session resolution");
 const errorReleases={
@@ -15,7 +15,9 @@ const errorReleases={
   "agents.js": "function showLogin(message = \"\") { document.documentElement.classList.add(\"aivanta-auth-ready\")",
   "billing-admin.js": "showSession().catch(error => { document.documentElement.classList.add(\"aivanta-auth-ready\")",
   "checkout.js": "boot().catch(error=>{document.documentElement.classList.add(\"aivanta-auth-ready\")",
-  "social.js": "boot().catch(error=>{document.documentElement.classList.add('aivanta-auth-ready')"
+  "social.js": "boot().catch(error=>{document.documentElement.classList.add('aivanta-auth-ready')",
+  "admin.js": "check().catch(error=>{document.documentElement.classList.add('aivanta-auth-ready')",
+  "platform.js": "checkSession().catch(error => showLogin(error.message || 'Could not restore platform session.'))"
 };
 for(const [html,js] of pages){
   const source=read(js);
