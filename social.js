@@ -130,11 +130,11 @@ $('postForm').addEventListener('submit',async e=>{
    const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin';
    mediaPath=state.user.id+'/'+crypto.randomUUID()+'.'+ext;$('uploadProgress').hidden=false;message('postMessage','Uploading media…');
    const{error:uploadError}=await socialClient.storage.from('aivanta-social').upload(mediaPath,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});if(uploadError)throw uploadError;
-   mediaUrl=socialClient.storage.from('aivanta-social').getPublicUrl(mediaPath).data.publicUrl;
+   mediaUrl=null;
    if(state.coverBlob&&type==='reel'){
     coverPath=state.user.id+'/'+crypto.randomUUID()+'-cover.jpg';
     const{error:coverError}=await socialClient.storage.from('aivanta-social').upload(coverPath,state.coverBlob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(coverError)throw coverError;
-    coverUrl=socialClient.storage.from('aivanta-social').getPublicUrl(coverPath).data.publicUrl;
+    coverUrl=null;
    }
   }
   message('postMessage','Publishing your post…');
@@ -335,7 +335,7 @@ async function loadMoments(){
   const root=$('momentsFeed');
   root.innerHTML='<div class="loading-card">Finding fresh Moments…</div>';
   try{
-    const {data,error}=await socialClient.from('social_posts').select('*').eq('status','published').eq('post_type','reel').not('media_url','is',null).order('published_at',{ascending:false}).limit(30);
+    const {data,error}=await socialClient.from('social_posts').select('*').eq('status','published').eq('post_type','reel').not('media_path','is',null).order('published_at',{ascending:false}).limit(30);
     if(error)throw error;
     const posts=await hydratePosts(data||[]);
     if(requestId!==momentsRequestId)return;
