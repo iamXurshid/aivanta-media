@@ -1,5 +1,5 @@
 name: Marketing publish worker lease regression
-# Uses a disposable Postgres service for true multi-session claim race coverage.
+# PostgreSQL 17 ACL coverage preserves the live column-level social write contracts.
 on:
   pull_request:
     paths:
@@ -15,6 +15,15 @@ on:
       - "scripts/publish-claim-concurrency-fixture.sql"
       - "scripts/test-publish-claim-concurrency.sh"
       - "supabase/migrations/202612180004_marketing_publishing_engine.sql"
+      - "supabase/migrations/20261226100000_restrict_public_default_acls.sql"
+      - "supabase/rollback/rollback_20261226100000_restrict_public_default_acls.sql"
+      - "scripts/test-public-default-acl-migration.sql"
+      - "supabase/migrations/20261226110000_restrict_existing_public_client_grants.sql"
+      - "supabase/rollback/rollback_20261226110000_restrict_existing_public_client_grants.sql"
+      - "scripts/test-existing-public-client-grants.sql"
+      - "supabase/migrations/20261226120000_restrict_existing_public_column_grants.sql"
+      - "supabase/rollback/rollback_20261226120000_restrict_existing_public_column_grants.sql"
+      - "scripts/test-existing-public-column-grants.sql"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -26,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -49,6 +58,12 @@ jobs:
         run: node --check netlify/functions/marketing-publish-worker.js
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Test public default ACL migration against PostgreSQL 17
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-public-default-acl-migration.sql
+      - name: Test existing public client grant cleanup against PostgreSQL 17
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-existing-public-client-grants.sql
+      - name: Test existing public column grant cleanup and rollback against PostgreSQL 17
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-existing-public-column-grants.sql
       - name: Prepare isolated claim concurrency database
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/publish-claim-concurrency-fixture.sql
       - name: Verify production claim RPC concurrency with separate database sessions
