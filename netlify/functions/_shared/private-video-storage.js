@@ -51,6 +51,7 @@ async function createSignedVideoUrl(storagePath, expiresIn = 300) {
   const path = encodedPath(storagePath);
   const response = await fetch(base + "/storage/v1/object/sign/" + BUCKET + "/" + path, {
     method: "POST",
+    redirect: "error",
     headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({ expiresIn: Math.max(60, Math.min(900, Number(expiresIn) || 300)) }),
     signal: AbortSignal.timeout(15000)
@@ -76,6 +77,7 @@ async function downloadVideoObject(storagePath, maxBytes = MAX_VIDEO_BYTES) {
   const path = encodedPath(storagePath);
   const response = await fetch(base + "/storage/v1/object/" + BUCKET + "/" + path, {
     headers: { apikey: key, Authorization: "Bearer " + key },
+    redirect: "error",
     signal: AbortSignal.timeout(60000)
   });
   if (!response.ok) throw storageError(response, "Could not download MP4 from private storage");
@@ -101,6 +103,7 @@ async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   }
   const response = await fetch(source, {
     headers: { apikey: key, Authorization: "Bearer " + key },
+    redirect: "error",
     signal: AbortSignal.timeout(60000)
   });
   if (!response.ok) throw storageError(response, "Could not download legacy MP4 from storage");
