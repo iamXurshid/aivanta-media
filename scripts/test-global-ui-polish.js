@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const build = require("./build-public-site.js");
-const pages = build.PUBLIC_FILES.filter(file => /\\.html$/i.test(file));
+const pages = build.PUBLIC_FILES.filter(file => /\.html$/i.test(file));
 assert.equal(pages.length, 23, "global UI polish must cover every public HTML route");
 for (const page of pages) {
   const html = fs.readFileSync(path.join(root, page), "utf8");
