@@ -71,11 +71,11 @@ exports.handler = async event => {
       try {
         const accounts = await rest("social_accounts?status=eq.connected&select=id,platform&limit=100");
         connectedAccountsCount = (accounts || []).length;
-        supportedConnectedAccountsCount = (accounts || []).filter(account => ["telegram", "youtube"].includes(account.platform)).length;
+        supportedConnectedAccountsCount = (accounts || []).filter(account => ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"].includes(account.platform)).length;
         add("connected-accounts", "Supported connected social accounts", supportedConnectedAccountsCount ? "ok" : "warning",
           supportedConnectedAccountsCount
-            ? supportedConnectedAccountsCount + " Telegram/YouTube account(s) found; provider tokens have not been tested."
-            : "No connected Telegram or YouTube account. Connect one before attempting a live post.",
+            ? supportedConnectedAccountsCount + " account(s) found for an implemented publishing adapter; provider tokens, scopes and live delivery have not been tested."
+            : "No connected account for an implemented publishing adapter. Connect a supported platform before attempting a live post.",
           "publishing");
       } catch (error) {
         add("connected-accounts", "Supported connected social accounts", "warning", "Could not count connected accounts: " + String(error.message || "").slice(0, 120), "publishing");
@@ -94,11 +94,11 @@ exports.handler = async event => {
       supported_connected_accounts_count: supportedConnectedAccountsCount,
       live_publication_verified: false,
       checks,
-      supported_publishers: ["telegram", "youtube"],
-      not_yet_supported_publishers: ["instagram", "facebook", "threads", "tiktok", "linkedin", "x"],
+      supported_publishers: ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"],
+      not_yet_supported_publishers: ["linkedin"],
       limitations: [
         "This diagnostic checks configuration presence and database table reachability, not provider quotas, OAuth scopes, token validity or live publication.",
-        "Only Telegram and YouTube have active Marketing OS publishing adapters."
+        "Publishing adapters are implemented for Telegram, YouTube, X, Threads, Facebook, Instagram and TikTok. Adapter presence does not confirm provider app approval, granted OAuth scopes, valid credentials, account eligibility, or successful live delivery."
       ]
     });
   } catch (error) {
