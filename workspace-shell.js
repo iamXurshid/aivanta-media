@@ -34,7 +34,7 @@
     const body = shell.querySelector(".av-workspace-views");
     const move = (id,panel) => { const el=$(id), target=shell.querySelector('[data-workspace-panel="'+panel+'"]'); if(el&&target)target.appendChild(el); };
     ["marketing-quick-actions","publishing-readiness","copilot-panel"].forEach(id=>move(id,"overview"));
-    ["campaign-panel","newsroom-panel","publishing-workflow"].forEach(id=>move(id,"calendar"));
+    ["campaign-panel","newsroom-panel","publishing-workflow","content-composer","recent-posts-panel"].forEach(id=>move(id,"calendar"));
     move("ai-social-crud-panel","social");
     move("analytics","analytics");
     $("av-overview-content").appendChild($("publishing-readiness"));
