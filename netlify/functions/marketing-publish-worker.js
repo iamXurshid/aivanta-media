@@ -6,6 +6,7 @@ const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
 const { assertAllowedPublishMediaUrl } = require("./_shared/publish-media-url");
+const { sanitizeProviderErrorMessage } = require("./_shared/publish-error-sanitizer");
 
 // Bounded automatic retry: at most MAX_PUBLISH_ATTEMPTS deliveries per publication
 // (the claim function increments attempt_count on every claim).
@@ -18,7 +19,7 @@ function retryableError(message, status, code) {
 
 function errorResult(error) {
   const status = Number(error?.status || 0);
-  const message = String(error?.message || "Provider rejected the request.").slice(0, 500);
+  const message = sanitizeProviderErrorMessage(error?.message);
   if (["SOCIAL_CREDENTIALS_DECRYPTION_FAILED", "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"].includes(error?.code)) {
     return { outcome: "failed", code: error.code, message };
   }
@@ -639,6 +640,7 @@ async function finish(job, result) {
   const now = new Date().toISOString();
   const published = result.outcome === "published";
   const attempt = Number(job.attempt_number || 1);
+  const safeMessage = sanitizeProviderErrorMessage(result.message);
   const retryLater = result.outcome === "retry" && attempt < MAX_PUBLISH_ATTEMPTS;
   const state = published ? "published" : result.outcome === "ambiguous" ? "review_required" : retryLater ? "queued" : "failed";
   const exhausted = result.outcome === "retry" && !retryLater;
@@ -651,7 +653,7 @@ async function finish(job, result) {
     body: JSON.stringify({
       outcome: published ? "published" : result.outcome === "retry" ? "failed" : result.outcome,
       error_code: published ? null : result.code,
-      error_message: published ? null : result.message,
+      error_message: published ? null : safeMessage,
       external_post_id: result.external_post_id || null,
       permalink: result.permalink || null,
       finished_at: now
@@ -665,7 +667,7 @@ async function finish(job, result) {
   const patch = {
     status: state, lease_token: null, lease_expires_at: null, updated_at: now,
     last_error_code: published ? null : result.code,
-    last_error_message: published ? null : exhausted ? String(result.message + " Automatic retries exhausted after " + attempt + " attempts.").slice(0, 500) : result.message,
+    last_error_message: published ? null : sanitizeProviderErrorMessage(exhausted ? safeMessage + " Automatic retries exhausted after " + attempt + " attempts." : safeMessage),
     ...(retryLater ? { next_attempt_at: new Date(Date.now() + RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)]).toISOString() } : {}),
     ...(!retryLater && !published ? { next_attempt_at: null } : {}),
     ...(published ? { external_post_id: result.external_post_id, permalink: result.permalink, published_at: now } : {})
