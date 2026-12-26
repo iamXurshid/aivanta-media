@@ -496,7 +496,7 @@
   }
   async function boot() {
     const { data, error } = await db.auth.getSession();
-    if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; if ($("onboarding")) $("onboarding").hidden = true; return; }
+    if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; if ($("onboarding")) $("onboarding").hidden = true; document.documentElement.classList.add("aivanta-auth-ready"); return; }
     session = data.session;
     const { data: memberships, error: memberError } = await db.from("workspace_members").select("workspace_id,workspaces(id,name,slug)").eq("user_id", session.user.id);
     if (memberError) throw memberError;
@@ -504,6 +504,7 @@
     if (!workspaces.length) { showOnboarding(); return; }
     if ($("onboarding")) $("onboarding").hidden = true;
     $("login").hidden = true; $("app").hidden = false;
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("user-label").textContent = session.user.email || "Marketing workspace";
     $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
     await loadWorkspace();

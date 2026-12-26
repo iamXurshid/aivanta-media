@@ -201,6 +201,7 @@
     session = data.session;
     $("ba-login").hidden = Boolean(session);
     $("ba-app").hidden = !session;
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("ba-logout").hidden = !session;
     if (session) {
       try { await load(); await loadStatementRows(); }
