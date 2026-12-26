@@ -36,10 +36,11 @@
     warning: '<path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5M12 17h.01"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     close: '<path d="m18 6-12 12M6 6l12 12"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/>'
+    settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>'
   };
   const aliases = {
-    "✦":"sparkles","✧":"sparkles","◫":"grid","▤":"layers","▥":"layers","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","✎":"edit","▶":"play","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"
+    "✦":"sparkles","✧":"sparkles","✓":"check","🌐":"globe","◫":"grid","▤":"layers","▥":"layers","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","+":"plus","✎":"edit","▶":"play","●":"message","›":"chevron","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"
   };
   function svg(name) {
     const body = paths[name] || paths.sparkles;
@@ -52,6 +53,10 @@
     node.innerHTML = svg(name);
   }
   function semanticName(node) {
+    const action = node.closest("[data-action]")?.getAttribute("data-action");
+    if (action) return ({like:"heart",comments:"message",share:"send",bookmark:"bookmark","report-post":"shield"})[action] || "sparkles";
+    const playerAction = node.closest("[data-player-action]")?.getAttribute("data-player-action");
+    if (playerAction) return ({toggle:"play",fullscreen:"layers",mute:"message"})[playerAction] || "play";
     const view = node.closest("[data-view]")?.getAttribute("data-view");
     if (view) return ({home:"home",reels:"video",explore:"compass",saved:"bookmark",messages:"message",profile:"user",studio:"palette"})[view] || "grid";
     const nav = node.closest("[data-admin-nav]")?.getAttribute("data-admin-nav");
@@ -98,23 +103,63 @@
     const glyph = (node.textContent || "").trim();
     return aliases[glyph] || null;
   }
+  function replaceLeadingIcon(node, name) {
+    if (!node || node.dataset.avIconDone === "1") return;
+    const textNode = Array.from(node.childNodes).find(child => child.nodeType === 3 && child.nodeValue.trim());
+    if (!textNode) { setIcon(node, name); return; }
+    const holder = node.ownerDocument.createElement("span");
+    holder.className = "av-inline-icon";
+    holder.innerHTML = svg(name);
+    textNode.parentNode.insertBefore(holder, textNode);
+    textNode.nodeValue = textNode.nodeValue.replace(/^\\s*[^\\s]+\\s*/, " ");
+    node.dataset.avIconDone = "1";
+    node.dataset.avIcon = name;
+  }
   function convert(root) {
     if (!root || root.nodeType !== 1 && root.nodeType !== 9) return;
     const selectors = [
       ".avm-ico", ".social-connect-icon", ".admin-nav-item>span:first-child",
       ".metric-label>span", ".social-icon", ".feature .ico",
       ".workflow-icon", ".nav-link>span:first-child", "#notificationsButton",
-      ".create-button>span", ".mobile-nav button>span:first-child"
+      ".create-button>span", ".mobile-nav button>span:first-child",
+      ".post-action>span", ".reel-play-toggle", ".reel-controls button[data-player-action='fullscreen']",
+      "label[for='aivanta-language-select']"
     ];
     root.querySelectorAll(selectors.join(",")).forEach(node => {
       const name = node.dataset.avIcon || semanticName(node);
-      if (name) setIcon(node, name);
+      if (name && node.matches(".reel-side-actions .post-action")) replaceLeadingIcon(node, name);
+      else if (name && node.matches("label[for='aivanta-language-select']")) replaceLeadingIcon(node, name);
+      else if (name) setIcon(node, name);
     });
     if (root.nodeType === 1 && root.matches(selectors.join(","))) {
       const name = root.dataset.avIcon || semanticName(root);
       if (name) setIcon(root, name);
     }
+    replaceDecorativeGlyphs(root);
     replaceSparkles(root);
+  }
+  function replaceDecorativeGlyphs(root) {
+    const doc = root.ownerDocument || document;
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) {
+      const n = walker.currentNode, p = n.parentElement;
+      if (!p || p.closest("script,style,svg,.av-icon-svg")) continue;
+      if (/[✓]/.test(n.nodeValue || "") && p.closest("button,.tag,.status,.admin-nav-item,.nav-link")) nodes.push(n);
+      if (/[🌐]/.test(n.nodeValue || "") && p.closest("label[for='aivanta-language-select']")) nodes.push(n);
+    }
+    nodes.forEach(n => {
+      const frag = doc.createDocumentFragment();
+      n.nodeValue.split(/([✓🌐])/g).forEach(part => {
+        if (part === "✓" || part === "🌐") {
+          const holder = doc.createElement("span");
+          holder.className = "av-inline-icon";
+          holder.innerHTML = svg(part === "✓" ? "check" : "globe");
+          frag.appendChild(holder);
+        } else if (part) frag.appendChild(doc.createTextNode(part));
+      });
+      n.parentNode.replaceChild(frag, n);
+    });
   }
   function replaceSparkles(root) {
     const doc = root.ownerDocument || document;
