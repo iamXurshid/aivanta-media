@@ -75,3 +75,16 @@
 .av-next-publication p{font-size:12px;color:var(--mkt-muted);margin:0}
 @media(max-width:760px){.av-overview-lower{grid-template-columns:1fr}.av-activity-row{grid-template-columns:32px minmax(0,1fr)}.av-activity-row time{grid-column:2}}
 @media(prefers-reduced-motion:reduce){.av-activity-row,.av-next-publication{transition:none!important}}
+
+.av-agent-history{margin-top:14px;border:1px solid var(--mkt-line);border-radius:15px;padding:16px;background:linear-gradient(145deg,#171522,#100f18);min-width:0}
+.av-agent-run{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--mkt-line)}
+.av-agent-run-main{min-width:0}
+.av-agent-run-main>b{display:block;font-size:12px}
+.av-agent-run-main>p{font-size:12px;color:var(--mkt-text);margin:5px 0;overflow-wrap:anywhere}
+.av-agent-run-main>small,.av-agent-run-meta>small{font-size:10px;color:var(--mkt-muted)}
+.av-agent-run-meta{display:grid;justify-items:end;gap:5px}
+.av-agent-run-status{font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:5px 8px;border-radius:99px;border:1px solid var(--mkt-line);color:#bdb4cf}
+.av-agent-run-status.is-completed{color:#73d7b3;border-color:#73d7b355}
+.av-agent-run-status.is-failed,.av-agent-run-status.is-cancelled{color:#e7a0a0;border-color:#e7a0a055}
+.av-agent-run-status.is-running,.av-agent-run-status.is-queued{color:#d7bd85;border-color:#d7bd8555}
+@media(max-width:680px){.av-agent-run{grid-template-columns:minmax(0,1fr)}.av-agent-run-meta{display:flex;justify-items:start;justify-content:space-between;align-items:center}}
