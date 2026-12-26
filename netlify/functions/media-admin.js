@@ -1,29 +1,8 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { deleteVideoObject } = require("./_shared/private-video-storage");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-async function removeStoredVideo(storagePath) {
-  if (!storagePath) return;
-  // Only remove objects inside the dedicated AIVANTA video bucket.
-  const path = String(storagePath).replace(/^\/+/, "");
-  if (!path || path.includes("..") || path.startsWith("http") || path.includes("\\")) {
-    throw new Error("Invalid video storage path.");
-  }
-  const response = await fetch(`${process.env.SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/aivanta-videos`, {
-    method: "DELETE",
-    headers: {
-      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ prefixes: [path] }),
-    signal: AbortSignal.timeout(20000)
-  });
-  if (!response.ok && response.status !== 404) {
-    throw new Error(`Storage delete failed (HTTP ${response.status}).`);
-  }
-}
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -46,7 +25,7 @@ exports.handler = async (event) => {
         if (!page || page.length < pageSize) break;
       }
       for (const job of jobs) {
-        if (job.storage_path) await removeStoredVideo(job.storage_path);
+        if (job.storage_path) await deleteVideoObject(job.storage_path);
       }
       await rest("video_jobs?or=(status.neq.rendered,status.is.null)", {
         method: "DELETE",
@@ -65,7 +44,7 @@ exports.handler = async (event) => {
       const jobs = await rest(`video_jobs?id=eq.${id}&select=id,article_id,storage_path,video_url&limit=1`);
       const job = jobs?.[0];
       if (!job) return json(404, { error: "Video record not found." });
-      await removeStoredVideo(job.storage_path);
+      await deleteVideoObject(job.storage_path);
       await rest(`video_jobs?id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
       await audit(auth.user.id, "video.deleted", "video_job", id, { article_id: job.article_id });
       return json(200, { ok: true, deleted: "video" });
@@ -77,7 +56,7 @@ exports.handler = async (event) => {
       const rows = await rest(`articles?id=eq.${id}&select=id,title&limit=1`);
       if (!rows?.length) return json(404, { error: "Article not found." });
       const jobs = await rest(`video_jobs?article_id=eq.${id}&select=id,storage_path`);
-      for (const job of jobs || []) await removeStoredVideo(job.storage_path);
+      for (const job of jobs || []) await deleteVideoObject(job.storage_path);
       // The schema cascades video_jobs and video_publications from articles.
       await rest(`articles?id=eq.${id}`, { method: "DELETE", prefer: "return=minimal" });
       await audit(auth.user.id, "article.deleted", "article", id, { title: rows[0].title, related_videos: jobs?.length || 0 });
