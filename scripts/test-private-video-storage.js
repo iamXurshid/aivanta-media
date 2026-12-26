@@ -46,6 +46,14 @@ async function main() {
     assert.equal(lastRequest.options.redirect, "error");
     assert.equal(lastRequest.options.headers.Authorization, "Bearer service-test-key");
 
+    await storage.deleteVideoObject("articles/a/video.mp4");
+    assert.equal(lastRequest.url, "https://project.example/storage/v1/object/aivanta-videos");
+    assert.equal(lastRequest.options.method, "DELETE");
+    assert.equal(lastRequest.options.redirect, "error");
+    assert.equal(lastRequest.options.headers.Authorization, "Bearer service-test-key");
+    assert.deepEqual(JSON.parse(lastRequest.options.body), { prefixes: ["articles/a/video.mp4"] });
+    await assert.rejects(() => storage.deleteVideoObject("../outside.mp4"), /Invalid video storage path/);
+
     const bytes = await storage.downloadVideoForJob({ storage_path: "articles/a/video.mp4" });
     assert.deepEqual([...bytes], [1, 2, 3, 4]);
     assert.match(lastRequest.url, /\/storage\/v1\/object\/aivanta-videos\/articles\/a\/video\.mp4$/);
