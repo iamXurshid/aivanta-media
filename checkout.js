@@ -132,5 +132,5 @@
     if(error){message(error.message,true);return;}
     try{await boot();}catch(err){message(err.message,true);}
   });
-  boot().catch(error=>message(error.message||"Checkout could not be initialized.",true));
+  boot().catch(error=>{document.documentElement.classList.add("aivanta-auth-ready");message(error.message||"Checkout could not be initialized.",true);});
 })();
