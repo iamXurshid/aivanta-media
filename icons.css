@@ -18,3 +18,5 @@
 .av-icon-svg{transition:transform .22s ease,color .22s ease}
 button:hover>.av-icon-svg,button:hover .av-icon-svg,a:hover .av-icon-svg{transform:translateY(-1px)}
 @media(prefers-reduced-motion:reduce){.av-icon-svg{transition:none!important}button:hover>.av-icon-svg,button:hover .av-icon-svg,a:hover .av-icon-svg{transform:none!important}}
+.channel-list li i .av-icon-svg{width:16px;height:16px}
+.side span .av-icon-svg{width:14px;height:14px;display:inline-block;vertical-align:-.16em}
