@@ -101,8 +101,16 @@
   }
   function renderSocial(){
     const root=$("av-social-live");if(!root)return;
-    const accounts=snapshot.accounts||[];
-    root.innerHTML=accounts.length?'<div class="av-social-grid">'+accounts.map(a=>'<article class="av-social-card"><div class="av-social-mark">'+escapeHtml(String(a.platform||"?").slice(0,1).toUpperCase())+'</div><div><b>'+escapeHtml(a.account_name||a.platform||"Social account")+'</b><small>'+escapeHtml(String(a.platform||"").toUpperCase())+' · '+escapeHtml(a.external_account_id||"")+'</small><span class="av-connection-state '+(a.status==="connected"?"is-connected":"is-attention")+'">'+escapeHtml(a.status||"unknown")+'</span></div></article>').join("")+'</div>':'<div class="av-empty-card"><h3>No social accounts yet</h3><p>Connect a channel to start planning and publishing from your workspace.</p><a class="av-outline" href="/marketing-connections.html">Connect social accounts ↗</a></div>';
+    const accounts=Array.isArray(snapshot.accounts)?snapshot.accounts:[];
+    const connected=accounts.filter(a=>a.status==="connected"&&!a.token_expired&&!a.token_expiring_soon).length;
+    const attention=accounts.filter(a=>a.status==="reauthorization_required"||a.token_expired||a.token_expiring_soon||a.status!=="connected").length;
+    const stateOf=a=>a.status==="reauthorization_required"?"Reconnect required":a.token_expired?"Token expired":a.token_expiring_soon?"Token expiring soon":a.status==="connected"?"Connected":String(a.status||"Unknown").replace(/_/g," ");
+    const detailOf=a=>a.last_error_code?"Connection issue · "+a.last_error_code:a.token_expired?"The access token has expired. Reconnect this account to restore publishing.":a.token_expiring_soon?"The access token expires soon. Reconnect before publishing is interrupted.":a.status==="connected"?"Connection is active.":"Review this account's connection in settings.";
+    const cards=accounts.length?'<div class="av-social-summary"><div><b>'+connected+'</b><span>Healthy connections</span></div><div><b>'+attention+'</b><span>Need attention</span></div><div><b>'+accounts.length+'</b><span>Total accounts</span></div></div><div class="av-social-grid">'+accounts.map(a=>{
+      const needsAttention=a.status!=="connected"||a.token_expired||a.token_expiring_soon;
+      return '<article class="av-social-card '+(needsAttention?'has-attention':'')+'"><div class="av-social-mark">'+escapeHtml(String(a.platform||"?").slice(0,1).toUpperCase())+'</div><div class="av-social-info"><b>'+escapeHtml(a.account_name||a.platform||"Social account")+'</b><small>'+escapeHtml(String(a.platform||"").toUpperCase())+' · '+escapeHtml(a.account_handle||a.external_account_id||"")+'</small><span class="av-connection-state '+(needsAttention?"is-attention":"is-connected")+'">'+escapeHtml(stateOf(a))+'</span><small>'+escapeHtml(detailOf(a))+'</small>'+(a.last_verified_at?'<small>Last verified · '+escapeHtml(new Date(a.last_verified_at).toLocaleString())+'</small>':'<small>Not yet verified</small>')+'</div><a class="av-social-action" href="/marketing-connections.html">'+(needsAttention?"Reconnect / review":"Manage account")+' ↗</a></article>';
+    }).join("")+'</div>':'<div class="av-empty-card"><h3>No social accounts yet</h3><p>Connect a channel to start planning and publishing from your workspace.</p><a class="av-outline" href="/marketing-connections.html">Connect social accounts ↗</a></div>';
+    root.innerHTML=cards;
   }
   function renderAgents(agents,runs=[]){
     const root=$("av-agents-live");if(!root)return;
