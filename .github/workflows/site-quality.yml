@@ -32,6 +32,11 @@ on:
       - "scripts/test-youtube-analytics.js"
       - "index.html"
       - "i18n.js"
+      - "auth-ui.css"
+      - "social.js"
+      - "billing-admin.js"
+      - "checkout.js"
+      - "scripts/test-auth-first-paint.js"
       - "*.html"
       - "scripts/test-site-i18n-coverage.mjs"
       - "brand-strategy.html"
@@ -140,6 +145,10 @@ jobs:
           node --check marketing-studio.js
           node --check admin.js
           node --check agents.js
+          node --check social.js
+          node --check billing-admin.js
+          node --check checkout.js
+          node scripts/test-auth-first-paint.js
       - name: Check Marketing OS server functions
         run: |
           node --check netlify/functions/brand-strategy.js
