@@ -19,5 +19,9 @@ assert.ok(menu.indexOf('["/marketing-studio.html", "Marketing Studio"')<menu.ind
 assert.ok(read("marketing-connections.js").includes('"Connect "+({instagram:"Instagram"'),"connection actions must identify their destination platform");
 const i18n=read("i18n.js");
 for(const phrase of ["Add to publishing queue","Plan campaign","Connect channels","View performance","Publishing readiness","Check publishing setup","AI marketing advisor ✦","Get recommendations ✦","Advanced AI tools ✦","Add media to library","PUBLISHING CHECK","CONTENT CREATION","ADVANCED WORKSPACE TOOLS","Connect Instagram","Connect Facebook","Connect Threads","Connect TikTok","Connect YouTube","Connect X","Connect Telegram"])assert.ok(i18n.includes(phrase),"missing localized copy: "+phrase);
+const connections=read("marketing-connections.html");
+for(const id of ["connections-header","client-portfolio","connect-channels","connected-accounts"])assert.ok(connections.includes('id="'+id+'"'),"missing connection journey anchor: "+id);
+assert.ok(css.indexOf("#connect-channels{order:3}")<css.indexOf("#connected-accounts{order:4}"),"connect channels must appear before the account list");
+assert.ok(connections.includes("Connect Telegram channel securely"),"Telegram action must explain its secure outcome");
 assert.ok(read("scripts/build-public-site.js").includes('"marketing-ui.css"'),"shared stylesheet must be in the public publish allowlist");
 console.log("PASS: Marketing OS navigation, quick actions, publishing flow, platform labels and localized copy are aligned.");
