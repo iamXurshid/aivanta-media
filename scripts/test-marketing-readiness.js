@@ -37,8 +37,10 @@ async function invoke() {
   assert.equal(report.publishing_storage_ready, true);
   assert.equal(report.creative_storage_ready, true);
   assert.equal(report.video_pipeline_tables_ready, true);
-  assert.equal(report.supported_connected_accounts_count, 1);
-  assert.deepEqual(report.supported_publishers, ["telegram", "youtube"]);
+  assert.equal(report.supported_connected_accounts_count, 7);
+  assert.deepEqual(report.supported_publishers, ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"]);
+  assert.deepEqual(report.not_yet_supported_publishers, ["linkedin"]);
+  assert.match(report.limitations[1], /Adapter presence does not confirm provider app approval/);
   assert.ok(report.checks.every(item => item.status === "ok"));
   assert.equal(ready.body.includes("service-role-test"), false);
 
