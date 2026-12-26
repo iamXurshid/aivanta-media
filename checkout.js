@@ -86,10 +86,12 @@
     session=data.session;
     if(!session){
       $("checkout-login").hidden=false;$("checkout-app").hidden=true;
+      document.documentElement.classList.add("aivanta-auth-ready");
       message("Sign in to choose the workspace and continue to payment.");
       return;
     }
     $("checkout-login").hidden=true;$("checkout-app").hidden=false;
+    document.documentElement.classList.add("aivanta-auth-ready");
     const {data:members,error:memberError}=await db.from("workspace_members").select("workspace_id,role,workspaces(id,name,slug)").eq("user_id",session.user.id);
     if(memberError)throw memberError;
     workspaces=(members||[]).filter(m=>["owner","admin"].includes(m.role)).map(m=>m.workspaces).filter(Boolean);
@@ -130,5 +132,5 @@
     if(error){message(error.message,true);return;}
     try{await boot();}catch(err){message(err.message,true);}
   });
-  boot().catch(error=>message(error.message||"Checkout could not be initialized.",true));
+  boot().catch(error=>{document.documentElement.classList.add("aivanta-auth-ready");message(error.message||"Checkout could not be initialized.",true);});
 })();

@@ -201,6 +201,7 @@
     session = data.session;
     $("ba-login").hidden = Boolean(session);
     $("ba-app").hidden = !session;
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("ba-logout").hidden = !session;
     if (session) {
       try { await load(); await loadStatementRows(); }
@@ -221,5 +222,5 @@
   $("ba-stripe-sync").addEventListener("click", syncStripe);
   $("ba-click-sync").addEventListener("click", syncClick);
   $("ba-statement-refresh").addEventListener("click", () => loadStatementRows().catch(error => message("ba-statement-result", error.message, true)));
-  showSession().catch(error => message("ba-login-msg", error.message || "Billing dashboard could not start.", true));
+  showSession().catch(error => { document.documentElement.classList.add("aivanta-auth-ready"); message("ba-login-msg", error.message || "Billing dashboard could not start.", true); });
 })();

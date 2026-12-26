@@ -42,12 +42,12 @@
    return '<article class="asset">'+media+'<div class="asset-body"><div class="top"><b>'+esc(a.title)+'</b><span class="badge">'+esc(a.status)+'</span></div><p>'+esc(a.asset_type)+' · '+esc(a.provider||"—")+'</p>'+details+actions+download+'</div></article>';
   }).join(""):'<p class="empty">No creative assets yet.</p>';
  }
- async function boot(){const {data,error}=await db.auth.getSession();if(error||!data.session){$("login").hidden=false;$("app").hidden=true;return;}session=data.session;
+ async function boot(){const {data,error}=await db.auth.getSession();if(error||!data.session){$("login").hidden=false;$("app").hidden=true;document.documentElement.classList.add("aivanta-auth-ready");return;}session=data.session;
   const {data:m,error:e}=await db.from("workspace_members").select("workspace_id,workspaces(id,name)").eq("user_id",session.user.id);if(e)throw e;
   const workspaces=(m||[]).map(x=>x.workspaces).filter(Boolean);if(!workspaces.length){location.assign("/marketing-studio.html");return;}
   $("workspace").innerHTML=workspaces.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+'</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
   const loadClients=async()=>{const r=await fetch("/.netlify/functions/brand-strategy?workspace_id="+encodeURIComponent($("workspace").value),{headers:{Authorization:"Bearer "+session.access_token}});const p=await r.json();if(!r.ok)throw new Error(p.error||"Could not load clients.");clients=p.clients||[];$("client").innerHTML=clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreClient($("client"),clients,session.user.id);window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session.user.id,$("workspace").value);window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session.user.id,$("workspace").value,$("client").value);await load();};
-  $("login").hidden=true;$("app").hidden=false;await loadClients();$("workspace").addEventListener("change",()=>{window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadClients().catch(e=>$("login-msg").textContent=e.message)});
+  $("login").hidden=true;$("app").hidden=false;document.documentElement.classList.add("aivanta-auth-ready");await loadClients();$("workspace").addEventListener("change",()=>{window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadClients().catch(e=>$("login-msg").textContent=e.message)});
  }
  const onboarding=window.AIVANTA_MARKETING_ONBOARDING;let authMode="signin";
 function setAuthMode(mode){authMode=mode==="signup"?"signup":"signin";if($("login-title"))$("login-title").textContent=authMode==="signup"?"Create your account":"Sign in";if($("login-submit"))$("login-submit").textContent=authMode==="signup"?"Create account":"Sign in";if($("signup-toggle"))$("signup-toggle").textContent=authMode==="signup"?"Already have an account? Sign in":"New here? Create an account";$("password").autocomplete=authMode==="signup"?"new-password":"current-password";((id,text)=>{$("login-msg").textContent=text;})("login-msg","");}
@@ -167,5 +167,5 @@ $("music-upload-form").addEventListener("submit",async e=>{
    await load();
   }catch(x){$("video-status").textContent=x.message;button.disabled=false}
  });
- boot().catch(e=>$("login-msg").textContent=e.message);
+ boot().catch(e=>{document.documentElement.classList.add("aivanta-auth-ready");$("login-msg").textContent=e.message;});
 })();
