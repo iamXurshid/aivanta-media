@@ -9,7 +9,7 @@ if (!base || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROL
 assertProductionSupabaseUrl("Published video cleanup");
 const headers = { apikey: key, Authorization: `Bearer ${key}` };
 async function request(path, options = {}) {
-  const response = await fetch(`${base}/rest/v1/${path}`, { ...options, headers: { ...headers, ...(options.headers || {}) }, signal: AbortSignal.timeout(30000) });
+  const response = await fetch(`${base}/rest/v1/${path}`, { ...options, redirect: "error", headers: { ...headers, ...(options.headers || {}) }, signal: AbortSignal.timeout(30000) });
   const body = await response.text();
   if (!response.ok) throw new Error(`Supabase ${response.status}: ${body.slice(0,500)}`);
   return body ? JSON.parse(body) : null;
@@ -30,6 +30,7 @@ async function main() {
     if (!objectPath) continue;
     const del = await fetch(`${base}/storage/v1/object/aivanta-videos`, {
       method: "POST",
+      redirect: "error",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ prefixes: [objectPath] }),
       signal: AbortSignal.timeout(30000),
