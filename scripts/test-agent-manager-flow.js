@@ -52,7 +52,7 @@ async function main() {
       return jsonRes([row], 201);
     }
     if (p.startsWith("ai_agents?") && method === "GET") {
-      const m = p.match(/id=eq\.([^&]+)/);
+      const m = p.match(/[?&]id=eq\.([^&]+)/);
       if (m) {
         const found = agents.get(decodeURIComponent(m[1]));
         return jsonRes(found ? [found] : []);
