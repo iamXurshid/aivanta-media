@@ -1,0 +1,15 @@
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const html=fs.readFileSync("index.html","utf8");
+const js=fs.readFileSync("home.js","utf8");
+const css=fs.readFileSync("home.css","utf8");
+assert.match(html,/id="workspace-demo"/,"homepage must contain the interactive workspace demo");
+for(const view of ["overview","calendar","agents","accounts","analytics"])assert.ok(html.includes('data-demo-view="'+view+'"'),"missing demo navigation: "+view);
+for(const view of ["overview","calendar","agents","accounts","analytics","create"])assert.ok(js.includes(view+":"),"missing demo view renderer: "+view);
+for(const feature of ["data-demo-connect","av-demo-composer","data-demo-agent","av-demo-toast"])assert.ok(js.includes(feature),"missing interactive demo feature: "+feature);
+assert.match(js,/Safe interactive preview/,"demo must clearly communicate that actions are local only");
+assert.match(js,/never publish or connect accounts|never publish or connect/i,"demo must not trigger live publishing or account linking");
+assert.match(css,/\.av-demo-frame/,"workspace demo styling is required");
+assert.match(css,/prefers-reduced-motion:reduce/,"demo must respect reduced motion");
+console.log("Interactive AIVANTA homepage demo contract tests passed.");
