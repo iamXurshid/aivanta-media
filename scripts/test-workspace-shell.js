@@ -17,6 +17,13 @@ assert.match(shell,/function renderOverview\([\s\S]*?snapshot\.posts/,"overview 
 assert.match(shell,/function renderCalendar\([\s\S]*?snapshot\.publications/,"calendar must use real publishing records");
 assert.match(shell,/function renderSocial\([\s\S]*?snapshot\.accounts/,"social accounts must use connected account data");
 assert.match(shell,/function renderAgents\([\s\S]*?agents/,"AI Agents view must render workspace agents");
+assert.match(shell,/data-calendar-filter/,"calendar must provide functional status filters");
+assert.match(shell,/av-calendar-search/,"calendar must provide content search");
+assert.match(shell,/calendarFilter==="upcoming"/,"upcoming filter must use scheduled publication state");
+assert.match(shell,/calendarFilter==="drafts"/,"draft filter must use real post status");
+assert.match(shell,/calendarFilter==="published"/,"published filter must use real publication status");
+assert.match(studio,/if\(\$\("workspace"\)\.value!==workspaceId\)return/,"stale AI agent responses must not overwrite a newly selected workspace");
+assert.match(css,/av-calendar-filters button\.is-active/,"calendar filters need an active visual state");
 assert.match(studio,/call\("agent-manager","GET"/,"AI agents must load through the authenticated workspace API");
 assert.match(studio,/show\("overview"\)/,"every authenticated boot must land on Overview");
 assert.match(studio,/syncWorkspaceShell\(\)/,"workspace data refreshes must update dashboard views");
