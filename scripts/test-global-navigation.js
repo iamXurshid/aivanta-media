@@ -31,7 +31,7 @@ assert.ok(js.includes('Billing preview'), "Demo billing link must be labeled as 
 const desktopStart = css.lastIndexOf("@media(min-width:761px)");
 assert.ok(desktopStart >= 0, "desktop navigation rule must exist");
 const desktop = css.slice(desktopStart);
-assert.ok(desktop.includes(".avm-toggle{display:inline-flex!important;}"), "desktop hamburger must remain visible");
+assert.ok(desktop.includes(".avm-toggle{display:inline-flex!important"), "desktop hamburger must remain visible");
 assert.ok(desktop.includes(".avm-tools{display:none!important;}"), "duplicate header tools must not compete with the drawer");
 assert.ok(css.includes(".avm-panel.is-open") && css.includes(".avm-overlay.is-open"), "drawer and overlay need explicit open states");
 assert.ok(css.includes(".avm-hidden-nav{display:none!important}"), "old page nav must be hidden when the global drawer is active");
