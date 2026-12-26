@@ -58,6 +58,17 @@ The orphaned migration name refers to a token-recovery backup. A separate read-o
 
 The backup's exact purpose and retention requirement remain unconfirmed. Do not drop the table, delete the row, rewrite migration history, or recreate the migration from assumptions.
 
+### Follow-up source investigation (read-only)
+
+- Reviewed the historical `video_platform_tokens.sql` source file on five relevant repository branches (`feat/marketing-os-foundation`, `feat/multi-platform-publishing-adapters`, `feat/all-social-oauth-connections`, `feat/social-token-refresh-engine`, and `feat/production-stability-quality-2`). All contain the same original service-role-only table definition and comment: private OAuth token cache, RLS enabled, intentionally no anon/authenticated policies. These are bootstrap SQL files in the repository root, not the missing backup migration.
+- The historical bootstrap definition covers Instagram/TikTok/Facebook/LinkedIn/Threads/X. The current production table has since been extended with YouTube and channel metadata (`channel_id`, `channel_title`, `channel_url`, `connected_by`). This demonstrates schema drift beyond the original bootstrap file.
+- A catalog-only search for public table names containing `backup` or `token` found only `video_platform_tokens`; no separately named backup table currently exists in `public`.
+- A metadata-only row count found one `youtube` row in `video_platform_tokens`; no token values, ciphertext, channel identifiers, or user identifiers were selected.
+- The encryption rollout documentation instructs operators to take and verify a restorable backup of `video_platform_tokens` before running the dry-run/apply encryption script. It explicitly says the script covers the live token table. This is relevant operational context, but does not establish that the orphan migration row created a backup or where any backup artifact was stored.
+- GitHub commit/code searches did not locate the orphan migration source or an associated backup artifact in the repository.
+
+**Conclusion:** the current evidence is insufficient to reconstruct the orphan migration. It may refer to a temporary backup step or external backup artifact, but that remains unproven. The only safe next source is the operator's original Supabase SQL Editor/deployment history or verified external backup records. Keep the production row/table untouched and do not fabricate a replacement migration.
+
 ## Safe next steps
 
 1. Obtain owner confirmation of the orphan backup's purpose and retention.
