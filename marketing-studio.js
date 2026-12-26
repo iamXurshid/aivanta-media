@@ -487,7 +487,7 @@
     const code = String(item.error_code || "").toUpperCase();
     const status = String(item.status || "").toLowerCase();
     const ambiguous = status === "review_required" || item.attempts?.some(attempt => attempt.outcome === "ambiguous") ||
-      code === "PROVIDER_OUTCOME_UNKNOWN" || code === "WORKER_LEASE_EXPIRED" || /^PROVIDER_HTTP_5\\d\\d$/.test(code);
+      code === "PROVIDER_OUTCOME_UNKNOWN" || code === "WORKER_LEASE_EXPIRED" || /^PROVIDER_HTTP_5[0-9]{2}$/.test(code);
     if (ambiguous) return {
       reason: "The platform did not confirm the result. Your post may already be live.",
       steps: [
