@@ -72,16 +72,29 @@
         <li><b>100%</b><span>you approve before publishing</span></li>
       </ul>
     </section>
-    <section class="preview wrap" aria-label="AIVANTA workspace preview">
-      <div class="preview-top"><span class="lights"><i></i><i></i><i></i></span><span>AIVANTA / MARKETING WORKSPACE</span><span>PRODUCT CONCEPT PREVIEW</span></div>
-      <div class="dash">
-        <aside class="side"><b>AI<span style="color:#9b80ff">VANTA</span></b><small>WORKSPACE</small><span>✦ Overview</span><span>◫ Content calendar</span><span>✧ AI agents</span><span>◎ Social accounts</span><span>↗ Analytics</span></aside>
-        <div class="dash-main">
-          <div class="dash-head"><b>Good morning. Let's grow your brand.</b><span class="pill">AI TEAM READY</span></div>
-          <div class="stats"><div class="stat"><small>CONTENT THIS MONTH</small><strong>24</strong></div><div class="stat"><small>CHANNELS</small><strong>5</strong></div><div class="stat"><small>TIME SAVED</small><strong>18h</strong></div></div>
-          <div class="tasklist"><div class="task"><small>AI STRATEGIST</small><b>Weekly content plan</b><small>Audience insights · 7-day calendar</small></div><div class="task"><small>CONTENT CREATOR</small><b>Reels scripts & captions</b><small>12 ideas ready for review</small></div><div class="task"><small>PUBLISHING AGENT</small><b>Scheduled content</b><small>Multi-channel publishing queue</small></div><div class="task"><small>ANALYTICS AGENT</small><b>Performance report</b><small>What worked · What to improve</small></div></div>
+    <section class="preview wrap av-demo" id="workspace-demo" aria-label="Interactive AIVANTA workspace demo">
+      <div class="preview-top av-demo-top"><span class="lights"><i></i><i></i><i></i></span><span>AIVANTA / MARKETING WORKSPACE</span><span class="demo-label">INTERACTIVE PRODUCT DEMO</span></div>
+      <div class="av-demo-frame">
+        <aside class="av-demo-sidebar" aria-label="Demo workspace navigation">
+          <a class="av-demo-brand" href="#workspace-demo" aria-label="AIVANTA demo home">AI<span>VANTA</span></a>
+          <div class="av-demo-workspace"><span class="av-demo-workspace-mark">A</span><span><b>Acme Studio</b><small>Demo workspace</small></span><span class="av-demo-chevron">⌄</span></div>
+          <small class="av-demo-nav-label">WORKSPACE</small>
+          <nav class="av-demo-nav" aria-label="Demo sections">
+            <button type="button" class="is-active" data-demo-view="overview"><span>▦</span>Overview</button>
+            <button type="button" data-demo-view="calendar"><span>▤</span>Content calendar</button>
+            <button type="button" data-demo-view="agents"><span>✧</span>AI agents</button>
+            <button type="button" data-demo-view="accounts"><span>◎</span>Social accounts</button>
+            <button type="button" data-demo-view="analytics"><span>↗</span>Analytics</button>
+          </nav>
+          <div class="av-demo-sidebar-bottom"><span class="av-demo-avatar">A</span><span><b>Alex Morgan</b><small>Workspace owner</small></span><span class="av-demo-more">···</span></div>
+        </aside>
+        <div class="av-demo-main">
+          <div class="av-demo-toolbar"><span class="av-demo-breadcrumb">Workspace <i>/</i> <b id="demo-breadcrumb">Overview</b></span><div><span class="av-demo-demo-pill"><i></i> DEMO MODE</span><a class="av-demo-open" href="/marketing-studio.html">Open workspace ↗</a></div></div>
+          <div id="av-demo-content" aria-live="polite"></div>
         </div>
       </div>
+      <div class="av-demo-foot"><span><i></i> Safe interactive preview · no real accounts or posts are changed</span><span>Explore the workspace using the sidebar</span></div>
+      <div class="av-demo-toast" id="av-demo-toast" role="status" aria-live="polite"></div>
     </section>
     <section class="features wrap" id="platform">
       <div class="section-title"><span class="eyebrow">ONE PLATFORM. THE WHOLE WORKFLOW.</span><h2>Everything your marketing needs.</h2><p>Replace disconnected tools and repetitive agency tasks with one AI-powered workflow.</p></div>
