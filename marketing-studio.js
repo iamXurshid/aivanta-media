@@ -497,12 +497,12 @@
       action: "Check the provider account",
       warning: true
     };
-    if (/401|403|OAUTH|TOKEN|AUTH|PERMISSION/.test(code)) return {
+    if (code === "OAUTH_REFRESH_TEMPORARY_FAILURE" || /429|RATE_LIMIT|TEMPORARY_HTTP/.test(code)) return {
       reason: "Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again.",
       steps: ["Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again."],
       action: "Reconnect account"
     };
-    if (/429|RATE_LIMIT|TEMPORARY_HTTP/.test(code)) return {
+    if (/401|403|OAUTH|TOKEN|AUTH|PERMISSION/.test(code)) return {
       reason: "The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again.",
       steps: ["The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again."],
       action: "Wait, then verify"
