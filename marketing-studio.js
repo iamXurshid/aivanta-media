@@ -873,5 +873,5 @@
     }
   });
 
-  boot().catch(error => message("login-msg", error.message, true));
+  boot().catch(error => { document.documentElement.classList.add("aivanta-auth-ready"); message("login-msg", error.message, true); });
 })();
