@@ -15,12 +15,12 @@
 <section class="intro"><div class="eyebrow">MARKETING OS · CLIENT CONNECTIONS</div><h1>Your channels.<br><em>All connected.</em></h1><p>Connect your social accounts in a few simple steps. Sign in with the platform you use — AIVANTA takes care of the secure connection.</p></section>
 <section id="login" class="panel"><h2 id="login-title">Sign in</h2><form id="login-form"><label>Email<input id="email" type="email" required autocomplete="username"></label><label>Password<input id="password" type="password" required autocomplete="current-password"></label><button id="login-submit">Sign in</button></form><p class="hint"><button type="button" id="signup-toggle" class="secondary">New here? Create an account</button> <button type="button" id="forgot-password" class="secondary">Forgot password?</button></p><p id="login-msg" class="msg"></p><p class="hint"><a href="/privacy.html" style="text-decoration:underline">Privacy Policy</a> · <a href="/terms.html" style="text-decoration:underline">Terms of Service</a></p></section>
 <section id="app" hidden>
-<div class="panel top"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
-<div class="panel"><div class="section-head"><div><div class="eyebrow">CLIENT PORTFOLIO</div><h2>Clients</h2></div></div>
+<div class="panel top" id="connections-header"><div><div class="eyebrow">WORKSPACE</div><h2 id="user-label">Marketing workspace</h2></div><button id="logout" class="secondary">Sign out</button></div>
+<div class="panel" id="client-portfolio"><div class="section-head"><div><div class="eyebrow">CLIENT PORTFOLIO</div><h2>Clients</h2></div></div>
 <div class="row"><select id="workspace"></select><select id="client"></select></div>
 <form id="client-form" class="client-form"><label>New client / brand<input id="client-name" maxlength="160" placeholder="Acme Studio" required></label><label>Timezone<input id="timezone" value="Asia/Tashkent" maxlength="80"></label><button type="submit">＋ Add client</button></form>
 <p id="client-msg" class="msg"></p></div>
-<div class="panel"><div class="section-head"><div><div class="eyebrow">CONNECTED DESTINATIONS</div><h2>Social accounts</h2></div><button id="refresh" class="secondary">Refresh</button></div>
+<div class="panel" id="connected-accounts"><div class="section-head"><div><div class="eyebrow">CONNECTED DESTINATIONS</div><h2>Connected accounts</h2></div><button id="refresh" class="secondary">Refresh</button></div>
 <div id="accounts" class="accounts"><p class="empty">Select a client.</p></div>
 <p id="accounts-msg" class="msg" role="status"></p>
 <form id="account-edit-form" class="form edit-panel" hidden>
@@ -48,7 +48,7 @@
 </form><p id="bp-msg" class="msg" role="status"></p></details>
 <div class="panel" id="ai-control-panel"><div class="eyebrow">AI AUTOPILOT · CLIENT CONTROL</div><h2>Choose how AIVANTA works</h2><p class="hint">Every connected channel belongs to this client. Choose whether AI prepares work for approval or can publish automatically where the platform permissions and publishing adapter allow it.</p><label for="ai-control-mode">Operating mode</label><select id="ai-control-mode"><option value="approval">Copilot · Ask me before publishing</option><option value="autopilot">Autopilot · Publish within my rules</option></select><p id="ai-control-status" class="msg" role="status">Select a client to load its AI control mode.</p><div class="account"><b>Safety boundaries</b><small>Autopilot never bypasses platform permissions, account connection status, provider approval, or supported publishing capabilities. Unsupported channels remain draft-only.</small></div></div>
 <div class="panel" id="instagram-insights-panel" hidden><div class="section-head"><div><div class="eyebrow">OFFICIAL META DATA</div><h2>Instagram Insights</h2></div><label>Period <select id="instagram-insights-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label></div><p id="instagram-insights-message" class="msg" role="status">Choose Insights on a connected Instagram account.</p><div id="instagram-insights-metrics" class="accounts"></div><div id="instagram-insights-daily" class="accounts"></div><div id="instagram-insights-limitations" class="hint"></div></div>
-<div class="panel"><div class="eyebrow">ONE-CLICK SOCIAL CONNECTIONS</div><h2>Connect your channels</h2><p class="hint">Choose a platform and sign in. AIVANTA securely saves the connection and brings you back here.</p><label for="tiktok-oauth-environment">TikTok connection environment</label><select id="tiktok-oauth-environment"><option value="production">Production · approved app</option><option value="sandbox" selected>Sandbox · testing only</option></select><p class="hint">Sandbox works only with TikTok accounts added as Sandbox Target Users. Production credentials remain separate.</p><div class="social-connect-grid">
+<div class="panel" id="connect-channels"><div class="eyebrow">ONE-CLICK SOCIAL CONNECTIONS</div><h2>Connect your channels</h2><p class="hint">Choose a platform and sign in. AIVANTA securely saves the connection and brings you back here.</p><label for="tiktok-oauth-environment">TikTok connection environment</label><select id="tiktok-oauth-environment"><option value="production">Production · approved app</option><option value="sandbox" selected>Sandbox · testing only</option></select><p class="hint">Sandbox works only with TikTok accounts added as Sandbox Target Users. Production credentials remain separate.</p><div class="social-connect-grid">
 <article class="social-connect-card"><div class="social-connect-icon">◎</div><div><b>Instagram</b><small>Business and Creator accounts</small></div><button type="button" data-meta-provider="instagram_login">Connect</button></article>
 <article class="social-connect-card"><div class="social-connect-icon">f</div><div><b>Facebook</b><small>Pages you manage</small></div><button type="button" data-meta-provider="facebook_login">Connect</button></article>
 <article class="social-connect-card"><div class="social-connect-icon">◉</div><div><b>Threads</b><small>Profile and publishing access</small></div><button type="button" data-social-provider="threads">Connect</button></article>
@@ -62,11 +62,11 @@
 <form id="connect-form" class="form">
 <input id="platform" type="hidden" value="telegram">
 <label>Account / channel name<input id="account-name" maxlength="160" placeholder="Acme Official" required></label>
-<label>Platform account ID or handle<input id="account-id" maxlength="200" placeholder="@acme or channel ID" required></label>
+<label>Channel username or ID<input id="account-id" maxlength="200" placeholder="@acme or channel ID" required></label>
 <label>Account URL (optional)<input id="account-url" type="url" maxlength="1000" placeholder="https://…"></label>
 <label class="wide">Bot token from BotFather<input id="telegram-bot-token" type="password" autocomplete="off" placeholder="Paste the bot token from BotFather" required></label>
 <label class="check wide"><input id="approval" type="checkbox" checked> Require approval before AI agents publish for this client</label>
-<div class="wide"><button id="connect-button" type="submit">Encrypt & connect account ↗</button></div></form>
+<div class="wide"><button id="connect-button" type="submit">Connect Telegram channel securely ↗</button></div></form>
 <p id="connect-msg" class="msg" role="status"></p></div>
 <div class="security"><strong>Security:</strong> manually supplied credentials are encrypted and stored securely. Never share them with anyone.</div></details>
 </section>
