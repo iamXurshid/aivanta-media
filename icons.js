@@ -53,6 +53,7 @@
     node.innerHTML = svg(name);
   }
   function semanticName(node) {
+    if (node.classList.contains("avm-arrow")) return "chevron";
     const action = node.closest("[data-action]")?.getAttribute("data-action");
     if (action) return ({like:"heart",comments:"message",share:"send",bookmark:"bookmark","report-post":"shield"})[action] || "sparkles";
     const playerAction = node.closest("[data-player-action]")?.getAttribute("data-player-action");
@@ -118,7 +119,7 @@
   function convert(root) {
     if (!root || root.nodeType !== 1 && root.nodeType !== 9) return;
     const selectors = [
-      ".avm-ico", ".social-connect-icon", ".admin-nav-item>span:first-child",
+      ".avm-ico", ".avm-arrow", ".social-connect-icon", ".admin-nav-item>span:first-child",
       ".metric-label>span", ".social-icon", ".feature .ico",
       ".workflow-icon", ".nav-link>span:first-child", "#notificationsButton",
       ".create-button>span", ".mobile-nav button>span:first-child",
