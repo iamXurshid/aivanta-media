@@ -14,7 +14,11 @@ BEGIN
     CREATE ROLE authenticated NOLOGIN;
   END IF;
 END
-$$;
+$;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
+LANGUAGE sql STABLE
+AS $ SELECT NULL::uuid $;
 DROP TABLE IF EXISTS public.rls_initplan_fixture;
 CREATE TABLE public.rls_initplan_fixture (id bigint primary key, owner_id uuid not null);
 ALTER TABLE public.rls_initplan_fixture ENABLE ROW LEVEL SECURITY;
