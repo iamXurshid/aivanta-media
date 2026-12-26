@@ -206,6 +206,54 @@ BEGIN
     RAISE EXCEPTION 'verified_zero_cost_render_rate_failed:%', result;
   END IF;
 
+  -- Active-window lookup must resolve exactly one version, never a future one.
+  rate := public.aivanta_get_ai_provider_rate('gemini','migration-test-model');
+  IF rate IS NULL OR rate->>'rate_id' <> rate_id::text THEN
+    RAISE EXCEPTION 'active_rate_lookup_failed:%', rate;
+  END IF;
+
+  -- Historical price rows are append-only: price edits and deletion are rejected.
+  BEGIN
+    UPDATE public.ai_provider_model_rates
+       SET input_cost_per_1m_usd = 9.99
+     WHERE id = rate_id;
+    RAISE EXCEPTION 'immutable_rate_price_update_was_allowed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'immutable_rate_price_update_was_allowed' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE 'rate_history_is_immutable%' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    DELETE FROM public.ai_provider_model_rates WHERE id = rate_id;
+    RAISE EXCEPTION 'immutable_rate_delete_was_allowed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM = 'immutable_rate_delete_was_allowed' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE 'rate_history_is_immutable%' THEN RAISE; END IF;
+  END;
+
+  -- Even direct table writes cannot create overlapping effective windows.
+  BEGIN
+    INSERT INTO public.ai_provider_model_rates(
+      provider,model,input_cost_per_1m_usd,output_cost_per_1m_usd,
+      max_output_tokens,enabled,effective_from
+    ) VALUES (
+      'gemini','migration-test-model',1.00,2.00,2048,true,now()-interval '1 hour'
+    );
+    RAISE EXCEPTION 'overlapping_rate_window_was_allowed';
+  EXCEPTION WHEN exclusion_violation THEN
+    NULL;
+  END;
+
+  -- Client roles must not read cost budgets, events, or provider rates directly.
+  IF has_table_privilege('anon','public.workspace_ai_cost_budgets','SELECT')
+     OR has_table_privilege('authenticated','public.workspace_ai_cost_budgets','SELECT')
+     OR has_table_privilege('anon','public.workspace_ai_cost_events','SELECT')
+     OR has_table_privilege('authenticated','public.workspace_ai_cost_events','SELECT')
+     OR has_table_privilege('anon','public.ai_provider_model_rates','SELECT')
+     OR has_table_privilege('authenticated','public.ai_provider_model_rates','SELECT') THEN
+    RAISE EXCEPTION 'client_role_can_read_private_cost_guard_tables';
+  END IF;
+
   DELETE FROM public.workspaces WHERE id=v_workspace_id;
 END $$;
 SQL
