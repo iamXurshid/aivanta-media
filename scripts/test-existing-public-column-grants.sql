@@ -81,10 +81,12 @@ BEGIN
     RAISE EXCEPTION 'social_notifications column allowlist is incorrect';
   END IF;
   IF has_column_privilege('anon','public.social_profiles','display_name','INSERT')
-     OR has_column_privilege('authenticated','public.social_profiles','website_url','INSERT')
      OR NOT has_column_privilege('authenticated','public.social_profiles','display_name','INSERT')
-     OR NOT has_column_privilege('authenticated','public.social_profiles','avatar_url','UPDATE') THEN
-    RAISE EXCEPTION 'social_profiles column allowlist is incorrect';
+     OR NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_profiles','avatar_url','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.social_profiles','discover_nearby','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.social_profiles','location_city','UPDATE') THEN
+    RAISE EXCEPTION 'social_profiles column allowlist does not match the production ACL snapshot';
   END IF;
 END
 $$;
