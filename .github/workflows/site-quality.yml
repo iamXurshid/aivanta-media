@@ -84,6 +84,8 @@ on:
       - "scripts/test-workspace-shell.js"
       - "agents.html"
       - "agents.js"
+      - "netlify/functions/agent-manager.js"
+      - "scripts/test-agent-manager-flow.js"
       - "platform.html"
       - "netlify.toml"
       - "netlify/functions/brand-*.js"
