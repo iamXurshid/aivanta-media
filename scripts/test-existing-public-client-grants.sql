@@ -14,7 +14,7 @@ CREATE TABLE public.social_comments(id bigint);
 CREATE TABLE public.social_follows(id bigint);
 CREATE TABLE public.social_likes(id bigint);
 CREATE TABLE public.social_notifications(id bigint, is_read boolean);
-CREATE TABLE public.social_posts(id bigint, author_id uuid, body text, media_thumbnail_url text);
+CREATE TABLE public.social_posts(id bigint, author_id uuid, body text, media_mime text, media_path text, media_size bigint, media_thumbnail_url text, media_url text, post_type text, source_url text, status text, title text, visibility text);
 CREATE TABLE public.social_profiles(id bigint, display_name text, discover_nearby boolean);
 CREATE TABLE public.social_recommendation_events(id bigint);
 CREATE SEQUENCE public.audit_events_id_seq;
@@ -27,7 +27,7 @@ GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
 -- Match the narrower existing grants and explicit column-level exceptions.
 REVOKE INSERT, UPDATE ON public.social_posts FROM authenticated;
-GRANT INSERT (author_id, body, media_thumbnail_url), UPDATE (body, media_thumbnail_url) ON public.social_posts TO authenticated;
+GRANT INSERT (author_id, body, media_mime, media_path, media_size, media_thumbnail_url, media_url, post_type, source_url, status, title, visibility), UPDATE (body, media_mime, media_path, media_size, media_thumbnail_url, media_url, post_type, source_url, status, title, visibility) ON public.social_posts TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON public.social_notifications FROM authenticated;
 GRANT UPDATE (is_read) ON public.social_notifications TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON public.social_profiles FROM authenticated;
@@ -97,7 +97,10 @@ BEGIN
      OR NOT has_column_privilege('authenticated','public.social_notifications','is_read','UPDATE')
      OR NOT has_column_privilege('authenticated','public.social_profiles','display_name','UPDATE')
      OR NOT has_column_privilege('authenticated','public.social_profiles','discover_nearby','UPDATE')
-     OR NOT has_column_privilege('authenticated','public.social_posts','body','UPDATE') THEN
+     OR NOT has_column_privilege('authenticated','public.social_posts','body','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.social_posts','media_mime','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_posts','media_path','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.social_posts','visibility','UPDATE') THEN
     RAISE EXCEPTION 'Column-scoped write path changed';
   END IF;
 
