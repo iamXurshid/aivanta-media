@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - "netlify/functions/marketing-publish-worker.js"
+      - "netlify/functions/marketing-reconciliation.js"
+      - "marketing-studio.js"
+      - "marketing-studio.html"
+      - "scripts/test-marketing-reconciliation.js"
       - "netlify/functions/marketing-analytics.js"
       - "scripts/test-marketing-publish-worker-lease.js"
       - "scripts/test-multi-platform-publishing.js"
@@ -74,6 +78,8 @@ jobs:
         run: node scripts/test-publish-media-url-guard.js
       - name: Run lease ownership regression checks
         run: node scripts/test-marketing-publish-worker-lease.js
+      - name: Run publishing reconciliation dashboard contract checks
+        run: node scripts/test-marketing-reconciliation.js
       - name: Run mocked publishing approval and stale-lease scenarios
         run: node scripts/test-multi-platform-publishing.js
       - name: Run provider-specific adapter mock contracts

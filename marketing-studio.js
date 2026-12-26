@@ -441,6 +441,52 @@
     } finally { button.disabled = false; }
   }
 
+
+  function renderReconciliation(data) {
+    const root = $("reconciliation-list");
+    const items = data.items || [];
+    if (!items.length) {
+      root.innerHTML = '<p class="analytics-empty">No failed or uncertain deliveries need attention.</p>';
+      return;
+    }
+    const date = value => value ? new Date(value).toLocaleString() : "Not recorded";
+    const safeHref = value => {
+      try { const url = new URL(String(value || "")); return url.protocol === "https:" ? url.href : ""; }
+      catch { return ""; }
+    };
+    root.innerHTML = items.map(item => {
+      const uncertain = item.status === "review_required";
+      const attempts = item.attempts || [];
+      const postUrl = safeHref(item.permalink);
+      return '<article class="reconciliation-card">' +
+        '<div class="reconciliation-head"><div><span class="reconciliation-platform">' + esc(String(item.platform || "unknown").toUpperCase()) + '</span>' +
+        '<h3>' + esc(item.title || "Untitled post") + '</h3><p>' + esc(item.account_name || "Connected account") + (item.account_handle ? ' · ' + esc(item.account_handle) : '') + '</p></div>' +
+        '<span class="reconciliation-status ' + (uncertain ? 'warning' : 'failed') + '">' + (uncertain ? 'Needs verification' : 'Failed') + '</span></div>' +
+        '<p class="reconciliation-error"><b>' + esc(item.error_code || "DELIVERY_ERROR") + '</b> · ' + esc(item.error_message || "No provider detail was recorded.") + '</p>' +
+        '<div class="reconciliation-meta"><span>Attempts: ' + esc(item.attempt_count || 0) + '</span><span>Last attempt: ' + esc(date(item.last_attempt_at)) + '</span>' +
+        (item.external_post_id ? '<span>Provider ID: <code>' + esc(item.external_post_id) + '</code></span>' : '') +
+        (postUrl ? '<a href="' + esc(postUrl) + '" target="_blank" rel="noopener noreferrer">Open provider post ↗</a>' : '') + '</div>' +
+        '<details class="reconciliation-history"><summary>Attempt history (' + attempts.length + ')</summary>' +
+        (attempts.length ? attempts.map(attempt => '<div class="reconciliation-attempt"><b>#' + esc(attempt.attempt_number) + ' · ' + esc(attempt.outcome) + '</b><span>' + esc(date(attempt.started_at)) + '</span>' +
+          (attempt.error_code || attempt.error_message ? '<p>' + esc(attempt.error_code || "Error") + ' · ' + esc(attempt.error_message || "") + '</p>' : '') +
+          (attempt.external_post_id ? '<small>Provider ID: ' + esc(attempt.external_post_id) + '</small>' : '') + '</div>').join("") :
+          '<p class="analytics-empty">No attempt detail recorded.</p>') + '</details></article>';
+    }).join("");
+  }
+  async function loadReconciliation() {
+    const clientId = $("client").value;
+    const root = $("reconciliation-list");
+    if (!clientId) { root.innerHTML = '<p class="analytics-empty">Choose a client to review publishing issues.</p>'; return; }
+    const button = $("reconciliation-refresh");
+    button.disabled = true;
+    try {
+      const data = await call("marketing-reconciliation", "GET", null, "?client_id=" + encodeURIComponent(clientId));
+      if ($("client").value !== clientId) return;
+      renderReconciliation(data);
+      message("reconciliation-message", "Updated " + new Date(data.generated_at).toLocaleString() + " · read-only review.");
+    } finally { button.disabled = false; }
+  }
+
   function renderCopilot(data) {
     const analysis = data.analysis || {};
     const health = ["healthy", "attention", "blocked"].includes(analysis.health) ? analysis.health : "attention";
@@ -600,10 +646,11 @@
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadReconciliation(), loadCreativeAssets(), loadSocialMedia()]).catch(error => message("load-msg", error.message, true)); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
+  $("reconciliation-refresh").addEventListener("click", () => loadReconciliation().catch(error => message("reconciliation-message", error.message, true)));
   $("copilot-run").addEventListener("click", () => runCopilot().catch(error => message("copilot-message", error.message, true)));
   $("copilot-result").addEventListener("click", event => {
     const button = event.target.closest("[data-copilot-generate]");
