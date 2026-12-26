@@ -135,6 +135,14 @@ async function createSignedVideoUrl(storagePath, expiresIn = 300) {
   return url.toString();
 }
 
+async function createSignedVideoUrlForJob(job, expiresIn = 300) {
+  if (job?.storage_path) return createSignedVideoUrl(job.storage_path, expiresIn);
+  if (!job?.video_url) return null;
+  const { origin } = config();
+  const path = legacyPublicVideoPath(job.video_url, origin);
+  return createSignedVideoUrl(path, expiresIn);
+}
+
 async function downloadVideoObject(storagePath, maxBytes = MAX_VIDEO_BYTES) {
   const { base, key } = config();
   const path = encodedPath(storagePath);
@@ -163,4 +171,4 @@ async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   return downloadVideoObject(path, maxBytes);
 }
 
-module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, deleteVideoObject, deleteVideoForJob, downloadVideoObject, downloadVideoForJob };
+module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, createSignedVideoUrlForJob, deleteVideoObject, deleteVideoForJob, downloadVideoObject, downloadVideoForJob };
