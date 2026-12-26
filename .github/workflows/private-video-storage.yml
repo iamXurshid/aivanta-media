@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "netlify/functions/_shared/private-video-storage.js"
+      - "netlify/functions/_shared/youtube-resumable-url.js"
+      - "scripts/test-youtube-resumable-url.js"
       - "netlify/functions/videos.js"
       - "netlify/functions/youtube-private-test-start.js"
       - "netlify/functions/youtube-private-test-upload.js"
@@ -23,9 +25,11 @@ jobs:
       - name: Check private video storage modules
         run: |
           node --check netlify/functions/_shared/private-video-storage.js
+          node --check netlify/functions/_shared/youtube-resumable-url.js
           node --check netlify/functions/videos.js
           node --check netlify/functions/youtube-private-test-start.js
           node --check netlify/functions/youtube-private-test-upload.js
           node --check netlify/functions/youtube-private-test-upload-background.js
+          node scripts/test-youtube-resumable-url.js
       - name: Test private video storage URL and download guards
         run: node scripts/test-private-video-storage.js
