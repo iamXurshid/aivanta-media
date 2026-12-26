@@ -64,7 +64,9 @@
     if(!session||!$("workspace")?.value)return;
     if(root)root.innerHTML='<p class="av-empty">Loading your workspace agents…</p>';
     try{
-      const data=await call("agent-manager","GET",null,"?resource=agents&workspace_id="+encodeURIComponent($("workspace").value));
+      const workspaceId=$("workspace").value;
+      const data=await call("agent-manager","GET",null,"?resource=agents&workspace_id="+encodeURIComponent(workspaceId));
+      if($("workspace").value!==workspaceId)return;
       window.AIVANTA_WORKSPACE_SHELL?.renderAgents(data.agents||[]);
     }catch(error){
       if(root)root.innerHTML='<div class="av-empty-card"><h3>Agents could not be loaded</h3><p>'+esc(error.message)+'</p></div>';
