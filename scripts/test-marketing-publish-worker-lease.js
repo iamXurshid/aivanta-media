@@ -40,7 +40,7 @@ for (const provider of supportedProviders) {
   assert.match(deliver, new RegExp('job\\.platform === "' + provider + '"'), provider + " must be dispatched");
   assert.match(source, new RegExp("async function " + provider + "Publish\\("), provider + " adapter must exist");
   const adapterStart = source.indexOf("async function " + provider + "Publish(");
-  const nextFunction = source.indexOf("\\nasync function ", adapterStart + 1);
+  const nextFunction = source.indexOf("\nasync function ", adapterStart + 1);
   const adapter = source.slice(adapterStart, nextFunction < 0 ? source.length : nextFunction);
   assert.match(adapter, /external_post_id/, provider + " must expose a provider post identifier");
 }
@@ -53,7 +53,7 @@ assert.match(deliver, /assertAllowedPublishMediaUrl/, "all delivery media URLs m
 // request is known not to have been delivered; ambiguous provider outcomes
 // require reconciliation to avoid duplicate posts.
 const errorStart = source.indexOf("function errorResult(error)");
-const errorEnd = source.indexOf("\\nfunction sleep(", errorStart);
+const errorEnd = source.indexOf("\nfunction sleep(" errorStart);
 const errorResultSource = source.slice(errorStart, errorEnd);
 assert.match(errorResultSource, /status === 429[\\s\\S]*outcome: "retry"/, "rate limits must be retried");
 assert.match(errorResultSource, /status >= 500[\\s\\S]*outcome: "ambiguous"/, "provider 5xx responses must be reconciled");
