@@ -1,0 +1,24 @@
+name: AIVANTA shared navigation quality
+on:
+  pull_request:
+    paths:
+      - "*.html"
+      - "site-menu.css"
+      - "site-menu.js"
+      - "scripts/test-global-navigation.js"
+      - ".github/workflows/site-navigation-quality.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shared-navigation-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check navigation script syntax
+        run: node --check site-menu.js
+      - name: Verify shared navigation on desktop and mobile
+        run: node scripts/test-global-navigation.js
