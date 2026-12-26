@@ -1,8 +1,16 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 async function main() {
+  // Video Library responses must never expose persisted public object URLs.
+  // Rendered previews are created by the authenticated signed-URL helper only.
+  const videosHandler = fs.readFileSync(path.join(__dirname, "../netlify/functions/videos.js"), "utf8");
+  assert.match(videosHandler, /let videoUrl = null;/);
+  assert.match(videosHandler, /createSignedVideoUrlForJob\(video, 300\)/);
+  assert.doesNotMatch(videosHandler, /let videoUrl = video\.video_url/);
   const previous = {
     url: process.env.SUPABASE_URL,
     key: process.env.SUPABASE_SERVICE_ROLE_KEY,
