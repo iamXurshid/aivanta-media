@@ -44,6 +44,8 @@ on:
       - "scripts/test-global-icons.js"
       - "ui-polish.css"
       - "scripts/test-global-ui-polish.js"
+      - "marketing-connections.css"
+      - "scripts/test-workspace-mobile-layout.js"
       - "site-menu.js"
       - "scripts/build-public-site.js"
       - "motion.css"
@@ -171,6 +173,7 @@ jobs:
           node --check icons.js
           node scripts/test-global-icons.js
           node scripts/test-global-ui-polish.js
+          node scripts/test-workspace-mobile-layout.js
       - name: Check Marketing OS server functions
         run: |
           node --check netlify/functions/brand-strategy.js
