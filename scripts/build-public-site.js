@@ -18,6 +18,15 @@ const GENERATED = "supabase-preview-config.js";
 
 const MOTION_CSS = '<link rel="stylesheet" href="/motion.css">';
 const MOTION_JS = '<script src="/motion.js" defer></script>';
+const ICON_CSS = '<link rel="stylesheet" href="/icons.css">';
+const ICON_JS = '<script src="/icons.js" defer></script>';
+function injectIconAssets(html, filename) {
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject icon assets; missing </head> in " + filename);
+  if (html.includes('href="/icons.css"') || html.includes('src="/icons.js"')) return html;
+  return html.replace(/<\/head>/i, "  " + ICON_CSS + "\n  " + ICON_JS + "\n</head>");
+}
+
 function injectMotionAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
   if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject motion assets; missing </head> in " + filename);
@@ -37,9 +46,9 @@ const PUBLIC_FILES = [
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
-  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css",
+  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css", "icons.css",
   // global motion behavior
-  "motion.js",
+  "motion.js", "icons.js",
   // browser scripts
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
@@ -85,7 +94,10 @@ function main() {
   for (const f of PUBLIC_FILES) {
     const src = path.join(ROOT, f);
     if (!fs.existsSync(src)) { missing.push(f); continue; }
-    if (/\.html$/i.test(f)) fs.writeFileSync(path.join(out, f), injectMotionAssets(fs.readFileSync(src, "utf8"), f));
+    if (/\.html$/i.test(f)) {
+      const html = fs.readFileSync(src, "utf8");
+      fs.writeFileSync(path.join(out, f), injectIconAssets(injectMotionAssets(html, f), f));
+    }
     else fs.copyFileSync(src, path.join(out, f));
   }
   if (missing.length) {
@@ -111,5 +123,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets };
+module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets };
 if (require.main === module) main();
