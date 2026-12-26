@@ -77,7 +77,7 @@ BEGIN
      OR NOT has_table_privilege('authenticated','public.social_bookmarks','delete')
      OR NOT has_table_privilege('authenticated','public.social_comments','insert')
      OR NOT has_table_privilege('authenticated','public.social_follows','delete')
-     OR has_table_privilege('authenticated','public.social_likes','insert')
+     OR NOT has_table_privilege('authenticated','public.social_likes','insert')
      OR NOT has_table_privilege('authenticated','public.social_notifications','select') THEN
     RAISE EXCEPTION 'Supported authenticated social operation was removed';
   END IF;
