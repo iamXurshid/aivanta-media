@@ -44,7 +44,7 @@ function legacyPublicVideoPath(value, origin) {
   } catch {
     throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
   }
-  if (path.split("/").some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\\\"))) {
+  if (path.split("/").some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\"))) {
     throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
   }
   let source;
