@@ -73,22 +73,33 @@ async function deleteVideoForJob(job) {
   const raw = String(job?.video_url || "");
   if (!raw) return false;
   const { origin } = config();
-  let source;
-  try { source = new URL(raw); }
-  catch { throw Object.assign(new Error("The legacy video URL is invalid."), { status: 400 }); }
+  const rawPathMatch = raw.match(/^https:\/\/[^/?#]+([^?#]*)/i);
+  const rawPath = rawPathMatch?.[1] || "";
   const prefix = "/storage/v1/object/public/" + BUCKET + "/";
-  if (source.protocol !== "https:" || source.origin !== origin ||
-      source.username || source.password || source.hash ||
-      !source.pathname.startsWith(prefix)) {
+  if (!rawPath.startsWith(prefix)) {
     throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
   }
-  const encoded = source.pathname.slice(prefix.length);
+  const encoded = rawPath.slice(prefix.length);
   if (/%2f|%5c/i.test(encoded)) {
     throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
   }
   let path;
-  try { path = encoded.split("/").map(segment => decodeURIComponent(segment)).join("/"); }
-  catch { throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 }); }
+  try {
+    path = encoded.split("/").map(segment => decodeURIComponent(segment)).join("/");
+  } catch {
+    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
+  }
+  const segments = path.split("/");
+  if (segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\"))) {
+    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
+  }
+  let source;
+  try { source = new URL(raw); }
+  catch { throw Object.assign(new Error("The legacy video URL is invalid."), { status: 400 }); }
+  if (source.protocol !== "https:" || source.origin !== origin ||
+      source.username || source.password || source.hash) {
+    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
+  }
   await deleteVideoObject(path);
   return true;
 }
