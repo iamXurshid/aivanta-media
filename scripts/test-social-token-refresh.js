@@ -5,6 +5,12 @@ const cryptoHelper=fs.readFileSync("netlify/functions/_shared/credential-crypto.
 const workflow=fs.readFileSync(".github/workflows/site-quality.yml","utf8");
 const oauthRefresh=fs.readFileSync("netlify/functions/_shared/oauth-token-refresh.js","utf8");
 const oauthCallback=fs.readFileSync("netlify/functions/social-oauth-callback.js","utf8");
+const accountManager=fs.readFileSync("netlify/functions/social-account-manager.js","utf8");
+assert.match(accountManager,/async function markReauthRequired\(accountId, errorCode, expectedUpdatedAt\)/,"reauthorization updates must use an account-version guard");
+assert.match(accountManager,/updated_at=eq\." \+ encodeURIComponent\(expectedUpdatedAt\)/,"stale refresh failures must not revoke a newly reconnected account");
+assert.match(accountManager,/refresh_expires_at,updated_at&limit=1/,"manual refresh must load updated_at for compare-and-swap");
+assert.match(accountManager,/refresh_expires_at,updated_at&limit=1/,"account verification must load updated_at for compare-and-swap");
+assert.match(accountManager,/return json\(409, \{ error: "This account changed during token refresh/,"refresh races must ask the client to reload instead of marking a new session revoked");
 assert.ok(code.includes("refreshSocialAccountToken") && code.includes("isPermanentRefreshError"),"scheduled worker must use shared refresh implementation");
 for(const contract of ["refresh_token_ciphertext","token_expires_at","reauthorization_required","OAUTH_REFRESH_TEMPORARY_FAILURE","31 5 * * *"])assert.ok(code.includes(contract),"missing refresh safety contract "+contract);
 assert.ok(cryptoHelper.includes("aes-256-gcm"),"shared credential helper must use authenticated AES-256-GCM");

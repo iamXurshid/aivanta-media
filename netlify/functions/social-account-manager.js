@@ -135,16 +135,19 @@ async function clientAccess(clientId, userId, write = false) {
   return client;
 }
 
-async function markReauthRequired(accountId, errorCode) {
-  await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+async function markReauthRequired(accountId, errorCode, expectedUpdatedAt) {
+  const filter = "id=eq." + encodeURIComponent(accountId) +
+    (expectedUpdatedAt ? "&updated_at=eq." + encodeURIComponent(expectedUpdatedAt) : "&updated_at=is.null");
+  const changed = await rest("social_accounts?" + filter, {
     method: "PATCH",
     body: JSON.stringify({
       status: "reauthorization_required",
       last_error_code: errorCode,
       updated_at: new Date().toISOString()
     }),
-    prefer: "return=minimal"
+    prefer: "return=representation"
   });
+  return changed?.length === 1;
 }
 
 exports.handler = async (event) => {
@@ -308,7 +311,7 @@ exports.handler = async (event) => {
       const accountId = cleanText(body.account_id || body.id, 80);
       if (!accountId) return json(400, { error: "Account id is required." });
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
-        "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1");
+        "&select=id,client_id,platform,status,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) {
         return json(404, { error: "Connected account not found or access denied." });
@@ -332,7 +335,8 @@ exports.handler = async (event) => {
         });
       } catch (error) {
         if (isPermanentRefreshError(error)) {
-          await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED").catch(() => {});
+          const changed = await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED", account.updated_at).catch(() => false);
+          if (!changed) return json(409, { error: "This account changed during token refresh. Refresh the account list and try again." });
           return json(401, { error: "OAuth token could not be refreshed. Please reconnect this account." });
         }
         return json(424, { error: cleanText(error.message || "Temporary OAuth refresh failure. Try again shortly.", 200) });
@@ -342,7 +346,7 @@ exports.handler = async (event) => {
     if (event.httpMethod === "POST" && body.action === "verify_account") {
       const accountId = String(body.account_id || "");
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
-        "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at&limit=1");
+        "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
       let credentials = decryptCredentialBundle(account.access_token_ciphertext);
@@ -355,7 +359,8 @@ exports.handler = async (event) => {
           refreshedBeforeVerify = true;
         } catch (refreshError) {
           if (isPermanentRefreshError(refreshError)) {
-            await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED").catch(() => {});
+            const changed = await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED", account.updated_at).catch(() => false);
+            if (!changed) return json(409, { error: "This account changed during token refresh. Refresh the account list and try again." });
             return json(401, { error: "OAuth token expired and could not be refreshed. Reconnect this account." });
           }
           if (isTokenExpired(account.token_expires_at)) {
@@ -405,7 +410,7 @@ exports.handler = async (event) => {
         const data = await response.json().catch(() => ({}));
         const returnedId = String(data.user_id || data.id || "");
         if (!response.ok || (returnedId && returnedId !== instagramUserId)) {
-          if (response.status === 401) await markReauthRequired(accountId, "INSTAGRAM_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "INSTAGRAM_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Instagram professional account could not be verified. Check token, account ID and API permissions." });
         }
         verified = {
@@ -425,7 +430,7 @@ exports.handler = async (event) => {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.id) {
-          if (response.status === 401) await markReauthRequired(accountId, "FACEBOOK_PAGE_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "FACEBOOK_PAGE_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "Facebook Page could not be verified. Check Page access and permissions." });
         }
         verified = {
@@ -441,7 +446,7 @@ exports.handler = async (event) => {
         const data = await response.json().catch(() => ({}));
         const profile = data.data?.user;
         if (!response.ok || !profile?.open_id) {
-          if (response.status === 401) await markReauthRequired(accountId, "TIKTOK_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "TIKTOK_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: "TikTok account could not be verified." });
         }
         verified = {
@@ -457,7 +462,7 @@ exports.handler = async (event) => {
         const response = await fetch("https://graph.threads.net/v1.0/me?fields=id,username,name,threads_profile_picture_url", { headers: { Authorization: "Bearer " + token } });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.id) {
-          if (response.status === 401) await markReauthRequired(accountId, "THREADS_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "THREADS_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: "Threads account could not be verified." });
         }
         verified = {
@@ -473,7 +478,7 @@ exports.handler = async (event) => {
         const response = await fetch("https://api.linkedin.com/v2/userinfo", { headers: { Authorization: "Bearer " + token } });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.sub) {
-          if (response.status === 401) await markReauthRequired(accountId, "LINKEDIN_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "LINKEDIN_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: "LinkedIn account could not be verified." });
         }
         verified = {
@@ -487,7 +492,7 @@ exports.handler = async (event) => {
         const response = await fetch("https://api.x.com/2/users/me?user.fields=profile_image_url,username,name", { headers: { Authorization: "Bearer " + token } });
         const data = (await response.json().catch(() => ({}))).data;
         if (!response.ok || !data?.id) {
-          if (response.status === 401) await markReauthRequired(accountId, "X_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "X_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: "X account could not be verified." });
         }
         verified = {
@@ -505,7 +510,7 @@ exports.handler = async (event) => {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.items?.length) {
-          if (response.status === 401) await markReauthRequired(accountId, "YOUTUBE_TOKEN_INVALID");
+          if (response.status === 401) await markReauthRequired(accountId, "YOUTUBE_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: data.error?.message || "YouTube channel could not be verified. Check OAuth scopes and account access." });
         }
         const channel = data.items[0];
