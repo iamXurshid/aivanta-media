@@ -103,5 +103,5 @@
   $("access-denied-logout")?.addEventListener("click", async () => { await db.auth.signOut(); showLogin("Signed out."); });
   $("refresh").addEventListener("click", loadDashboard);
   db.auth.onAuthStateChange((_event, session) => { if (!session) showLogin(""); });
-  checkSession();
+  checkSession().catch(error => showLogin(error.message || 'Could not restore platform session.'));
 })();
