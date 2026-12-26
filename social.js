@@ -34,11 +34,39 @@ async function boot(){const{data:{session}}=await socialClient.auth.getSession()
 async function hydratePosts(posts){
   if(!posts.length)return [];
   const authorIds=[...new Set(posts.map(post=>post.author_id).filter(Boolean))];
-  if(!authorIds.length)return posts;
-  const {data:profiles,error}=await socialClient.from('social_profiles').select('user_id,username,display_name,is_verified').in('user_id',authorIds);
+  const {data:profiles,error}=authorIds.length
+    ?await socialClient.from('social_profiles').select('user_id,username,display_name,is_verified').in('user_id',authorIds)
+    :{data:[],error:null};
   if(error)throw error;
   const byId=new Map((profiles||[]).map(profile=>[profile.user_id,profile]));
-  return posts.map(post=>({...post,social_profiles:byId.get(post.author_id)||null}));
+  const signMedia=async path=>{
+    if(!path)return null;
+    const {data,error}=await socialClient.storage.from('aivanta-social').createSignedUrl(path,3600);
+    return error?null:data?.signedUrl||null;
+  };
+  const thumbnailPathFromUrl=value=>{
+    if(typeof value!=='string')return null;
+    const storagePrefix='storage://aivanta-social/';
+    if(value.startsWith(storagePrefix))return value.slice(storagePrefix.length);
+    try{
+      const url=new URL(value);
+      const marker='/storage/v1/object/public/aivanta-social/';
+      const index=url.pathname.indexOf(marker);
+      return index<0?null:decodeURIComponent(url.pathname.slice(index+marker.length));
+    }catch{return null}
+  };
+  return Promise.all(posts.map(async post=>{
+    const [mediaUrl,thumbnailUrl]=await Promise.all([
+      post.media_path?signMedia(post.media_path):Promise.resolve(null),
+      signMedia(thumbnailPathFromUrl(post.media_thumbnail_url))
+    ]);
+    return {
+      ...post,
+      media_url:post.media_path?mediaUrl:null,
+      media_thumbnail_url:thumbnailUrl,
+      social_profiles:byId.get(post.author_id)||null
+    };
+  }));
 }
 async function ensureProfile(){let{data,error}=await socialClient.from('social_profiles').select('*').eq('user_id',state.user.id).maybeSingle();if(error)throw error;if(!data){const base=(state.user.email||'creator').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,16)||'creator';const username=base+'_'+state.user.id.replace(/-/g,'').slice(0,5);const created=await socialClient.from('social_profiles').insert({user_id:state.user.id,username,display_name:state.user.user_metadata?.display_name||base}).select().single();if(created.error)throw created.error;data=created.data}state.profile=data}
 
@@ -105,11 +133,11 @@ $('postForm').addEventListener('submit',async e=>{
    const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin';
    mediaPath=state.user.id+'/'+crypto.randomUUID()+'.'+ext;$('uploadProgress').hidden=false;message('postMessage','Uploading media…');
    const{error:uploadError}=await socialClient.storage.from('aivanta-social').upload(mediaPath,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});if(uploadError)throw uploadError;
-   mediaUrl=socialClient.storage.from('aivanta-social').getPublicUrl(mediaPath).data.publicUrl;
+   mediaUrl=null;
    if(state.coverBlob&&type==='reel'){
     coverPath=state.user.id+'/'+crypto.randomUUID()+'-cover.jpg';
     const{error:coverError}=await socialClient.storage.from('aivanta-social').upload(coverPath,state.coverBlob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(coverError)throw coverError;
-    coverUrl=socialClient.storage.from('aivanta-social').getPublicUrl(coverPath).data.publicUrl;
+    coverUrl='storage://aivanta-social/'+coverPath;
    }
   }
   message('postMessage','Publishing your post…');
@@ -310,7 +338,7 @@ async function loadMoments(){
   const root=$('momentsFeed');
   root.innerHTML='<div class="loading-card">Finding fresh Moments…</div>';
   try{
-    const {data,error}=await socialClient.from('social_posts').select('*').eq('status','published').eq('post_type','reel').not('media_url','is',null).order('published_at',{ascending:false}).limit(30);
+    const {data,error}=await socialClient.from('social_posts').select('*').eq('status','published').eq('post_type','reel').not('media_path','is',null).order('published_at',{ascending:false}).limit(30);
     if(error)throw error;
     const posts=await hydratePosts(data||[]);
     if(requestId!==momentsRequestId)return;
