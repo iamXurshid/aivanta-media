@@ -167,5 +167,5 @@ $("music-upload-form").addEventListener("submit",async e=>{
    await load();
   }catch(x){$("video-status").textContent=x.message;button.disabled=false}
  });
- boot().catch(e=>$("login-msg").textContent=e.message);
+ boot().catch(e=>{document.documentElement.classList.add("aivanta-auth-ready");$("login-msg").textContent=e.message;});
 })();
