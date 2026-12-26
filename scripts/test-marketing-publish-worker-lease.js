@@ -26,3 +26,39 @@ assert.match(handler, /finalized\.lease_lost \? "review_required"/, "handler mus
 assert.match(handler, /held \? "awaiting_approval" : "review_required"/, "handler must not claim approval hold succeeded after lease loss");
 
 console.log("Marketing publish worker lease ownership regression checks passed.");
+
+
+// Provider contract matrix: every advertised publisher must be wired to the
+// delivery dispatcher, refresh credentials before provider calls, and return
+// a provider identifier so the publication can be reconciled safely.
+const deliverStart = source.indexOf("async function deliver(job)");
+const deliverEnd = source.indexOf("async function clientPolicy(job)");
+assert.ok(deliverStart >= 0 && deliverEnd > deliverStart, "delivery dispatcher must remain present");
+const deliver = source.slice(deliverStart, deliverEnd);
+const supportedProviders = ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"];
+for (const provider of supportedProviders) {
+  assert.match(deliver, new RegExp('job\\.platform === "' + provider + '"'), provider + " must be dispatched");
+  assert.match(source, new RegExp("async function " + provider + "Publish\\("), provider + " adapter must exist");
+  const adapterStart = source.indexOf("async function " + provider + "Publish(");
+  const nextFunction = source.indexOf("\\nasync function ", adapterStart + 1);
+  const adapter = source.slice(adapterStart, nextFunction < 0 ? source.length : nextFunction);
+  assert.match(adapter, /external_post_id/, provider + " must expose a provider post identifier");
+}
+assert.doesNotMatch(deliver, /job\\.platform === "linkedin"/, "LinkedIn must not be advertised as enabled until wired into delivery");
+assert.match(source, /async function linkedinPublish\\(/, "LinkedIn's dormant adapter must remain visible to the audit");
+assert.ok(deliver.indexOf("ensureFreshAccountCredentials(job)") < deliver.indexOf('job.platform === "telegram"'), "credentials must be refreshed before provider dispatch");
+assert.match(deliver, /assertAllowedPublishMediaUrl/, "all delivery media URLs must pass the allow-list guard");
+
+// Retry classification is intentionally conservative: retry only when the
+// request is known not to have been delivered; ambiguous provider outcomes
+// require reconciliation to avoid duplicate posts.
+const errorStart = source.indexOf("function errorResult(error)");
+const errorEnd = source.indexOf("\\nfunction sleep(", errorStart);
+const errorResultSource = source.slice(errorStart, errorEnd);
+assert.match(errorResultSource, /status === 429[\\s\\S]*outcome: "retry"/, "rate limits must be retried");
+assert.match(errorResultSource, /status >= 500[\\s\\S]*outcome: "ambiguous"/, "provider 5xx responses must be reconciled");
+assert.match(errorResultSource, /PROVIDER_OUTCOME_UNKNOWN[\\s\\S]*outcome: "ambiguous"/, "unknown network outcomes must not be blindly retried");
+assert.match(errorResultSource, /SOCIAL_CREDENTIALS_DECRYPTION_FAILED[\\s\\S]*outcome: "failed"/, "credential decryption failures must not retry");
+assert.match(errorResultSource, /status === 424[\\s\\S]*outcome: "retry"/, "pre-delivery media or OAuth transient failures may retry");
+
+console.log("Marketing publish provider contract matrix regression checks passed.");
