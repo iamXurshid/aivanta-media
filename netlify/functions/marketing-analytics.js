@@ -25,7 +25,7 @@ function summarizeAnalytics(posts, publications, campaigns, days, now = new Date
   }
 
   const campaignNames = new Map((campaigns || []).map(item => [item.id, item.name]));
-  const postIds = new Set((posts || []).map(post => post.id));
+  const postById = new Map((posts || []).map(post => [post.id, post]));
   for (const post of posts || []) {
     if (postCounts[post.status] !== undefined) postCounts[post.status]++;
     typeMap.set(post.content_type || "post", (typeMap.get(post.content_type || "post") || 0) + 1);
@@ -50,7 +50,7 @@ function summarizeAnalytics(posts, publications, campaigns, days, now = new Date
     platformMap.set(platform, platformRow);
 
     const postId = publication.post_id;
-    const post = (posts || []).find(item => item.id === postId);
+    const post = postById.get(postId);
     if (post?.campaign_id) {
       const row = campaignMap.get(post.campaign_id);
       if (row) {

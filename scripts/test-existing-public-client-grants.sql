@@ -40,7 +40,7 @@ GRANT UPDATE (is_read) ON public.social_notifications TO authenticated;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON public.social_profiles FROM authenticated;
 GRANT INSERT (display_name), UPDATE (display_name, discover_nearby) ON public.social_profiles TO authenticated;
 
-\ir ../supabase/migrations/20261226110000_restrict_existing_public_client_grants.sql
+\ir ../supabase/migrations/20261226050807_restrict_existing_public_client_grants.sql
 
 DO $$
 BEGIN
