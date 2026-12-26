@@ -134,7 +134,9 @@
     });
     if (root.nodeType === 1 && root.matches(selectors.join(","))) {
       const name = root.dataset.avIcon || semanticName(root);
-      if (name) setIcon(root, name);
+      if (name && root.matches(".reel-side-actions .post-action")) replaceLeadingIcon(root, name);
+      else if (name && root.matches("label[for='aivanta-language-select']")) replaceLeadingIcon(root, name);
+      else if (name) setIcon(root, name);
     }
     replaceDecorativeGlyphs(root);
     replaceSparkles(root);
@@ -192,9 +194,9 @@
     const observer = new MutationObserver(records => records.forEach(record => {
       if (record.type === "childList") record.addedNodes.forEach(node => {
         if (node.nodeType === 1) convert(node);
-        else if (node.nodeType === 3 && /[✦✧]/.test(node.nodeValue || "")) replaceSparkles(node.parentElement);
+        else if (node.nodeType === 3 && /[✦✧✓🌐]/.test(node.nodeValue || "")) { replaceDecorativeGlyphs(node.parentElement); replaceSparkles(node.parentElement); }
       });
-      else if (record.type === "characterData" && /[✦✧]/.test(record.target.nodeValue || "")) replaceSparkles(record.target.parentElement);
+      else if (record.type === "characterData" && /[✦✧✓🌐]/.test(record.target.nodeValue || "")) { replaceDecorativeGlyphs(record.target.parentElement); replaceSparkles(record.target.parentElement); }
     }));
     observer.observe(document.documentElement, {subtree:true,childList:true,characterData:true});
   }
