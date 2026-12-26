@@ -39,5 +39,5 @@ const verify=e.target.closest("[data-verify]");
 if(verify){verify.disabled=true;msg("connect-msg","Verifying platform token and account permissions…");try{const result=await api("POST",{action:"verify_account",account_id:verify.dataset.verify});msg("connect-msg",result.message||"Account verified.");await load();}catch(err){msg("connect-msg",err.message,true);}finally{verify.disabled=false;}return;}
 const btn=e.target.closest("[data-remove]");if(!btn)return;if(!confirm("Disconnect this account from AIVANTA? This does not revoke the token at the platform."))return;try{await api("DELETE",{id:btn.dataset.remove});msg("connect-msg","Account disconnected from AIVANTA.");await load();}catch(err){msg("connect-msg",err.message,true);}
 });
-boot().catch(e=>{msg("login-msg",e.message,true);});
+boot().catch(e=>{document.documentElement.classList.add("aivanta-auth-ready");msg("login-msg",e.message,true);});
 })();
