@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  let active = "overview", onAgents = null, snapshot = {};
+  let active = "overview", onAgents = null, snapshot = {}, calendarFilter = "all", calendarSearch = "";
   const labels = {overview:"Overview",calendar:"Content Calendar",agents:"AI Agents",social:"Social Accounts",analytics:"Analytics"};
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   function mount() {
@@ -45,9 +45,12 @@
       if(event.target.closest("#av-mobile-menu")) toggleMenu();
       if(event.target.closest("#av-mobile-scrim")) closeMenu();
       if(event.target.closest("#av-agents-refresh")) onAgents?.();
+      const filter=event.target.closest("[data-calendar-filter]");
+      if(filter){calendarFilter=filter.dataset.calendarFilter;renderCalendar();}
       const anchor=event.target.closest('a[href^="#"]');
       if(anchor){const target=anchor.getAttribute("href").slice(1);const tab=target==="analytics"?"analytics":(["campaign-panel","content-composer","recent-posts-panel","publishing-workflow","newsroom-panel"].includes(target)?"calendar":null);if(tab){event.preventDefault();show(tab);document.getElementById(target)?.scrollIntoView({behavior:"smooth",block:"start"});}}
     });
+    shell.addEventListener("input",event=>{if(event.target.id==="av-calendar-search"){calendarSearch=event.target.value;renderCalendar();const input=$("av-calendar-search");if(input){input.focus();input.setSelectionRange(calendarSearch.length,calendarSearch.length);}}});
     show("overview");
   }
   function show(key) {
@@ -76,8 +79,18 @@
   function renderCalendar(){
     const root=$("av-calendar-live");if(!root)return;
     const posts=snapshot.posts||[],pubs=snapshot.publications||[],strategy=snapshot.strategyCalendar||[];
-    const entries=posts.map(post=>{const dest=pubs.filter(p=>p.post_id===post.id);return {...post,when:dest.map(p=>p.scheduled_at).filter(Boolean).sort()[0]||post.scheduled_at||post.created_at,channel:dest.map(p=>p.platform).filter(Boolean).join(", "),state:dest.map(p=>p.status).join(", ")||post.status};}).sort((a,b)=>String(a.when).localeCompare(String(b.when)));
-    root.innerHTML='<div class="av-calendar-columns"><div class="av-live-panel"><div class="av-live-panel-head"><h3>Content & publishing timeline</h3><span>'+entries.length+' items</span></div>'+(entries.length?entries.map(item=>'<article class="av-live-row"><span class="av-row-date">'+escapeHtml(item.when?new Date(item.when).toLocaleDateString():"—")+'</span><div><b>'+escapeHtml(item.title||"Untitled content")+'</b><small>'+escapeHtml(item.channel||"No channel selected")+' · '+escapeHtml(item.state)+'</small></div><span class="av-row-state">'+escapeHtml(item.status||"draft")+'</span></article>').join(""):'<p class="av-empty">No posts or scheduled content yet. Create your first post below.</p>')+'</div><div class="av-live-panel"><div class="av-live-panel-head"><h3>Strategy calendar</h3><span>'+strategy.length+' ideas</span></div>'+(strategy.length?strategy.slice(0,12).map(item=>'<article class="av-live-row"><span class="av-row-date">DAY '+escapeHtml(item.day)+'</span><div><b>'+escapeHtml(item.topic||item.format||"Content idea")+'</b><small>'+escapeHtml(item.format||"Strategy idea")+'</small></div></article>').join(""):'<p class="av-empty">No saved strategy calendar for this brand yet.</p>')+'</div></div>';
+    const now=Date.now();
+    const entries=posts.map(post=>{const dest=pubs.filter(p=>p.post_id===post.id);const when=dest.map(p=>p.scheduled_at).filter(Boolean).sort()[0]||post.scheduled_at||post.created_at;return {...post,when,channel:dest.map(p=>p.platform).filter(Boolean).join(", "),state:dest.map(p=>p.status).join(", ")||post.status,publicationStates:dest.map(p=>p.status)};}).sort((a,b)=>String(a.when||"").localeCompare(String(b.when||"")));
+    const matches=entries.filter(item=>{
+      const status=String(item.status||"").toLowerCase(),pub=item.publicationStates.map(x=>String(x||"").toLowerCase());
+      if(calendarFilter==="upcoming"&&!(item.when&&new Date(item.when).getTime()>=now&&pub.some(x=>["queued","awaiting_approval","publishing","scheduled"].includes(x))))return false;
+      if(calendarFilter==="drafts"&&status!=="draft"&&!pub.includes("draft"))return false;
+      if(calendarFilter==="published"&&status!=="published"&&!pub.includes("published"))return false;
+      const needle=calendarSearch.trim().toLowerCase();
+      return !needle||[item.title,item.caption,item.content,item.channel,item.status].some(value=>String(value||"").toLowerCase().includes(needle));
+    });
+    const filters=[["all","All content"],["upcoming","Upcoming"],["drafts","Drafts"],["published","Published"]];
+    root.innerHTML='<div class="av-calendar-toolbar"><label class="av-calendar-search"><span>Search content</span><input id="av-calendar-search" type="search" placeholder="Search titles, captions or channels…" value="'+escapeHtml(calendarSearch)+'"></label><div class="av-calendar-filters" role="group" aria-label="Filter calendar">'+filters.map(([key,label])=>'<button type="button" data-calendar-filter="'+key+'" class="'+(calendarFilter===key?'is-active':'')+'" aria-pressed="'+(calendarFilter===key?'true':'false')+'">'+label+'</button>').join("")+'</div></div><div class="av-calendar-columns"><div class="av-live-panel"><div class="av-live-panel-head"><h3>Content & publishing timeline</h3><span>'+matches.length+' of '+entries.length+' items</span></div>'+(matches.length?matches.map(item=>'<article class="av-live-row"><span class="av-row-date">'+escapeHtml(item.when?new Date(item.when).toLocaleDateString():"—")+'</span><div><b>'+escapeHtml(item.title||"Untitled content")+'</b><small>'+escapeHtml(item.channel||"No channel selected")+' · '+escapeHtml(item.state)+'</small></div><span class="av-row-state">'+escapeHtml(item.status||"draft")+'</span></article>').join(""):'<div class="av-empty-card"><h3>No matching content</h3><p>Try another filter or create a post to start filling your calendar.</p><a class="av-outline" href="#content-composer">Create a post ↗</a></div>')+'</div><div class="av-live-panel"><div class="av-live-panel-head"><h3>Strategy calendar</h3><span>'+strategy.length+' ideas</span></div>'+(strategy.length?strategy.slice(0,12).map(item=>'<article class="av-live-row"><span class="av-row-date">DAY '+escapeHtml(item.day)+'</span><div><b>'+escapeHtml(item.topic||item.format||"Content idea")+'</b><small>'+escapeHtml(item.format||"Strategy idea")+'</small></div></article>').join(""):'<p class="av-empty">No saved strategy calendar for this brand yet.</p>')+'</div></div>';
   }
   function renderSocial(){
     const root=$("av-social-live");if(!root)return;
