@@ -55,11 +55,11 @@ BEGIN
     RAISE EXCEPTION 'Anonymous access remains on private tables';
   END IF;
 
-  -- Workspace membership and workspace rows are not readable by anon.
-  -- Explicit column grants are removed by the follow-up column ACL migration.
-  IF NOT has_column_privilege('anon','public.workspace_members','user_id','SELECT')
-     OR NOT has_column_privilege('anon','public.workspaces','id','SELECT') THEN
-    RAISE EXCEPTION 'Expected residual workspace column ACL fixture is missing';
+  -- Workspace membership and workspace rows must have no effective anon
+  -- SELECT, including any explicit column-level grant from the fixture.
+  IF has_column_privilege('anon','public.workspace_members','user_id','SELECT')
+     OR has_column_privilege('anon','public.workspaces','id','SELECT') THEN
+    RAISE EXCEPTION 'Anonymous workspace column access remains';
   END IF;
 
   -- Published articles and public social feeds remain readable.
