@@ -1,0 +1,32 @@
+name: RLS initplan optimization
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261226150000_optimize_rls_auth_function_initplans.sql"
+      - "scripts/test-rls-initplan-optimization.sh"
+      - ".github/workflows/rls-initplan-optimization.yml"
+  workflow_dispatch:
+
+jobs:
+  postgres-17:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aivanta_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aivanta_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test migration and rollback contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aivanta_test
+        run: bash scripts/test-rls-initplan-optimization.sh
