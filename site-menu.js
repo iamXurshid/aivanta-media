@@ -100,7 +100,7 @@
     ["Images · video · brand assets", "Rasmlar · video · brend materiallari", "Изображения · видео · материалы бренда"],
     ["Drafts · calendar · approvals", "Qoralamalar · kalendar · tasdiqlar", "Черновики · календарь · одобрения"],
     ["Instagram · TikTok · Telegram · X", "Instagram · TikTok · Telegram · X", "Instagram · TikTok · Telegram · X"],
-    ["READY", "TAYYOR", "ГОТОВО"],
+    ["PREVIEW", "NAMUNA", "ПРЕДПРОСМОТР"],
     ["YOU STAY IN CONTROL", "NAZORAT SIZDA", "ВЫ СОХРАНЯЕТЕ КОНТРОЛЬ"],
     ["AI Agents · Admin", "AI agentlar · Admin", "AI-агенты · Администратор"],
     ["Billing preview", "To‘lovlar ko‘rib chiqish", "Предпросмотр платежей"]
