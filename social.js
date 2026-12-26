@@ -137,7 +137,7 @@ $('postForm').addEventListener('submit',async e=>{
    if(state.coverBlob&&type==='reel'){
     coverPath=state.user.id+'/'+crypto.randomUUID()+'-cover.jpg';
     const{error:coverError}=await socialClient.storage.from('aivanta-social').upload(coverPath,state.coverBlob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(coverError)throw coverError;
-    coverUrl=null;
+    coverUrl='storage://aivanta-social/'+coverPath;
    }
   }
   message('postMessage','Publishing your post…');
