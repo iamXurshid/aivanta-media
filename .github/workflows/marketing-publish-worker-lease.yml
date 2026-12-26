@@ -18,6 +18,9 @@ on:
       - "supabase/migrations/20261226100000_restrict_public_default_acls.sql"
       - "supabase/rollback/rollback_20261226100000_restrict_public_default_acls.sql"
       - "scripts/test-public-default-acl-migration.sql"
+      - "supabase/migrations/20261226110000_restrict_existing_public_client_grants.sql"
+      - "supabase/rollback/rollback_20261226110000_restrict_existing_public_client_grants.sql"
+      - "scripts/test-existing-public-client-grants.sql"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -54,6 +57,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Test public default ACL migration against PostgreSQL 17
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-public-default-acl-migration.sql
+      - name: Test existing public client grant cleanup against PostgreSQL 17
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-existing-public-client-grants.sql
       - name: Prepare isolated claim concurrency database
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/publish-claim-concurrency-fixture.sql
       - name: Verify production claim RPC concurrency with separate database sessions
