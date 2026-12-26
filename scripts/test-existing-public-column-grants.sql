@@ -98,7 +98,8 @@ BEGIN
      OR NOT has_column_privilege('anon','public.social_posts','id','INSERT')
      OR NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT')
      OR NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT')
-     OR has_column_privilege('anon','public.workspace_members','user_id','SELECT') THEN
+     OR NOT has_column_privilege('anon','public.workspace_members','user_id','SELECT')
+     OR NOT has_column_privilege('anon','public.workspaces','id','SELECT') THEN
     RAISE EXCEPTION 'Rollback failed to restore original column ACLs';
   END IF;
 END
