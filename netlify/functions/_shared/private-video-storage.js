@@ -26,6 +26,37 @@ function encodedPath(path) {
   return safeStoragePath(path).split("/").map(encodeURIComponent).join("/");
 }
 
+function legacyPublicVideoPath(value, origin) {
+  const raw = String(value || "");
+  const rawPathMatch = raw.match(/^https:\/\/[^/?#]+([^?#]*)/i);
+  const rawPath = rawPathMatch?.[1] || "";
+  const prefix = "/storage/v1/object/public/" + BUCKET + "/";
+  if (!rawPath.startsWith(prefix)) {
+    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
+  }
+  const encoded = rawPath.slice(prefix.length);
+  if (/%2f|%5c/i.test(encoded)) {
+    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
+  }
+  let path;
+  try {
+    path = encoded.split("/").map(segment => decodeURIComponent(segment)).join("/");
+  } catch {
+    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
+  }
+  if (path.split("/").some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\\\"))) {
+    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
+  }
+  let source;
+  try { source = new URL(raw); }
+  catch { throw Object.assign(new Error("The legacy video URL is invalid."), { status: 400 }); }
+  if (source.protocol !== "https:" || source.origin !== origin ||
+      source.username || source.password || source.hash) {
+    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
+  }
+  return safeStoragePath(path);
+}
+
 async function mapWithConcurrency(items, concurrency, mapper) {
   const source = Array.from(items || []);
   const results = new Array(source.length);
@@ -73,33 +104,7 @@ async function deleteVideoForJob(job) {
   const raw = String(job?.video_url || "");
   if (!raw) return false;
   const { origin } = config();
-  const rawPathMatch = raw.match(/^https:\/\/[^/?#]+([^?#]*)/i);
-  const rawPath = rawPathMatch?.[1] || "";
-  const prefix = "/storage/v1/object/public/" + BUCKET + "/";
-  if (!rawPath.startsWith(prefix)) {
-    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
-  }
-  const encoded = rawPath.slice(prefix.length);
-  if (/%2f|%5c/i.test(encoded)) {
-    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
-  }
-  let path;
-  try {
-    path = encoded.split("/").map(segment => decodeURIComponent(segment)).join("/");
-  } catch {
-    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
-  }
-  const segments = path.split("/");
-  if (segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\"))) {
-    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
-  }
-  let source;
-  try { source = new URL(raw); }
-  catch { throw Object.assign(new Error("The legacy video URL is invalid."), { status: 400 }); }
-  if (source.protocol !== "https:" || source.origin !== origin ||
-      source.username || source.password || source.hash) {
-    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
-  }
+  const path = legacyPublicVideoPath(raw, origin);
   await deleteVideoObject(path);
   return true;
 }
@@ -150,26 +155,12 @@ async function downloadVideoObject(storagePath, maxBytes = MAX_VIDEO_BYTES) {
 
 async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   if (job?.storage_path) return downloadVideoObject(job.storage_path, maxBytes);
-  // Backward compatibility for legacy rows that predate storage_path.
-  const { base, key, origin } = config();
-  let source;
-  try { source = new URL(String(job?.video_url || "")); }
-  catch { throw Object.assign(new Error("Rendered video storage path is missing."), { status: 404 }); }
-  if (source.protocol !== "https:" || source.origin !== origin ||
-      !source.pathname.includes("/storage/v1/object/public/" + BUCKET + "/")) {
-    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
-  }
-  const response = await fetch(source, {
-    headers: { apikey: key, Authorization: "Bearer " + key },
-    redirect: "error",
-    signal: AbortSignal.timeout(60000)
-  });
-  if (!response.ok) throw storageError(response, "Could not download legacy MP4 from storage");
-  const declared = Number(response.headers.get("content-length") || 0);
-  if (declared > maxBytes) throw Object.assign(new Error("MP4 exceeds the upload size limit."), { status: 413 });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > maxBytes) throw Object.assign(new Error("MP4 is empty or exceeds the upload size limit."), { status: 413 });
-  return bytes;
+  // Backward compatibility for legacy rows: validate the exact public URL path,
+  // then retrieve the object through the authenticated Storage API. This also
+  // keeps legacy rows readable after the bucket is made private.
+  const { origin } = config();
+  const path = legacyPublicVideoPath(job?.video_url, origin);
+  return downloadVideoObject(path, maxBytes);
 }
 
 module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, deleteVideoObject, deleteVideoForJob, downloadVideoObject, downloadVideoForJob };
