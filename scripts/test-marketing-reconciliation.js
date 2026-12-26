@@ -35,10 +35,10 @@ const translations = [
   "Do not retry until you have confirmed the post is not already live."
 ];
 for (const phrase of translations) assert.ok(ui.includes(phrase), "missing localized recovery guidance: " + phrase);
-assert.match(ui, /function reconciliationGuide\\(item\\)/, "error guidance must be selected from safe error categories");
+assert.ok(ui.includes("function reconciliationGuide(item)"), "error guidance must be selected from safe error categories");
 assert.match(ui, /PROVIDER_OUTCOME_UNKNOWN/, "unknown provider outcomes must be treated as ambiguous");
 assert.match(ui, /WORKER_LEASE_EXPIRED/, "expired worker leases must be treated as ambiguous");
-assert.match(ui, /window\\.addEventListener\\("aivanta:languagechange"/, "guidance must rerender when the user changes locale");
+assert.ok(ui.includes('window.addEventListener("aivanta:languagechange"'), "guidance must rerender when the user changes locale");
 assert.doesNotMatch(ui, /retry-publication|force-publish|requeue-publication/, "guidance must not add blind retry actions");
 
 console.log("Marketing reconciliation dashboard regression checks passed.");
