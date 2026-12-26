@@ -37,3 +37,9 @@ assert.match(shell,/snapshot\.publications/,"overview insights must use real pub
 assert.match(shell,/snapshot\.campaigns/,"overview activity must use real campaign records");
 assert.match(css,/av-overview-lower/,"overview activity panels must have responsive layout");
 assert.match(css,/av-activity-row/,"overview activity rows must be styled");
+
+assert.match(shell,/Recent execution history/,"AI Agents view must show real execution history");
+assert.match(shell,/run\.input_summary/,"agent run history must render task summaries");
+assert.match(shell,/run\.total_tokens/,"agent run history must show token usage when available");
+assert.match(studio,/\?resource=runs&workspace_id=/,"AI Agents view must request workspace-scoped run history");
+assert.match(css,/av-agent-run-status\.is-failed/,"agent run history must distinguish failed runs");
