@@ -52,6 +52,8 @@ on:
       - "motion.js"
       - "scripts/test-global-motion.js"
       - "social.js"
+      - "supabase/migrations/202612260001_social_private_media_visibility.sql"
+      - "scripts/test-social-media-security.js"
       - "billing-admin.js"
       - "checkout.js"
       - "scripts/test-auth-first-paint.js"
@@ -164,6 +166,7 @@ jobs:
           node --check admin.js
           node --check agents.js
           node --check social.js
+          node scripts/test-social-media-security.js
           node --check billing-admin.js
           node --check checkout.js
           node --check platform.js
