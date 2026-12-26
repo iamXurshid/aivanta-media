@@ -26,8 +26,11 @@ assert.ok(!studio.includes("account_ids,"),
 assert.ok(studio.includes("async function generateAiDraft("));
 assert.ok(studio.includes("async function generateCopilotDraft("));
 
-assert.ok(home.includes("<li><b>8</b><span>social platforms supported</span></li>"));
-assert.ok(menuJs.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, X and Telegram."));
+assert.ok(home.includes("<li><b>7</b><span>social platforms supported</span></li>"));
+assert.ok(i18n.includes("7 social platforms supported"));
+assert.ok(!i18n.includes("8 social platforms supported"));
+assert.ok(menuJs.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, X and Telegram."));
+assert.ok(!menuJs.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn"));
 for (const phrase of ["All connected.", "Plans", "Reset password", "Forgot password?", "Token expired", "Connect your channels", "Analyze client ✦", "Generate with AI ✦"]) {
   assert.ok(i18n.includes('[ "' + phrase + '"') || i18n.includes('["' + phrase + '"'),
     "Missing translation dictionary entry: " + phrase);
