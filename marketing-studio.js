@@ -62,12 +62,15 @@
   async function loadWorkspaceAgents(){
     const root=$("av-agents-live");
     if(!session||!$("workspace")?.value)return;
-    if(root)root.innerHTML='<p class="av-empty">Loading your workspace agents…</p>';
+    if(root)root.innerHTML='<p class="av-empty">Loading your workspace agents and execution history…</p>';
     try{
       const workspaceId=$("workspace").value;
-      const data=await call("agent-manager","GET",null,"?resource=agents&workspace_id="+encodeURIComponent(workspaceId));
+      const [agentData,runData]=await Promise.all([
+        call("agent-manager","GET",null,"?resource=agents&workspace_id="+encodeURIComponent(workspaceId)),
+        call("agent-manager","GET",null,"?resource=runs&workspace_id="+encodeURIComponent(workspaceId))
+      ]);
       if($("workspace").value!==workspaceId)return;
-      window.AIVANTA_WORKSPACE_SHELL?.renderAgents(data.agents||[]);
+      window.AIVANTA_WORKSPACE_SHELL?.renderAgents(agentData.agents||[],runData.runs||[]);
     }catch(error){
       if(root)root.innerHTML='<div class="av-empty-card"><h3>Agents could not be loaded</h3><p>'+esc(error.message)+'</p></div>';
     }
