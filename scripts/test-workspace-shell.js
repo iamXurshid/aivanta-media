@@ -12,7 +12,7 @@ for(const [key,label] of [["overview","Overview"],["calendar","Content Calendar"
  assert.ok(shell.includes(key+':"'+label+'"'),"missing workspace navigation item: "+label);
  assert.ok(shell.includes('data-workspace-panel="'+key+'"'),"missing workspace panel: "+label);
 }
-for(const id of ["marketing-quick-actions","publishing-readiness","copilot-panel","campaign-panel","newsroom-panel","publishing-workflow","ai-social-crud-panel","analytics"])assert.ok(shell.includes('"'+id+'"'),"legacy workspace section must be mounted inside the new dashboard: "+id);
+for(const id of ["marketing-quick-actions","publishing-readiness","copilot-panel","campaign-panel","newsroom-panel","publishing-workflow","content-composer","recent-posts-panel","ai-social-crud-panel","analytics"])assert.ok(shell.includes('"'+id+'"'),"legacy workspace section must be mounted inside the new dashboard: "+id);
 assert.match(shell,/function renderOverview\([\s\S]*?snapshot\.posts/,"overview must use live post data");
 assert.match(shell,/function renderCalendar\([\s\S]*?snapshot\.publications/,"calendar must use real publishing records");
 assert.match(shell,/function renderSocial\([\s\S]*?snapshot\.accounts/,"social accounts must use connected account data");
