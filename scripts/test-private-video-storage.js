@@ -14,6 +14,16 @@ async function main() {
   try {
     const storage = require("../netlify/functions/_shared/private-video-storage");
     assert.equal(storage.safeStoragePath("articles/a/video.mp4"), "articles/a/video.mp4");
+    let active = 0, peak = 0;
+    const ordered = await storage.mapWithConcurrency([0, 1, 2, 3, 4, 5], 2, async value => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 2));
+      active--;
+      return value * 2;
+    });
+    assert.deepEqual(ordered, [0, 2, 4, 6, 8, 10]);
+    assert.equal(peak, 2);
     for (const bad of ["", "../secret.mp4", "articles/../secret.mp4", "articles//video.mp4", "articles\\video.mp4", "https://evil.test/a.mp4"]) {
       assert.throws(() => storage.safeStoragePath(bad), /Invalid video storage path/);
     }
