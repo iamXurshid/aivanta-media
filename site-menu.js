@@ -158,7 +158,7 @@
         if (!user) continue;
         const expires = Number(session.expires_at || 0);
         if (expires && expires * 1000 < Date.now() - 7 * 864e5) continue;
-        return { email: typeof user.email === "string" ? user.email : "", accessToken: typeof session.access_token === "string" ? session.access_token : "" };
+        return { email: typeof user.email === "string" ? user.email : "", accessToken: typeof session.access_token === "string" ? session.access_token : "", expiresAt: Number.isFinite(expires) ? expires : null };
       }
     } catch (_) {}
     return null;
@@ -318,6 +318,10 @@
   async function loadPlanUsage(user) {
     const box = document.getElementById("avm-plan-usage");
     if (!box || !user?.accessToken) return;
+    if (user.expiresAt && user.expiresAt * 1000 <= Date.now()) {
+      box.innerHTML = '<small>Plan & monthly usage</small><span>Your session has expired. Sign in again to view live usage.</span><a href="/marketing-connections.html">Sign in ↗</a>';
+      return;
+    }
     box.innerHTML = '<small>Plan & monthly usage</small><span>Loading your plan…</span>';
     try {
       const response = await fetch("/.netlify/functions/plan-usage-summary", {
