@@ -1,5 +1,8 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import crypto from "node:crypto";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { getElevenLabsTtsRate, estimateElevenLabsTtsCostUsd, getVideoRenderRate, estimateVideoRenderCostUsd, reserveAiCost, markAiCostUncertain, releaseAiCost } = require("../netlify/functions/_shared/ai-cost-guard.js");
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +12,8 @@ const URL_BASE=process.env.SUPABASE_URL;
 const SERVICE_KEY=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const BUCKET="aivanta-creative-assets";
 const MAX_RENDER_BYTES=1024*1024*1024;
+const RENDER_RUNNER_LABEL=String(process.env.AIVANTA_RENDER_RUNNER_LABEL||"ubuntu-latest").trim();
+const TTS_OUTPUT_FORMAT="mp3_44100_128";
 
 if(!URL_BASE||!SERVICE_KEY)throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
 // Production-only: the scheduled worker claims jobs and writes storage/DB, so it must not run against a test project.
@@ -62,7 +67,7 @@ export function resolveVoiceoverMode(env = process.env) {
   }
   return { mode: "error", missing, error: "Missing " + missing.join(" and ") + ". Configure these secrets for ElevenLabs AI narration, or set AIVANTA_ALLOW_SILENT_VOICEOVER_FALLBACK=true to render with original/music audio only." };
 }
-async function generateVoiceover(script,directory){
+async function generateVoiceover(script,directory,onChunkComplete){
  const text=String(script||"").trim();
  if(!text)return null;
  const voiceMode=resolveVoiceoverMode(process.env);
@@ -71,13 +76,15 @@ async function generateVoiceover(script,directory){
  const chunks=[];for(let i=0;i<text.length;i+=4500)chunks.push(text.slice(i,i+4500));
  const files=[];
  for(let i=0;i<chunks.length;i++){
-  const response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(process.env.AIVANTA_VOICE_ID)+"?output_format=mp3_44100_128",{
+  let response;
+  try{response=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(process.env.AIVANTA_VOICE_ID)+"?output_format="+encodeURIComponent(TTS_OUTPUT_FORMAT),{
    method:"POST",headers:{"xi-api-key":process.env.ELEVENLABS_API_KEY,"Content-Type":"application/json","Accept":"audio/mpeg"},
    body:JSON.stringify({text:chunks[i],model_id:process.env.AIVANTA_TTS_MODEL||"eleven_multilingual_v2",voice_settings:{stability:0.48,similarity_boost:0.78}})
-  });
-  if(!response.ok)throw new Error("ElevenLabs voiceover failed ("+response.status+"): "+(await response.text()).slice(0,300));
+  });}catch(error){error.providerRequestStarted=true;throw error;}
+  if(!response.ok){const error=new Error("ElevenLabs voiceover failed ("+response.status+"): "+(await response.text()).slice(0,300));error.status=response.status;error.providerRejected=response.status>=400&&response.status<500;error.providerRequestStarted=response.status===408||response.status>=500;throw error;}
   const bytes=Buffer.from(await response.arrayBuffer());if(!bytes.length||bytes.length>25*1024*1024)throw new Error("Voiceover chunk is empty or too large.");
   const file=path.join(directory,"voice-"+String(i+1).padStart(3,"0")+".mp3");await fs.writeFile(file,bytes);files.push(file);
+  if(onChunkComplete)await onChunkComplete();
  }
  if(files.length===1)return files[0];
  const list=path.join(directory,"voice-concat.txt");
@@ -98,8 +105,24 @@ async function processOne(){
  });
  if(!claimed?.length)return true;
  const outputAssetId=job.asset_id;
- let directory=null;
+ let directory=null,renderCostReference=null,renderCostReserved=false,renderCostUncertain=false,ttsCostReference=null,ttsCostReserved=false,ttsCostUncertain=false,ttsChunksCompleted=0;
+ const workerStartedAt=Date.now();
+ const renderAttempt=Math.max(1,Number(job.request?.render_attempt)||1);
+ let workspaceId=null,renderMode=job.request?.render_mode==="preview"?"preview":"final";
  try{
+  const workspaceRows=await supabase("workspace_clients?id=eq."+encodeURIComponent(job.client_id)+"&select=workspace_id&limit=1");
+  workspaceId=workspaceRows?.[0]?.workspace_id;
+  if(!workspaceId)throw new Error("Could not verify the workspace for final render cost reservation.");
+  const renderRate=await getVideoRenderRate(RENDER_RUNNER_LABEL,renderMode);
+  const renderEstimate=estimateVideoRenderCostUsd(Number(job.request?.duration_seconds),renderRate);
+  if(renderEstimate>0){
+   renderCostReference="creative-video-render:"+job.id+":attempt:"+renderAttempt;
+   await reserveAiCost(workspaceId,renderCostReference,renderEstimate,"github_actions",RENDER_RUNNER_LABEL+"|"+renderMode+"|ffmpeg-libx264","video_render_cost_rates",renderRate.rate_id);
+   renderCostReserved=true;
+   // Runner minutes accrue even if FFmpeg later fails; keep this estimate held for billing reconciliation.
+   await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_USAGE_AWAITING_BILLING_VERIFICATION");
+   renderCostUncertain=true;
+  }
   const ids=job.request?.clip_asset_ids;
   if(!Array.isArray(ids)||!ids.length||ids.length>500)throw new Error("Render job contains an invalid clip list.");
   const inList="("+ids.map(x=>String(x)).join(",")+")";
@@ -133,7 +156,18 @@ async function processOne(){
   const trimmedDuration=localFiles.reduce((sum,file)=>sum+probeMedia(file).duration,0);
   const duration=Math.max(1,trimmedDuration||Number(job.request.duration_seconds)||8);
   const args=["-hide_banner","-y","-f","concat","-safe","0","-i",concatFile];
-  const voiceFile=await generateVoiceover(job.request.narration_script,directory);
+  const narration=String(job.request.narration_script||"").trim();
+  let voiceFile=null;
+  if(narration&&resolveVoiceoverMode(process.env).mode==="elevenlabs"){
+   const ttsModel=process.env.AIVANTA_TTS_MODEL||"eleven_multilingual_v2";
+   const ttsRate=await getElevenLabsTtsRate(ttsModel,TTS_OUTPUT_FORMAT);
+   const ttsEstimate=estimateElevenLabsTtsCostUsd(narration.length,ttsRate);
+   ttsCostReference="creative-video-tts:"+job.id+":attempt:"+renderAttempt;
+   await reserveAiCost(workspaceId,ttsCostReference,ttsEstimate,"elevenlabs",ttsModel+"|"+TTS_OUTPUT_FORMAT+"|"+narration.length+"chars","elevenlabs_tts_cost_rates",ttsRate.rate_id);
+   ttsCostReserved=true;
+  }
+  voiceFile=await generateVoiceover(narration,directory,async()=>{ttsChunksCompleted++;});
+  if(ttsCostReserved){await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_CHARGE_AWAITING_VERIFICATION");ttsCostUncertain=true;}
   if(voiceFile)args.push("-i",voiceFile);
   let musicFile=null;
   if(job.request.music_storage_path){
@@ -188,12 +222,21 @@ async function processOne(){
    method:"PATCH",
    body:JSON.stringify({
     status:"completed",provider_status:"completed",
-    result:{storage_path:objectPath,mime_type:"video/mp4",size_bytes:stat.size,scene_count:ordered.length},
+    result:{storage_path:objectPath,mime_type:"video/mp4",size_bytes:stat.size,scene_count:ordered.length,render_runner_label:RENDER_RUNNER_LABEL,worker_duration_seconds:Math.ceil((Date.now()-workerStartedAt)/1000)},
     completed_at:new Date().toISOString()
    })
   });
   console.log("Rendered video job "+job.id+" from "+ordered.length+" approved clips.");
  }catch(error){
+  if(renderCostReserved&&!renderCostUncertain){
+   try{await markAiCostUncertain(workspaceId,renderCostReference,"GITHUB_ACTIONS_RENDER_OUTCOME_UNKNOWN");}
+   catch(costError){console.error("Render runner cost reconciliation failed:",costError.message);}
+  }
+  if(ttsCostReserved){
+   try{if((ttsChunksCompleted>0||!error.providerRejected)&&!ttsCostUncertain)await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_OUTCOME_UNKNOWN");
+   else await releaseAiCost(workspaceId,ttsCostReference,"ELEVENLABS_TTS_REJECTED_BEFORE_BILLABLE_OUTPUT");}
+   catch(costError){console.error("ElevenLabs TTS cost reconciliation failed:",costError.message);}
+  }
   console.error("Video render failed:",error.message);
   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
    method:"PATCH",body:JSON.stringify({status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()})
@@ -210,20 +253,50 @@ async function processOne(){
 
 async function recoverExpiredJobs(){
  const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
- const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,asset_id&limit=10");
+ const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,asset_id,workspace_id,request&limit=10");
  for(const job of stale||[]){
   const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&select=id,storage_path&limit=1");
   if(assets?.[0]?.storage_path){
    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
     method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
    });
-  }else{
-   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
-    method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
-   });
+   continue;
   }
+  try{
+   if(!job.workspace_id)throw new Error("Missing workspace ID; cost history cannot be verified.");
+   const events=await supabase(
+    "workspace_ai_cost_events?workspace_id=eq."+encodeURIComponent(job.workspace_id)+
+    "&reference_key=like.*"+encodeURIComponent(job.id)+"*"+
+    "&select=reference_key,status&limit=50"
+   );
+   const unresolved=(events||[]).some(event=>event.status!=="released");
+   if(unresolved){
+    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+     method:"PATCH",body:JSON.stringify({
+      status:"failed",provider_status:"cost_reconciliation_required_after_worker_timeout",
+      error_message:"A prior render attempt has a reserved, uncertain, or settled provider cost. Manual reconciliation is required before retry.",
+      completed_at:new Date().toISOString()
+     })
+    });
+    continue;
+   }
+  }catch(error){
+   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+    method:"PATCH",body:JSON.stringify({
+     status:"failed",provider_status:"cost_reconciliation_required",
+     error_message:"Cost history could not be verified after worker timeout; automatic retry was blocked.",
+     completed_at:new Date().toISOString()
+    })
+   });
+   continue;
+  }
+  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+   method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
+  });
  }
 }
+
+export { recoverExpiredJobs };
 
 import { pathToFileURL } from "node:url";
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
