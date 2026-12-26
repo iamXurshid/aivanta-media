@@ -73,7 +73,7 @@
       if (label.includes("threads")) return "threads";
       if (/\\bx\\b/.test(label)) return "x";
     }
-    if (node.matches(".side span")) {
+    if (node.matches(".side span:not(.av-inline-icon)")) {
       const glyph = (node.textContent || "").trim().split(/\\s+/)[0];
       return aliases[glyph] || "grid";
     }
@@ -134,7 +134,7 @@
   function convert(root) {
     if (!root || root.nodeType !== 1 && root.nodeType !== 9) return;
     const selectors = [
-      ".avm-ico", ".avm-arrow", ".social-connect-icon", ".channel-list li i", ".side span", ".admin-nav-item>span:first-child",
+      ".avm-ico", ".avm-arrow", ".social-connect-icon", ".channel-list li i", ".side span:not(.av-inline-icon)", ".admin-nav-item>span:first-child",
       ".metric-label>span", ".social-icon", ".feature .ico",
       ".workflow-icon", ".nav-link>span:first-child", "#notificationsButton",
       ".create-button>span", ".mobile-nav button>span:first-child",
@@ -143,13 +143,13 @@
     ];
     root.querySelectorAll(selectors.join(",")).forEach(node => {
       const name = node.dataset.avIcon || semanticName(node);
-      if (name && node.matches(".reel-side-actions .post-action,.side span")) replaceLeadingIcon(node, name);
+      if (name && node.matches(".reel-side-actions .post-action,.side span:not(.av-inline-icon)")) replaceLeadingIcon(node, name);
       else if (name && node.matches("label[for='aivanta-language-select']")) replaceLeadingIcon(node, name);
       else if (name) setIcon(node, name);
     });
     if (root.nodeType === 1 && root.matches(selectors.join(","))) {
       const name = root.dataset.avIcon || semanticName(root);
-      if (name && root.matches(".reel-side-actions .post-action,.side span")) replaceLeadingIcon(root, name);
+      if (name && root.matches(".reel-side-actions .post-action,.side span:not(.av-inline-icon)")) replaceLeadingIcon(root, name);
       else if (name && root.matches("label[for='aivanta-language-select']")) replaceLeadingIcon(root, name);
       else if (name) setIcon(root, name);
     }
