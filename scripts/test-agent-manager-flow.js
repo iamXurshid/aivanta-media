@@ -38,6 +38,9 @@ async function main() {
     if (p.startsWith("workspace_members?")) {
       return jsonRes(p.includes("workspace_id=eq.ws-1") ? [{ role: "owner" }] : []);
     }
+    if (p.startsWith("workspace_subscriptions?")) {
+      return jsonRes([{ plan_id: "business", status: "active", grace_period_end: null }]);
+    }
     if (p.startsWith("audit_events") && method === "POST") {
       audits.push(body);
       return jsonRes([{ id: "aud-" + audits.length }], 201);
