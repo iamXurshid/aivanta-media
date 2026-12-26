@@ -134,9 +134,14 @@ exports.handler = async event => {
     await requireFeatureAccess(access.workspace_id, "marketing_analytics");
     const since = new Date(Date.now() - days * 86400000).toISOString();
     const filter = "&client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&order=created_at.desc&limit=1000";
+    // Include destinations created during the period OR published during the period.
+    // A post may have been scheduled long ago and only become published now.
+    const publicationFilter = "&client_id=eq." + encodeURIComponent(clientId) +
+      "&or=(created_at.gte." + encodeURIComponent(since) + ",published_at.gte." + encodeURIComponent(since) + ")" +
+      "&order=created_at.desc&limit=1000";
     const [posts, publications, campaigns] = await Promise.all([
       rest("marketing_posts?select=id,campaign_id,title,content_type,status,created_at" + filter),
-      rest("marketing_publications?select=id,post_id,platform,status,created_at,published_at" + filter),
+      rest("marketing_publications?select=id,post_id,platform,status,created_at,published_at" + publicationFilter),
       rest("marketing_campaigns?client_id=eq." + encodeURIComponent(clientId) + "&select=id,name&limit=1000")
     ]);
     return json(200, summarizeAnalytics(posts || [], publications || [], campaigns || [], days));
