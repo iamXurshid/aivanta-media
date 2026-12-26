@@ -7,13 +7,15 @@ function config() {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Private video storage is not configured.");
   }
-  const base = process.env.SUPABASE_URL.replace(/\\/+$/, "");
-  return { base, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+  const base = process.env.SUPABASE_URL.replace(/\/+$/, "");
+  const parsed = new URL(base);
+  if (parsed.protocol !== "https:") throw new Error("Private video storage requires HTTPS.");
+  return { base, key: process.env.SUPABASE_SERVICE_ROLE_KEY, origin: parsed.origin };
 }
 
 function safeStoragePath(value) {
-  const path = String(value || "").replace(/^\\/+/, "");
-  if (!path || path.length > 1024 || path.includes("\\\\") || path.includes("?") || path.includes("#") ||
+  const path = String(value || "").replace(/^\/+/, "");
+  if (!path || path.length > 1024 || path.includes("\\") || path.includes("?") || path.includes("#") ||
       path.split("/").some(part => !part || part === "." || part === "..")) {
     throw Object.assign(new Error("Invalid video storage path."), { status: 400 });
   }
@@ -29,7 +31,7 @@ function storageError(response, fallback) {
 }
 
 async function createSignedVideoUrl(storagePath, expiresIn = 300) {
-  const { base, key } = config();
+  const { base, key, origin } = config();
   const path = encodedPath(storagePath);
   const response = await fetch(base + "/storage/v1/object/sign/" + BUCKET + "/" + path, {
     method: "POST",
@@ -42,8 +44,12 @@ async function createSignedVideoUrl(storagePath, expiresIn = 300) {
     throw storageError(response, "Could not create a temporary video URL");
   }
   const raw = data.signedURL || data.signedUrl;
-  const url = /^https:\\/\\//i.test(raw) ? new URL(raw) : new URL(raw.startsWith("/") ? raw : "/" + raw, base + "/storage/v1");
-  if (url.protocol !== "https:" || url.hostname !== new URL(base).hostname) {
+  let url;
+  if (/^https:\/\//i.test(raw)) url = new URL(raw);
+  else if (raw.startsWith("/storage/v1/")) url = new URL(raw, origin);
+  else if (raw.startsWith("/")) url = new URL("/storage/v1" + raw, origin);
+  else url = new URL("/storage/v1/" + raw, origin);
+  if (url.protocol !== "https:" || url.origin !== origin) {
     throw new Error("Storage returned an untrusted signed video URL.");
   }
   return url.toString();
@@ -69,12 +75,11 @@ async function downloadVideoObject(storagePath, maxBytes = MAX_VIDEO_BYTES) {
 async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   if (job?.storage_path) return downloadVideoObject(job.storage_path, maxBytes);
   // Backward compatibility for legacy rows that predate storage_path.
-  const { base, key } = config();
+  const { base, key, origin } = config();
   let source;
   try { source = new URL(String(job?.video_url || "")); }
   catch { throw Object.assign(new Error("Rendered video storage path is missing."), { status: 404 }); }
-  const expected = new URL(base);
-  if (source.protocol !== "https:" || source.hostname !== expected.hostname ||
+  if (source.protocol !== "https:" || source.origin !== origin ||
       !source.pathname.includes("/storage/v1/object/public/" + BUCKET + "/")) {
     throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
   }
