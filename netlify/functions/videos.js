@@ -1,6 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize } = require("./_shared/aivanta");
-const { createSignedVideoUrl, mapWithConcurrency } = require("./_shared/private-video-storage");
+const { createSignedVideoUrlForJob, mapWithConcurrency } = require("./_shared/private-video-storage");
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -24,10 +24,10 @@ exports.handler = async (event) => {
     const responseVideos = await mapWithConcurrency(videos, 8, async (video) => {
       let videoUrl = video.video_url || null;
       let videoUrlError = null;
-      if (video.status === "rendered" && video.storage_path) {
+      if (video.status === "rendered" && (video.storage_path || video.video_url)) {
         try {
           // The browser receives only a short-lived URL after admin authorization.
-          videoUrl = await createSignedVideoUrl(video.storage_path, 300);
+          videoUrl = await createSignedVideoUrlForJob(video, 300);
         } catch (error) {
           videoUrl = null;
           videoUrlError = "A temporary video link could not be created. Refresh and try again.";
