@@ -43,7 +43,7 @@
     ["Review before publishing", "Nashrdan oldin ko‘rib chiqish", "Проверка перед публикацией"],
     ["Strategy, content, creative, scheduling, publishing and performance insights — one intelligent workspace for every business. Let AI handle the busywork while you stay in control.", "Strategiya, kontent, kreativ, rejalashtirish, nashr va natijalar tahlili — har bir biznes uchun yagona aqlli ish maydoni. AI kundalik ishlarni bajarsin, nazorat esa sizda qolsin.", "Стратегия, контент, креатив, планирование, публикации и аналитика — единое интеллектуальное пространство для любого бизнеса. Пусть AI берёт рутину на себя, а контроль остаётся у вас."],
     ["connected modules", "bog‘langan modul", "связанных модулей"],
-    ["social platforms supported", "qo‘llab-quvvatlanadigan ijtimoiy tarmoq", "поддерживаемых соцсетей"],
+    ["social platforms supported", "qo‘llab-quvvatlanadigan ijtimoiy tarmoqlar", "поддерживаемых соцсетей"],
     ["languages: Uzbek, Russian, English", "til: o‘zbek, rus, ingliz", "языка: узбекский, русский, английский"],
     ["you approve before publishing", "nashrdan oldin siz tasdiqlaysiz", "вы одобряете перед публикацией"],
     ["Brand identity", "Brend identifikatsiyasi", "Айдентика бренда"],
@@ -87,13 +87,21 @@
     ["Does AI publish without my approval?", "AI mening tasdig‘imsiz nashr qiladimi?", "Публикует ли AI без моего одобрения?"],
     ["You choose the approval mode for each client. When approval is required, drafts wait for your review before they are published.", "Har bir mijoz uchun tasdiqlash rejimini o‘zingiz tanlaysiz. Tasdiqlash talab qilinganda qoralamalar nashrdan oldin sizning ko‘rib chiqishingizni kutadi.", "Вы выбираете режим одобрения для каждого клиента. Если требуется одобрение, черновики ждут вашей проверки перед публикацией."],
     ["Which social platforms can I connect?", "Qaysi ijtimoiy tarmoqlarni ulashim mumkin?", "Какие соцсети я могу подключить?"],
-    ["AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, X and Telegram. Open Connections to see and manage your accounts.", "AIVANTA Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, X va Telegram’ni qo‘llab-quvvatlaydi. Akkauntlaringizni ko‘rish va boshqarish uchun Ulanishlar sahifasini oching.", "AIVANTA поддерживает Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn, X и Telegram. Откройте «Подключения», чтобы увидеть свои аккаунты и управлять ими."],
+    ["AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, X and Telegram. Open Connections to see and manage your accounts.", "AIVANTA Instagram, Facebook, Threads, TikTok, YouTube, X va Telegram’ni qo‘llab-quvvatlaydi. Akkauntlaringizni ko‘rish va boshqarish uchun Ulanishlar sahifasini oching.", "AIVANTA поддерживает Instagram, Facebook, Threads, TikTok, YouTube, X и Telegram. Откройте «Подключения», чтобы увидеть свои аккаунты и управлять ими."],
     ["How do I get started?", "Qanday boshlayman?", "Как начать?"],
     ["Create your workspace on the sign-in page, describe your brand, then start with Brand Strategy.", "Kirish sahifasida ish maydoningizni yarating, brendingizni tasvirlang, so‘ng Brand Strategy’dan boshlang.", "Создайте рабочее пространство на странице входа, опишите бренд и начните с Brand Strategy."],
     ["Where is my data handled?", "Ma’lumotlarim qanday boshqariladi?", "Как обрабатываются мои данные?"],
     ["Read the Privacy Policy and Terms to learn how AIVANTA handles your data.", "AIVANTA ma’lumotlaringizni qanday boshqarishini bilish uchun Maxfiylik siyosati va Shartlarni o‘qing.", "Прочитайте Политику конфиденциальности и Условия, чтобы узнать, как AIVANTA обрабатывает ваши данные."],
     ["Can other users see my social accounts?", "Boshqa foydalanuvchilar mening ijtimoiy tarmoq akkauntlarimni ko‘ra oladimi?", "Могут ли другие пользователи видеть мои аккаунты в соцсетях?"],
     ["No. Each user signs in to their own workspace, and connected accounts belong to that workspace and its clients.", "Yo‘q. Har bir foydalanuvchi o‘z ish maydoniga kiradi va ulangan akkauntlar shu ish maydoni va uning mijozlariga tegishli.", "Нет. Каждый пользователь входит в своё рабочее пространство, а подключённые аккаунты принадлежат этому пространству и его клиентам."]
+    ["MARKETING WORKSPACE", "MARKETING ISH MAYDONI", "МАРКЕТИНГОВОЕ ПРОСТРАНСТВО"],
+    ["From idea to approved publishing", "G‘oyadan tasdiqlangan nashrgacha", "От идеи до публикации с одобрением"],
+    ["Audience · positioning · voice", "Auditoriya · pozitsiyalash · ohang", "Аудитория · позиционирование · тон"],
+    ["Images · video · brand assets", "Rasmlar · video · brend materiallari", "Изображения · видео · материалы бренда"],
+    ["Drafts · calendar · approvals", "Qoralamalar · kalendar · tasdiqlar", "Черновики · календарь · одобрения"],
+    ["Instagram · TikTok · Telegram · X", "Instagram · TikTok · Telegram · X", "Instagram · TikTok · Telegram · X"],
+    ["READY", "TAYYOR", "ГОТОВО"],
+    ["YOU STAY IN CONTROL", "NAZORAT SIZDA", "ВЫ СОХРАНЯЕТЕ КОНТРОЛЬ"]
   ];
 
   const LINKS = {
