@@ -105,8 +105,8 @@ body.aivanta-workspace-active>main>.intro{display:none}
 #recent-posts-panel #posts{display:grid;gap:10px}
 #campaign-panel .campaign-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 #campaign-panel .campaign-form-grid .wide{grid-column:1/-1}
-#analytics-panel .analytics-toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-#analytics-panel .analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+#analytics .analytics-toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+#analytics .analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
 #ai-social-crud-panel .studio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 #ai-social-crud-panel .form{min-width:0}
 #ai-social-crud-panel hr{border-color:var(--mkt-line)!important}
