@@ -1,0 +1,73 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+
+async function main() {
+  const previous = {
+    url: process.env.SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    fetch: global.fetch
+  };
+  process.env.SUPABASE_URL = "https://project.example";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-test-key";
+
+  try {
+    const storage = require("../netlify/functions/_shared/private-video-storage");
+    assert.equal(storage.safeStoragePath("articles/a/video.mp4"), "articles/a/video.mp4");
+    for (const bad of ["", "../secret.mp4", "articles/../secret.mp4", "articles//video.mp4", "articles\\video.mp4", "https://evil.test/a.mp4"]) {
+      assert.throws(() => storage.safeStoragePath(bad), /Invalid video storage path/);
+    }
+
+    let lastRequest;
+    global.fetch = async (url, options = {}) => {
+      lastRequest = { url: String(url), options };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ signedURL: "/object/sign/aivanta-videos/articles/a/video.mp4?token=temporary" }),
+        headers: { get: () => "4" },
+        arrayBuffer: async () => Uint8Array.from([1, 2, 3, 4]).buffer
+      };
+    };
+    const signed = await storage.createSignedVideoUrl("articles/a/video.mp4", 9999);
+    assert.equal(signed, "https://project.example/storage/v1/object/sign/aivanta-videos/articles/a/video.mp4?token=temporary");
+    assert.match(lastRequest.url, /\/storage\/v1\/object\/sign\/aivanta-videos\/articles\/a\/video\.mp4$/);
+    assert.equal(JSON.parse(lastRequest.options.body).expiresIn, 900);
+    assert.equal(lastRequest.options.headers.Authorization, "Bearer service-test-key");
+
+    const bytes = await storage.downloadVideoForJob({ storage_path: "articles/a/video.mp4" });
+    assert.deepEqual([...bytes], [1, 2, 3, 4]);
+    assert.match(lastRequest.url, /\/storage\/v1\/object\/aivanta-videos\/articles\/a\/video\.mp4$/);
+    assert.equal(lastRequest.options.headers.apikey, "service-test-key");
+
+    global.fetch = async () => ({
+      ok: true, status: 200,
+      json: async () => ({ signedURL: "https://attacker.example/object/sign/aivanta-videos/x?token=x" })
+    });
+    await assert.rejects(() => storage.createSignedVideoUrl("articles/a/video.mp4"), /untrusted signed video URL/);
+
+    global.fetch = async () => ({
+      ok: true, status: 200,
+      headers: { get: () => "99" },
+      arrayBuffer: async () => new Uint8Array(99).buffer
+    });
+    await assert.rejects(() => storage.downloadVideoObject("articles/a/video.mp4", 10), /exceeds the upload size limit/);
+
+    global.fetch = async () => ({
+      ok: true, status: 200,
+      headers: { get: () => null },
+      arrayBuffer: async () => new Uint8Array([1]).buffer
+    });
+    await assert.rejects(() => storage.downloadVideoForJob({
+      video_url: "https://attacker.example/storage/v1/object/public/aivanta-videos/x.mp4"
+    }), /not a trusted AIVANTA storage URL/);
+
+    console.log("Private video storage tests passed.");
+  } finally {
+    global.fetch = previous.fetch;
+    if (previous.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = previous.url;
+    if (previous.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = previous.key;
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
