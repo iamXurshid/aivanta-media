@@ -28,7 +28,7 @@ for (const video_url of [
 for (const storage_path of [
   "../secrets/clip.mp4",
   "articles/../clip.mp4",
-  "articles/folder\\\\clip.mp4",
+  "articles/folder\\clip.mp4",
   "articles/folder/file.mov",
   "other/clip.mp4",
   "articles//clip.mp4"
