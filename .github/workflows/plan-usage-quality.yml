@@ -16,6 +16,7 @@ on:
       - "netlify/functions/instagram-insights.js"
       - "i18n.js"
       - "scripts/test-plan-upgrade-experience.js"
+      - "scripts/test-social-ai-platform-allowlist.js"
       - "scripts/test-ai-request-quota.js"
       - "netlify/functions/social-account-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
@@ -83,6 +84,9 @@ jobs:
         run: node scripts/test-plan-upgrade-experience.js
       - name: Run plan usage enforcement checks
         run: node scripts/test-plan-usage-enforcement.js
+      # Keep this focused allowlist regression independent from the legacy full CRUD fixture.
+      - name: Run Social AI supported-platform checks
+        run: node scripts/test-social-ai-platform-allowlist.js
       - name: Run subscription lifecycle checks
         run: node scripts/test-subscription-lifecycle.js
       - name: Run payment environment preflight checks

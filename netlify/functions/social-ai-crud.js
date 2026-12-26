@@ -49,7 +49,33 @@ async function deleteStoredSocialFile(storagePath) {
 }
 
 const CONTENT_TYPES = new Set(["post", "story", "reel", "short", "video", "carousel", "article"]);
-const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
+const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "x"]);
+function selectDraftPlatforms(rawPlatforms, accounts) {
+  const platformInput = Array.isArray(rawPlatforms)
+    ? [...new Set(rawPlatforms.map(platform => String(platform).toLowerCase()).filter(Boolean))]
+    : [];
+  const unsupportedPlatforms = platformInput.filter(platform => !PLATFORMS.has(platform));
+  if (unsupportedPlatforms.length) {
+    return {
+      error: {
+        error: "Unsupported platform(s): " + unsupportedPlatforms.join(", ") + ".",
+        unsupported_platforms: unsupportedPlatforms,
+        supported_platforms: [...PLATFORMS]
+      }
+    };
+  }
+  const connectedPlatforms = [...new Set((accounts || [])
+    .filter(account => account.status === "connected" && PLATFORMS.has(String(account.platform || "").toLowerCase()))
+    .map(account => String(account.platform).toLowerCase()))];
+  return {
+    platforms: platformInput.length
+      ? platformInput
+      : connectedPlatforms.length
+        ? connectedPlatforms
+        : ["instagram"]
+  };
+}
+
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 
 function getModels() {
@@ -304,11 +330,9 @@ exports.handler = async (event) => {
       if (brief.length < 3) return json(400, { error: "Provide a brief describing what the AI should draft." });
       const contentType = CONTENT_TYPES.has(String(body.content_type || "post")) ? String(body.content_type || "post") : "post";
       const context = await loadTenantContext(clientId);
-      const requestedPlatforms = Array.isArray(body.platforms)
-        ? [...new Set(body.platforms.map(p => String(p).toLowerCase()).filter(p => PLATFORMS.has(p)))]
-        : [];
-      const connectedPlatforms = [...new Set(context.accounts.filter(a => a.status === "connected").map(a => a.platform))];
-      const platforms = requestedPlatforms.length ? requestedPlatforms : (connectedPlatforms.length ? connectedPlatforms : ["instagram"]);
+      const platformSelection = selectDraftPlatforms(body.platforms, context.accounts);
+      if (platformSelection.error) return json(400, platformSelection.error);
+      const platforms = platformSelection.platforms;
       const campaignId = clean(body.campaign_id, 80) || null;
       if (campaignId && !context.campaigns.some(c => c.id === campaignId)) {
         return json(400, { error: "Selected campaign does not belong to this client." });
@@ -767,4 +791,5 @@ exports.handler = async (event) => {
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
+exports.__test = { selectDraftPlatforms };
 exports.handler = withRuntimeGuard(exports.handler);

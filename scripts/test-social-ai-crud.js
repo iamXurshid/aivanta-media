@@ -192,6 +192,16 @@ global.fetch = async (input, options = {}) => {
     }
   }
 
+  // Supabase REST: usage reservation RPC used by metered AI draft/media actions.
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage") && method === "POST") {
+    return new Response(JSON.stringify({
+      ok: true,
+      reservation_id: "usage-test-reservation",
+      metric: "monthly_ai_requests",
+      reserved_units: 1
+    }), { status: 200 });
+  }
+
   // Supabase REST: audit logs
   if (url.includes("/rest/v1/audit_events") || url.includes("/rest/v1/audit_logs")) {
     return new Response(JSON.stringify([{ id: "audit-1" }]), { status: 201 });
@@ -413,6 +423,21 @@ async function run() {
     const data = JSON.parse(ok.body);
     assert.equal(data.accounts[0].access_token_ciphertext, undefined);
     assert.equal(data.approval_controls.publishing_requires_approval, true);
+  });
+
+  await test("AI CRUD rejects removed LinkedIn as an AI draft target", async () => {
+    const existingPosts = state.posts.length;
+    const res = await aiCrud(req("POST", "token-user-a", {
+      action: "ai_create_draft",
+      client_id: CLIENT_EDU,
+      brief: "Promote weekend speaking club",
+      platforms: ["linkedin"]
+    }));
+    assert.equal(res.statusCode, 400);
+    const data = JSON.parse(res.body);
+    assert.deepEqual(data.unsupported_platforms, ["linkedin"]);
+    assert.ok(data.supported_platforms.includes("instagram"));
+    assert.equal(state.posts.length, existingPosts);
   });
 
   await test("AI CRUD ai_create_draft saves pending draft without publishing", async () => {
