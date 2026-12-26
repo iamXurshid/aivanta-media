@@ -1,0 +1,20 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const build = require("./build-public-site.js");
+const pages = build.PUBLIC_FILES.filter(file => /\\.html$/i.test(file));
+assert.equal(pages.length, 23, "global UI polish must cover every public HTML route");
+for (const page of pages) {
+  const html = fs.readFileSync(path.join(root, page), "utf8");
+  const published = build.injectUiPolishAssets(html, page);
+  assert.ok(published.includes('href="/ui-polish.css"'), page + " must receive global UI polish CSS");
+  assert.equal((published.match(/href="\\/ui-polish\\.css"/g) || []).length, 1, page + " must not duplicate UI polish CSS");
+}
+const css = fs.readFileSync(path.join(root, "ui-polish.css"), "utf8");
+for (const rule of [":focus-visible", "prefers-reduced-motion:reduce", "text-size-adjust:100%", "min-height:42px", "overflow-x:clip", "font-size:16px"]) {
+  assert.ok(css.includes(rule), "missing global UX safeguard: " + rule);
+}
+assert.ok(css.includes("--av-focus-ring"), "focus treatment must use AIVANTA violet tokens");
+console.log("PASS: all 23 public pages receive consistent accessible controls, focus states and mobile layout safeguards.");
