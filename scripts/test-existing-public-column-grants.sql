@@ -27,11 +27,14 @@ GRANT ALL PRIVILEGES (id, author_id, body, media_thumbnail_url)
 GRANT ALL PRIVILEGES (is_read, id) ON public.social_notifications TO anon, authenticated;
 GRANT ALL PRIVILEGES (display_name, username, avatar_url, website_url)
   ON public.social_profiles TO authenticated;
+GRANT SELECT ON public.workspace_members, public.workspaces TO authenticated;
+
+-- Simulate migration 2 first: table-level anon SELECT is removed.
+REVOKE SELECT ON public.workspace_members, public.workspaces FROM anon;
+-- Explicit column grants may remain independently of table-level grants.
+-- Seed them after the table-level revoke to model that residual ACL state.
 GRANT SELECT (user_id, workspace_id, role, created_at) ON public.workspace_members TO anon, authenticated;
 GRANT SELECT (id, name, slug, status, created_at, updated_at) ON public.workspaces TO anon, authenticated;
-GRANT SELECT ON public.workspace_members, public.workspaces TO authenticated;
--- Simulate migration 2: table-level anon SELECT is revoked, but column ACLs remain.
-REVOKE SELECT ON public.workspace_members, public.workspaces FROM anon;
 
 -- Existing approved contracts before the column-only cleanup.
 REVOKE INSERT, UPDATE ON public.social_posts FROM authenticated;
