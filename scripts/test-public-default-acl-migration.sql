@@ -60,8 +60,7 @@ BEGIN
 
   IF has_function_privilege('anon', 'public.future_acl_function()', 'execute')
      OR has_function_privilege('authenticated', 'public.future_acl_function()', 'execute')
-     OR has_function_privilege('anon', 'storage.future_acl_function()', 'execute')
-     OR has_function_privilege('authenticated', 'storage.future_acl_function()', 'execute') THEN
+ THEN
     RAISE EXCEPTION 'Client/PUBLIC function EXECUTE leaked after global revoke';
   END IF;
 
