@@ -1,0 +1,47 @@
+name: AIVANTA AI Cost Guard PostgreSQL migrations
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261225131000_workspace_ai_cost_guard.sql"
+      - "supabase/migrations/20261225131100_ai_cost_settlement_serialization.sql"
+      - "supabase/migrations/20261225131200_elevenlabs_video_cost_rates.sql"
+      - "supabase/migrations/20261225131300_video_render_cost_rates.sql"
+      - "supabase/migrations/20261225140000_effective_dated_ai_cost_rates.sql"
+      - "supabase/migrations/20261225140200_enforce_immutable_rate_history.sql"
+      - "supabase/migrations/20261225140300_link_cost_events_to_rate_versions.sql"
+      - "scripts/test-ai-cost-guard-migrations.sh"
+      - ".github/workflows/ai-cost-guard-postgres-migrations.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres-migration-chain:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Apply ordered Cost Guard migrations and verify invariants
+        run: bash scripts/test-ai-cost-guard-migrations.sh

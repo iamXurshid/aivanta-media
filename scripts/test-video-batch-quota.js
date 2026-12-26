@@ -13,9 +13,23 @@ const originalFetch = global.fetch;
 Module._load = function(request, parent, isMain) {
   if (request === "./_shared/runtime-supabase-guard") return { withRuntimeGuard: handler => handler };
   if (request === "./_shared/aivanta") return { rest };
+  if (request === "./_shared/ai-cost-guard") return {
+    getElevenLabsVideoRate: async (...args) => {
+      state.order.push("rate"); state.rateCalls.push(args);
+      if (state.rejectRate) { const error = new Error("No verified video rate."); error.status = 503; error.code = "ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED"; throw error; }
+      return { estimated_usd: 0.22 };
+    },
+    reserveAiCost: async (...args) => {
+      state.order.push("cost"); state.costReserveCalls.push(args);
+      if (state.rejectCost) { const error = new Error("AI cost budget exceeded."); error.status = 429; error.code = "COST_BUDGET_EXCEEDED"; throw error; }
+      return { ok: true };
+    },
+    markAiCostUncertain: async (...args) => { state.order.push("uncertain"); state.uncertainCalls.push(args); return { ok: true }; },
+    releaseAiCost: async (...args) => { state.costReleaseCalls.push(args); return { ok: true }; }
+  };
   if (request === "./_shared/usage-limits") return {
     reserveUsage: async (...args) => {
-      state.reserveCalls.push(args);
+      state.order.push("quota"); state.reserveCalls.push(args);
       if (state.rejectQuota) {
         const error = new Error("Plan limit reached.");
         error.status = 429;
@@ -32,9 +46,10 @@ Module._load = function(request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-function freshState(rejectQuota = false) {
+function freshState(rejectQuota = false, rejectRate = false, rejectCost = false, providerFailure = null) {
   state = {
-    rejectQuota,
+    rejectQuota, rejectRate, rejectCost, providerFailure,
+    order: [], rateCalls: [], costReserveCalls: [], uncertainCalls: [], costReleaseCalls: [],
     reserveCalls: [],
     releaseCalls: [],
     providerCalls: 0,
@@ -94,8 +109,11 @@ async function rest(path, options = {}) {
 
 global.fetch = async (url, options = {}) => {
   if (String(url).startsWith("https://api.elevenlabs.io/")) {
+    state.order.push("provider");
     state.providerCalls += 1;
     assert.equal(options.method, "POST");
+    if (state.providerFailure === "network") throw new Error("network timeout");
+    if (state.providerFailure === "rejected") return new Response(JSON.stringify({ message: "Rejected" }), { status: 400 });
     return new Response(JSON.stringify({ id: "provider-job-1", status: "pending" }), { status: 200 });
   }
   throw new Error("Unexpected network request: " + url);
@@ -110,7 +128,12 @@ const { handler } = require("../netlify/functions/video-batch-worker");
     assert.equal(response.statusCode, 200);
     assert.equal(state.reserveCalls.length, 1, "one quota reservation is required per scene");
     assert.deepEqual(state.reserveCalls[0], ["workspace-1", "monthly_videos", 1, "plan-1:scene:1"]);
-    assert.equal(state.providerCalls, 1, "provider must be called only after quota reservation");
+    assert.equal(state.providerCalls, 1, "provider must be called only after quota and USD cost reservation");
+    assert.equal(state.rateCalls.length, 1, "exact provider price tuple must be checked");
+    assert.equal(state.costReserveCalls.length, 1, "workspace USD budget must be reserved");
+    assert.equal(state.uncertainCalls.length, 1, "accepted provider charge remains uncertain until billing reconciliation");
+    assert.deepEqual(state.order, ["quota", "rate", "cost", "provider", "uncertain"]);
+    assert.deepEqual(state.costReserveCalls[0].slice(0, 3), ["workspace-1", "creative-video-scene:job-1", 0.22]);
     assert.equal(state.releaseCalls.length, 0, "successful provider submission keeps quota reserved");
     assert.equal(state.job.status, "running");
     assert.equal(state.job.provider_job_id, "provider-job-1");
@@ -122,10 +145,44 @@ const { handler } = require("../netlify/functions/video-batch-worker");
     assert.equal(response.statusCode, 200);
     assert.equal(state.reserveCalls.length, 1);
     assert.equal(state.providerCalls, 0, "quota rejection must prevent paid provider dispatch");
+    assert.equal(state.rateCalls.length, 0, "provider price lookup must not happen after quota rejection");
+    assert.equal(state.costReserveCalls.length, 0, "USD cost must not be reserved after quota rejection");
     assert.equal(state.releaseCalls.length, 1, "failed reservation cleanup is idempotently attempted");
     assert.equal(state.job.status, "failed");
     assert.equal(state.batch.status, "failed");
-    console.log("Video batch quota integration tests passed: reserve-before-provider, idempotency key, successful submission retention, and fail-closed quota rejection.");
+
+    freshState(false, true);
+    response = await handler();
+    assert.equal(response.statusCode, 200);
+    assert.equal(state.rateCalls.length, 1);
+    assert.equal(state.costReserveCalls.length, 0);
+    assert.equal(state.providerCalls, 0, "missing exact price must fail closed before provider dispatch");
+    assert.equal(state.releaseCalls.length, 1, "quota reservation is released when price is missing");
+
+    freshState(false, false, true);
+    response = await handler();
+    assert.equal(response.statusCode, 200);
+    assert.equal(state.costReserveCalls.length, 1);
+    assert.equal(state.providerCalls, 0, "workspace budget rejection must prevent provider dispatch");
+    assert.equal(state.releaseCalls.length, 1, "video quota is released when cost budget rejects");
+
+    freshState(false, false, false, "rejected");
+    response = await handler();
+    assert.equal(response.statusCode, 200);
+    assert.equal(state.providerCalls, 1);
+    assert.equal(state.costReleaseCalls.length, 1, "definitive provider rejection releases the pre-dispatch cost reservation");
+    assert.equal(state.releaseCalls.length, 1, "definitive provider rejection releases video quota");
+    assert.equal(state.batch.status, "failed");
+
+    freshState(false, false, false, "network");
+    response = await handler();
+    assert.equal(response.statusCode, 200);
+    assert.equal(state.providerCalls, 1);
+    assert.equal(state.costReleaseCalls.length, 0, "ambiguous provider outcome must not release cost reservation");
+    assert.equal(state.releaseCalls.length, 0, "ambiguous provider outcome must not refund video quota");
+    assert.equal(state.uncertainCalls.length, 1);
+    assert.equal(state.batch.status, "paused", "ambiguous provider outcome pauses batch for reconciliation");
+    console.log("Video batch integration tests passed: quota + USD reservation before provider, missing-rate/budget fail-closed, definitive rejection release and uncertain-outcome retention.");
   } finally {
     Module._load = originalLoad;
     global.fetch = originalFetch;
