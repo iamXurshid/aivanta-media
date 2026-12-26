@@ -46,6 +46,25 @@ function storageError(response, fallback) {
   return new Error(fallback + " (HTTP " + response.status + ").");
 }
 
+async function deleteVideoObject(storagePath) {
+  const { base, key } = config();
+  const path = safeStoragePath(storagePath);
+  const response = await fetch(base + "/storage/v1/object/" + BUCKET, {
+    method: "DELETE",
+    redirect: "error",
+    headers: {
+      apikey: key,
+      Authorization: "Bearer " + key,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ prefixes: [path] }),
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!response.ok && response.status !== 404) {
+    throw storageError(response, "Storage delete failed");
+  }
+}
+
 async function createSignedVideoUrl(storagePath, expiresIn = 300) {
   const { base, key, origin } = config();
   const path = encodedPath(storagePath);
@@ -114,4 +133,4 @@ async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   return bytes;
 }
 
-module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, downloadVideoObject, downloadVideoForJob };
+module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, deleteVideoObject, downloadVideoObject, downloadVideoForJob };
