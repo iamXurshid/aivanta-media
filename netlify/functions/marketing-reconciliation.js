@@ -2,6 +2,7 @@
 
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate } = require("./_shared/aivanta");
+const { sanitizeProviderErrorMessage } = require("./_shared/publish-error-sanitizer");
 
 function clean(value, max = 500) {
   return String(value || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -50,7 +51,7 @@ exports.handler = async event => {
         attempt_number: Number(attempt.attempt_number || 0),
         outcome: clean(attempt.outcome, 30),
         error_code: clean(attempt.error_code, 100),
-        error_message: clean(attempt.error_message),
+        error_message: sanitizeProviderErrorMessage(attempt.error_message),
         external_post_id: clean(attempt.external_post_id, 180),
         permalink: clean(attempt.permalink, 1000),
         started_at: attempt.started_at || null,
@@ -72,7 +73,7 @@ exports.handler = async event => {
         external_post_id: clean(row.external_post_id, 180),
         permalink: clean(row.permalink, 1000),
         error_code: clean(row.last_error_code, 100),
-        error_message: clean(row.last_error_message),
+        error_message: sanitizeProviderErrorMessage(row.last_error_message),
         last_attempt_at: row.last_attempt_at || null,
         scheduled_at: row.scheduled_at || null,
         updated_at: row.updated_at || null,
