@@ -10,7 +10,7 @@ for (const page of pages) {
   const html = fs.readFileSync(path.join(root, page), "utf8");
   const published = build.injectUiPolishAssets(html, page);
   assert.ok(published.includes('href="/ui-polish.css"'), page + " must receive global UI polish CSS");
-  assert.equal((published.match(/href="\\/ui-polish\\.css"/g) || []).length, 1, page + " must not duplicate UI polish CSS");
+  assert.equal(published.split('href="/ui-polish.css"').length - 1, 1, page + " must not duplicate UI polish CSS");
 }
 const css = fs.readFileSync(path.join(root, "ui-polish.css"), "utf8");
 for (const rule of [":focus-visible", "prefers-reduced-motion:reduce", "text-size-adjust:100%", "min-height:42px", "overflow-x:clip", "font-size:16px"]) {
