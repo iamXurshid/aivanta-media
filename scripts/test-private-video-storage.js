@@ -54,6 +54,21 @@ async function main() {
     assert.deepEqual(JSON.parse(lastRequest.options.body), { prefixes: ["articles/a/video.mp4"] });
     await assert.rejects(() => storage.deleteVideoObject("../outside.mp4"), /Invalid video storage path/);
 
+    assert.equal(await storage.deleteVideoForJob({ id: "empty-legacy-record" }), false);
+    await storage.deleteVideoForJob({ video_url: "https://project.example/storage/v1/object/public/aivanta-videos/legacy/old%20clip.mp4" });
+    assert.equal(lastRequest.url, "https://project.example/storage/v1/object/aivanta-videos");
+    assert.deepEqual(JSON.parse(lastRequest.options.body), { prefixes: ["legacy/old clip.mp4"] });
+    assert.equal(lastRequest.options.redirect, "error");
+    await assert.rejects(() => storage.deleteVideoForJob({
+      video_url: "https://attacker.example/storage/v1/object/public/aivanta-videos/legacy.mp4"
+    }), /not a trusted AIVANTA storage URL/);
+    await assert.rejects(() => storage.deleteVideoForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos/%2e%2e/private.mp4"
+    }), /invalid storage path/i);
+    await assert.rejects(() => storage.deleteVideoForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos/a%2fb.mp4"
+    }), /invalid storage path/);
+
     const bytes = await storage.downloadVideoForJob({ storage_path: "articles/a/video.mp4" });
     assert.deepEqual([...bytes], [1, 2, 3, 4]);
     assert.match(lastRequest.url, /\/storage\/v1\/object\/aivanta-videos\/articles\/a\/video\.mp4$/);
