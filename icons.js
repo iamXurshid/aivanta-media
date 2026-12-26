@@ -40,7 +40,7 @@
     chevron: '<path d="m9 18 6-6-6-6"/>'
   };
   const aliases = {
-    "✦":"sparkles","✧":"sparkles","✓":"check","🌐":"globe","◫":"grid","▤":"layers","▥":"layers","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","+":"plus","✎":"edit","▶":"play","●":"message","›":"chevron","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"
+    "✦":"sparkles","✧":"sparkles","✓":"check","🌐":"globe","◫":"grid","▤":"layers","▥":"layers","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","+":"plus","✎":"edit","▶":"play","●":"message","›":"chevron","!":"warning","×":"close","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"
   };
   function svg(name) {
     const body = paths[name] || paths.sparkles;
@@ -163,16 +163,16 @@
     while (walker.nextNode()) {
       const n = walker.currentNode, p = n.parentElement;
       if (!p || p.closest("script,style,svg,.av-icon-svg")) continue;
-      if (/[✓]/.test(n.nodeValue || "") && p.closest("button,.tag,.status,.admin-nav-item,.nav-link")) nodes.push(n);
+      if (/[✓!×]/.test(n.nodeValue || "") && p.closest("button,.tag,.status,.admin-nav-item,.nav-link,.readiness-mark")) nodes.push(n);
       if (/[🌐]/.test(n.nodeValue || "") && p.closest("label[for='aivanta-language-select']")) nodes.push(n);
     }
     nodes.forEach(n => {
       const frag = doc.createDocumentFragment();
-      n.nodeValue.split(/([✓🌐])/g).forEach(part => {
-        if (part === "✓" || part === "🌐") {
+      n.nodeValue.split(/([✓!×🌐])/g).forEach(part => {
+        if (part === "✓" || part === "!" || part === "×" || part === "🌐") {
           const holder = doc.createElement("span");
           holder.className = "av-inline-icon";
-          holder.innerHTML = svg(part === "✓" ? "check" : "globe");
+          holder.innerHTML = svg(({ "✓":"check", "!":"warning", "×":"close", "🌐":"globe" })[part]);
           frag.appendChild(holder);
         } else if (part) frag.appendChild(doc.createTextNode(part));
       });
@@ -209,9 +209,9 @@
     const observer = new MutationObserver(records => records.forEach(record => {
       if (record.type === "childList") record.addedNodes.forEach(node => {
         if (node.nodeType === 1) convert(node);
-        else if (node.nodeType === 3 && /[✦✧✓🌐]/.test(node.nodeValue || "")) { replaceDecorativeGlyphs(node.parentElement); replaceSparkles(node.parentElement); }
+        else if (node.nodeType === 3 && /[✦✧✓!×🌐]/.test(node.nodeValue || "")) { replaceDecorativeGlyphs(node.parentElement); replaceSparkles(node.parentElement); }
       });
-      else if (record.type === "characterData" && /[✦✧✓🌐]/.test(record.target.nodeValue || "")) { replaceDecorativeGlyphs(record.target.parentElement); replaceSparkles(record.target.parentElement); }
+      else if (record.type === "characterData" && /[✦✧✓!×🌐]/.test(record.target.nodeValue || "")) { replaceDecorativeGlyphs(record.target.parentElement); replaceSparkles(record.target.parentElement); }
     }));
     observer.observe(document.documentElement, {subtree:true,childList:true,characterData:true});
   }
