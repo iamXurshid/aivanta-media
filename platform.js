@@ -17,17 +17,20 @@
     $("login-panel").hidden = true;
     if ($("access-denied")) $("access-denied").hidden = true;
     $("dashboard").hidden = false;
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("welcome").textContent = data.session.user.email || "Administrator";
     await loadDashboard();
   }
 
   function showLogin(message) {
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("login-panel").hidden = false;
     if ($("access-denied")) $("access-denied").hidden = true;
     $("dashboard").hidden = true;
     $("login-message").textContent = message;
   }
   function showAccessDenied(message) {
+    document.documentElement.classList.add("aivanta-auth-ready");
     $("login-panel").hidden = true;
     $("dashboard").hidden = true;
     if ($("access-denied")) {

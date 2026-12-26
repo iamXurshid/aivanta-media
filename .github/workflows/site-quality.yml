@@ -148,6 +148,7 @@ jobs:
           node --check social.js
           node --check billing-admin.js
           node --check checkout.js
+          node --check platform.js
           node scripts/test-auth-first-paint.js
       - name: Check Marketing OS server functions
         run: |
