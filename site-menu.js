@@ -123,7 +123,7 @@
     ],
     tools: [
       ["/agents.html", "AI Agents", "✧"],
-      ["/analytics.html", "Analytics", "▥"],
+      ["/marketing-studio.html#analytics", "Analytics", "▥"],
       ["/billing.html", "Billing", "$"],
       ["/plans.html", "Plans & usage", "◷"],
       ["/platform.html", "Platform overview", "▦"]
