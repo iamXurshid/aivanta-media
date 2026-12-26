@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
 const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
 const { downloadVideoForJob, MAX_VIDEO_BYTES } = require("./_shared/private-video-storage");
+const { validateYoutubeResumableUploadUrl } = require("./_shared/youtube-resumable-url");
 
 async function refreshYoutubeToken() {
   const rows = await rest("video_platform_tokens?platform=eq.youtube&select=refresh_token&limit=1");
@@ -76,11 +77,11 @@ exports.handler = async (event) => {
       signal: AbortSignal.timeout(20000)
     });
     if (!init.ok) throw new Error(`YouTube upload initialization failed (HTTP ${init.status}): ${(await init.text()).slice(0, 500)}`);
-    const uploadUrl = init.headers.get("location");
-    if (!uploadUrl) throw new Error("YouTube did not return a resumable upload URL.");
+    const uploadUrl = validateYoutubeResumableUploadUrl(init.headers.get("location"));
 
     const uploaded = await fetch(uploadUrl, {
       method: "PUT",
+      redirect: "error",
       headers: { "Content-Type": "video/mp4", "Content-Length": String(videoBytes.length) },
       body: videoBytes,
       signal: AbortSignal.timeout(55000)
