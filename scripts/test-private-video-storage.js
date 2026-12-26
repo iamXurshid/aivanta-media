@@ -99,6 +99,17 @@ async function main() {
       json: async () => ({ signedURL: "https://attacker.example/object/sign/aivanta-videos/x?token=x" })
     });
     await assert.rejects(() => storage.createSignedVideoUrl("articles/a/video.mp4"), /untrusted signed video URL/);
+    global.fetch = async () => ({
+      ok: true, status: 200,
+      json: async () => ({ signedURL: "/object/sign/aivanta-social/articles/a/video.mp4?token=x" })
+    });
+    await assert.rejects(() => storage.createSignedVideoUrl("articles/a/video.mp4"), /untrusted signed video URL/);
+
+    global.fetch = async () => ({
+      ok: true, status: 200,
+      json: async () => ({ signedURL: "/object/sign/aivanta-videos/articles/other.mp4?token=x" })
+    });
+    await assert.rejects(() => storage.createSignedVideoUrl("articles/a/video.mp4"), /untrusted signed video URL/);
 
     global.fetch = async () => ({
       ok: true, status: 200,
