@@ -53,14 +53,14 @@ const PUBLIC_FILES = [
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
-  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css", "icons.css", "ui-polish.css",
+  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "workspace-shell.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css", "icons.css", "ui-polish.css",
   // global motion behavior
   "motion.js", "icons.js",
   // browser scripts
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
-  "marketing-studio.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
+  "marketing-studio.js", "workspace-shell.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
   "supabase-config.js",
 ];
 
