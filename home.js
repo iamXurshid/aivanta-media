@@ -1,30 +1,59 @@
-/* Homepage enhancements: reveal-on-scroll and sticky header state. Content stays visible without JS. */
+/* Interactive, safe homepage product demo. All actions are local and never publish or connect accounts. */
 (() => {
   "use strict";
-  const top = document.querySelector(".site-top");
-  const onScroll = () => { if (top) top.classList.toggle("is-scrolled", window.scrollY > 8); };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
-
-  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce || !("IntersectionObserver" in window)) return;
-  const targets = document.querySelectorAll(".section-title,.feature,.module,.channel-list li,.step,.aud-grid article,.faq details,.flow>h2,.flow>p,.cta,.preview,.hero-points");
-  const io = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add("is-visible");
-      io.unobserve(entry.target);
-    });
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-  targets.forEach(el => {
-    const siblings = el.parentElement ? [...el.parentElement.children].indexOf(el) : 0;
-    el.style.setProperty("--d", Math.min(siblings, 6) * 0.06 + "s");
-    el.classList.add("reveal");
-    io.observe(el);
+  const top=document.querySelector(".site-top");
+  const onScroll=()=>{if(top)top.classList.toggle("is-scrolled",window.scrollY>8);};
+  window.addEventListener("scroll",onScroll,{passive:true});onScroll();
+  const reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(!reduce&&"IntersectionObserver"in window){
+    const targets=document.querySelectorAll(".section-title,.feature,.module,.channel-list li,.step,.aud-grid article,.faq details,.flow>h2,.flow>p,.cta,.preview,.hero-points");
+    const io=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("is-visible");io.unobserve(entry.target);}}),{rootMargin:"0px 0px -8% 0px",threshold:.08});
+    targets.forEach(el=>{const siblings=el.parentElement?[...el.parentElement.children].indexOf(el):0;el.style.setProperty("--d",Math.min(siblings,6)*.06+"s");el.classList.add("reveal");io.observe(el);});
+    window.setTimeout(()=>document.querySelectorAll(".reveal:not(.is-visible)").forEach(el=>{const r=el.getBoundingClientRect();if(r.top<innerHeight&&r.bottom>0)el.classList.add("is-visible");}),2500);
+  }
+  const root=document.getElementById("workspace-demo");if(!root)return;
+  const content=document.getElementById("av-demo-content"),breadcrumb=document.getElementById("demo-breadcrumb"),toast=document.getElementById("av-demo-toast");
+  let view="overview",created=0,connected=["Instagram","TikTok","Telegram"],toastTimer;
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const views={
+    overview:{title:"Overview",render:()=>`
+      <div class="av-demo-heading"><div><span class="av-demo-eyebrow">MONDAY, 26 DECEMBER</span><h2>Good morning. Let’s grow your brand.</h2><p>Your marketing team is ready. Here’s what’s happening across your workspace.</p></div><span class="av-demo-ready"><i></i> AI TEAM READY</span></div>
+      <div class="av-demo-stats"><article><small>CONTENT THIS MONTH</small><b>${24+created}</b><span>↗ 18% <em>vs last month</em></span></article><article><small>CONNECTED CHANNELS</small><b>${connected.length}</b><span><em>Across your social platforms</em></span></article><article><small>TIME SAVED</small><b>18h</b><span>↗ <em>Estimated this month</em></span></article></div>
+      <div class="av-demo-section-head"><div><span class="av-demo-eyebrow">YOUR AI TEAM</span><h3>Work in progress</h3></div><button class="av-demo-quiet" data-demo-action="agents">View all agents ↗</button></div>
+      <div class="av-demo-cards"><article class="av-demo-card"><span class="av-demo-card-icon">✧</span><small>AI STRATEGIST</small><b>Weekly content plan</b><p>Audience insights · 7-day calendar</p><button data-demo-action="calendar">Review plan <span>→</span></button></article><article class="av-demo-card"><span class="av-demo-card-icon">▧</span><small>CONTENT CREATOR</small><b>Reels scripts & captions</b><p>12 ideas ready for review</p><button data-demo-action="create">Create content <span>→</span></button></article><article class="av-demo-card"><span class="av-demo-card-icon">◷</span><small>PUBLISHING AGENT</small><b>Scheduled content</b><p>Next post · Today, 16:30</p><button data-demo-action="calendar">Open calendar <span>→</span></button></article><article class="av-demo-card"><span class="av-demo-card-icon">↗</span><small>ANALYTICS AGENT</small><b>Performance report</b><p>What worked · What to improve</p><button data-demo-action="analytics">View insights <span>→</span></button></article></div>
+      <div class="av-demo-bottom-grid"><article class="av-demo-panel"><div class="av-demo-section-head"><div><small>UPCOMING</small><h3>Next in your calendar</h3></div><button class="av-demo-quiet" data-demo-action="calendar">Full calendar ↗</button></div><div class="av-demo-event"><span class="av-demo-date">26<small>DEC</small></span><span><b>Behind the scenes: our process</b><small>Instagram · Reel</small></span><span class="av-demo-scheduled">16:30</span></div><div class="av-demo-event"><span class="av-demo-date">27<small>DEC</small></span><span><b>3 tips your audience will love</b><small>TikTok · Short video</small></span><span class="av-demo-scheduled">11:00</span></div></article><article class="av-demo-panel av-demo-ai"><span class="av-demo-eyebrow">AIVANTA INSIGHT</span><h3>Your audience is most active on weekday evenings.</h3><p>Try scheduling your next educational post between 18:00 and 20:00.</p><button data-demo-action="analytics">Explore insights ↗</button></article></div>`},
+    calendar:{title:"Content calendar",render:()=>`
+      <div class="av-demo-heading"><div><span class="av-demo-eyebrow">PLAN · REVIEW · PUBLISH</span><h2>Your content calendar.</h2><p>See every idea and scheduled post in one place.</p></div><button class="av-demo-primary" data-demo-action="create">＋ Create post</button></div>
+      <div class="av-demo-calendar-toolbar"><b>December 2026</b><div><button data-demo-action="previous" aria-label="Previous month">‹</button><button data-demo-action="today">Today</button><button data-demo-action="next" aria-label="Next month">›</button></div></div>
+      <div class="av-demo-week"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+      <div class="av-demo-calendar">${Array.from({length:14},(_,i)=>{const day=i+21;return `<button class="av-demo-day ${day===26?"is-today":""}" data-demo-day="${day}"><span>${day>31?day-31:day}</span>${[22,24,26,29].includes(day)?'<small>● '+(day===26?"Instagram Reel":day===24?"TikTok post":"Brand story")+'</small>':""}</button>`;}).join("")}</div>
+      <div class="av-demo-note"><span>●</span> Select any date to preview the day. Create post opens a safe demo composer.</div>`},
+    agents:{title:"AI agents",render:()=>`
+      <div class="av-demo-heading"><div><span class="av-demo-eyebrow">YOUR DIGITAL TEAM</span><h2>Meet your AI team.</h2><p>Specialist agents handle the repetitive work. You stay in control.</p></div></div>
+      <div class="av-demo-agent-grid">${[["✧","AI Strategist","Plans campaigns and weekly content around your goals.","Strategy ready"],["▧","Content Creator","Writes hooks, captions and platform-specific scripts.","12 ideas ready"],["◷","Publishing Agent","Organizes approvals and scheduled publishing.","Queue monitored"],["↗","Analytics Agent","Turns performance data into practical next steps.","Report available"]].map(a=>`<article class="av-demo-agent"><span>${a[0]}</span><small>AI SPECIALIST</small><h3>${a[1]}</h3><p>${a[2]}</p><footer><i></i>${a[3]}</footer><button data-demo-agent="${esc(a[1])}">Open agent ↗</button></article>`).join("")}</div>`},
+    accounts:{title:"Social accounts",render:()=>`
+      <div class="av-demo-heading"><div><span class="av-demo-eyebrow">YOUR CHANNELS</span><h2>One workspace. Every channel.</h2><p>Connect your social platforms and manage content from one place.</p></div><a class="av-demo-primary" href="/marketing-connections.html">Manage connections ↗</a></div>
+      <div class="av-demo-account-list">${["Instagram","TikTok","Telegram","YouTube","Facebook","X"].map((name,i)=>`<article><span class="av-demo-social-icon">${["◎","♪","➤","▶","f","𝕏"][i]}</span><span><b>${name}</b><small>${connected.includes(name)?"Demo account · Connected":"Available to connect"}</small></span><span class="${connected.includes(name)?"av-demo-connected":"av-demo-disconnected"}">${connected.includes(name)?"Connected":"Not connected"}</span><button data-demo-connect="${name}" ${connected.includes(name)?"disabled":""}>${connected.includes(name)?"Connected":"Try demo connect"}</button></article>`).join("")}</div>
+      <p class="av-demo-note">Demo connections are temporary and are not linked to real social accounts.</p>`},
+    analytics:{title:"Analytics",render:()=>`
+      <div class="av-demo-heading"><div><span class="av-demo-eyebrow">MEASURE · LEARN · IMPROVE</span><h2>Understand your growth.</h2><p>A clear view of your content performance across channels.</p></div><button class="av-demo-quiet" data-demo-action="report">↓ Export sample report</button></div>
+      <div class="av-demo-stats"><article><small>TOTAL REACH</small><b>28.4k</b><span>↗ 12.8% <em>vs previous period</em></span></article><article><small>ENGAGEMENT RATE</small><b>6.8%</b><span>↗ 0.9% <em>vs previous period</em></span></article><article><small>CONTENT PUBLISHED</small><b>${24+created}</b><span><em>Across connected channels</em></span></article></div>
+      <article class="av-demo-panel av-demo-chart-panel"><div class="av-demo-section-head"><div><small>PERFORMANCE OVERVIEW</small><h3>Audience reach</h3></div><span class="av-demo-chart-period">Last 7 days</span></div><div class="av-demo-chart" aria-label="Sample audience reach chart">${[34,52,43,68,56,82,72,94,76,100,86,92].map((v,i)=>`<i style="--bar:${v}%;--n:${i}"></i>`).join("")}</div><div class="av-demo-chart-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></article>
+      <div class="av-demo-insight"><span>✧</span><div><b>AI recommendation</b><p>Short educational videos are your strongest format in this sample. Keep testing clear hooks in the first 3 seconds.</p></div></div>`},
+    create:{title:"Create content",render:()=>`
+      <div class="av-demo-heading"><div><span class="av-demo-eyebrow">CONTENT STUDIO</span><h2>Turn an idea into a post.</h2><p>Try the sample composer. Nothing is published from this demo.</p></div></div>
+      <form class="av-demo-composer" id="av-demo-composer"><label>What would you like to share?<textarea name="idea" required minlength="5" placeholder="e.g. Three simple ways to grow your business on social media…"></textarea></label><label>Choose a format<select name="format"><option>Instagram Reel</option><option>Carousel post</option><option>TikTok video</option><option>Telegram post</option></select></label><button class="av-demo-primary" type="submit">✧ Generate sample idea</button><p class="av-demo-note">Sample interaction only · no AI credits used · no post is published.</p></form>`}
+  };
+  function showToast(message){toast.textContent=message;toast.classList.add("is-visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("is-visible"),2800);}
+  function render(){const item=views[view]||views.overview;breadcrumb.textContent=item.title;content.classList.remove("is-changing");void content.offsetWidth;content.innerHTML=item.render();requestAnimationFrame(()=>content.classList.add("is-changing"));root.querySelectorAll("[data-demo-view]").forEach(b=>{const active=b.dataset.demoView===view;b.classList.toggle("is-active",active);b.setAttribute("aria-current",active?"page":"false");});}
+  function navigate(next){if(!views[next])return;view=next;render();if(reduce)return;content.scrollIntoView({behavior:"smooth",block:"nearest"});}
+  root.addEventListener("click",e=>{
+    const nav=e.target.closest("[data-demo-view]");if(nav){navigate(nav.dataset.demoView);return;}
+    const action=e.target.closest("[data-demo-action]");if(action){const a=action.dataset.demoAction;if(["overview","calendar","agents","accounts","analytics","create"].includes(a)){navigate(a);return;}showToast(a==="report"?"Sample report prepared — this is demo data.":a==="previous"||a==="next"?"Month navigation is part of the interactive preview.":"Showing the current demo month.");return;}
+    const connect=e.target.closest("[data-demo-connect]");if(connect){connected.push(connect.dataset.demoConnect);render();showToast(connect.dataset.demoConnect+" demo account connected. No real account was accessed.");return;}
+    const day=e.target.closest("[data-demo-day]");if(day){showToast("Previewing December "+day.dataset.demoDay+". Sample calendar event details are shown above.");return;}
+    const agent=e.target.closest("[data-demo-agent]");if(agent){showToast(agent.dataset.demoAgent+" opened in preview mode.");return;}
   });
-  // Safety: never leave content hidden if the observer misses anything.
-  window.setTimeout(() => document.querySelectorAll(".reveal:not(.is-visible)").forEach(el => {
-    const r = el.getBoundingClientRect();
-    if (r.top < window.innerHeight && r.bottom > 0) el.classList.add("is-visible");
-  }), 2500);
+  root.addEventListener("submit",e=>{if(e.target.id!=="av-demo-composer")return;e.preventDefault();const data=new FormData(e.target);if(String(data.get("idea")||"").trim().length<5)return;created++;showToast("Sample "+data.get("format")+" idea generated. Ready for your review.");navigate("overview");});
+  render();
 })();
