@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
 const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
+const { downloadVideoForJob, MAX_VIDEO_BYTES } = require("./_shared/private-video-storage");
 
 async function refreshYoutubeToken() {
   const rows = await rest("video_platform_tokens?platform=eq.youtube&select=refresh_token&limit=1");
@@ -45,27 +46,13 @@ exports.handler = async (event) => {
     if (!/^[0-9a-f-]{36}$/i.test(jobId)) return json(400, { error: "A valid video job ID is required." });
 
     const jobs = await rest(
-      `video_jobs?id=eq.${encodeURIComponent(jobId)}&status=eq.rendered&select=id,video_url,script,articles(title,excerpt)&limit=1`
+      `video_jobs?id=eq.${encodeURIComponent(jobId)}&status=eq.rendered&select=id,video_url,storage_path,script,articles(title,excerpt)&limit=1`
     );
     const job = jobs?.[0];
-    if (!job?.video_url) return json(404, { error: "Rendered video was not found." });
+    if (!job?.storage_path && !job?.video_url) return json(404, { error: "Rendered video was not found." });
 
-    const source = new URL(job.video_url);
-    const supabase = new URL(process.env.SUPABASE_URL);
-    if (source.protocol !== "https:" || source.hostname !== supabase.hostname ||
-        !source.pathname.includes("/storage/v1/object/")) {
-      return json(400, { error: "The video URL is not a trusted AIVANTA Supabase Storage URL." });
-    }
-
-    const fileResponse = await fetch(source, { signal: AbortSignal.timeout(25000) });
-    if (!fileResponse.ok) throw new Error(`Could not download MP4 from storage (HTTP ${fileResponse.status}).`);
-    const declaredSize = Number(fileResponse.headers.get("content-length") || 0);
-    const maxBytes = 64 * 1024 * 1024;
-    if (declaredSize > maxBytes) return json(413, { error: "This private test uploader supports MP4 files up to 64 MB." });
-    const videoBytes = Buffer.from(await fileResponse.arrayBuffer());
-    if (!videoBytes.length || videoBytes.length > maxBytes) {
-      return json(413, { error: "The MP4 is empty or larger than the 64 MB private-test limit." });
-    }
+    const maxBytes = MAX_VIDEO_BYTES;
+    const videoBytes = await downloadVideoForJob(job, maxBytes);
 
     const token = await refreshYoutubeToken();
     const article = Array.isArray(job.articles) ? job.articles[0] : job.articles;
