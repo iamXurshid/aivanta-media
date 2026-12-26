@@ -1,0 +1,29 @@
+name: AIVANTA homepage UI quality
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "home.css"
+      - "home.js"
+      - "site-menu.js"
+      - "i18n.js"
+      - "scripts/test-homepage-ui-contract.js"
+      - ".github/workflows/homepage-ui-quality.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  homepage-ui-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check homepage scripts
+        run: |
+          node --check home.js
+          node --check site-menu.js
+          node --check i18n.js
+      - name: Verify homepage responsive and platform contract
+        run: node scripts/test-homepage-ui-contract.js
