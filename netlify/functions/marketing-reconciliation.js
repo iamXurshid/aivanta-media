@@ -4,7 +4,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate } = require("./_shared/aivanta");
 
 function clean(value, max = 500) {
-  return String(value || "").replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]/g, " ").replace(/\\s+/g, " ").trim().slice(0, max);
+  return String(value || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 async function membership(clientId, userId) {
