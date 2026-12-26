@@ -129,7 +129,8 @@ async function createSignedVideoUrl(storagePath, expiresIn = 300) {
   else if (raw.startsWith("/storage/v1/")) url = new URL(raw, origin);
   else if (raw.startsWith("/")) url = new URL("/storage/v1" + raw, origin);
   else url = new URL("/storage/v1/" + raw, origin);
-  if (url.protocol !== "https:" || url.origin !== origin) {
+  const expectedPath = "/storage/v1/object/sign/" + BUCKET + "/" + path;
+  if (url.protocol !== "https:" || url.origin !== origin || url.pathname !== expectedPath) {
     throw new Error("Storage returned an untrusted signed video URL.");
   }
   return url.toString();
