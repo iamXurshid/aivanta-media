@@ -1,0 +1,26 @@
+name: AIVANTA production public ACL audit quality
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/audit-public-acl.sql"
+      - "scripts/test-production-public-acl-audit.js"
+      - "docs/production-public-acl-audit.md"
+      - "social.js"
+      - "supabase/migrations/202612220001_grant_social_posts_media_thumbnail_url.sql"
+      - ".github/workflows/production-public-acl-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acl-audit-static-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check ACL audit and thumbnail grant safety
+        run: node scripts/test-production-public-acl-audit.js

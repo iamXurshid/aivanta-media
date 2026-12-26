@@ -27,6 +27,33 @@ default_acl_rows as (
   cross join lateral aclexplode(d.defaclacl) x
   where d.defaclnamespace = 'public'::regnamespace
 ),
+global_function_default_rows as (
+  -- PostgreSQL grants EXECUTE on new functions to PUBLIC unless the owner-global default is revoked.
+  -- Schema-scoped defaults cannot remove this global privilege.
+  select
+    'global_function_default'::text as audit_area,
+    '<new functions>'::text as object_name,
+    r.rolname::text as owner_role,
+    'PUBLIC'::text as principal,
+    'EXECUTE'::text as privilege,
+    false as grantable,
+    case
+      when exists (
+        select 1 from pg_default_acl d
+        cross join lateral aclexplode(d.defaclacl) a
+        where d.defaclrole=r.oid and d.defaclnamespace=0 and d.defaclobjtype='f'
+          and a.grantee=0 and a.privilege_type='EXECUTE'
+      ) then true
+      when exists (
+        select 1 from pg_default_acl d
+        where d.defaclrole=r.oid and d.defaclnamespace=0 and d.defaclobjtype='f'
+      ) then false
+      else true
+    end as effective,
+    'Effective default for newly created functions; PUBLIC EXECUTE is the PostgreSQL built-in baseline unless revoked globally'::text as detail
+  from pg_roles r
+  where r.rolname in ('postgres','supabase_admin')
+),
 table_acl_rows as (
   select
     'effective_table_privilege'::text as audit_area,
@@ -104,6 +131,9 @@ role_context as (
 )
 select audit_area, object_name, owner_role, principal, privilege, grantable, effective, detail
 from default_acl_rows
+union all
+select audit_area, object_name, owner_role, principal, privilege, grantable, effective, detail
+from global_function_default_rows
 union all
 select audit_area, object_name, owner_role, principal, privilege, grantable, effective, detail
 from table_acl_rows
