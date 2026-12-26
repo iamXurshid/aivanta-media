@@ -22,6 +22,7 @@ assertProductionSupabaseUrl("Video render worker");
 async function supabase(resource,options={}){
  const response=await fetch(URL_BASE+"/rest/v1/"+resource,{
   ...options,
+  redirect:"error",
   headers:{
    apikey:SERVICE_KEY,
    Authorization:"Bearer "+SERVICE_KEY,
@@ -46,7 +47,7 @@ function probeMedia(file){
 }
 async function downloadClip(clip,directory,index){
  if(!clip.storage_path||clip.status!=="approved"||clip.metadata?.media_type!=="video/mp4")throw new Error("A scene clip is missing, unapproved or not MP4: "+clip.id);
- const response=await fetch(storageUrl(clip.storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+ const response=await fetch(storageUrl(clip.storage_path),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
  if(!response.ok)throw new Error("Could not download approved scene "+clip.metadata?.scene_number+".");
  const bytes=Buffer.from(await response.arrayBuffer());
  if(!bytes.length||bytes.length>300*1024*1024)throw new Error("Scene clip has an invalid or oversized file.");
@@ -201,7 +202,7 @@ async function processOne(){
   const upload=await fetch(storageUrl(objectPath),{
    method:"POST",
    headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","Content-Length":String(stat.size),"x-upsert":"false"},
-   body:fs.createReadStream(outputFile),duplex:"half"
+   body:fs.createReadStream(outputFile),duplex:"half",redirect:"error"
   });
   const uploaded=await upload.json().catch(()=>({}));
   if(!upload.ok)throw new Error(uploaded.message||"Could not upload final MP4 to private storage.");
