@@ -45,6 +45,8 @@
       if(event.target.closest("#av-mobile-menu")) toggleMenu();
       if(event.target.closest("#av-mobile-scrim")) closeMenu();
       if(event.target.closest("#av-agents-refresh")) onAgents?.();
+      const anchor=event.target.closest('a[href^="#"]');
+      if(anchor){const target=anchor.getAttribute("href").slice(1);const tab=target==="analytics"?"analytics":(["campaign-panel","content-composer","recent-posts-panel","publishing-workflow","newsroom-panel"].includes(target)?"calendar":null);if(tab){event.preventDefault();show(tab);document.getElementById(target)?.scrollIntoView({behavior:"smooth",block:"start"});}}
     });
     show("overview");
   }
