@@ -64,7 +64,7 @@ async function main() {
     }), /not a trusted AIVANTA storage URL/);
     await assert.rejects(() => storage.deleteVideoForJob({
       video_url: "https://project.example/storage/v1/object/public/aivanta-videos/%2e%2e/private.mp4"
-    }), /Invalid video storage path/);
+    }), /invalid storage path/i);
     await assert.rejects(() => storage.deleteVideoForJob({
       video_url: "https://project.example/storage/v1/object/public/aivanta-videos/a%2fb.mp4"
     }), /invalid storage path/);
