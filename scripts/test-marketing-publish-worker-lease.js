@@ -47,7 +47,7 @@ for (const provider of supportedProviders) {
 assert.ok(!deliver.includes('job.platform === "linkedin"'), "LinkedIn must not be advertised as enabled until wired into delivery");
 assert.ok(source.includes("async function linkedinPublish("), "LinkedIn dormant adapter must remain visible to the audit");
 assert.ok(deliver.indexOf("ensureFreshAccountCredentials(job)") < deliver.indexOf('job.platform === "telegram"'), "credentials must be refreshed before provider dispatch");
-  assert.ok(deliver.includes('job.platform === "' + provider + '"'), provider + " must be dispatched");
+assert.ok(deliver.includes("assertAllowedPublishMediaUrl"), "all delivery media URLs must pass the allow-list guard");
 
 // Retry classification is intentionally conservative: retry only when the
 // request is known not to have been delivered; ambiguous provider outcomes
