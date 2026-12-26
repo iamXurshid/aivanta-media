@@ -173,7 +173,7 @@ async function processOne(){
   let musicFile=null;
   if(job.request.music_storage_path){
    if(!/^[0-9a-f-]{36}\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
-   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
    if(!musicResponse.ok)throw new Error("Could not download approved background music.");
    const musicBytes=Buffer.from(await musicResponse.arrayBuffer());if(!musicBytes.length||musicBytes.length>100*1024*1024)throw new Error("Music track is empty or exceeds 100 MB.");
    musicFile=path.join(directory,"background-music"+(job.request.music_storage_path.toLowerCase().endsWith(".wav")?".wav":".mp3"));await fs.writeFile(musicFile,musicBytes);
