@@ -97,14 +97,26 @@ $$;
 
 DO $$
 BEGIN
-  IF NOT has_column_privilege('anon','public.admin_users','id','INSERT')
-     OR NOT has_column_privilege('authenticated','public.admin_users','user_id','UPDATE')
-     OR NOT has_column_privilege('anon','public.social_posts','id','INSERT')
-     OR NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT')
-     OR NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT')
-     OR NOT has_column_privilege('anon','public.workspace_members','user_id','SELECT')
-     OR NOT has_column_privilege('anon','public.workspaces','id','SELECT') THEN
-    RAISE EXCEPTION 'Rollback failed to restore original column ACLs';
+  IF NOT has_column_privilege('anon','public.admin_users','id','INSERT') THEN
+    RAISE EXCEPTION 'Rollback failed: anon admin_users.id INSERT';
+  END IF;
+  IF NOT has_column_privilege('authenticated','public.admin_users','user_id','UPDATE') THEN
+    RAISE EXCEPTION 'Rollback failed: authenticated admin_users.user_id UPDATE';
+  END IF;
+  IF NOT has_column_privilege('anon','public.social_posts','id','INSERT') THEN
+    RAISE EXCEPTION 'Rollback failed: anon social_posts.id INSERT';
+  END IF;
+  IF NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT') THEN
+    RAISE EXCEPTION 'Rollback failed: authenticated social_notifications.id INSERT';
+  END IF;
+  IF NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT') THEN
+    RAISE EXCEPTION 'Rollback failed: authenticated social_profiles.website_url INSERT';
+  END IF;
+  IF NOT has_column_privilege('anon','public.workspace_members','user_id','SELECT') THEN
+    RAISE EXCEPTION 'Rollback failed: anon workspace_members.user_id SELECT';
+  END IF;
+  IF NOT has_column_privilege('anon','public.workspaces','id','SELECT') THEN
+    RAISE EXCEPTION 'Rollback failed: anon workspaces.id SELECT';
   END IF;
 END
 $$;
