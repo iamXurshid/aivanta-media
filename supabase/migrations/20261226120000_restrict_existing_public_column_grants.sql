@@ -27,7 +27,7 @@ WHERE table_schema = 'public'
     'admin_users', 'agent_runs', 'ai_agents', 'articles', 'content_assets',
     'reward_ledger', 'social_bookmarks', 'social_comments', 'social_follows',
     'social_likes', 'social_notifications', 'social_posts', 'social_profiles',
-    'social_recommendation_events'
+    'social_recommendation_events', 'workspace_members', 'workspaces'
   );
 
 DO $$

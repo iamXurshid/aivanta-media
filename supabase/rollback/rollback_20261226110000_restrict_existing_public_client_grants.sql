@@ -25,3 +25,6 @@ TO anon, authenticated;
 
 GRANT ALL PRIVILEGES ON SEQUENCE public.social_recommendation_events_id_seq TO anon;
 GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.social_recommendation_events_id_seq TO authenticated;
+
+-- Restore the pre-migration anonymous SELECT grants on workspace tables.
+GRANT SELECT ON TABLE public.workspace_members, public.workspaces TO anon;

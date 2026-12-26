@@ -15,7 +15,9 @@ REVOKE ALL PRIVILEGES ON TABLE
   public.reward_ledger,
   public.social_bookmarks,
   public.social_notifications,
-  public.social_recommendation_events
+  public.social_recommendation_events,
+  public.workspace_members,
+  public.workspaces
 FROM anon;
 
 -- Articles are publicly readable when published, but client writes are not allowed.

@@ -17,6 +17,8 @@ CREATE TABLE public.social_notifications(id bigint, is_read boolean);
 CREATE TABLE public.social_posts(id bigint, author_id uuid, body text, media_mime text, media_path text, media_size bigint, media_thumbnail_url text, media_url text, post_type text, source_url text, status text, title text, visibility text);
 CREATE TABLE public.social_profiles(id bigint, display_name text, discover_nearby boolean);
 CREATE TABLE public.social_recommendation_events(id bigint);
+CREATE TABLE public.workspace_members(user_id uuid, workspace_id uuid, role text, created_at timestamptz);
+CREATE TABLE public.workspaces(id uuid, name text, slug text, status text, created_at timestamptz, updated_at timestamptz);
 CREATE SEQUENCE public.audit_events_id_seq;
 CREATE SEQUENCE public.marketing_publication_attempts_id_seq;
 CREATE SEQUENCE public.social_recommendation_events_id_seq;
@@ -24,6 +26,11 @@ CREATE SEQUENCE public.social_recommendation_events_id_seq;
 -- Seed the excessive grants found in the production audit.
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon, authenticated;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- Workspace tables have authenticated SELECT policies only; anon has no policy.
+GRANT ALL PRIVILEGES ON TABLE public.workspace_members, public.workspaces TO anon, authenticated;
+GRANT SELECT (user_id, workspace_id, role, created_at) ON public.workspace_members TO anon, authenticated;
+GRANT SELECT (id, name, slug, status, created_at, updated_at) ON public.workspaces TO anon, authenticated;
 
 -- Match the narrower existing grants and explicit column-level exceptions.
 REVOKE INSERT, UPDATE ON public.social_posts FROM authenticated;
@@ -42,8 +49,17 @@ BEGIN
      OR has_table_privilege('anon','public.content_assets','select')
      OR has_table_privilege('anon','public.social_bookmarks','select')
      OR has_table_privilege('anon','public.social_notifications','select')
-     OR has_table_privilege('anon','public.social_recommendation_events','select') THEN
+     OR has_table_privilege('anon','public.social_recommendation_events','select')
+     OR has_table_privilege('anon','public.workspace_members','select')
+     OR has_table_privilege('anon','public.workspaces','select') THEN
     RAISE EXCEPTION 'Anonymous access remains on private tables';
+  END IF;
+
+  -- Workspace membership and workspace rows are not readable by anon.
+  -- Explicit column grants are removed by the follow-up column ACL migration.
+  IF NOT has_column_privilege('anon','public.workspace_members','user_id','SELECT')
+     OR NOT has_column_privilege('anon','public.workspaces','id','SELECT') THEN
+    RAISE EXCEPTION 'Expected residual workspace column ACL fixture is missing';
   END IF;
 
   -- Published articles and public social feeds remain readable.

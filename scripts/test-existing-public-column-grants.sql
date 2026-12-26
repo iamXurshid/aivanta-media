@@ -16,6 +16,8 @@ CREATE TABLE public.social_profiles (
   website_url text, discover_nearby boolean, location_city text
 );
 CREATE TABLE public.social_notifications (is_read boolean, id bigint);
+CREATE TABLE public.workspace_members(user_id uuid, workspace_id uuid, role text, created_at timestamptz);
+CREATE TABLE public.workspaces(id uuid, name text, slug text, status text, created_at timestamptz, updated_at timestamptz);
 
 GRANT SELECT ON public.articles, public.social_posts, public.social_profiles TO anon, authenticated;
 GRANT ALL PRIVILEGES (id, user_id) ON public.admin_users TO anon, authenticated;
@@ -25,6 +27,11 @@ GRANT ALL PRIVILEGES (id, author_id, body, media_thumbnail_url)
 GRANT ALL PRIVILEGES (is_read, id) ON public.social_notifications TO anon, authenticated;
 GRANT ALL PRIVILEGES (display_name, username, avatar_url, website_url)
   ON public.social_profiles TO authenticated;
+GRANT SELECT (user_id, workspace_id, role, created_at) ON public.workspace_members TO anon, authenticated;
+GRANT SELECT (id, name, slug, status, created_at, updated_at) ON public.workspaces TO anon, authenticated;
+GRANT SELECT ON public.workspace_members, public.workspaces TO authenticated;
+-- Simulate migration 2: table-level anon SELECT is revoked, but column ACLs remain.
+REVOKE SELECT ON public.workspace_members, public.workspaces FROM anon;
 
 -- Existing approved contracts before the column-only cleanup.
 REVOKE INSERT, UPDATE ON public.social_posts FROM authenticated;
@@ -48,6 +55,14 @@ BEGIN
   IF has_column_privilege('anon','public.articles','id','INSERT')
      OR has_column_privilege('authenticated','public.articles','title','UPDATE') THEN
     RAISE EXCEPTION 'Article write column grants survived';
+  END IF;
+  IF has_column_privilege('anon','public.workspace_members','user_id','SELECT')
+     OR has_column_privilege('anon','public.workspaces','id','SELECT') THEN
+    RAISE EXCEPTION 'Anonymous workspace column grants survived';
+  END IF;
+  IF NOT has_table_privilege('authenticated','public.workspace_members','SELECT')
+     OR NOT has_table_privilege('authenticated','public.workspaces','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated workspace SELECT was unexpectedly removed';
   END IF;
   IF NOT has_table_privilege('anon','public.articles','SELECT')
      OR NOT has_table_privilege('authenticated','public.social_posts','SELECT') THEN
@@ -82,7 +97,8 @@ BEGIN
      OR NOT has_column_privilege('authenticated','public.admin_users','user_id','UPDATE')
      OR NOT has_column_privilege('anon','public.social_posts','id','INSERT')
      OR NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT')
-     OR NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT') THEN
+     OR NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT')
+     OR has_column_privilege('anon','public.workspace_members','user_id','SELECT') THEN
     RAISE EXCEPTION 'Rollback failed to restore original column ACLs';
   END IF;
 END
