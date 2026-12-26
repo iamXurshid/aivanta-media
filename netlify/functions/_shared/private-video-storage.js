@@ -65,6 +65,34 @@ async function deleteVideoObject(storagePath) {
   }
 }
 
+async function deleteVideoForJob(job) {
+  if (job?.storage_path) {
+    await deleteVideoObject(job.storage_path);
+    return true;
+  }
+  const raw = String(job?.video_url || "");
+  if (!raw) return false;
+  const { origin } = config();
+  let source;
+  try { source = new URL(raw); }
+  catch { throw Object.assign(new Error("The legacy video URL is invalid."), { status: 400 }); }
+  const prefix = "/storage/v1/object/public/" + BUCKET + "/";
+  if (source.protocol !== "https:" || source.origin !== origin ||
+      source.username || source.password || source.hash ||
+      !source.pathname.startsWith(prefix)) {
+    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
+  }
+  const encoded = source.pathname.slice(prefix.length);
+  if (/%2f|%5c/i.test(encoded)) {
+    throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 });
+  }
+  let path;
+  try { path = encoded.split("/").map(segment => decodeURIComponent(segment)).join("/"); }
+  catch { throw Object.assign(new Error("The legacy video URL contains an invalid storage path."), { status: 400 }); }
+  await deleteVideoObject(path);
+  return true;
+}
+
 async function createSignedVideoUrl(storagePath, expiresIn = 300) {
   const { base, key, origin } = config();
   const path = encodedPath(storagePath);
@@ -133,4 +161,4 @@ async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   return bytes;
 }
 
-module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, deleteVideoObject, downloadVideoObject, downloadVideoForJob };
+module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, deleteVideoObject, deleteVideoForJob, downloadVideoObject, downloadVideoForJob };
