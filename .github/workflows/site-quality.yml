@@ -39,6 +39,10 @@ on:
       - "motion.css"
       - "motion.js"
       - "scripts/test-global-motion.js"
+      - "icons.js"
+      - "icons.css"
+      - "scripts/test-global-icons.js"
+      - "site-menu.js"
       - "scripts/build-public-site.js"
       - "motion.css"
       - "motion.js"
@@ -162,6 +166,8 @@ jobs:
           node scripts/test-auth-first-paint.js
           node scripts/test-marketing-ux-flow.js
           node scripts/test-global-motion.js
+          node --check icons.js
+          node scripts/test-global-icons.js
       - name: Check Marketing OS server functions
         run: |
           node --check netlify/functions/brand-strategy.js
