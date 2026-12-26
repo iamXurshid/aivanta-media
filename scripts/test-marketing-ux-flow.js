@@ -9,6 +9,8 @@ const html=read("marketing-studio.html"),js=read("marketing-studio.js"),css=read
 for(const id of ["workspace-header","workspace-selector","marketing-quick-actions","publishing-workflow","content-composer","recent-posts-panel","campaign-panel","analytics","publishing-readiness"])assert.ok(html.includes('id="'+id+'"'),"missing marketing flow anchor: "+id);
 assert.ok(css.indexOf("#marketing-quick-actions{order:3}")<css.indexOf("#publishing-workflow{order:4}"),"quick actions must precede content creation");
 assert.ok(css.includes("#newsroom-panel{display:none!important}"),"legacy newsroom integration must stay out of the Marketing OS workflow");
+assert.ok(css.includes("#analytics .analytics-toolbar")&&css.includes("#analytics .analytics-grid"),"analytics controls must be styled through the actual #analytics section id");
+assert.ok(!css.includes("#analytics-panel"),"do not target a nonexistent analytics-panel id");
 assert.ok(html.includes("Add to publishing queue"),"publishing CTA must describe its outcome");
 assert.ok(js.includes("Add to publishing queue")&&js.includes("Submit to channels"),"dynamic publishing CTA labels must match the new copy");
 assert.ok(js.includes("aivanta-workspace-active"),"logged-in workspace should use the focused app layout");
