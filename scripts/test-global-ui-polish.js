@@ -17,4 +17,5 @@ for (const rule of [":focus-visible", "prefers-reduced-motion:reduce", "text-siz
   assert.ok(css.includes(rule), "missing global UX safeguard: " + rule);
 }
 assert.ok(css.includes("--av-focus-ring"), "focus treatment must use AIVANTA violet tokens");
+assert.match(css, /@media\(max-width:760px\)[\s\S]*?:where\(input,select,textarea\)\{font-size:16px!important\}/, "mobile form controls must force 16px after page-level font shorthands to prevent iOS Safari auto-zoom");
 console.log("PASS: all 23 public pages receive consistent accessible controls, focus states and mobile layout safeguards.");

@@ -45,7 +45,8 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
   :where(main,.shell,.wrap,.container){overflow-wrap:anywhere}
   :where(.panel,.card,.metric-card,.analytics-card,.connection-card,.brand-card,.post-card){min-width:0}
   :where(.toolbar,.toolbar-actions,.section-head,.panel-heading,.form-actions){flex-wrap:wrap}
-  :where(input,select,textarea){font-size:16px}
+  /* iOS Safari auto-zooms focused controls below 16px. Use !important because page styles often apply the font shorthand after this shared layer. */
+  :where(input,select,textarea){font-size:16px!important}
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto!important}
