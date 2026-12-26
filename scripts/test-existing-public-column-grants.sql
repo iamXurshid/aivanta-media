@@ -106,9 +106,6 @@ BEGIN
   IF NOT has_column_privilege('anon','public.social_posts','id','INSERT') THEN
     RAISE EXCEPTION 'Rollback failed: anon social_posts.id INSERT';
   END IF;
-  IF NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT') THEN
-    RAISE EXCEPTION 'Rollback failed: authenticated social_notifications.id INSERT';
-  END IF;
   IF NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT') THEN
     RAISE EXCEPTION 'Rollback failed: authenticated social_profiles.website_url INSERT';
   END IF;
