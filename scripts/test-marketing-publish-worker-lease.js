@@ -53,12 +53,12 @@ assert.match(deliver, /assertAllowedPublishMediaUrl/, "all delivery media URLs m
 // request is known not to have been delivered; ambiguous provider outcomes
 // require reconciliation to avoid duplicate posts.
 const errorStart = source.indexOf("function errorResult(error)");
-const errorEnd = source.indexOf("\nfunction sleep(" errorStart);
+const errorEnd = source.indexOf("\nfunction sleep(", errorStart);
 const errorResultSource = source.slice(errorStart, errorEnd);
-assert.match(errorResultSource, /status === 429[\\s\\S]*outcome: "retry"/, "rate limits must be retried");
-assert.match(errorResultSource, /status >= 500[\\s\\S]*outcome: "ambiguous"/, "provider 5xx responses must be reconciled");
-assert.match(errorResultSource, /PROVIDER_OUTCOME_UNKNOWN[\\s\\S]*outcome: "ambiguous"/, "unknown network outcomes must not be blindly retried");
-assert.match(errorResultSource, /SOCIAL_CREDENTIALS_DECRYPTION_FAILED[\\s\\S]*outcome: "failed"/, "credential decryption failures must not retry");
-assert.match(errorResultSource, /status === 424[\\s\\S]*outcome: "retry"/, "pre-delivery media or OAuth transient failures may retry");
+assert.match(errorResultSource, /status === 429[\s\S]*outcome: "retry"/, "rate limits must be retried");
+assert.match(errorResultSource, /status >= 500[\s\S]*outcome: "ambiguous"/, "provider 5xx responses must be reconciled");
+assert.match(errorResultSource, /PROVIDER_OUTCOME_UNKNOWN[\s\S]*outcome: "ambiguous"/, "unknown network outcomes must not be blindly retried");
+assert.match(errorResultSource, /SOCIAL_CREDENTIALS_DECRYPTION_FAILED[\s\S]*outcome: "failed"/, "credential decryption failures must not retry");
+assert.match(errorResultSource, /status === 424[\s\S]*outcome: "retry"/, "pre-delivery media or OAuth transient failures may retry");
 
 console.log("Marketing publish provider contract matrix regression checks passed.");
