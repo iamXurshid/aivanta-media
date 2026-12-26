@@ -12,6 +12,9 @@ on:
       - "netlify/functions/youtube-private-test-upload.js"
       - "netlify/functions/youtube-private-test-upload-background.js"
       - "scripts/test-private-video-storage.js"
+      - "automation/cleanup-published-videos.mjs"
+      - "automation/published-video-object-path.mjs"
+      - "automation/test-published-video-object-path.mjs"
       - ".github/workflows/private-video-storage.yml"
 permissions:
   contents: read
@@ -32,6 +35,11 @@ jobs:
           node --check netlify/functions/youtube-private-test-start.js
           node --check netlify/functions/youtube-private-test-upload.js
           node --check netlify/functions/youtube-private-test-upload-background.js
+          node --check automation/cleanup-published-videos.mjs
+          node --check automation/published-video-object-path.mjs
           node scripts/test-youtube-resumable-url.js
       - name: Test private video storage URL and download guards
         run: node scripts/test-private-video-storage.js
+
+      - name: Test published video cleanup path validation
+        run: node automation/test-published-video-object-path.mjs
