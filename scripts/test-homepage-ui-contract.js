@@ -8,6 +8,7 @@ const read = name => fs.readFileSync(path.join(root, name), "utf8");
 const html = read("index.html");
 const css = read("home.css");
 const menu = read("site-menu.js");
+const i18n = read("i18n.js");
 const start = html.indexOf('<ul class="channel-list">');
 const end = html.indexOf("</ul>", start);
 assert.ok(start >= 0 && end > start, "homepage channel list must exist");
@@ -31,5 +32,7 @@ for (const forbidden of ["perspective:", "rotateX(", "rotateY(", "transform-styl
 for (const breakpoint of ["980px", "760px", "480px"]) assert.ok(css.includes("@media(max-width:" + breakpoint + ")"), "missing responsive breakpoint " + breakpoint);
 assert.ok(css.includes("prefers-reduced-motion:reduce"), "homepage must respect reduced-motion preferences");
 assert.ok(!menu.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn"), "translated FAQ must not advertise LinkedIn");
+assert.ok(i18n.includes("7 social platforms supported"), "localized platform count must be seven");
+assert.ok(!i18n.includes("8 social platforms supported"), "stale eight-platform translation must be removed");
 assert.ok(menu.includes("From idea to approved publishing"), "workflow preview translation source missing");
 console.log("PASS: homepage is 2D, responsive, accessible, and lists the current seven supported platforms.");
