@@ -17,7 +17,7 @@ global.fetch = async input => {
   if (url.includes("/rest/v1/workspace_members?user_id=")) {
     return new Response(JSON.stringify([{ role: "owner" }]), { status: 200 });
   }
-  if (url.includes("/rest/v1/social_accounts?status=eq.connected")) return new Response(JSON.stringify([{ id: "account-1", platform: "telegram" }]), { status: 200 });
+  if (url.includes("/rest/v1/social_accounts?status=eq.connected")) return new Response(JSON.stringify(["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"].map((platform, index) => ({ id: "account-" + index, platform }))), { status: 200 });
   if (url.includes("/rest/v1/")) return new Response("[]", { status: 200 });
   throw new Error("Unexpected test fetch: " + url);
 };
