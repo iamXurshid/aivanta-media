@@ -12,8 +12,11 @@ const thumbnailMigration = fs.readFileSync(
   "utf8"
 );
 
-// Audit must remain read-only. Remove SQL comments before checking executable statements.
-const executableSql = audit.replace(/--[^\n]*/g, "").trim();
+// Strip comments and SQL string literals so descriptive text is not mistaken for executable keywords.
+const executableSql = audit
+  .replace(/--[^\n]*/g, "")
+  .replace(/'(?:''|[^'])*'/g, "''")
+  .trim();
 assert.match(executableSql, /^with\s/i, "ACL audit must be a SELECT-only CTE query");
 assert.match(executableSql, /\bselect\b/i);
 assert.doesNotMatch(executableSql, /\b(insert|update|delete|merge|alter|drop|create|grant|revoke|truncate|call|do)\b/i,
