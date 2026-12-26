@@ -1,0 +1,53 @@
+/* AIVANTA global UI polish: consistent controls, focus, density and mobile safety. */
+:root{
+  --av-focus:rgba(184,154,255,.34);
+  --av-focus-ring:#c8b4ff;
+  --av-control-radius:12px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
+body{min-width:320px;overflow-x:clip}
+img,svg,video,canvas{max-width:100%}
+button,input,select,textarea{font:inherit}
+button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-color:transparent}
+:where(button,a,[role="button"],input,select,textarea,summary):focus-visible{
+  outline:2px solid var(--av-focus-ring)!important;
+  outline-offset:3px!important;
+  box-shadow:0 0 0 4px var(--av-focus)!important;
+}
+:where(button,a,[role="button"]):focus:not(:focus-visible){outline:none}
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea){
+  max-width:100%;
+  min-width:0;
+  border-radius:var(--av-control-radius);
+}
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select){
+  min-height:42px;
+}
+:where(textarea){min-height:96px;line-height:1.55}
+:where(input,select,textarea)::placeholder{opacity:.72}
+:where(button,a,[role="button"]):disabled,
+:where(button,a,[role="button"])[aria-disabled="true"]{cursor:not-allowed}
+:where(button,a,[role="button"]):not(:disabled):not([aria-disabled="true"]){touch-action:manipulation}
+:where(table){max-width:100%}
+:where(th,td){overflow-wrap:anywhere}
+:where(pre,code){max-width:100%;overflow-wrap:anywhere}
+:where(h1,h2,h3,h4){text-wrap:balance}
+:where(p,li,label){overflow-wrap:break-word}
+::selection{background:rgba(151,114,242,.34);color:#fff}
+:where(a){text-underline-offset:3px}
+:where(a:not([class])){text-decoration-thickness:1px}
+:where(.panel,.card,.metric-card,.analytics-card,.connection-card,.brand-card,.post-card,.workspace-panel){min-width:0}
+:where(.toolbar,.toolbar-actions,.section-head,.panel-heading,.form-actions){min-width:0}
+@media(max-width:760px){
+  body{min-width:320px}
+  :where(main,.shell,.wrap,.container,.social-app){max-width:100%;min-width:0}
+  :where(main,.shell,.wrap,.container){overflow-wrap:anywhere}
+  :where(.panel,.card,.metric-card,.analytics-card,.connection-card,.brand-card,.post-card){min-width:0}
+  :where(.toolbar,.toolbar-actions,.section-head,.panel-heading,.form-actions){flex-wrap:wrap}
+  :where(input,select,textarea){font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto!important}
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
