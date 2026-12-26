@@ -43,12 +43,14 @@ async function main() {
     assert.equal(signed, "https://project.example/storage/v1/object/sign/aivanta-videos/articles/a/video.mp4?token=temporary");
     assert.match(lastRequest.url, /\/storage\/v1\/object\/sign\/aivanta-videos\/articles\/a\/video\.mp4$/);
     assert.equal(JSON.parse(lastRequest.options.body).expiresIn, 900);
+    assert.equal(lastRequest.options.redirect, "error");
     assert.equal(lastRequest.options.headers.Authorization, "Bearer service-test-key");
 
     const bytes = await storage.downloadVideoForJob({ storage_path: "articles/a/video.mp4" });
     assert.deepEqual([...bytes], [1, 2, 3, 4]);
     assert.match(lastRequest.url, /\/storage\/v1\/object\/aivanta-videos\/articles\/a\/video\.mp4$/);
     assert.equal(lastRequest.options.headers.apikey, "service-test-key");
+    assert.equal(lastRequest.options.redirect, "error");
 
     global.fetch = async () => ({
       ok: true, status: 200,
@@ -71,6 +73,13 @@ async function main() {
     await assert.rejects(() => storage.downloadVideoForJob({
       video_url: "https://attacker.example/storage/v1/object/public/aivanta-videos/x.mp4"
     }), /not a trusted AIVANTA storage URL/);
+
+    global.fetch = async (url, options = {}) => {
+      lastRequest = { url: String(url), options };
+      return { ok: true, status: 200, headers: { get: () => null }, arrayBuffer: async () => new Uint8Array([5]).buffer };
+    };
+    await storage.downloadVideoForJob({ video_url: "https://project.example/storage/v1/object/public/aivanta-videos/legacy.mp4" });
+    assert.equal(lastRequest.options.redirect, "error");
 
     console.log("Private video storage tests passed.");
   } finally {
