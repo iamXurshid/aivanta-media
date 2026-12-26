@@ -1,5 +1,5 @@
 name: Marketing publish worker lease regression
-# Uses disposable PostgreSQL 17 for ACL migration and multi-session claim race coverage.
+# PostgreSQL 17 ACL coverage preserves the live column-level social write contracts.
 on:
   pull_request:
     paths:
