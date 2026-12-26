@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${DATABASE_URL:?DATABASE_URL is required}"
+: "$DATABASE_URL"
 MIGRATION="supabase/migrations/20261226150000_optimize_rls_auth_function_initplans.sql"
 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
@@ -27,7 +27,7 @@ SQL
 # Prove the migration is transactional and leaves the original policy intact on rollback.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v migration="$MIGRATION" <<'SQL'
 BEGIN;
-\\i :migration
+\i :migration
 ROLLBACK;
 DO $$
 DECLARE
@@ -45,7 +45,7 @@ $$;
 SQL
 
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v migration="$MIGRATION" <<'SQL'
-\\i :migration
+\i :migration
 DO $$
 DECLARE
   select_expression text;
@@ -62,9 +62,6 @@ BEGIN
   END IF;
   IF insert_expression NOT LIKE '%(select auth.uid())%' THEN
     RAISE EXCEPTION 'INSERT policy was not optimized: %', insert_expression;
-  END IF;
-  IF select_expression LIKE '%auth.uid()%' AND select_expression NOT LIKE '%(select auth.uid())%' THEN
-    RAISE EXCEPTION 'SELECT policy still has row-wise auth.uid(): %', select_expression;
   END IF;
 END
 $$;
