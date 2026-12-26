@@ -39,10 +39,11 @@ async function main() {
     let lastRequest;
     global.fetch = async (url, options = {}) => {
       lastRequest = { url: String(url), options };
+      const objectPath = String(url).split("/object/sign/")[1];
       return {
         ok: true,
         status: 200,
-        json: async () => ({ signedURL: "/object/sign/aivanta-videos/articles/a/video.mp4?token=temporary" }),
+        json: async () => ({ signedURL: "/object/sign/" + objectPath + "?token=temporary" }),
         headers: { get: () => "4" },
         arrayBuffer: async () => Uint8Array.from([1, 2, 3, 4]).buffer
       };
