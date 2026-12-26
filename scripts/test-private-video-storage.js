@@ -25,7 +25,7 @@ async function main() {
     assert.deepEqual(ordered, [0, 2, 4, 6, 8, 10]);
     assert.equal(peak, 2);
     for (const bad of ["", "../secret.mp4", "articles/../secret.mp4", "articles//video.mp4", "articles\\video.mp4", "https://evil.test/a.mp4"]) {
-      assert.throws(() => storage.safeStoragePath(bad), /invalid storage path/i);
+      assert.throws(() => storage.safeStoragePath(bad), /Invalid video storage path/);
     }
 
     let lastRequest;
