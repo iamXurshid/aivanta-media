@@ -79,6 +79,9 @@ on:
       - "scripts/test-video-batch-quota.js"
       - "marketing-*.html"
       - "marketing-*.js"
+      - "workspace-shell.js"
+      - "workspace-shell.css"
+      - "scripts/test-workspace-shell.js"
       - "agents.html"
       - "agents.js"
       - "platform.html"
@@ -167,6 +170,8 @@ jobs:
           node --check brand-os.js
           node --check creative-studio.js
           node --check marketing-connections.js
+          node --check workspace-shell.js
+          node scripts/test-workspace-shell.js
           node --check marketing-studio.js
           node --check admin.js
           node --check agents.js
