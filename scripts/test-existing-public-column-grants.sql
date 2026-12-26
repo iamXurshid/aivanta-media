@@ -1,0 +1,89 @@
+-- PostgreSQL 17 regression: table-level REVOKE does not clear column ACLs.
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+
+CREATE TABLE public.admin_users (id bigint, user_id uuid);
+CREATE TABLE public.articles (id bigint, title text);
+CREATE TABLE public.social_posts (
+  id bigint, author_id uuid, body text, media_mime text, media_path text,
+  media_size bigint, media_thumbnail_url text, media_url text, post_type text,
+  source_url text, status text, title text, visibility text
+);
+CREATE TABLE public.social_profiles (
+  avatar_url text, bio text, display_name text, user_id uuid, username text,
+  website_url text, discover_nearby boolean, location_city text
+);
+CREATE TABLE public.social_notifications (is_read boolean, id bigint);
+
+GRANT SELECT ON public.articles, public.social_posts, public.social_profiles TO anon, authenticated;
+GRANT ALL PRIVILEGES (id, user_id) ON public.admin_users TO anon, authenticated;
+GRANT ALL PRIVILEGES (id, title) ON public.articles TO anon, authenticated;
+GRANT ALL PRIVILEGES (id, author_id, body, media_thumbnail_url)
+  ON public.social_posts TO anon, authenticated;
+GRANT ALL PRIVILEGES (is_read, id) ON public.social_notifications TO anon, authenticated;
+GRANT ALL PRIVILEGES (display_name, username, avatar_url)
+  ON public.social_profiles TO authenticated;
+
+-- Existing approved contracts before the column-only cleanup.
+REVOKE INSERT, UPDATE ON public.social_posts FROM authenticated;
+GRANT INSERT (author_id, body, media_thumbnail_url), UPDATE (body, media_thumbnail_url)
+  ON public.social_posts TO authenticated;
+REVOKE INSERT, UPDATE ON public.social_profiles FROM authenticated;
+GRANT INSERT (display_name, username), UPDATE (display_name, username, avatar_url)
+  ON public.social_profiles TO authenticated;
+REVOKE INSERT ON public.social_notifications FROM authenticated;
+GRANT UPDATE (is_read) ON public.social_notifications TO authenticated;
+
+\ir ../supabase/migrations/20261226120000_restrict_existing_public_column_grants.sql
+
+DO $$
+BEGIN
+  IF has_column_privilege('anon','public.admin_users','id','SELECT')
+     OR has_column_privilege('anon','public.admin_users','id','INSERT')
+     OR has_column_privilege('authenticated','public.admin_users','user_id','UPDATE') THEN
+    RAISE EXCEPTION 'Private table column grants survived';
+  END IF;
+  IF has_column_privilege('anon','public.articles','id','INSERT')
+     OR has_column_privilege('authenticated','public.articles','title','UPDATE') THEN
+    RAISE EXCEPTION 'Article write column grants survived';
+  END IF;
+  IF NOT has_table_privilege('anon','public.articles','SELECT')
+     OR NOT has_table_privilege('authenticated','public.social_posts','SELECT') THEN
+    RAISE EXCEPTION 'Table-level public/read grants were unexpectedly changed';
+  END IF;
+  IF has_column_privilege('anon','public.social_posts','id','INSERT')
+     OR has_column_privilege('authenticated','public.social_posts','id','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_posts','author_id','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_posts','body','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.social_posts','media_thumbnail_url','INSERT') THEN
+    RAISE EXCEPTION 'social_posts column allowlist is incorrect';
+  END IF;
+  IF has_column_privilege('anon','public.social_notifications','is_read','UPDATE')
+     OR has_column_privilege('authenticated','public.social_notifications','id','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.social_notifications','is_read','UPDATE') THEN
+    RAISE EXCEPTION 'social_notifications column allowlist is incorrect';
+  END IF;
+  IF has_column_privilege('anon','public.social_profiles','display_name','INSERT')
+     OR has_column_privilege('authenticated','public.social_profiles','id','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_profiles','display_name','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_profiles','avatar_url','UPDATE') THEN
+    RAISE EXCEPTION 'social_profiles column allowlist is incorrect';
+  END IF;
+END
+$$;
+
+\ir ../supabase/rollback/rollback_20261226120000_restrict_existing_public_column_grants.sql
+
+DO $$
+BEGIN
+  IF NOT has_column_privilege('anon','public.admin_users','id','INSERT')
+     OR NOT has_column_privilege('authenticated','public.admin_users','user_id','UPDATE')
+     OR NOT has_column_privilege('anon','public.social_posts','id','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT') THEN
+    RAISE EXCEPTION 'Rollback failed to restore original column ACLs';
+  END IF;
+END
+$$;
+ROLLBACK;
