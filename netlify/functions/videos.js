@@ -1,6 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize } = require("./_shared/aivanta");
-const { createSignedVideoUrl } = require("./_shared/private-video-storage");
+const { createSignedVideoUrl, mapWithConcurrency } = require("./_shared/private-video-storage");
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -19,7 +19,9 @@ exports.handler = async (event) => {
       if (!page || page.length < pageSize) break;
     }
 
-    const responseVideos = await Promise.all(videos.map(async (video) => {
+    // Supabase signing is an outbound request per rendered object. Keep the fan-out
+    // bounded so a large library cannot create thousands of concurrent requests.
+    const responseVideos = await mapWithConcurrency(videos, 8, async (video) => {
       let videoUrl = video.video_url || null;
       let videoUrlError = null;
       if (video.status === "rendered" && video.storage_path) {
@@ -34,7 +36,7 @@ exports.handler = async (event) => {
       }
       const { storage_path, ...safeVideo } = video;
       return { ...safeVideo, video_url: videoUrl, video_url_error: videoUrlError };
-    }));
+    });
     return json(200, { videos: responseVideos });
   } catch (error) {
     console.error("AIVANTA Video Library error:", error.message);

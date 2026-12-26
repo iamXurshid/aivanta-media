@@ -26,6 +26,22 @@ function encodedPath(path) {
   return safeStoragePath(path).split("/").map(encodeURIComponent).join("/");
 }
 
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const source = Array.from(items || []);
+  const results = new Array(source.length);
+  const workerCount = Math.max(1, Math.min(source.length || 1, Math.floor(Number(concurrency) || 1)));
+  let nextIndex = 0;
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= source.length) return;
+      results[index] = await mapper(source[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
 function storageError(response, fallback) {
   return new Error(fallback + " (HTTP " + response.status + ").");
 }
@@ -95,4 +111,4 @@ async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
   return bytes;
 }
 
-module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, createSignedVideoUrl, downloadVideoObject, downloadVideoForJob };
+module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, mapWithConcurrency, createSignedVideoUrl, downloadVideoObject, downloadVideoForJob };
