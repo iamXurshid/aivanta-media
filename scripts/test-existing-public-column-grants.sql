@@ -38,7 +38,9 @@ REVOKE INSERT, UPDATE ON public.social_posts FROM authenticated;
 GRANT INSERT (author_id, body, media_thumbnail_url), UPDATE (body, media_thumbnail_url)
   ON public.social_posts TO authenticated;
 REVOKE INSERT, UPDATE ON public.social_profiles FROM authenticated;
-GRANT INSERT (display_name, username), UPDATE (display_name, username, avatar_url)
+-- Match the exact authenticated profile column grants observed in production.
+GRANT INSERT (avatar_url, bio, display_name, user_id, username, website_url),
+      UPDATE (avatar_url, bio, discover_nearby, display_name, location_city, username, website_url)
   ON public.social_profiles TO authenticated;
 REVOKE INSERT ON public.social_notifications FROM authenticated;
 GRANT UPDATE (is_read) ON public.social_notifications TO authenticated;
