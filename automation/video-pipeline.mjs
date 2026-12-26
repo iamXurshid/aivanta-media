@@ -393,10 +393,7 @@ async function uploadStorage(filePath, articleId) {
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) throw new Error(`Supabase Storage ${response.status}: ${(await response.text()).slice(0, 500)}`);
-  return {
-    storagePath,
-    videoUrl: `${base}/storage/v1/object/public/aivanta-videos/${storagePath}`,
-  };
+  return { storagePath };
 }
 
 async function main() {
@@ -519,7 +516,7 @@ async function main() {
         body: JSON.stringify({
           status: "rendered",
           script: item.script,
-          video_url: uploaded.videoUrl,
+          video_url: null,
           storage_path: uploaded.storagePath,
           rendered_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -528,7 +525,7 @@ async function main() {
       });
       await recordVideoAsset(item.agentRun, item.article, uploaded, item.script);
       await updateStatus(item, "rendered", null);
-      console.log("Rendered 15-second video:", item.article.title, uploaded.videoUrl);
+      console.log("Rendered 15-second video:", item.article.title, uploaded.storagePath);
     } catch (error) {
       console.error("Video render/upload failed:", item.article.title, error.message);
       await updateStatus(item, retryable(error) ? "queued" : "failed", error);
