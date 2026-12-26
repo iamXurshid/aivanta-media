@@ -8,6 +8,7 @@ const read = name => fs.readFileSync(path.join(root, name), "utf8");
 const html = read("index.html");
 const css = read("home.css");
 const menu = read("site-menu.js");
+assert.ok(!fs.existsSync(path.join(root, "three-scene.js")), "obsolete Three.js hero bundle must be removed");
 const i18n = read("i18n.js");
 const start = html.indexOf('<ul class="channel-list">');
 const end = html.indexOf("</ul>", start);
