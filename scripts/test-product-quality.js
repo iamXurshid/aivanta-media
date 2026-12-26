@@ -9,6 +9,8 @@ const home = fs.readFileSync("index.html", "utf8");
 const i18n = fs.readFileSync("i18n.js", "utf8");
 const menuCss = fs.readFileSync("site-menu.css", "utf8");
 const menuJs = fs.readFileSync("site-menu.js", "utf8");
+const pricing = fs.readFileSync("pricing.html", "utf8");
+const marketingHtml = fs.readFileSync("marketing-studio.html", "utf8");
 
 assert.ok(sharedAivanta.includes('const baseUrl = SUPABASE_URL.replace(/\\/+$/, "");'),
   "Supabase REST requests must normalize a trailing slash in SUPABASE_URL.");
@@ -48,3 +50,7 @@ for (const script of ["brand-strategy.js", "brand-os.js", "creative-studio.js"])
   assert.ok(js.includes("onboarding.resetPassword"), script + " must use the shared reset flow.");
 }
 console.log("AIVANTA product quality checks: all assertions passed.");
+
+assert.equal((pricing.match(/class="plan free-plan"/g) || []).length, 1, "Pricing must show exactly one Free plan card.");
+assert.ok(menuJs.includes('["/marketing-studio.html#analytics", "Analytics", "▥"]'), "Analytics menu must deep-link into the live workspace analytics panel.");
+assert.ok(marketingHtml.includes('<section id="analytics" class="panel analytics-panel">'), "Marketing Studio analytics section must expose a stable anchor.");
