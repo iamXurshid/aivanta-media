@@ -61,10 +61,10 @@ BEGIN
   SELECT with_check INTO insert_expression FROM pg_policies
   WHERE schemaname='public' AND tablename='rls_initplan_fixture'
     AND policyname='rls_initplan_fixture_insert';
-  IF select_expression NOT LIKE '%(select auth.uid())%' THEN
+  IF position('select auth.uid()' IN lower(select_expression)) = 0 THEN
     RAISE EXCEPTION 'SELECT policy was not optimized: %', select_expression;
   END IF;
-  IF insert_expression NOT LIKE '%(select auth.uid())%' THEN
+  IF position('select auth.uid()' IN lower(insert_expression)) = 0 THEN
     RAISE EXCEPTION 'INSERT policy was not optimized: %', insert_expression;
   END IF;
 END
