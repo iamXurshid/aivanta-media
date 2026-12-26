@@ -16,6 +16,7 @@ assert.match(client, /createSignedUrl\(path,3600\)/);
 assert.match(client, /media_path\?mediaUrl:null/);
 assert.match(client, /thumbnailPathFromUrl/);
 assert.match(client, /media_thumbnail_path:coverPath/);
+assert.match(client, /media_thumbnail_path:coverPath/);
 assert.match(client, /\.not\('media_path','is',null\)/);
 assert.doesNotMatch(client, /getPublicUrl\(/);
 console.log("PASS: Social Creator media is private-by-default and signed URLs are gated by parent-post visibility.");
