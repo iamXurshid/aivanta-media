@@ -174,7 +174,7 @@ function navigateAdmin(section){
 document.querySelectorAll('[data-admin-nav]').forEach(button=>button.addEventListener('click',()=>navigateAdmin(button.dataset.adminNav)));
 $('loadYoutubeAnalytics')?.addEventListener('click',loadYoutubeAnalytics);$('youtubeAnalyticsDays')?.addEventListener('change',loadYoutubeAnalytics);
 $('refreshAdmin')?.addEventListener('click',async()=>{const button=$('refreshAdmin');button.disabled=true;button.textContent='Refreshing…';try{await Promise.all([loadList(),loadVideos(),loadYoutubeStatus()]);msg('status','Workspace refreshed successfully.')}finally{button.disabled=false;button.textContent='↻ Refresh data'}});
-check();
+check().catch(error=>{document.documentElement.classList.add('aivanta-auth-ready');currentUser=null;$('authbox').hidden=false;$('dash').hidden=true;msg('authmsg',error.message||'Could not restore administrator session.')});
 
 async function loadModeration(){
  const status=$('moderationStatus')?.value||'open';$('moderationList').innerHTML='<div class="empty">Loading reports…</div>';
