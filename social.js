@@ -34,11 +34,36 @@ async function boot(){const{data:{session}}=await socialClient.auth.getSession()
 async function hydratePosts(posts){
   if(!posts.length)return [];
   const authorIds=[...new Set(posts.map(post=>post.author_id).filter(Boolean))];
-  if(!authorIds.length)return posts;
-  const {data:profiles,error}=await socialClient.from('social_profiles').select('user_id,username,display_name,is_verified').in('user_id',authorIds);
+  const {data:profiles,error}=authorIds.length
+    ?await socialClient.from('social_profiles').select('user_id,username,display_name,is_verified').in('user_id',authorIds)
+    :{data:[],error:null};
   if(error)throw error;
   const byId=new Map((profiles||[]).map(profile=>[profile.user_id,profile]));
-  return posts.map(post=>({...post,social_profiles:byId.get(post.author_id)||null}));
+  const signMedia=async path=>{
+    if(!path)return null;
+    const {data,error}=await socialClient.storage.from('aivanta-social').createSignedUrl(path,3600);
+    return error?null:data?.signedUrl||null;
+  };
+  const thumbnailPathFromUrl=value=>{
+    try{
+      const url=new URL(value);
+      const marker='/storage/v1/object/public/aivanta-social/';
+      const index=url.pathname.indexOf(marker);
+      return index<0?null:decodeURIComponent(url.pathname.slice(index+marker.length));
+    }catch{return null}
+  };
+  return Promise.all(posts.map(async post=>{
+    const [mediaUrl,thumbnailUrl]=await Promise.all([
+      post.media_path?signMedia(post.media_path):Promise.resolve(null),
+      signMedia(thumbnailPathFromUrl(post.media_thumbnail_url))
+    ]);
+    return {
+      ...post,
+      media_url:post.media_path?mediaUrl:null,
+      media_thumbnail_url:thumbnailUrl,
+      social_profiles:byId.get(post.author_id)||null
+    };
+  }));
 }
 async function ensureProfile(){let{data,error}=await socialClient.from('social_profiles').select('*').eq('user_id',state.user.id).maybeSingle();if(error)throw error;if(!data){const base=(state.user.email||'creator').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,16)||'creator';const username=base+'_'+state.user.id.replace(/-/g,'').slice(0,5);const created=await socialClient.from('social_profiles').insert({user_id:state.user.id,username,display_name:state.user.user_metadata?.display_name||base}).select().single();if(created.error)throw created.error;data=created.data}state.profile=data}
 
