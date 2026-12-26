@@ -23,3 +23,4 @@
   .batch-controls{align-items:stretch}
   .batch-controls label{max-width:none;width:100%}
 }
+.account-error-code{display:block;color:#e5a4a4!important;font-size:11px;margin-top:5px}
