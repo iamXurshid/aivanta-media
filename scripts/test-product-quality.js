@@ -49,8 +49,9 @@ for (const script of ["brand-strategy.js", "brand-os.js", "creative-studio.js"])
   const js = fs.readFileSync(script, "utf8");
   assert.ok(js.includes("onboarding.resetPassword"), script + " must use the shared reset flow.");
 }
-console.log("AIVANTA product quality checks: all assertions passed.");
 
 assert.equal((pricing.match(/class="plan free-plan"/g) || []).length, 1, "Pricing must show exactly one Free plan card.");
 assert.ok(menuJs.includes('["/marketing-studio.html#analytics", "Analytics", "▥"]'), "Analytics menu must deep-link into the live workspace analytics panel.");
 assert.ok(marketingHtml.includes('<section id="analytics" class="panel analytics-panel">'), "Marketing Studio analytics section must expose a stable anchor.");
+
+console.log("AIVANTA product quality checks: all assertions passed.");
