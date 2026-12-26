@@ -116,18 +116,18 @@
       ["/pricing.html", "Pricing & plans", "$"]
     ],
     workspace: [
+      ["/marketing-studio.html", "Marketing Studio", "◫"],
       ["/brand-strategy.html", "Brand Strategy", "✦"],
       ["/brand-os.html", "Brand OS", "◈"],
       ["/creative-studio.html", "Creative Studio", "▧"],
-      ["/marketing-studio.html", "Marketing Studio", "◫"],
       ["/marketing-connections.html", "Connections", "◎"],
       ["/social.html", "AIVANTA Social", "◉"]
     ],
     tools: [
-      ["/agents.html", "AI Agents · Admin", "✧"],
       ["/marketing-studio.html#analytics", "Analytics", "▥"],
-      ["/billing.html", "Billing preview", "$"],
+      ["/agents.html", "AI Agents · Admin", "✧"],
       ["/plans.html", "Plans & usage", "◷"],
+      ["/billing.html", "Billing preview", "$"],
       ["/platform.html", "Platform overview", "▦"]
     ],
     legal: [["/pricing.html", "Pricing", "$"], ["/privacy.html", "Privacy", "§"], ["/terms.html", "Terms", "§"]]
