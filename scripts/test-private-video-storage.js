@@ -46,6 +46,17 @@ async function main() {
     assert.equal(lastRequest.options.redirect, "error");
     assert.equal(lastRequest.options.headers.Authorization, "Bearer service-test-key");
 
+    const legacyPreview = await storage.createSignedVideoUrlForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos/legacy/old%20clip.mp4"
+    }, 300);
+    assert.match(legacyPreview, /^https:\/\/project\.example\/storage\/v1\/object\/sign\//);
+    assert.match(lastRequest.url, /\/storage\/v1\/object\/sign\/aivanta-videos\/legacy\/old%20clip\.mp4$/);
+    assert.equal(lastRequest.options.method, "POST");
+    assert.equal(lastRequest.options.redirect, "error");
+    await assert.rejects(() => storage.createSignedVideoUrlForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos/%2e%2e/private.mp4"
+    }), /invalid storage path/i);
+
     await storage.deleteVideoObject("articles/a/video.mp4");
     assert.equal(lastRequest.url, "https://project.example/storage/v1/object/aivanta-videos");
     assert.equal(lastRequest.options.method, "DELETE");
