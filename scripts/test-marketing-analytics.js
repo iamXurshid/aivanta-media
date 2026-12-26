@@ -34,6 +34,20 @@ assert.equal(result.by_platform.find(row => row.platform === "youtube").total, 4
 assert.equal(result.top_campaigns[0].name, "Launch");
 assert.equal(result.top_campaigns[0].published_destinations, 2);
 assert.equal(result.by_day.find(row => row.date === "2026-12-20").destinations_published, 1);
+
+// Large workspaces keep campaign attribution correct without repeated linear scans.
+const manyPosts = Array.from({ length: 2500 }, (_, index) => ({
+  id: "bulk-" + index, campaign_id: index % 2 ? "c1" : null,
+  content_type: "post", status: "published", created_at: "2026-12-20T10:00:00Z"
+}));
+const manyDestinations = manyPosts.map((post, index) => ({
+  id: "destination-" + index, post_id: post.id, platform: "youtube",
+  status: "published", published_at: "2026-12-20T11:00:00Z"
+}));
+const bulk = summarizeAnalytics(manyPosts, manyDestinations, [{ id: "c1", name: "Launch" }], 7, now);
+assert.equal(bulk.metrics.total_destinations, 2500);
+assert.equal(bulk.top_campaigns[0].posts, 1250);
+assert.equal(bulk.top_campaigns[0].published_destinations, 1250);
 assert.match(result.limitations[0], /not audience performance/i);
 assert.equal(buildInsights({ postCounts: { in_review: 0 }, deliveryCounts: { failed: 2, review_required: 1, awaiting_approval: 0, published: 0 }, totalDestinations: 3, postsCount: 1 }).length, 2);
 
