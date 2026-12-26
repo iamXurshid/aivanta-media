@@ -5,7 +5,9 @@ const html=fs.readFileSync("marketing-studio.html","utf8");
 const shell=fs.readFileSync("workspace-shell.js","utf8");
 const css=fs.readFileSync("workspace-shell.css","utf8");
 const studio=fs.readFileSync("marketing-studio.js","utf8");
+const build=fs.readFileSync("scripts/build-public-site.js","utf8");
 for(const asset of ["/workspace-shell.css","/workspace-shell.js"])assert.ok(html.includes(asset),"workspace shell asset must be loaded");
+assert.ok(build.includes("\\\"workspace-shell.css\\\"")&&build.includes("\\\"workspace-shell.js\\\""),"workspace shell assets must be included in the public deploy allowlist");
 for(const [key,label] of [["overview","Overview"],["calendar","Content Calendar"],["agents","AI Agents"],["social","Social Accounts"],["analytics","Analytics"]]){
  assert.ok(shell.includes(key+':"'+label+'"'),"missing workspace navigation item: "+label);
  assert.ok(shell.includes('data-workspace-panel="'+key+'"'),"missing workspace panel: "+label);
