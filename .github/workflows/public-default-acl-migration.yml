@@ -1,0 +1,39 @@
+name: Public default ACL migration regression
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261226100000_restrict_public_default_acls.sql"
+      - "supabase/rollback/rollback_20261226100000_restrict_public_default_acls.sql"
+      - "scripts/test-public-default-acl-migration.sql"
+      - ".github/workflows/public-default-acl-migration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261226100000_restrict_public_default_acls.sql"
+      - "supabase/rollback/rollback_20261226100000_restrict_public_default_acls.sql"
+      - "scripts/test-public-default-acl-migration.sql"
+      - ".github/workflows/public-default-acl-migration.yml"
+
+jobs:
+  postgres-default-acl-migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aivanta_acl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aivanta_acl_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration and assert default ACL behavior
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d aivanta_acl_test -v ON_ERROR_STOP=1 -f scripts/test-public-default-acl-migration.sql
