@@ -135,5 +135,5 @@
     try{sessionStorage.removeItem(progressKey);}catch{}
   }catch(x){say("strategy-msg",x.message,true);}finally{b.disabled=false;}
  });
- boot().catch(e=>{if(!$("app").hidden){say("profile-msg","Brand Strategy yuklash xatosi: "+e.message,true);}else{say("login-msg",e.message,true);}});
+ boot().catch(e=>{document.documentElement.classList.add("aivanta-auth-ready");if(!$("app").hidden){say("profile-msg","Brand Strategy yuklash xatosi: "+e.message,true);}else{say("login-msg",e.message,true);}});
 })();
