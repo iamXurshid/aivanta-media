@@ -20,5 +20,6 @@ for(const name of ["instagram","facebook","threads","tiktok","youtube","telegram
 assert.ok(js.includes("MutationObserver"),"dynamic interface elements must receive icons");
 assert.ok(js.includes("data-admin-nav")&&js.includes("data-view"),"navigation icons must be semantic");
 assert.ok(js.includes(".channel-list li i")&&js.includes(".side span"),"homepage platform strip and mock workspace must use vector icons");
+assert.ok(js.includes(".readiness-mark")&&js.includes('"!":"warning"'),"readiness status marks must use semantic vector icons");
 assert.ok(css.includes("#bda5ff")&&css.includes("prefers-reduced-motion"),"icons must use AIVANTA violet and respect reduced motion");
 console.log("PASS: 23 public pages load the unified AIVANTA icon system.");
