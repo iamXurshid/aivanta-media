@@ -19,10 +19,10 @@ const GENERATED = "supabase-preview-config.js";
 const MOTION_CSS = '<link rel="stylesheet" href="/motion.css">';
 const MOTION_JS = '<script src="/motion.js" defer></script>';
 function injectMotionAssets(html, filename) {
-  if (!/\\.html$/i.test(filename)) return html;
-  if (!/<\\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject motion assets; missing </head> in " + filename);
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject motion assets; missing </head> in " + filename);
   if (html.includes('href="/motion.css"') || html.includes('src="/motion.js"')) return html;
-  return html.replace(/<\\/head>/i, "  " + MOTION_CSS + "\\n  " + MOTION_JS + "\\n</head>");
+  return html.replace(/<\/head>/i, "  " + MOTION_CSS + "\n  " + MOTION_JS + "\n</head>");
 }
 
 
@@ -85,7 +85,7 @@ function main() {
   for (const f of PUBLIC_FILES) {
     const src = path.join(ROOT, f);
     if (!fs.existsSync(src)) { missing.push(f); continue; }
-    if (/\\.html$/i.test(f)) fs.writeFileSync(path.join(out, f), injectMotionAssets(fs.readFileSync(src, "utf8"), f));
+    if (/\.html$/i.test(f)) fs.writeFileSync(path.join(out, f), injectMotionAssets(fs.readFileSync(src, "utf8"), f));
     else fs.copyFileSync(src, path.join(out, f));
   }
   if (missing.length) {

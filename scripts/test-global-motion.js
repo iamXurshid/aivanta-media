@@ -4,15 +4,15 @@ const fs=require("node:fs");
 const path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const build=require("./build-public-site.js");
-const htmlPages=build.PUBLIC_FILES.filter(file=>/\\.html$/i.test(file));
+const htmlPages=build.PUBLIC_FILES.filter(file=>/\.html$/i.test(file));
 assert.equal(htmlPages.length,23,"all public routes must receive global motion assets");
 for(const page of htmlPages){
   const source=fs.readFileSync(path.join(root,page),"utf8");
   const published=build.injectMotionAssets(source,page);
   assert.ok(published.includes('href="/motion.css"'),page+" must receive global motion CSS");
   assert.ok(published.includes('src="/motion.js"'),page+" must receive global motion JS");
-  assert.equal((published.match(/href="\\/motion\\.css"/g)||[]).length,1,page+" must not duplicate motion CSS");
-  assert.equal((published.match(/src="\\/motion\\.js"/g)||[]).length,1,page+" must not duplicate motion JS");
+  assert.equal((published.match(/href="\/motion\.css"/g)||[]).length,1,page+" must not duplicate motion CSS");
+  assert.equal((published.match(/src="\/motion\.js"/g)||[]).length,1,page+" must not duplicate motion JS");
 }
 const css=fs.readFileSync(path.join(root,"motion.css"),"utf8");
 const js=fs.readFileSync(path.join(root,"motion.js"),"utf8");
