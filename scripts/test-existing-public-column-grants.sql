@@ -23,7 +23,7 @@ GRANT ALL PRIVILEGES (id, title) ON public.articles TO anon, authenticated;
 GRANT ALL PRIVILEGES (id, author_id, body, media_thumbnail_url)
   ON public.social_posts TO anon, authenticated;
 GRANT ALL PRIVILEGES (is_read, id) ON public.social_notifications TO anon, authenticated;
-GRANT ALL PRIVILEGES (display_name, username, avatar_url)
+GRANT ALL PRIVILEGES (display_name, username, avatar_url, website_url)
   ON public.social_profiles TO authenticated;
 
 -- Existing approved contracts before the column-only cleanup.
@@ -66,7 +66,7 @@ BEGIN
     RAISE EXCEPTION 'social_notifications column allowlist is incorrect';
   END IF;
   IF has_column_privilege('anon','public.social_profiles','display_name','INSERT')
-     OR has_column_privilege('authenticated','public.social_profiles','id','INSERT')
+     OR has_column_privilege('authenticated','public.social_profiles','website_url','INSERT')
      OR NOT has_column_privilege('authenticated','public.social_profiles','display_name','INSERT')
      OR NOT has_column_privilege('authenticated','public.social_profiles','avatar_url','UPDATE') THEN
     RAISE EXCEPTION 'social_profiles column allowlist is incorrect';
@@ -81,7 +81,8 @@ BEGIN
   IF NOT has_column_privilege('anon','public.admin_users','id','INSERT')
      OR NOT has_column_privilege('authenticated','public.admin_users','user_id','UPDATE')
      OR NOT has_column_privilege('anon','public.social_posts','id','INSERT')
-     OR NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT') THEN
+     OR NOT has_column_privilege('authenticated','public.social_notifications','id','INSERT')
+     OR NOT has_column_privilege('authenticated','public.social_profiles','website_url','INSERT') THEN
     RAISE EXCEPTION 'Rollback failed to restore original column ACLs';
   END IF;
 END
