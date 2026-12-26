@@ -12,29 +12,29 @@ BEGIN
     FROM pg_policies
     WHERE schemaname = 'public'
       AND (
-        coalesce(qual, '') ~* 'auth\\.(uid|jwt)\\s*\\('
-        OR coalesce(with_check, '') ~* 'auth\\.(uid|jwt)\\s*\\('
+        coalesce(qual, '') ~* 'auth\.(uid|jwt)\s*\('
+        OR coalesce(with_check, '') ~* 'auth\.(uid|jwt)\s*\('
       )
   LOOP
     using_expr := policy_row.qual;
     check_expr := policy_row.with_check;
 
     IF using_expr IS NOT NULL
-       AND using_expr !~* '\\(select\\s+auth\\.(uid|jwt)\\s*\\(' THEN
+       AND using_expr !~* '\(select\s+auth\.(uid|jwt)\s*\(' THEN
       using_expr := regexp_replace(
         using_expr,
-        'auth\\.(uid|jwt)\\s*\\(\\s*\\)',
-        '(select auth.\\1())',
+        'auth\.(uid|jwt)\s*\(\s*\)',
+        '(select auth.\1())',
         'gi'
       );
     END IF;
 
     IF check_expr IS NOT NULL
-       AND check_expr !~* '\\(select\\s+auth\\.(uid|jwt)\\s*\\(' THEN
+       AND check_expr !~* '\(select\s+auth\.(uid|jwt)\s*\(' THEN
       check_expr := regexp_replace(
         check_expr,
-        'auth\\.(uid|jwt)\\s*\\(\\s*\\)',
-        '(select auth.\\1())',
+        'auth\.(uid|jwt)\s*\(\s*\)',
+        '(select auth.\1())',
         'gi'
       );
     END IF;
