@@ -1,0 +1,93 @@
+"use strict";
+
+const BUCKET = "aivanta-videos";
+const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
+
+function config() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("Private video storage is not configured.");
+  }
+  const base = process.env.SUPABASE_URL.replace(/\\/+$/, "");
+  return { base, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+}
+
+function safeStoragePath(value) {
+  const path = String(value || "").replace(/^\\/+/, "");
+  if (!path || path.length > 1024 || path.includes("\\\\") || path.includes("?") || path.includes("#") ||
+      path.split("/").some(part => !part || part === "." || part === "..")) {
+    throw Object.assign(new Error("Invalid video storage path."), { status: 400 });
+  }
+  return path;
+}
+
+function encodedPath(path) {
+  return safeStoragePath(path).split("/").map(encodeURIComponent).join("/");
+}
+
+function storageError(response, fallback) {
+  return new Error(fallback + " (HTTP " + response.status + ").");
+}
+
+async function createSignedVideoUrl(storagePath, expiresIn = 300) {
+  const { base, key } = config();
+  const path = encodedPath(storagePath);
+  const response = await fetch(base + "/storage/v1/object/sign/" + BUCKET + "/" + path, {
+    method: "POST",
+    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: Math.max(60, Math.min(900, Number(expiresIn) || 300)) }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !(data.signedURL || data.signedUrl)) {
+    throw storageError(response, "Could not create a temporary video URL");
+  }
+  const raw = data.signedURL || data.signedUrl;
+  const url = /^https:\\/\\//i.test(raw) ? new URL(raw) : new URL(raw.startsWith("/") ? raw : "/" + raw, base + "/storage/v1");
+  if (url.protocol !== "https:" || url.hostname !== new URL(base).hostname) {
+    throw new Error("Storage returned an untrusted signed video URL.");
+  }
+  return url.toString();
+}
+
+async function downloadVideoObject(storagePath, maxBytes = MAX_VIDEO_BYTES) {
+  const { base, key } = config();
+  const path = encodedPath(storagePath);
+  const response = await fetch(base + "/storage/v1/object/" + BUCKET + "/" + path, {
+    headers: { apikey: key, Authorization: "Bearer " + key },
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!response.ok) throw storageError(response, "Could not download MP4 from private storage");
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw Object.assign(new Error("MP4 exceeds the upload size limit."), { status: 413 });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > maxBytes) {
+    throw Object.assign(new Error("MP4 is empty or exceeds the upload size limit."), { status: 413 });
+  }
+  return bytes;
+}
+
+async function downloadVideoForJob(job, maxBytes = MAX_VIDEO_BYTES) {
+  if (job?.storage_path) return downloadVideoObject(job.storage_path, maxBytes);
+  // Backward compatibility for legacy rows that predate storage_path.
+  const { base, key } = config();
+  let source;
+  try { source = new URL(String(job?.video_url || "")); }
+  catch { throw Object.assign(new Error("Rendered video storage path is missing."), { status: 404 }); }
+  const expected = new URL(base);
+  if (source.protocol !== "https:" || source.hostname !== expected.hostname ||
+      !source.pathname.includes("/storage/v1/object/public/" + BUCKET + "/")) {
+    throw Object.assign(new Error("The legacy video URL is not a trusted AIVANTA storage URL."), { status: 400 });
+  }
+  const response = await fetch(source, {
+    headers: { apikey: key, Authorization: "Bearer " + key },
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!response.ok) throw storageError(response, "Could not download legacy MP4 from storage");
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw Object.assign(new Error("MP4 exceeds the upload size limit."), { status: 413 });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > maxBytes) throw Object.assign(new Error("MP4 is empty or exceeds the upload size limit."), { status: 413 });
+  return bytes;
+}
+
+module.exports = { BUCKET, MAX_VIDEO_BYTES, safeStoragePath, createSignedVideoUrl, downloadVideoObject, downloadVideoForJob };
