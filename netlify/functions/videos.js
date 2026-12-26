@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize } = require("./_shared/aivanta");
+const { createSignedVideoUrl } = require("./_shared/private-video-storage");
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -9,7 +10,6 @@ exports.handler = async (event) => {
     const auth = await authorize(event);
     if (auth.error) return auth.error;
     const videos = [];
-    // Respect Supabase's configured 100-row API cap and paginate all records.
     const pageSize = 100;
     for (let offset = 0; offset < 50000; offset += pageSize) {
       const page = await rest(
@@ -18,7 +18,24 @@ exports.handler = async (event) => {
       videos.push(...(page || []));
       if (!page || page.length < pageSize) break;
     }
-    return json(200, { videos });
+
+    const responseVideos = await Promise.all(videos.map(async (video) => {
+      let videoUrl = video.video_url || null;
+      let videoUrlError = null;
+      if (video.status === "rendered" && video.storage_path) {
+        try {
+          // The browser receives only a short-lived URL after admin authorization.
+          videoUrl = await createSignedVideoUrl(video.storage_path, 300);
+        } catch (error) {
+          videoUrl = null;
+          videoUrlError = "A temporary video link could not be created. Refresh and try again.";
+          console.error("AIVANTA signed video URL failed:", error.message);
+        }
+      }
+      const { storage_path, ...safeVideo } = video;
+      return { ...safeVideo, video_url: videoUrl, video_url_error: videoUrlError };
+    }));
+    return json(200, { videos: responseVideos });
   } catch (error) {
     console.error("AIVANTA Video Library error:", error.message);
     return json(error.status && error.status < 500 ? error.status : 500, {
@@ -27,6 +44,4 @@ exports.handler = async (event) => {
   }
 };
 
-// Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
-// and SUPABASE_URL match (production -> production project, previews -> test project).
 exports.handler = withRuntimeGuard(exports.handler);

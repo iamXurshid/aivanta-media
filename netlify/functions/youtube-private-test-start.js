@@ -9,8 +9,8 @@ exports.handler = async (event) => {
     if (auth.error) return auth.error;
     const jobId = String(JSON.parse(event.body || "{}").video_job_id || "");
     if (!/^[0-9a-f-]{36}$/i.test(jobId)) return json(400, { error: "A valid video job ID is required." });
-    const jobs = await rest(`video_jobs?id=eq.${encodeURIComponent(jobId)}&status=eq.rendered&select=id,video_url&limit=1`);
-    if (!jobs?.[0]?.video_url) return json(404, { error: "Rendered video was not found." });
+    const jobs = await rest(`video_jobs?id=eq.${encodeURIComponent(jobId)}&status=eq.rendered&select=id,video_url,storage_path&limit=1`);
+    if (!jobs?.[0]?.storage_path && !jobs?.[0]?.video_url) return json(404, { error: "Rendered video was not found." });
     const uploadId = crypto.randomUUID();
     await rest("youtube_private_test_uploads", { method: "POST", body: JSON.stringify({ id: uploadId, video_job_id: jobId, admin_user_id: auth.user.id, status: "queued" }) });
     // Only the Netlify-provided site URL is used. The request Host header is caller-controlled
