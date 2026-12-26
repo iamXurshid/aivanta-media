@@ -56,6 +56,23 @@
     if (!response.ok) throw new Error(payload.error || "Request failed.");
     return payload;
   }
+  function syncWorkspaceShell(){
+    window.AIVANTA_WORKSPACE_SHELL?.setData({workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",posts,publications,accounts,campaigns,strategyCalendar});
+  }
+  async function loadWorkspaceAgents(){
+    const root=$("av-agents-live");
+    if(!session||!$("workspace")?.value)return;
+    if(root)root.innerHTML='<p class="av-empty">Loading your workspace agents…</p>';
+    try{
+      const workspaceId=$("workspace").value;
+      const data=await call("agent-manager","GET",null,"?resource=agents&workspace_id="+encodeURIComponent(workspaceId));
+      if($("workspace").value!==workspaceId)return;
+      window.AIVANTA_WORKSPACE_SHELL?.renderAgents(data.agents||[]);
+    }catch(error){
+      if(root)root.innerHTML='<div class="av-empty-card"><h3>Agents could not be loaded</h3><p>'+esc(error.message)+'</p></div>';
+    }
+  }
+  window.AIVANTA_WORKSPACE_SHELL?.init({onAgents:loadWorkspaceAgents});
   function renderReadiness(data) {
     const root = $("readiness-results");
     const checks = data.checks || [];
@@ -233,7 +250,7 @@
     const clientId = $("client").value;
     if (!clientId) { posts = []; publications = []; renderPosts(); return; }
     const data = await call("marketing-publisher", "GET", null, "?client_id=" + encodeURIComponent(clientId));
-    posts = data.posts || []; publications = data.publications || []; renderPosts();
+    posts = data.posts || []; publications = data.publications || []; renderPosts(); syncWorkspaceShell();
   }
 
   async function loadStrategyCalendar() {
@@ -243,6 +260,7 @@
     try {
       const data = await call("brand-strategy", "GET", null, "?client_id=" + encodeURIComponent(clientId));
       strategyCalendar = data.strategy?.strategy?.calendar_30_days || [];
+      syncWorkspaceShell();
       select.innerHTML = '<option value="">No calendar day selected</option>' + strategyCalendar.map(item =>
         '<option value="' + esc(item.day) + '">Day ' + esc(item.day) + ' · ' + esc(item.topic || item.format || "Content idea") + '</option>'
       ).join("");
@@ -259,6 +277,7 @@
     if (!clientId) { campaigns = []; select.innerHTML = '<option value="">No campaign</option>'; renderCampaigns(); return; }
     const data = await call("marketing-campaigns", "GET", null, "?client_id=" + encodeURIComponent(clientId));
     campaigns = data.campaigns || [];
+    syncWorkspaceShell();
     select.innerHTML = '<option value="">No campaign</option>' + campaigns.map(item =>
       '<option value="' + esc(item.id) + '">' + esc(item.name) + ' · ' + esc(item.status) + '</option>'
     ).join("");
@@ -493,8 +512,10 @@
     await loadCampaigns();
     await loadStrategyCalendar();
     syncAiCrudAccountSelectors(); await Promise.all([loadPosts(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]);
+    syncWorkspaceShell();
   }
   async function boot() {
+    window.AIVANTA_WORKSPACE_SHELL?.show("overview");
     const { data, error } = await db.auth.getSession();
     if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; if ($("onboarding")) $("onboarding").hidden = true; document.documentElement.classList.add("aivanta-auth-ready"); return; }
     session = data.session;
