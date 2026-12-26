@@ -22,10 +22,10 @@ const ICON_CSS = '<link rel="stylesheet" href="/icons.css">';
 const ICON_JS = '<script src="/icons.js" defer></script>';
 const UI_POLISH_CSS = '<link rel="stylesheet" href="/ui-polish.css">';
 function injectUiPolishAssets(html, filename) {
-  if (!/\\.html$/i.test(filename)) return html;
-  if (!/<\\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);
   if (html.includes('href="/ui-polish.css"')) return html;
-  return html.replace(/<\\/head>/i, "  " + UI_POLISH_CSS + "\\n</head>");
+  return html.replace(/<\/head>/i, "  " + UI_POLISH_CSS + "\n</head>");
 }
 function injectIconAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
