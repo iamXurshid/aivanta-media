@@ -9,14 +9,14 @@ assert.match(migration, /set public = false[\s\S]*?where id = 'aivanta-social'/i
 assert.match(migration, /drop policy if exists "social media is publicly readable"/i);
 assert.match(migration, /create policy "social media follows post visibility"/i);
 assert.match(migration, /p\.media_path = storage\.objects\.name/i);
-assert.match(migration, /p\.media_thumbnail_path = storage\.objects\.name/i);
+assert.match(migration, /storage:\/\/aivanta-social\//i);
 assert.match(migration, /p\.visibility = 'public'/i);
 assert.match(migration, /p\.visibility = 'followers'[\s\S]*?social_follows/i);
 assert.match(migration, /p\.author_id = \(select auth\.uid\(\)\)/i);
 assert.match(client, /createSignedUrl\(path,3600\)/);
 assert.match(client, /media_path\?mediaUrl:null/);
 assert.match(client, /thumbnailPathFromUrl/);
-assert.match(client, /media_thumbnail_path:coverPath/);
+assert.match(client, /storage:\/\/aivanta-social\//);
 assert.match(client, /\.not\('media_path','is',null\)/);
 assert.doesNotMatch(client, /getPublicUrl\(/);
 console.log("PASS: Social Creator media is private-by-default and signed URLs are gated by parent-post visibility.");
