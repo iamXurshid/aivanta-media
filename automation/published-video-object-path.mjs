@@ -5,7 +5,7 @@ function validateObjectPath(value) {
   const path = String(value || "");
   const segments = path.split("/");
   if (!path.startsWith("articles/") || !path.endsWith(".mp4") ||
-      segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\\\") || /[%\\u0000-\\u001f\\u007f]/.test(segment))) {
+      segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes("\\") || /[%\u0000-\u001f\u007f]/.test(segment))) {
     throw new Error("Video object path is outside the expected articles MP4 location.");
   }
   return path;
@@ -16,7 +16,7 @@ export function getPublishedVideoObjectPath(job, supabaseUrl) {
   const raw = String(job?.video_url || "");
   if (!raw) return null;
 
-  const rawPathMatch = raw.match(/^https:\\/\\/[^/?#]+([^?#]*)/i);
+  const rawPathMatch = raw.match(/^https:\/\/[^/?#]+([^?#]*)/i);
   const rawPath = rawPathMatch?.[1] || "";
   if (!rawPath.startsWith(STORAGE_PREFIX)) {
     throw new Error("Legacy video URL does not use the expected public storage path.");
