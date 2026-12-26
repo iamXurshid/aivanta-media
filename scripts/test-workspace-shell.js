@@ -52,3 +52,8 @@ assert.match(shell,/last_verified_at/,"Social Accounts must show last verificati
 assert.match(shell,/marketing-connections\.html/,"Social Accounts must provide a route to reconnect/manage accounts");
 assert.match(css,/av-social-summary/,"Social Accounts health summary must be styled");
 assert.match(css,/av-social-card\.has-attention/,"Social Accounts attention state must be visually distinct");
+
+const connections=fs.readFileSync("marketing-connections.js","utf8");
+assert.match(connections,/token_expiring_soon/,"Connections must warn before OAuth tokens expire");
+assert.match(connections,/Connection issue · /,"Connections must show a safe provider error code when reconnect is required");
+assert.match(connections,/Reconnect required/,"Connections must clearly identify reauthorization-required accounts");
