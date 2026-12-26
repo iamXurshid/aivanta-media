@@ -122,7 +122,7 @@
       ".metric-label>span", ".social-icon", ".feature .ico",
       ".workflow-icon", ".nav-link>span:first-child", "#notificationsButton",
       ".create-button>span", ".mobile-nav button>span:first-child",
-      ".post-action>span", ".reel-play-toggle", ".reel-controls button[data-player-action='fullscreen']",
+      ".post-action>span", ".reel-side-actions .post-action", ".reel-play-toggle", ".reel-controls button[data-player-action='fullscreen']",
       "label[for='aivanta-language-select']"
     ];
     root.querySelectorAll(selectors.join(",")).forEach(node => {
