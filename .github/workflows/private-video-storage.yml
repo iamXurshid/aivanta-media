@@ -15,6 +15,9 @@ on:
       - "automation/cleanup-published-videos.mjs"
       - "automation/published-video-object-path.mjs"
       - "automation/test-published-video-object-path.mjs"
+      - "automation/video-pipeline.mjs"
+      - "automation/agent-observability.mjs"
+      - "automation/test-video-pipeline-private-storage.mjs"
       - ".github/workflows/private-video-storage.yml"
 permissions:
   contents: read
