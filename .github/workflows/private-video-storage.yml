@@ -1,0 +1,31 @@
+name: AIVANTA Private Video Storage
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "netlify/functions/_shared/private-video-storage.js"
+      - "netlify/functions/videos.js"
+      - "netlify/functions/youtube-private-test-start.js"
+      - "netlify/functions/youtube-private-test-upload.js"
+      - "netlify/functions/youtube-private-test-upload-background.js"
+      - "scripts/test-private-video-storage.js"
+      - ".github/workflows/private-video-storage.yml"
+permissions:
+  contents: read
+jobs:
+  private-video-storage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check private video storage modules
+        run: |
+          node --check netlify/functions/_shared/private-video-storage.js
+          node --check netlify/functions/videos.js
+          node --check netlify/functions/youtube-private-test-start.js
+          node --check netlify/functions/youtube-private-test-upload.js
+          node --check netlify/functions/youtube-private-test-upload-background.js
+      - name: Test private video storage URL and download guards
+        run: node scripts/test-private-video-storage.js
