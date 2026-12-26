@@ -162,6 +162,7 @@ jobs:
           node --check brand-os.js
           node --check creative-studio.js
           node --check marketing-connections.js
+          node scripts/test-oauth-reconnect-ux.js
           node --check marketing-studio.js
           node --check admin.js
           node --check agents.js
