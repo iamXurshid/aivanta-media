@@ -216,6 +216,8 @@ jobs:
           node --check netlify/functions/marketing-content.js
           node --check netlify/functions/marketing-readiness.js
           node --check netlify/functions/marketing-analytics.js
+          node --check netlify/functions/agent-manager.js
+          node scripts/test-agent-manager-flow.js
           node --check netlify/functions/instagram-insights.js
           node --check netlify/functions/meta-oauth-start.js
           node --check netlify/functions/meta-oauth-callback.js
