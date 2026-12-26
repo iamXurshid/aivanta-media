@@ -22,7 +22,9 @@ exports.handler = async (event) => {
     // Supabase signing is an outbound request per rendered object. Keep the fan-out
     // bounded so a large library cannot create thousands of concurrent requests.
     const responseVideos = await mapWithConcurrency(videos, 8, async (video) => {
-      let videoUrl = video.video_url || null;
+      // Never pass through a persisted public URL. The browser receives only a
+      // short-lived, server-created signed URL for rendered videos.
+      let videoUrl = null;
       let videoUrlError = null;
       if (video.status === "rendered" && (video.storage_path || video.video_url)) {
         try {
