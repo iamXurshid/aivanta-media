@@ -101,8 +101,23 @@ async function main() {
       lastRequest = { url: String(url), options };
       return { ok: true, status: 200, headers: { get: () => null }, arrayBuffer: async () => new Uint8Array([5]).buffer };
     };
-    await storage.downloadVideoForJob({ video_url: "https://project.example/storage/v1/object/public/aivanta-videos/legacy.mp4" });
+    const legacyBytes = await storage.downloadVideoForJob({ video_url: "https://project.example/storage/v1/object/public/aivanta-videos/legacy/old%20clip.mp4" });
+    assert.deepEqual([...legacyBytes], [5]);
+    assert.equal(lastRequest.url, "https://project.example/storage/v1/object/aivanta-videos/legacy/old%20clip.mp4");
+    assert.equal(lastRequest.options.headers.Authorization, "Bearer service-test-key");
     assert.equal(lastRequest.options.redirect, "error");
+    await assert.rejects(() => storage.downloadVideoForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos-evil/legacy.mp4"
+    }), /not a trusted AIVANTA storage URL/);
+    await assert.rejects(() => storage.downloadVideoForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos/%2e%2e/private.mp4"
+    }), /invalid storage path/i);
+    await assert.rejects(() => storage.downloadVideoForJob({
+      video_url: "https://project.example/storage/v1/object/public/aivanta-videos/folder%2fsecret.mp4"
+    }), /invalid storage path/i);
+    await assert.rejects(() => storage.downloadVideoForJob({
+      video_url: "https://project.example/not-storage/v1/object/public/aivanta-videos/legacy.mp4"
+    }), /not a trusted AIVANTA storage URL/);
 
     console.log("Private video storage tests passed.");
   } finally {
