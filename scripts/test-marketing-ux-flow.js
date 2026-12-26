@@ -6,7 +6,7 @@ const read=p=>fs.readFileSync(path.join(root,p),"utf8");
 const pages=["marketing-studio.html","brand-strategy.html","brand-os.html","creative-studio.html","marketing-connections.html","agents.html","analytics.html"];
 for(const page of pages)assert.ok(read(page).includes('/marketing-ui.css'),page+" must use the shared Marketing OS design system");
 const html=read("marketing-studio.html"),js=read("marketing-studio.js"),css=read("marketing-ui.css");
-for(const id of ["workspace-header","workspace-selector","marketing-quick-actions","publishing-workflow","content-composer","recent-posts-panel","campaign-panel","analytics-panel","publishing-readiness"])assert.ok(html.includes('id="'+id+'"'),"missing marketing flow anchor: "+id);
+for(const id of ["workspace-header","workspace-selector","marketing-quick-actions","publishing-workflow","content-composer","recent-posts-panel","campaign-panel","analytics","publishing-readiness"])assert.ok(html.includes('id="'+id+'"'),"missing marketing flow anchor: "+id);
 assert.ok(css.indexOf("#marketing-quick-actions{order:3}")<css.indexOf("#publishing-workflow{order:4}"),"quick actions must precede content creation");
 assert.ok(css.includes("#newsroom-panel{display:none!important}"),"legacy newsroom integration must stay out of the Marketing OS workflow");
 assert.ok(html.includes("Add to publishing queue"),"publishing CTA must describe its outcome");

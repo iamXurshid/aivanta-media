@@ -80,7 +80,7 @@ label small,.form small{color:var(--mkt-muted);font-weight:400;line-height:1.55}
 #publishing-workflow{order:4}
 #campaign-panel{order:5}
 #copilot-panel{order:6}
-#analytics-panel{order:7}
+#analytics{order:7}
 #ai-social-crud-panel{order:8}
 #publishing-readiness{order:9}
 #newsroom-panel{display:none!important}
