@@ -28,7 +28,7 @@ for (const route of ["/brand-strategy.html", "/brand-os.html", "/creative-studio
 assert.ok(js.includes('/marketing-studio.html#analytics'), "Analytics must deep-link into the live workspace panel");
 assert.ok(js.includes('AI Agents · Admin'), "Admin-only AI Agents link must be clearly labeled");
 assert.ok(js.includes('Billing preview'), "Demo billing link must be labeled as a preview");
-const desktopStart = css.lastIndexOf("@media(min-width:761px)");
+const desktopStart = css.lastIndexOf("@media(min-width:761px){");
 assert.ok(desktopStart >= 0, "desktop navigation rule must exist");
 const desktop = css.slice(desktopStart);
 assert.ok(desktop.includes(".avm-toggle{display:inline-flex!important"), "desktop hamburger must remain visible");
