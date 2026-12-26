@@ -108,29 +108,29 @@
 
   const LINKS = {
     main: [
-      ["/", "Home", "⌂"],
-      ["/#platform", "Platform", "✦"],
-      ["/#modules", "Modules", "▦"],
-      ["/#how-it-works", "How it works", "↻"],
-      ["/#faq", "FAQ", "?"],
-      ["/pricing.html", "Pricing & plans", "$"]
+      ["/", "Home", "home"],
+      ["/#platform", "Platform", "sparkles"],
+      ["/#modules", "Modules", "grid"],
+      ["/#how-it-works", "How it works", "compass"],
+      ["/#faq", "FAQ", "message"],
+      ["/pricing.html", "Pricing & plans", "dollar"]
     ],
     workspace: [
-      ["/marketing-studio.html", "Marketing Studio", "◫"],
-      ["/brand-strategy.html", "Brand Strategy", "✦"],
-      ["/brand-os.html", "Brand OS", "◈"],
-      ["/creative-studio.html", "Creative Studio", "▧"],
-      ["/marketing-connections.html", "Connections", "◎"],
-      ["/social.html", "AIVANTA Social", "◉"]
+      ["/marketing-studio.html", "Marketing Studio", "calendar"],
+      ["/brand-strategy.html", "Brand Strategy", "compass"],
+      ["/brand-os.html", "Brand OS", "layers"],
+      ["/creative-studio.html", "Creative Studio", "palette"],
+      ["/marketing-connections.html", "Connections", "link"],
+      ["/social.html", "AIVANTA Social", "user"]
     ],
     tools: [
-      ["/marketing-studio.html#analytics", "Analytics", "▥"],
-      ["/agents.html", "AI Agents · Admin", "✧"],
-      ["/plans.html", "Plans & usage", "◷"],
-      ["/billing.html", "Billing preview", "$"],
-      ["/platform.html", "Platform overview", "▦"]
+      ["/marketing-studio.html#analytics", "Analytics", "chart"],
+      ["/agents.html", "AI Agents · Admin", "bot"],
+      ["/plans.html", "Plans & usage", "shield"],
+      ["/billing.html", "Billing preview", "dollar"],
+      ["/platform.html", "Platform overview", "grid"]
     ],
-    legal: [["/pricing.html", "Pricing", "$"], ["/privacy.html", "Privacy", "§"], ["/terms.html", "Terms", "§"]]
+    legal: [["/pricing.html", "Pricing", "dollar"], ["/privacy.html", "Privacy", "shield"], ["/terms.html", "Terms", "shield"]]
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -182,7 +182,7 @@
   function linkItem(href, label, icon, index) {
     const li = el("li");
     const a = el("a", { class: "avm-link avm-anim", href, style: "--i:" + index });
-    a.innerHTML = '<span class="avm-ico" aria-hidden="true">' + icon + '</span><span>' + esc(label) + '</span><span class="avm-arrow" aria-hidden="true">›</span>';
+    a.innerHTML = '<span class="avm-ico" data-av-icon="' + esc(icon) + '" aria-hidden="true"></span><span>' + esc(label) + '</span><span class="avm-arrow" aria-hidden="true">›</span>';
     const path = location.pathname.replace(/\/index\.html$/, "/");
     if (!href.includes("#") && (href === path || (href !== "/" && path.endsWith(href)))) a.setAttribute("aria-current", "page");
     li.appendChild(a);
