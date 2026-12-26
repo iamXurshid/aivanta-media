@@ -1,0 +1,33 @@
+name: AIVANTA default ACL owner-context integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/test-default-acl-owner-context.sql"
+      - ".github/workflows/default-acl-owner-context.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-default-acl:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test owner-scoped default ACL behavior
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-default-acl-owner-context.sql
