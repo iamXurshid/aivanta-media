@@ -1,3 +1,5 @@
+alter table public.social_posts add column if not exists media_thumbnail_path text;
+
 -- Keep Social Creator objects private; access is granted only when the parent post is visible to the requester.
 -- Public posts remain viewable through short-lived signed URLs; follower/private posts require their matching relationship/author.
 update storage.buckets
@@ -15,7 +17,8 @@ using (
   and exists (
     select 1
     from public.social_posts p
-    where p.media_path = storage.objects.name
+    where (p.media_path = storage.objects.name or p.media_thumbnail_path = storage.objects.name
+        or split_part(coalesce(p.media_thumbnail_url, ''), '/storage/v1/object/public/aivanta-social/', 2) = storage.objects.name)
       and (
         p.author_id = (select auth.uid())
         or (
