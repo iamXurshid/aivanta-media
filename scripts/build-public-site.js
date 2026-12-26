@@ -20,6 +20,13 @@ const MOTION_CSS = '<link rel="stylesheet" href="/motion.css">';
 const MOTION_JS = '<script src="/motion.js" defer></script>';
 const ICON_CSS = '<link rel="stylesheet" href="/icons.css">';
 const ICON_JS = '<script src="/icons.js" defer></script>';
+const UI_POLISH_CSS = '<link rel="stylesheet" href="/ui-polish.css">';
+function injectUiPolishAssets(html, filename) {
+  if (!/\\.html$/i.test(filename)) return html;
+  if (!/<\\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);
+  if (html.includes('href="/ui-polish.css"')) return html;
+  return html.replace(/<\\/head>/i, "  " + UI_POLISH_CSS + "\\n</head>");
+}
 function injectIconAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
   if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject icon assets; missing </head> in " + filename);
@@ -46,7 +53,7 @@ const PUBLIC_FILES = [
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
-  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css", "icons.css",
+  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css", "icons.css", "ui-polish.css",
   // global motion behavior
   "motion.js", "icons.js",
   // browser scripts
@@ -96,7 +103,7 @@ function main() {
     if (!fs.existsSync(src)) { missing.push(f); continue; }
     if (/\.html$/i.test(f)) {
       const html = fs.readFileSync(src, "utf8");
-      fs.writeFileSync(path.join(out, f), injectIconAssets(injectMotionAssets(html, f), f));
+      fs.writeFileSync(path.join(out, f), injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f));
     }
     else fs.copyFileSync(src, path.join(out, f));
   }
@@ -123,5 +130,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets };
+module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
 if (require.main === module) main();
