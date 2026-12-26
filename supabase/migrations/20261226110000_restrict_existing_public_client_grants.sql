@@ -65,6 +65,13 @@ REVOKE INSERT, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
 REVOKE INSERT, UPDATE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
   ON TABLE public.social_posts FROM authenticated;
 
+-- PostgreSQL table-level REVOKE also removes effective column privileges
+-- inherited through that table ACL. Restore only the exact column-level
+-- INSERT/UPDATE allowlist verified in the production catalog.
+GRANT INSERT (author_id, body, media_mime, media_path, media_size, media_thumbnail_url, media_url, post_type, source_url, status, title, visibility),
+      UPDATE (body, media_mime, media_path, media_size, media_thumbnail_url, media_url, post_type, source_url, status, title, visibility)
+  ON TABLE public.social_posts TO authenticated;
+
 -- Profiles: SELECT plus column-scoped INSERT/UPDATE only; no DELETE policy.
 REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
   ON TABLE public.social_profiles FROM authenticated;
