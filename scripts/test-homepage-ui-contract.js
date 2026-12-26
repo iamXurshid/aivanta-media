@@ -19,6 +19,8 @@ const channelCount = channels.split("<li>").length - 1;
 assert.ok(html.includes('<meta name="viewport"'), "homepage must keep a mobile viewport");
 assert.ok(html.includes('class="skip-link"'), "homepage must keep a keyboard skip link");
 assert.ok(html.includes('class="hero-visual" aria-label='), "workflow preview must have an accessible label");
+assert.ok(html.includes("> PREVIEW</span>"), "static workflow illustration must be clearly labeled as a preview");
+assert.ok(!html.includes("workflow-check"), "illustrative workflow steps must not imply real connected-account completion");
 assert.ok(!html.includes("three-scene.js") && !html.includes("hero-orb") && !html.includes('class="orb"'), "homepage must not load the heavy 3D hero");
 assert.ok(!html.includes("LinkedIn"), "homepage must not advertise unsupported LinkedIn publishing");
 assert.ok(html.includes("<b>7</b><span>social platforms supported</span>"), "homepage platform count must match current supported destinations");
