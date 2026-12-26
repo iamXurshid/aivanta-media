@@ -100,8 +100,10 @@
     ["Images · video · brand assets", "Rasmlar · video · brend materiallari", "Изображения · видео · материалы бренда"],
     ["Drafts · calendar · approvals", "Qoralamalar · kalendar · tasdiqlar", "Черновики · календарь · одобрения"],
     ["Instagram · TikTok · Telegram · X", "Instagram · TikTok · Telegram · X", "Instagram · TikTok · Telegram · X"],
-    ["READY", "TAYYOR", "ГОТОВО"],
-    ["YOU STAY IN CONTROL", "NAZORAT SIZDA", "ВЫ СОХРАНЯЕТЕ КОНТРОЛЬ"]
+    ["PREVIEW", "NAMUNA", "ПРЕДПРОСМОТР"],
+    ["YOU STAY IN CONTROL", "NAZORAT SIZDA", "ВЫ СОХРАНЯЕТЕ КОНТРОЛЬ"],
+    ["AI Agents · Admin", "AI agentlar · Admin", "AI-агенты · Администратор"],
+    ["Billing preview", "To‘lovlar ko‘rib chiqish", "Предпросмотр платежей"]
   ];
 
   const LINKS = {
@@ -122,9 +124,9 @@
       ["/social.html", "AIVANTA Social", "◉"]
     ],
     tools: [
-      ["/agents.html", "AI Agents", "✧"],
-      ["/analytics.html", "Analytics", "▥"],
-      ["/billing.html", "Billing", "$"],
+      ["/agents.html", "AI Agents · Admin", "✧"],
+      ["/marketing-studio.html#analytics", "Analytics", "▥"],
+      ["/billing.html", "Billing preview", "$"],
       ["/plans.html", "Plans & usage", "◷"],
       ["/platform.html", "Platform overview", "▦"]
     ],

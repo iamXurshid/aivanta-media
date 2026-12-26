@@ -106,8 +106,8 @@ footer{align-items:center;gap:14px;flex-wrap:wrap}
 .workflow-card::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,#9272ff,#74e4df);opacity:.8}
 .workflow-card-top,.workflow-card-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .workflow-card-top{color:#9692a9;font-size:10px;font-weight:800;letter-spacing:1.5px}
-.workflow-status{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #85e4c033;border-radius:999px;background:#85e4c010;color:#9be7c8;font-size:9px;letter-spacing:.8px}
-.workflow-status i{width:6px;height:6px;border-radius:50%;background:#85e4c0}
+.workflow-status{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #9272ff44;border-radius:999px;background:#9272ff12;color:#c8bbff;font-size:9px;letter-spacing:.8px}
+.workflow-status i{width:6px;height:6px;border-radius:50%;background:#a993ff}
 .workflow-card-heading{margin:25px 0 18px}
 .workflow-card-heading b{display:block;font:600 clamp(20px,2.4vw,27px)/1.2 "Space Grotesk";letter-spacing:-.7px}
 .workflow-card-heading small{display:block;margin-top:7px;color:#9692a9;font-size:12px}
@@ -118,7 +118,7 @@ footer{align-items:center;gap:14px;flex-wrap:wrap}
 .workflow-copy b,.workflow-copy small{display:block;overflow-wrap:anywhere}
 .workflow-copy b{font-size:13px;font-weight:700}
 .workflow-copy small{margin-top:3px;color:#9692a9;font-size:11px;line-height:1.45}
-.workflow-check{display:grid;place-items:center;flex:0 0 24px;height:24px;border-radius:50%;background:#85e4c014;color:#85e4c0;font-size:12px}
+.workflow-arrow{display:grid;place-items:center;flex:0 0 24px;height:24px;border-radius:50%;background:#9272ff14;color:#bba9ff;font-size:15px}
 .workflow-card-footer{margin-top:17px;padding-top:14px;border-top:1px solid #ffffff12;color:#a7a2ba;font-size:11px}
 .workflow-card-footer b{color:#c8bbff;font-size:9px;letter-spacing:.9px}
 @media(max-width:980px){.hero-split{grid-template-columns:1fr;text-align:center;padding-top:56px}.hero-split h1{margin-left:auto;margin-right:auto}.hero-split p{margin-left:auto;margin-right:auto}.hero-split .hero-cta{justify-content:center}.hero-visual{max-width:500px;margin:8px auto 0}}

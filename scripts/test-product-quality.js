@@ -9,6 +9,9 @@ const home = fs.readFileSync("index.html", "utf8");
 const i18n = fs.readFileSync("i18n.js", "utf8");
 const menuCss = fs.readFileSync("site-menu.css", "utf8");
 const menuJs = fs.readFileSync("site-menu.js", "utf8");
+const pricing = fs.readFileSync("pricing.html", "utf8");
+const marketingHtml = fs.readFileSync("marketing-studio.html", "utf8");
+const agentsHtml = fs.readFileSync("agents.html", "utf8");
 
 assert.ok(sharedAivanta.includes('const baseUrl = SUPABASE_URL.replace(/\\/+$/, "");'),
   "Supabase REST requests must normalize a trailing slash in SUPABASE_URL.");
@@ -47,4 +50,12 @@ for (const script of ["brand-strategy.js", "brand-os.js", "creative-studio.js"])
   const js = fs.readFileSync(script, "utf8");
   assert.ok(js.includes("onboarding.resetPassword"), script + " must use the shared reset flow.");
 }
+
+assert.equal((pricing.match(/class="plan free-plan"/g) || []).length, 1, "Pricing must show exactly one Free plan card.");
+assert.ok(menuJs.includes('["/marketing-studio.html#analytics", "Analytics", "▥"]'), "Analytics menu must deep-link into the live workspace analytics panel.");
+assert.ok(marketingHtml.includes('<section id="analytics" class="panel analytics-panel">'), "Marketing Studio analytics section must expose a stable anchor.");
+assert.ok(menuJs.includes('["/agents.html", "AI Agents · Admin", "✧"]'), "Admin-only agent manager must be labeled in navigation.");
+assert.ok(menuJs.includes('["/billing.html", "Billing preview", "$"]'), "Demo billing page must be labeled as a preview.");
+assert.ok(agentsHtml.includes("Administrator sign in"), "Agent Manager must remain clearly administrator-only.");
+
 console.log("AIVANTA product quality checks: all assertions passed.");
