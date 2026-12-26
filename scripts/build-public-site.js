@@ -16,6 +16,16 @@ const ROOT = path.join(__dirname, "..");
 const OUT_DIR = "site-publish";
 const GENERATED = "supabase-preview-config.js";
 
+const MOTION_CSS = '<link rel="stylesheet" href="/motion.css">';
+const MOTION_JS = '<script src="/motion.js" defer></script>';
+function injectMotionAssets(html, filename) {
+  if (!/\\.html$/i.test(filename)) return html;
+  if (!/<\\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject motion assets; missing </head> in " + filename);
+  if (html.includes('href="/motion.css"') || html.includes('src="/motion.js"')) return html;
+  return html.replace(/<\\/head>/i, "  " + MOTION_CSS + "\\n  " + MOTION_JS + "\\n</head>");
+}
+
+
 const PUBLIC_FILES = [
   // pages
   "404.html", "admin.html", "billing-admin.html", "agents.html", "analytics.html", "article.html",
@@ -27,7 +37,9 @@ const PUBLIC_FILES = [
   "pricing.html", "plans.html", "billing.html", "upgrade.html", "checkout.html", "subscription.html",
   // styles
   "admin.css", "agents.css", "analytics.css", "home.css", "legal.css",
-  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css",
+  "marketing-connections.css", "auth-ui.css", "marketing-ui.css", "platform.css", "billing.css", "site-menu.css", "social.css", "styles.css", "motion.css",
+  // global motion behavior
+  "motion.js",
   // browser scripts
   "admin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
@@ -73,7 +85,8 @@ function main() {
   for (const f of PUBLIC_FILES) {
     const src = path.join(ROOT, f);
     if (!fs.existsSync(src)) { missing.push(f); continue; }
-    fs.copyFileSync(src, path.join(out, f));
+    if (/\\.html$/i.test(f)) fs.writeFileSync(path.join(out, f), injectMotionAssets(fs.readFileSync(src, "utf8"), f));
+    else fs.copyFileSync(src, path.join(out, f));
   }
   if (missing.length) {
     console.error("[AIVANTA] Public files missing from repo: " + missing.join(", "));
@@ -98,5 +111,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { PUBLIC_FILES, OUT_DIR, localRefs };
+module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets };
 if (require.main === module) main();

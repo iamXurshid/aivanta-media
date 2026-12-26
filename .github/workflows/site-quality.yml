@@ -35,6 +35,14 @@ on:
       - "auth-ui.css"
       - "marketing-ui.css"
       - "scripts/test-marketing-ux-flow.js"
+      - "scripts/build-public-site.js"
+      - "motion.css"
+      - "motion.js"
+      - "scripts/test-global-motion.js"
+      - "scripts/build-public-site.js"
+      - "motion.css"
+      - "motion.js"
+      - "scripts/test-global-motion.js"
       - "social.js"
       - "billing-admin.js"
       - "checkout.js"
@@ -153,6 +161,7 @@ jobs:
           node --check platform.js
           node scripts/test-auth-first-paint.js
           node scripts/test-marketing-ux-flow.js
+          node scripts/test-global-motion.js
       - name: Check Marketing OS server functions
         run: |
           node --check netlify/functions/brand-strategy.js

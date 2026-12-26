@@ -1,0 +1,29 @@
+/* AIVANTA global motion language — subtle, fast, and reduced-motion aware. */
+:root{--av-ease:cubic-bezier(.22,1,.36,1);--av-motion-fast:180ms;--av-motion-base:360ms;--av-motion-slow:620ms}
+html{scroll-behavior:smooth}
+.av-motion-enabled [data-av-motion]{opacity:0;transform:translate3d(0,18px,0) scale(.99);filter:blur(5px);transition:opacity .62s var(--av-ease),transform .72s var(--av-ease),filter .72s var(--av-ease);transition-delay:var(--av-motion-delay,0ms);will-change:opacity,transform,filter}
+.av-motion-enabled [data-av-motion].is-visible{opacity:1;transform:none;filter:none;will-change:auto}
+.av-motion-enabled [data-av-motion="hero"]{transform:translate3d(0,24px,0) scale(.985)}
+.av-motion-enabled [data-av-motion="hero"].is-visible{transform:none}
+.av-motion-interactive{transition:transform .24s var(--av-ease),box-shadow .28s var(--av-ease),border-color .24s ease,background-color .24s ease,color .2s ease,filter .24s ease}
+.av-motion-interactive:focus-visible{transition-duration:120ms}
+button:not(:disabled):active,[role="button"]:not([aria-disabled="true"]):active,.av-motion-interactive:active{transform:translateY(1px) scale(.975)}
+button:not(:disabled):hover,[role="button"]:not([aria-disabled="true"]):hover{filter:brightness(1.08)}
+a.btn:hover,a.button:hover,a.primary-link:hover,a.secondary-link:hover,a.subscribe:hover,a.load-more:hover,.avm-btn:hover,.avm-toggle:hover{transform:translateY(-2px)}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea{transition:border-color .22s ease,box-shadow .25s ease,background-color .22s ease}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(167,139,250,.14)}
+.panel,.card,.metric,.story,.feature,.stat,.task,.preview,.filter-panel,.notice,.post-card,.brand-card,.connection-card,.calendar-day,.metric-card,.analytics-card,.workspace-panel,.flow,.step,.cta,.community-section,.newsletter-section{transition:transform .38s var(--av-ease),border-color .3s ease,box-shadow .38s var(--av-ease),background-color .3s ease}
+@media(hover:hover) and (pointer:fine){
+  .panel:hover,.card:hover,.metric:hover,.story:hover,.feature:hover,.stat:hover,.task:hover,.preview:hover,.post-card:hover,.brand-card:hover,.connection-card:hover,.calendar-day:hover,.metric-card:hover,.analytics-card:hover,.workspace-panel:hover,.step:hover{transform:translateY(-3px);border-color:rgba(177,145,255,.34);box-shadow:0 18px 48px rgba(5,3,16,.24)}
+  .av-motion-interactive:hover{box-shadow:0 10px 30px rgba(126,91,226,.18)}
+  .story img,.feature img,.brand-card img,.connection-card img{transition:transform .7s var(--av-ease),filter .5s ease}
+  .story:hover img,.feature:hover img,.brand-card:hover img,.connection-card:hover img{transform:scale(1.035);filter:saturate(1.08)}
+}
+.av-motion-interactive:focus-visible{outline-offset:4px}
+@keyframes av-soft-pulse{0%,100%{box-shadow:0 0 0 0 rgba(167,139,250,0)}50%{box-shadow:0 0 0 5px rgba(167,139,250,.08)}}
+.live-dot,.dot{animation:av-soft-pulse 3s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto!important}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .av-motion-enabled [data-av-motion]{opacity:1!important;transform:none!important;filter:none!important;will-change:auto!important}
+}
