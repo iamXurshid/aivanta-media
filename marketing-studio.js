@@ -41,7 +41,48 @@
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [];
+  const reconciliationTranslations = [
+    ["Publishing issues & reconciliation","Nashr muammolari va tekshiruvi","Проблемы публикации и проверка"],
+    ["Verify uncertain provider outcomes and inspect failed delivery attempts before taking action.","Platformadagi noaniq natijalarni tekshiring va xato urinishlarni ko‘rib chiqing.","Проверьте неопределённые результаты на платформе и изучите неудачные попытки."],
+    ["Refresh issues","Yangilash","Обновить"],
+    ["This view is read-only. It never retries or republishes content.","Bu sahifa faqat ko‘rish uchun. U postni qayta yubormaydi yoki nashr qilmaydi.","Это режим просмотра. Он не повторяет отправку и не публикует материалы."],
+    ["No failed or uncertain deliveries need attention.","Tekshirish kerak bo‘lgan muvaffaqiyatsiz yoki noaniq nashrlar yo‘q.","Нет неудачных или неопределённых публикаций, требующих внимания."],
+    ["Choose a client to review publishing issues.","Nashr muammolarini ko‘rish uchun mijozni tanlang.","Выберите клиента, чтобы просмотреть проблемы публикации."],
+    ["Updated {time} · read-only review.","Yangilandi: {time} · faqat ko‘rish.","Обновлено: {time} · только просмотр."],
+    ["Needs verification","Tekshirish kerak","Требуется проверка"],
+    ["Failed","Muvaffaqiyatsiz","Не удалось"],
+    ["No provider detail was recorded.","Platformadan qo‘shimcha ma’lumot kelmadi.","Платформа не предоставила подробностей."],
+    ["Attempts: {count}","Urinishlar: {count}","Попыток: {count}"],
+    ["Last attempt: {time}","Oxirgi urinish: {time}","Последняя попытка: {time}"],
+    ["Open provider post","Platformadagi postni ochish","Открыть публикацию"],
+    ["Attempt history ({count})","Urinishlar tarixi ({count})","История попыток ({count})"],
+    ["No attempt detail recorded.","Urinish tafsilotlari yozilmagan.","Подробности попыток не сохранены."],
+    ["Why this happened","Sababi","Причина"],
+    ["What to do next","Keyingi qadamlar","Что делать дальше"],
+    ["The platform did not confirm the result. Your post may already be live.","Platforma natijani tasdiqlamadi. Postingiz allaqachon e’lon qilingan bo‘lishi mumkin.","Платформа не подтвердила результат. Публикация уже может быть размещена."],
+    ["Open the platform and check recent posts for this account. Search by caption and publication time.","Platformani ochib, shu akkauntdagi so‘nggi postlarni tekshiring. Caption va nashr vaqtiga qarab qidiring.","Откройте платформу и проверьте последние публикации этого аккаунта. Ищите по тексту и времени публикации."],
+    ["If the post exists, do not publish it again. If it is absent, verify the account and content before creating a new attempt.","Post topilsa, uni qayta nashr qilmang. Topilmasa, yangi urinishdan oldin akkaunt va kontentni tekshiring.","Если публикация найдена, не отправляйте её повторно. Если её нет, проверьте аккаунт и контент перед новой попыткой."],
+    ["Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again.","Ijtimoiy akkauntni qayta ulang va nashr uchun so‘ralgan ruxsatlarni tasdiqlang. Qayta rejalashdan oldin ulanishni tekshiring.","Переподключите социальный аккаунт и подтвердите необходимые разрешения на публикацию. Перед новым планированием проверьте подключение."],
+    ["The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again.","Platforma so‘rovlarni vaqtincha chekladi. Limit muddati tugashini kuting va qayta urinishdan oldin post chiqqanini tekshiring.","Платформа временно ограничила запросы. Дождитесь окончания ограничения и проверьте, появилась ли публикация, прежде чем повторять попытку."],
+    ["Review the media file, format, size and caption requirements for this platform. Replace invalid media before creating a new attempt.","Media fayl, format, hajm va caption talablarini tekshiring. Yangi urinishdan oldin mos kelmaydigan mediani almashtiring.","Проверьте файл, формат, размер и требования к подписи для этой платформы. Замените неподходящие материалы перед новой попыткой."],
+    ["AIVANTA could not access the encrypted publishing credentials. Ask a workspace administrator to check the connection setup; do not share tokens in chat.","AIVANTA shifrlangan nashr ma’lumotlariga kira olmadi. Workspace administratoridan ulanish sozlamalarini tekshirishni so‘rang; tokenlarni chatda yubormang.","AIVANTA не удалось получить доступ к зашифрованным данным для публикации. Попросите администратора рабочей области проверить подключение; не отправляйте токены в чате."],
+    ["The platform rejected the request. Review its error detail, account permissions, content rules and supported formats before creating a new attempt.","Platforma so‘rovni rad etdi. Yangi urinishdan oldin xato tafsiloti, akkaunt ruxsatlari, kontent qoidalari va qo‘llab-quvvatlanadigan formatlarni tekshiring.","Платформа отклонила запрос. Перед новой попыткой проверьте подробности ошибки, разрешения аккаунта, правила контента и поддерживаемые форматы."],
+    ["Do not retry until you have confirmed the post is not already live.","Post allaqachon chiqmaganini tekshirmaguncha qayta yubormang.","Не повторяйте отправку, пока не убедитесь, что публикация ещё не размещена."],
+    ["Check the provider account","Platforma akkauntini tekshiring","Проверьте аккаунт платформы"],
+    ["Reconnect account","Akkauntni qayta ulang","Переподключить аккаунт"],
+    ["Wait, then verify","Kuting, so‘ng tekshiring","Подождите и проверьте"],
+    ["Fix content or media","Kontent yoki mediani tuzating","Исправьте контент или медиа"],
+    ["Contact workspace administrator","Workspace administratoriga murojaat qiling","Обратитесь к администратору рабочей области"],
+    ["Review provider rejection","Platforma rad javobini tekshiring","Проверьте отказ платформы"]
+  ];
+  const registerReconciliationTranslations = () => window.AIVANTA_I18N?.register(reconciliationTranslations);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", registerReconciliationTranslations, { once: true });
+  } else {
+    registerReconciliationTranslations();
+  }
+  const tr = key => window.AIVANTA_I18N?.t(key) || key;
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [], reconciliationSnapshot = null;
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -442,11 +483,53 @@
   }
 
 
+  function reconciliationGuide(item) {
+    const code = String(item.error_code || "").toUpperCase();
+    const status = String(item.status || "").toLowerCase();
+    const ambiguous = status === "review_required" || item.attempts?.some(attempt => attempt.outcome === "ambiguous") ||
+      code === "PROVIDER_OUTCOME_UNKNOWN" || code === "WORKER_LEASE_EXPIRED" || /^PROVIDER_HTTP_5[0-9]{2}$/.test(code);
+    if (ambiguous) return {
+      reason: "The platform did not confirm the result. Your post may already be live.",
+      steps: [
+        "Open the platform and check recent posts for this account. Search by caption and publication time.",
+        "If the post exists, do not publish it again. If it is absent, verify the account and content before creating a new attempt."
+      ],
+      action: "Check the provider account",
+      warning: true
+    };
+    if (code === "OAUTH_REFRESH_TEMPORARY_FAILURE" || /429|RATE_LIMIT|TEMPORARY_HTTP/.test(code)) return {
+      reason: "The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again.",
+      steps: ["The platform temporarily limited requests. Wait for the limit window to pass and check whether the post appeared before trying again."],
+      action: "Wait, then verify"
+    };
+    if (/401|403|OAUTH|TOKEN|AUTH|PERMISSION/.test(code)) return {
+      reason: "Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again.",
+      steps: ["Reconnect the social account and approve the requested publishing permissions. Then verify the connection before scheduling again."],
+      action: "Reconnect account"
+    };
+    if (/MEDIA|422|CONTENT|INVALID|FORMAT|SIZE/.test(code)) return {
+      reason: "Review the media file, format, size and caption requirements for this platform. Replace invalid media before creating a new attempt.",
+      steps: ["Review the media file, format, size and caption requirements for this platform. Replace invalid media before creating a new attempt."],
+      action: "Fix content or media"
+    };
+    if (/CREDENTIALS_DECRYPTION|ENCRYPTION_CONFIG/.test(code)) return {
+      reason: "AIVANTA could not access the encrypted publishing credentials. Ask a workspace administrator to check the connection setup; do not share tokens in chat.",
+      steps: ["AIVANTA could not access the encrypted publishing credentials. Ask a workspace administrator to check the connection setup; do not share tokens in chat."],
+      action: "Contact workspace administrator"
+    };
+    return {
+      reason: "The platform rejected the request. Review its error detail, account permissions, content rules and supported formats before creating a new attempt.",
+      steps: ["The platform rejected the request. Review its error detail, account permissions, content rules and supported formats before creating a new attempt."],
+      action: "Review provider rejection"
+    };
+  }
+
   function renderReconciliation(data) {
+    reconciliationSnapshot = data;
     const root = $("reconciliation-list");
     const items = data.items || [];
     if (!items.length) {
-      root.innerHTML = '<p class="analytics-empty">No failed or uncertain deliveries need attention.</p>';
+      root.innerHTML = '<p class="analytics-empty">' + esc(tr("No failed or uncertain deliveries need attention.")) + '</p>';
       return;
     }
     const date = value => value ? new Date(value).toLocaleString() : "Not recorded";
@@ -456,36 +539,45 @@
     };
     root.innerHTML = items.map(item => {
       const uncertain = item.status === "review_required";
+      const guide = reconciliationGuide(item);
       const attempts = item.attempts || [];
       const postUrl = safeHref(item.permalink);
       return '<article class="reconciliation-card">' +
         '<div class="reconciliation-head"><div><span class="reconciliation-platform">' + esc(String(item.platform || "unknown").toUpperCase()) + '</span>' +
         '<h3>' + esc(item.title || "Untitled post") + '</h3><p>' + esc(item.account_name || "Connected account") + (item.account_handle ? ' · ' + esc(item.account_handle) : '') + '</p></div>' +
-        '<span class="reconciliation-status ' + (uncertain ? 'warning' : 'failed') + '">' + (uncertain ? 'Needs verification' : 'Failed') + '</span></div>' +
-        '<p class="reconciliation-error"><b>' + esc(item.error_code || "DELIVERY_ERROR") + '</b> · ' + esc(item.error_message || "No provider detail was recorded.") + '</p>' +
-        '<div class="reconciliation-meta"><span>Attempts: ' + esc(item.attempt_count || 0) + '</span><span>Last attempt: ' + esc(date(item.last_attempt_at)) + '</span>' +
+        '<span class="reconciliation-status ' + (uncertain ? 'warning' : 'failed') + '">' + esc(tr(uncertain ? "Needs verification" : "Failed")) + '</span></div>' +
+        '<p class="reconciliation-error"><b>' + esc(item.error_code || "DELIVERY_ERROR") + '</b> · ' + esc(item.error_message || tr("No provider detail was recorded.")) + '</p>' +
+        '<div class="reconciliation-guidance' + (guide.warning ? ' is-warning' : '') + '">' +
+        '<div class="reconciliation-guidance-title">' + esc(tr("Why this happened")) + '</div><p>' + esc(tr(guide.reason)) + '</p>' +
+        '<div class="reconciliation-guidance-title">' + esc(tr("What to do next")) + '</div><ol>' + guide.steps.map(step => '<li>' + esc(tr(step)) + '</li>').join("") + '</ol>' +
+        (guide.warning ? '<strong class="reconciliation-warning-note">' + esc(tr("Do not retry until you have confirmed the post is not already live.")) + '</strong>' : '') +
+        '<span class="reconciliation-action-label">' + esc(tr(guide.action)) + '</span></div>' +
+        '<div class="reconciliation-meta"><span>' + esc(tr("Attempts: {count}").replace("{count}", item.attempt_count || 0)) + '</span><span>' + esc(tr("Last attempt: {time}").replace("{time}", date(item.last_attempt_at))) + '</span>' +
         (item.external_post_id ? '<span>Provider ID: <code>' + esc(item.external_post_id) + '</code></span>' : '') +
-        (postUrl ? '<a href="' + esc(postUrl) + '" target="_blank" rel="noopener noreferrer">Open provider post ↗</a>' : '') + '</div>' +
-        '<details class="reconciliation-history"><summary>Attempt history (' + attempts.length + ')</summary>' +
+        (postUrl ? '<a href="' + esc(postUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(tr("Open provider post")) + ' ↗</a>' : '') + '</div>' +
+        '<details class="reconciliation-history"><summary>' + esc(tr("Attempt history ({count})").replace("{count}", attempts.length)) + '</summary>' +
         (attempts.length ? attempts.map(attempt => '<div class="reconciliation-attempt"><b>#' + esc(attempt.attempt_number) + ' · ' + esc(attempt.outcome) + '</b><span>' + esc(date(attempt.started_at)) + '</span>' +
           (attempt.error_code || attempt.error_message ? '<p>' + esc(attempt.error_code || "Error") + ' · ' + esc(attempt.error_message || "") + '</p>' : '') +
           (attempt.external_post_id ? '<small>Provider ID: ' + esc(attempt.external_post_id) + '</small>' : '') + '</div>').join("") :
-          '<p class="analytics-empty">No attempt detail recorded.</p>') + '</details></article>';
+          '<p class="analytics-empty">' + esc(tr("No attempt detail recorded.")) + '</p>') + '</details></article>';
     }).join("");
   }
   async function loadReconciliation() {
     const clientId = $("client").value;
     const root = $("reconciliation-list");
-    if (!clientId) { root.innerHTML = '<p class="analytics-empty">Choose a client to review publishing issues.</p>'; return; }
+    if (!clientId) { root.innerHTML = '<p class="analytics-empty">' + esc(tr("Choose a client to review publishing issues.")) + '</p>'; return; }
     const button = $("reconciliation-refresh");
     button.disabled = true;
     try {
       const data = await call("marketing-reconciliation", "GET", null, "?client_id=" + encodeURIComponent(clientId));
       if ($("client").value !== clientId) return;
       renderReconciliation(data);
-      message("reconciliation-message", "Updated " + new Date(data.generated_at).toLocaleString() + " · read-only review.");
+      message("reconciliation-message", tr("Updated {time} · read-only review.").replace("{time}", new Date(data.generated_at).toLocaleString()));
     } finally { button.disabled = false; }
   }
+  window.addEventListener("aivanta:languagechange", () => {
+    if (reconciliationSnapshot) renderReconciliation(reconciliationSnapshot);
+  });
 
   function renderCopilot(data) {
     const analysis = data.analysis || {};
