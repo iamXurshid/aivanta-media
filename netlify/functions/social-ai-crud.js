@@ -49,7 +49,7 @@ async function deleteStoredSocialFile(storagePath) {
 }
 
 const CONTENT_TYPES = new Set(["post", "story", "reel", "short", "video", "carousel", "article"]);
-const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"]);
+const PLATFORMS = new Set(["instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "x"]);
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 
 function getModels() {
@@ -304,10 +304,21 @@ exports.handler = async (event) => {
       if (brief.length < 3) return json(400, { error: "Provide a brief describing what the AI should draft." });
       const contentType = CONTENT_TYPES.has(String(body.content_type || "post")) ? String(body.content_type || "post") : "post";
       const context = await loadTenantContext(clientId);
-      const requestedPlatforms = Array.isArray(body.platforms)
-        ? [...new Set(body.platforms.map(p => String(p).toLowerCase()).filter(p => PLATFORMS.has(p)))]
+      const platformInput = Array.isArray(body.platforms)
+        ? [...new Set(body.platforms.map(p => String(p).toLowerCase()).filter(Boolean))]
         : [];
-      const connectedPlatforms = [...new Set(context.accounts.filter(a => a.status === "connected").map(a => a.platform))];
+      const unsupportedPlatforms = platformInput.filter(platform => !PLATFORMS.has(platform));
+      if (unsupportedPlatforms.length) {
+        return json(400, {
+          error: "Unsupported platform(s): " + unsupportedPlatforms.join(", ") + ".",
+          unsupported_platforms: unsupportedPlatforms,
+          supported_platforms: [...PLATFORMS]
+        });
+      }
+      const requestedPlatforms = platformInput;
+      const connectedPlatforms = [...new Set(context.accounts
+        .filter(a => a.status === "connected" && PLATFORMS.has(String(a.platform || "").toLowerCase()))
+        .map(a => String(a.platform).toLowerCase()))];
       const platforms = requestedPlatforms.length ? requestedPlatforms : (connectedPlatforms.length ? connectedPlatforms : ["instagram"]);
       const campaignId = clean(body.campaign_id, 80) || null;
       if (campaignId && !context.campaigns.some(c => c.id === campaignId)) {
