@@ -1,9 +1,13 @@
-name: AIVANTA default ACL owner-context integration
+name: AIVANTA default ACL hardening & owner-context integration
 on:
   pull_request:
     branches: [main]
     paths:
+      - "supabase/migrations/20261226100000_restrict_public_default_acls.sql"
+      - "supabase/rollback/rollback_20261226100000_restrict_public_default_acls.sql"
       - "scripts/test-default-acl-owner-context.sql"
+      - "scripts/test-public-default-acl-migration.sql"
+      - "scripts/test-pg-default-acl-hardening.sh"
       - ".github/workflows/default-acl-owner-context.yml"
   workflow_dispatch:
 
@@ -31,3 +35,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-default-acl-owner-context.sql
+      - name: Test public default ACL migration fixture
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f scripts/test-public-default-acl-migration.sql
+      - name: Run full pg_default_acl least-privilege, idempotency, and rollback regression test
+        env:
+          PGPASSWORD: postgres
+        run: bash scripts/test-pg-default-acl-hardening.sh
