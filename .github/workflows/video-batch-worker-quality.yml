@@ -7,6 +7,10 @@ on:
       - "automation/video-batch-state.cjs"
       - "automation/test-video-batch-state.cjs"
       - "automation/video-batch-lease.cjs"
+      - "automation/video-batch-asset-lease.cjs"
+      - "automation/test-video-batch-asset-lease.cjs"
+      - "supabase/migrations/20261227110000_video_batch_asset_lease_fencing.sql"
+      - "scripts/test-video-batch-asset-lease-migration.cjs"
       - "automation/test-video-batch-lease.cjs"
       - "scripts/test-video-batch-quota.js"
       - ".github/workflows/video-batch-worker-quality.yml"
@@ -29,5 +33,9 @@ jobs:
         run: node automation/test-video-batch-state.cjs
       - name: Test lease fencing and renewal
         run: node automation/test-video-batch-lease.cjs
+      - name: Test atomic batch asset fencing
+        run: node automation/test-video-batch-asset-lease.cjs
+      - name: Test batch asset lease migration safety
+        run: node scripts/test-video-batch-asset-lease-migration.cjs
       - name: Test video batch quota and cost guards
         run: node scripts/test-video-batch-quota.js
