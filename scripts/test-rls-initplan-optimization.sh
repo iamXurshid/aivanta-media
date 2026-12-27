@@ -38,7 +38,7 @@ SQL
 # Prove the migration is transactional and leaves the original policies intact on rollback.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v migration="$MIGRATION" <<'SQL'
 BEGIN;
-\\i :migration
+\i :migration
 ROLLBACK;
 DO $$
 DECLARE
@@ -65,8 +65,8 @@ SQL
 
 # Apply twice to verify uid/jwt handling, mixed-expression normalization and idempotency.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v migration="$MIGRATION" <<'SQL'
-\\i :migration
-\\i :migration
+\i :migration
+\i :migration
 DO $$
 DECLARE
   select_expression text;
