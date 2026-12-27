@@ -1,6 +1,7 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { getPublishedVideoObjectPath } from "./published-video-object-path.mjs";
 import { deletePublishedVideoObject } from "./published-video-storage-delete.mjs";
+import { iteratePublishedVideoPages } from "./published-video-cleanup-pages.mjs";
 // Delete only the Supabase MP4 object after a confirmed YouTube publication is at least 24 hours old.
 // Article rows, video_jobs, video_publications, YouTube IDs, permalinks and timestamps are retained.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -17,9 +18,8 @@ async function request(path, options = {}) {
 }
 async function main() {
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const pubs = await request(`video_publications?platform=eq.youtube&status=eq.published&published_at=lte.${encodeURIComponent(cutoff)}&select=job_id,published_at,external_id,permalink&order=published_at.asc&limit=500`);
   let removed = 0;
-  for (const pub of pubs) {
+  for await (const pub of iteratePublishedVideoPages(request, cutoff)) {
     const jobs = await request(`video_jobs?id=eq.${encodeURIComponent(pub.job_id)}&select=id,storage_path,video_url`);
     const job = jobs?.[0];
     let objectPath;
