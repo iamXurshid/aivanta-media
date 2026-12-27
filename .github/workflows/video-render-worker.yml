@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "automation/video-render-worker.mjs"
+      - "automation/video-render-storage-paths.mjs"
       - "automation/test-video-render-storage-paths.mjs"
       - "automation/video-render-smoke-test.mjs"
       - "scripts/test-video-render-cost-guard.js"
