@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const sql=fs.readFileSync(new URL("../supabase/migrations/20261227130000_video_batch_transition_lease_guard.sql","file://"+__filename).pathname,"utf8");
+assert.match(sql,/security definer\s+set search_path = ''/i);
+assert.match(sql,/batch\.status = 'running'[\s\S]*?batch\.current_job_id is not distinct from p_expected_job_id[\s\S]*?batch\.lease_expires_at = p_lease_expires_at[\s\S]*?p_mode = 'active'[\s\S]*?batch\.lease_expires_at > now\(\)[\s\S]*?p_mode = 'recovery'[\s\S]*?batch\.lease_expires_at <= now\(\)[\s\S]*?for update/i);
+assert.match(sql,/p_patch \? 'next_index'[\s\S]*?p_expected_job_id is null/i);
+assert.match(sql,/where patch_key not in \([\s\S]*?'next_index','submitted_count'/i);
+assert.match(sql,/update public\.video_generation_batches[\s\S]*?where batch\.id = p_batch_id[\s\S]*?batch\.client_id = p_client_id/i);
+assert.match(sql,/revoke all on function[\s\S]*?from public, anon, authenticated/i);
+assert.match(sql,/grant execute on function[\s\S]*?to service_role/i);
+console.log("PASS: transition RPC locks the exact lease, expected job and active/recovery expiry mode.");
