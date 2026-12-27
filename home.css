@@ -15,9 +15,7 @@ header nav a:hover::after{right:0}
 
 .hero{position:relative;padding-top:88px}
 .hero::before{content:"";position:absolute;inset:-40px 0 auto;height:520px;pointer-events:none;background:radial-gradient(circle at 20% 30%,#9272ff26,transparent 38%),radial-gradient(circle at 82% 20%,#74e4df14,transparent 34%);z-index:-1;}
-to{transform:translate3d(12px,-10px,0) scale(1.05)}}
 .hero h1 em{background-size:200% 100%;}
-to{background-position:100% 50%}}
 .hero-points{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:900px;margin:44px auto 0;padding:0}
 .hero-points li{padding:16px 14px;border:1px solid #ffffff12;border-radius:14px;background:linear-gradient(145deg,#15131f,#0e0e16);text-align:left;transition:transform .25s,border-color .25s}
 .hero-points li:hover{transform:translateY(-3px);border-color:#9272ff55}
