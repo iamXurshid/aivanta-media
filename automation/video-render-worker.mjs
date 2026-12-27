@@ -208,7 +208,7 @@ async function processOne(){
    body:JSON.stringify({
     status:"review",storage_path:objectPath,provider:"ffmpeg",
     metadata:{
-     media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,
+     media_type:"video/mp4",job_id:job.id,parent_asset_id:job.request.parent_asset_id,
      render_status:"review",scene_count:ordered.length,
      duration_seconds:duration,render_mode:job.request.render_mode||"final",edit_revision:Number(job.request.edit_revision)||0,width:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1080:1920,height:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1920:1080,fps:30,size_bytes:stat.size,
      review_required:true
