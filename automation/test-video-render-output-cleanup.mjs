@@ -34,7 +34,7 @@ async function response(status, payload) {
   });
   assert.equal(deleted, true);
   assert.equal(deletedCalls.length, 2);
-  assert.match(deletedCalls[0].url, /brand_assets\\?id=eq.asset-1&client_id=eq.123e4567-e89b-42d3-a456-426614174000/);
+  assert.match(deletedCalls[0].url, /brand_assets\?id=eq.asset-1&client_id=eq.123e4567-e89b-42d3-a456-426614174000/);
   assert.equal(deletedCalls[1].options.method, "DELETE");
   assert.equal(deletedCalls[1].url, base + "/storage/v1/object/aivanta-creative-assets");
   assert.equal(deletedCalls[1].options.redirect, "error");
