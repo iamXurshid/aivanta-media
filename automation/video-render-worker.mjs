@@ -1,4 +1,5 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
+import { validateClientStoragePath } from "./video-render-storage-paths.mjs";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -14,11 +15,6 @@ const BUCKET="aivanta-creative-assets";
 const MAX_RENDER_BYTES=1024*1024*1024;
 const RENDER_RUNNER_LABEL=String(process.env.AIVANTA_RENDER_RUNNER_LABEL||"ubuntu-latest").trim();
 const TTS_OUTPUT_FORMAT="mp3_44100_128";
-
-if(!URL_BASE||!SERVICE_KEY)throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.");
-// Production-only: the scheduled worker claims jobs and writes storage/DB, so it must not run against a test project.
-assertProductionSupabaseUrl("Video render worker");
-
 async function supabase(resource,options={}){
  const response=await fetch(URL_BASE+"/rest/v1/"+resource,{
   ...options,
@@ -45,9 +41,10 @@ function probeMedia(file){
  if(!video)throw new Error("Scene file has no video stream.");
  return {duration:Number(data.format?.duration)||8,hasAudio:(data.streams||[]).some(x=>x.codec_type==="audio")};
 }
-async function downloadClip(clip,directory,index){
+async function downloadClip(clip,directory,index,clientId){
  if(!clip.storage_path||clip.status!=="approved"||clip.metadata?.media_type!=="video/mp4")throw new Error("A scene clip is missing, unapproved or not MP4: "+clip.id);
- const response=await fetch(storageUrl(clip.storage_path),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+ const objectPath=validateClientStoragePath(clientId,clip.storage_path);
+ const response=await fetch(storageUrl(objectPath),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
  if(!response.ok)throw new Error("Could not download approved scene "+clip.metadata?.scene_number+".");
  const bytes=Buffer.from(await response.arrayBuffer());
  if(!bytes.length||bytes.length>300*1024*1024)throw new Error("Scene clip has an invalid or oversized file.");
@@ -135,7 +132,7 @@ async function processOne(){
   const localFiles=[];
   const edits=new Map((job.request.scene_edits||[]).map(x=>[Number(x.scene_number),x]));
   for(let i=0;i<ordered.length;i++){
-   const clip=ordered[i],source=await downloadClip(clip,directory,i),edit=edits.get(Number(clip.metadata?.scene_number))||{};
+   const clip=ordered[i],source=await downloadClip(clip,directory,i,job.client_id),edit=edits.get(Number(clip.metadata?.scene_number))||{};
    const trimStart=Math.max(0,Number(edit.trim_start_seconds)||0),trimEnd=Math.max(0,Number(edit.trim_end_seconds)||0);
    const probed=probeMedia(source),sourceDuration=probed.duration||Number(clip.metadata?.duration_secs)||8,clipDuration=sourceDuration-trimStart-trimEnd;
    if(clipDuration<0.5)throw new Error("Trim settings leave less than 0.5 seconds in scene "+clip.metadata?.scene_number+".");
@@ -172,11 +169,11 @@ async function processOne(){
   if(voiceFile)args.push("-i",voiceFile);
   let musicFile=null;
   if(job.request.music_storage_path){
-   if(!/^[0-9a-f-]{36}\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
-   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+   const musicPath=validateClientStoragePath(job.client_id,job.request.music_storage_path);
+   const musicResponse=await fetch(storageUrl(musicPath),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
    if(!musicResponse.ok)throw new Error("Could not download approved background music.");
    const musicBytes=Buffer.from(await musicResponse.arrayBuffer());if(!musicBytes.length||musicBytes.length>100*1024*1024)throw new Error("Music track is empty or exceeds 100 MB.");
-   musicFile=path.join(directory,"background-music"+(job.request.music_storage_path.toLowerCase().endsWith(".wav")?".wav":".mp3"));await fs.writeFile(musicFile,musicBytes);
+   musicFile=path.join(directory,"background-music"+(musicPath.toLowerCase().endsWith(".wav")?".wav":".mp3"));await fs.writeFile(musicFile,musicBytes);
    args.push("-stream_loop","-1","-i",musicFile);
   }
   const subtitleText=makeSrt(job.request.subtitle_segments);

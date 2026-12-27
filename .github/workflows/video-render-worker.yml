@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "automation/video-render-worker.mjs"
+      - "automation/video-render-storage-paths.mjs"
+      - "automation/test-video-render-storage-paths.mjs"
       - "automation/video-render-smoke-test.mjs"
       - "scripts/test-video-render-cost-guard.js"
       - "scripts/test-video-render-worker-recovery.js"
@@ -34,6 +36,8 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Validate video render worker
         run: node --check automation/video-render-worker.mjs
+      - name: Test client-scoped private storage paths
+        run: node automation/test-video-render-storage-paths.mjs
       - name: Run FFmpeg integration smoke test
         run: node automation/video-render-smoke-test.mjs
       - name: Test TTS and render cost reservations
