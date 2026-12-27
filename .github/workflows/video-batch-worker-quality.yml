@@ -6,6 +6,8 @@ on:
       - "netlify/functions/video-batch-worker.js"
       - "automation/video-batch-state.cjs"
       - "automation/test-video-batch-state.cjs"
+      - "automation/video-batch-lease.cjs"
+      - "automation/test-video-batch-lease.cjs"
       - "scripts/test-video-batch-quota.js"
       - ".github/workflows/video-batch-worker-quality.yml"
   workflow_dispatch:
@@ -25,5 +27,7 @@ jobs:
         run: node --check netlify/functions/video-batch-worker.js
       - name: Test atomic batch state transitions
         run: node automation/test-video-batch-state.cjs
+      - name: Test lease fencing and renewal
+        run: node automation/test-video-batch-lease.cjs
       - name: Test video batch quota and cost guards
         run: node scripts/test-video-batch-quota.js
