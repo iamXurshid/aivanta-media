@@ -77,35 +77,32 @@ async function processBatch(batch){
   return true;
  }
  const idempotency=live.plan_asset_id+":scene:"+sceneNo;
- const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(live.client_id)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&select=id,client_id,asset_id,provider_job_id,provider_status,status&limit=1");
- if(existing?.length){
-  const prior=existing[0];
-  if(prior.provider_job_id){
-   const attached=await patchOwnedBatch(live,{current_job_id:prior.id,updated_at:new Date().toISOString()});
-   if(attached)await advanceBatch({...live,current_job_id:prior.id},prior);
-  }else{
-   await patchOwnedBatch(live,{status:"paused",lease_expires_at:null,current_job_id:prior.id,last_error:"A previous scene job has no confirmed provider ID. Reconcile before resuming.",updated_at:new Date().toISOString()});
-  }
-  return true;
- }
-
  const title="Shot "+sceneNo+" clip · "+clean(planAsset.title,100);
  const prompt=clean(scene.image_or_video_prompt||scene.visual_description,5000);
  const aspect=/shorts|reels|tiktok/i.test(clean(plan.format))?"9:16":"16:9";
- const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({
-  client_id:live.client_id,asset_type:"other",title,status:"generating",prompt,provider:"elevenlabs",
-  metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,render_status:"batch_queued",batch_id:live.id}
+ const created=await rest("rpc/aivanta_create_video_batch_scene_with_lease",{method:"POST",body:JSON.stringify({
+  p_batch_id:live.id,p_client_id:live.client_id,p_lease_expires_at:live.lease_expires_at,
+  p_scene_number:sceneNo,p_idempotency_key:idempotency,
+  p_asset:{asset_type:"other",title,status:"generating",prompt,provider:"elevenlabs",
+   metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,render_status:"batch_queued",batch_id:live.id}},
+  p_job:{operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,
+   idempotency_key:idempotency,
+   request:{parent_asset_id:live.plan_asset_id,scene_number:sceneNo,prompt,duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true,batch_id:live.id},
+   created_by:live.created_by,started_at:new Date().toISOString()}
  })});
- const asset=assetRows?.[0];if(!asset)throw new Error("Could not create scene asset.");
- const jobRows=await rest("creative_generation_jobs",{method:"POST",body:JSON.stringify({
-  client_id:live.client_id,asset_id:asset.id,parent_asset_id:live.plan_asset_id,scene_number:sceneNo,batch_id:live.id,
-  operation:"video_scene_generation",status:"queued",provider:"elevenlabs",model:VIDEO_MODEL,idempotency_key:idempotency,
-  request:{parent_asset_id:live.plan_asset_id,scene_number:sceneNo,prompt,duration_secs:Number(scene.duration_seconds)||8,aspect_ratio:aspect,resolution:"720p",generate_audio:true,batch_id:live.id},
-  created_by:live.created_by,started_at:new Date().toISOString()
- })});
- const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
- const attached=await patchOwnedBatch(live,{current_job_id:job.id,updated_at:new Date().toISOString()});
- if(!attached)throw Object.assign(new Error("Video batch lease was lost before provider submission."),{code:"batch_lease_lost"});
+ if(created?.lease_lost)throw Object.assign(new Error("Video batch lease was lost before scene creation."),{code:"batch_lease_lost"});
+ if(created?.conflict){
+  await patchOwnedBatch(live,{status:"paused",lease_expires_at:null,last_error:"This video plan scene is already owned by another batch. Reconcile the existing generation before retrying.",updated_at:new Date().toISOString()});
+  return true;
+ }
+ const asset=created?.asset,job=created?.job;
+ if(!asset?.id||!job?.id)throw new Error("Atomic video scene creation did not return its asset and job.");
+ live={...live,current_job_id:job.id};
+ if(created.reused){
+  if(job.provider_job_id){await advanceBatch(live,job);return true;}
+  await patchOwnedBatch(live,{status:"paused",lease_expires_at:null,current_job_id:job.id,last_error:"A previous scene job has no confirmed provider ID. Reconcile before resuming.",updated_at:new Date().toISOString()});
+  return true;
+ }
  const assetClaimed=await patchBatchAssetWithLease({batch:live,jobId:job.id,assetId:asset.id,supabase:rest,data:{status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}}});
  if(!assetClaimed)throw Object.assign(new Error("Video batch lease was lost before scene asset ownership was recorded."),{code:"batch_lease_lost"});
  let videoCostReserved=false,providerAccepted=false;
