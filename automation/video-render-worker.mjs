@@ -276,7 +276,6 @@ async function recoverExpiredJobs(){
   if(recoveredPathValid){
    await patchRenderJobWithLease({job,supabase,data:{status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()}});
    continue;
-   continue;
   }
   try{
    const workspaceRows=await supabase("workspace_clients?id=eq."+encodeURIComponent(job.client_id)+"&select=workspace_id&limit=1");
