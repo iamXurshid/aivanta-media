@@ -102,6 +102,15 @@ async function rest(path, options = {}) {
     state.asset = { ...state.asset, ...JSON.parse(options.body) };
     return [{ ...state.asset }];
   }
+  if (path === "rpc/aivanta_patch_video_batch_job_with_lease" && method === "POST") {
+    const args = JSON.parse(options.body);
+    if (state.batch.status !== "running" || state.batch.current_job_id !== args.p_job_id ||
+        state.batch.lease_expires_at !== args.p_lease_expires_at ||
+        state.batch.client_id !== args.p_client_id ||
+        state.job?.id !== args.p_job_id || state.job?.batch_id !== args.p_batch_id) return false;
+    state.job = { ...state.job, ...args.p_patch };
+    return true;
+  }
   if (path === "rpc/aivanta_patch_video_batch_asset_with_lease" && method === "POST") {
     const args = JSON.parse(options.body);
     if (state.batch.status !== "running" || state.batch.current_job_id !== args.p_job_id ||

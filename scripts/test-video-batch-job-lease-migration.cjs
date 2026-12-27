@@ -1,0 +1,11 @@
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const sql=fs.readFileSync(new URL("../supabase/migrations/20261227120000_video_batch_job_lease_fencing.sql","file://"+__filename).pathname,"utf8");
+assert.match(sql,/security definer\s+set search_path = ''/i);
+assert.match(sql,/batch\.status = 'running'[\s\S]*?batch\.current_job_id = p_job_id[\s\S]*?batch\.lease_expires_at = p_lease_expires_at[\s\S]*?batch\.lease_expires_at > now\(\)[\s\S]*?for update/i);
+assert.match(sql,/job\.batch_id = p_batch_id[\s\S]*?job\.operation = 'video_scene_generation'[\s\S]*?job\.status in \('queued','running'\)[\s\S]*?for update/i);
+assert.match(sql,/update public\.creative_generation_jobs[\s\S]*?where job\.id = p_job_id[\s\S]*?job\.client_id = p_client_id[\s\S]*?job\.batch_id = p_batch_id/i);
+assert.match(sql,/revoke all on function[\s\S]*?from public, anon, authenticated/i);
+assert.match(sql,/grant execute on function[\s\S]*?to service_role/i);
+console.log("PASS: batch job RPC locks the exact active lease and owning scene job.");
