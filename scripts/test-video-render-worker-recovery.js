@@ -7,11 +7,11 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 
 const jobs = [
   { id: "job-no-cost", asset_id: "asset-no-cost", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
-  { id: "job-uncertain", asset_id: "asset-uncertain", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-settled", asset_id: "asset-settled", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 2 } },
-  { id: "job-released", asset_id: "asset-released", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-query-error", asset_id: "asset-query-error", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-complete", asset_id: "asset-complete", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } }
+  { id: "job-uncertain", asset_id: "asset-uncertain", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
+  { id: "job-settled", asset_id: "asset-settled", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 2 } },
+  { id: "job-released", asset_id: "asset-released", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
+  { id: "job-query-error", asset_id: "asset-query-error", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
+  { id: "job-complete", asset_id: "asset-complete", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } }
 ];
 const updates = new Map();
 const eventQueries = [];
