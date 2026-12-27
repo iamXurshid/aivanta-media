@@ -103,6 +103,7 @@
     ["PREVIEW", "NAMUNA", "ПРЕДПРОСМОТР"],
     ["YOU STAY IN CONTROL", "NAZORAT SIZDA", "ВЫ СОХРАНЯЕТЕ КОНТРОЛЬ"],
     ["AI Agents · Admin", "AI agentlar · Admin", "AI-агенты · Администратор"],
+    ["Platform overview · Admin", "Platforma haqida · Admin", "Обзор платформы · Администратор"],
     ["Billing preview", "To‘lovlar ko‘rib chiqish", "Предпросмотр платежей"]
   ];
 
@@ -128,7 +129,7 @@
       ["/agents.html", "AI Agents · Admin", "bot"],
       ["/plans.html", "Plans & usage", "shield"],
       ["/billing.html", "Billing preview", "dollar"],
-      ["/platform.html", "Platform overview", "grid"]
+      ["/platform.html", "Platform overview · Admin", "grid"]
     ],
     legal: [["/pricing.html", "Pricing", "dollar"], ["/privacy.html", "Privacy", "shield"], ["/terms.html", "Terms", "shield"]]
   };
