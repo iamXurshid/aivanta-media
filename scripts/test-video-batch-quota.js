@@ -71,11 +71,11 @@ async function rest(path, options = {}) {
   if (path.startsWith("video_generation_batches?status=eq.queued")) {
     return state.batch.status === "queued" ? [{ ...state.batch }] : [];
   }
-  if (path.startsWith("video_generation_batches?id=eq.batch-1&status=eq.queued") && method === "PATCH") {
+  if (path.startsWith("video_generation_batches?id=eq.batch-1&client_id=eq.client-1&status=eq.queued") && method === "PATCH") {
     state.batch = { ...state.batch, ...JSON.parse(options.body) };
     return [{ ...state.batch }];
   }
-  if (path.startsWith("video_generation_batches?id=eq.batch-1&select=*&limit=1")) return [{ ...state.batch }];
+  if (path.startsWith("video_generation_batches?id=eq.batch-1&client_id=eq.client-1&select=*&limit=1")) return [{ ...state.batch }];
   if (path.startsWith("brand_assets?id=eq.plan-1")) {
     return [{
       id: "plan-1", title: "Demo campaign",
@@ -94,11 +94,11 @@ async function rest(path, options = {}) {
     return [{ ...state.job }];
   }
   if (path.startsWith("workspace_clients?")) return [{ workspace_id: "workspace-1" }];
-  if (path.startsWith("creative_generation_jobs?id=eq.job-1") && method === "PATCH") {
+  if (path.startsWith("creative_generation_jobs?id=eq.job-1&client_id=eq.client-1") && method === "PATCH") {
     state.job = { ...state.job, ...JSON.parse(options.body) };
     return [{ ...state.job }];
   }
-  if (path.startsWith("brand_assets?id=eq.asset-1") && method === "PATCH") {
+  if (path.startsWith("brand_assets?id=eq.asset-1&client_id=eq.client-1") && method === "PATCH") {
     state.asset = { ...state.asset, ...JSON.parse(options.body) };
     return [{ ...state.asset }];
   }
