@@ -1,45 +1,40 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { leaseFilter, patchBatchWithLease, renewBatchLease } = require("./video-batch-lease.cjs");
+const { patchBatchWithLease, renewBatchLease } = require("./video-batch-lease.cjs");
 
 (async () => {
-  const batch = {
-    id: "batch-1",
-    client_id: "client-1",
-    status: "running",
-    lease_expires_at: "2026-12-27T10:05:00.000Z"
-  };
-  assert.equal(
-    leaseFilter(batch),
-    "&status=eq.running&lease_expires_at=eq.2026-12-27T10%3A05%3A00.000Z"
-  );
-
-  let currentLease = batch.lease_expires_at;
-  const calls = [];
-  const patch = async (table, id, clientId, data, conditions) => {
-    calls.push({ table, id, clientId, data, conditions });
-    if (conditions !== leaseFilter({ ...batch, lease_expires_at: currentLease })) return [];
-    currentLease = data.lease_expires_at || currentLease;
-    return [{ id }];
+  const batch = { id:"batch-1", client_id:"client-1", status:"running",
+    lease_expires_at:"2026-12-27T10:05:00.000Z", current_job_id:null };
+  const calls=[];
+  let liveExpiry=batch.lease_expires_at;
+  let liveMode="active";
+  const supabase=async(path,options)=>{
+    calls.push({path,args:JSON.parse(options.body)});
+    assert.equal(path,"rpc/aivanta_patch_video_batch_with_lease");
+    const args=JSON.parse(options.body);
+    if(args.p_lease_expires_at!==liveExpiry || args.p_mode!==liveMode) return false;
+    if(args.p_mode==="active" && Date.parse(liveExpiry)<=Date.now()) return false;
+    if(args.p_mode==="recovery" && Date.parse(liveExpiry)>Date.now()) return false;
+    liveExpiry=args.p_patch.lease_expires_at ?? liveExpiry;
+    return true;
   };
 
-  assert.equal(await patchBatchWithLease({ batch, patch, data: { status: "paused" } }), true);
-  assert.ok(calls[0].conditions.includes("status=eq.running"));
-  assert.ok(calls[0].conditions.includes("lease_expires_at=eq."));
+  assert.equal(await patchBatchWithLease({batch,supabase,data:{status:"paused"}}),true);
+  assert.equal(calls[0].args.p_mode,"active");
+  assert.equal(calls[0].args.p_expected_job_id,null);
 
-  currentLease = "2026-12-27T10:06:00.000Z";
-  assert.equal(await patchBatchWithLease({ batch, patch, data: { status: "queued" } }), false,
-    "stale recovery must not overwrite a batch after another worker changed its lease");
+  liveMode="recovery";
+  assert.equal(await patchBatchWithLease({batch,supabase,mode:"recovery",data:{status:"queued"}}),false,
+    "recovery must not mutate a lease that is still live");
+  liveExpiry="2026-12-27T09:59:00.000Z";
+  assert.equal(await patchBatchWithLease({batch,supabase,mode:"recovery",data:{status:"queued"}}),true);
+  assert.equal(calls.at(-1).args.p_mode,"recovery");
 
-  currentLease = batch.lease_expires_at;
-  const renewed = await renewBatchLease({ batch, patch, now: Date.parse("2026-12-27T10:01:00.000Z") });
-  assert.equal(renewed.lease_expires_at, "2026-12-27T10:06:00.000Z");
-  assert.equal(calls.at(-1).data.lease_expires_at, "2026-12-27T10:06:00.000Z");
-
-  const expired = await renewBatchLease({ batch, patch, now: Date.parse("2026-12-27T10:05:00.000Z") });
-  assert.equal(expired, null, "an expired worker must not renew its lease");
-  console.log("Video batch lease tests passed: compare-and-set recovery and live lease renewal.");
-})().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+  liveExpiry=batch.lease_expires_at; liveMode="active";
+  const renewed=await renewBatchLease({batch,supabase,now:Date.parse("2026-12-27T10:01:00.000Z")});
+  assert.equal(renewed.lease_expires_at,"2026-12-27T10:06:00.000Z");
+  assert.equal(calls.at(-1).args.p_patch.lease_expires_at,"2026-12-27T10:06:00.000Z");
+  const expired=await renewBatchLease({batch,supabase,now:Date.parse("2026-12-27T10:05:00.000Z")});
+  assert.equal(expired,null,"an expired worker must not renew its lease");
+  console.log("Video batch lease tests passed: atomic active/recovery mode and live lease renewal.");
+})().catch(error=>{console.error(error);process.exitCode=1;});
