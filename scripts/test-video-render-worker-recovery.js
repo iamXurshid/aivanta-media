@@ -26,7 +26,8 @@ global.fetch = async (input, options = {}) => {
   }
   if (url.includes("/rest/v1/brand_assets?id=eq.")) {
     assetQueries.push(url);
-    if (url.includes("asset-complete")) return new Response(JSON.stringify([{ id: "asset-complete", storage_path: "workspace/final.mp4" }]), { status: 200 });
+    if (url.includes("asset-complete")) return new Response(JSON.stringify([{ id: "asset-complete", status: "review", storage_path: "123e4567-e89b-42d3-a456-426614174000/video-renders/final.mp4", metadata: { job_id: "job-complete", media_type: "video/mp4", render_status: "review" } }]), { status: 200 });
+    if (url.includes("asset-no-cost")) return new Response(JSON.stringify([{ id: "asset-no-cost", status: "review", storage_path: "123e4567-e89b-42d3-a456-426614174000/video-renders/old.mp4", metadata: { job_id: "previous-job", media_type: "video/mp4", render_status: "review" } }]), { status: 200 });
     return new Response(JSON.stringify([]), { status: 200 });
   }
   if (url.includes("/rest/v1/workspace_clients?")) {
@@ -55,7 +56,7 @@ global.fetch = async (input, options = {}) => {
   const { recoverExpiredJobs } = await import("../automation/video-render-worker.mjs");
   await recoverExpiredJobs();
 
-  assert.equal(updates.get("job-no-cost")?.status, "queued", "a job with no prior cost event can be safely requeued");
+  assert.equal(updates.get("job-no-cost")?.status, "queued", "a stale asset from another render job must not be mistaken for this job output");
   assert.equal(updates.get("job-no-cost")?.provider_status, "requeued_after_worker_timeout");
   assert.equal(updates.get("job-uncertain")?.status, "failed", "uncertain charges must block automatic retry");
   assert.equal(updates.get("job-uncertain")?.provider_status, "cost_reconciliation_required_after_worker_timeout");
