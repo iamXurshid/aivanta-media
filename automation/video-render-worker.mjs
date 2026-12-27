@@ -254,8 +254,13 @@ async function recoverExpiredJobs(){
  const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
  const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,asset_id,request&limit=10");
  for(const job of stale||[]){
-  const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&select=id,storage_path&limit=1");
-  if(assets?.[0]?.storage_path){
+  const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&select=id,status,storage_path,metadata&limit=1");
+  const recoveredAsset=assets?.[0];
+  let recoveredPathValid=false;
+  if(recoveredAsset?.storage_path && recoveredAsset?.metadata?.job_id===job.id && recoveredAsset?.metadata?.media_type==="video/mp4" && recoveredAsset?.metadata?.render_status==="review"){
+   try{validateClientStoragePath(job.client_id,recoveredAsset.storage_path);recoveredPathValid=true;}catch{}
+  }
+  if(recoveredPathValid){
    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
     method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
    });
