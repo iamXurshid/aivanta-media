@@ -1,0 +1,57 @@
+/* AIVANTA 9-Step Interactive Onboarding Tutorial */
+.avo-backdrop{position:fixed;inset:0;z-index:2147483500;pointer-events:auto;background:rgba(6,7,15,.72);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);opacity:0;transition:opacity .26s ease}
+.avo-backdrop.is-open{opacity:1}
+.avo-backdrop.has-spotlight{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+
+.avo-spotlight{position:fixed;z-index:2147483510;pointer-events:none;border-radius:14px;border:2px solid #9272ff;box-shadow:0 0 0 9999px rgba(6,7,15,.74),0 0 0 6px rgba(146,114,255,.22),0 18px 48px rgba(0,0,0,.55);transition:top .32s cubic-bezier(.22,1,.36,1),left .32s cubic-bezier(.22,1,.36,1),width .32s cubic-bezier(.22,1,.36,1),height .32s cubic-bezier(.22,1,.36,1),opacity .22s ease;opacity:0}
+.avo-spotlight.is-visible{opacity:1}
+
+.avo-card{position:fixed;z-index:2147483520;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:linear-gradient(180deg,#161425,#0f0e1a);border:1px solid rgba(146,114,255,.38);border-radius:18px;padding:22px 22px 20px;box-shadow:0 24px 70px rgba(0,0,0,.68);color:#f5f4fb;font-family:"DM Sans",Inter,system-ui,-apple-system,sans-serif;opacity:0;transform:translateY(10px) scale(.98);transition:opacity .24s ease,transform .28s cubic-bezier(.22,1,.36,1),top .28s cubic-bezier(.22,1,.36,1),left .28s cubic-bezier(.22,1,.36,1)}
+.avo-card.is-open{opacity:1;transform:none}
+.avo-card.is-centered{top:50%!important;left:50%!important;transform:translate(-50%,-50%) scale(.98)}
+.avo-card.is-centered.is-open{transform:translate(-50%,-50%)}
+
+.avo-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.avo-badge{display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:rgba(146,114,255,.16);border:1px solid rgba(146,114,255,.32);color:#d8cbff;font-size:12px;font-weight:700;letter-spacing:.02em}
+.avo-badge-icon{width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;color:#b89eff}
+.avo-badge-icon svg{width:15px;height:15px}
+.avo-close{width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#c9c5da;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background .2s,color .2s,border-color .2s}
+.avo-close:hover{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(146,114,255,.45)}
+.avo-close svg{width:16px;height:16px}
+
+.avo-progress-track{height:5px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin-bottom:16px}
+.avo-progress-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#7c5cff,#a78bfa);transition:width .32s cubic-bezier(.22,1,.36,1)}
+
+.avo-dots{display:flex;gap:5px;margin-bottom:14px}
+.avo-dot{flex:1;height:3px;border-radius:99px;background:rgba(255,255,255,.12);transition:background .25s}
+.avo-dot.is-done{background:rgba(146,114,255,.55)}
+.avo-dot.is-active{background:#b49dff}
+
+.avo-title{margin:0 0 8px;font:700 20px/1.25 "Space Grotesk","DM Sans",system-ui,sans-serif;letter-spacing:-.02em;color:#fff}
+.avo-body{margin:0 0 18px;font-size:14px;line-height:1.58;color:#c9c5da}
+
+.avo-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid rgba(255,255,255,.09)}
+.avo-actions-right{display:flex;align-items:center;gap:8px}
+.avo-btn{min-height:42px;padding:0 15px;border-radius:11px;font:600 13.5px/1 "DM Sans",system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,border-color .2s,color .2s,transform .15s}
+.avo-btn:active{transform:scale(.98)}
+.avo-btn:focus-visible,.avo-close:focus-visible{outline:2px solid #b7a5ff;outline-offset:2px}
+.avo-btn.is-ghost{background:transparent;border:1px solid transparent;color:#a9a3c2;padding:0 10px}
+.avo-btn.is-ghost:hover{color:#fff;background:rgba(255,255,255,.06)}
+.avo-btn.is-secondary{background:#1b192c;border:1px solid rgba(255,255,255,.14);color:#ebe8f8}
+.avo-btn.is-secondary:hover{border-color:rgba(146,114,255,.5);background:#221f36}
+.avo-btn.is-primary{background:#8b6bff;border:1px solid #9d80ff;color:#0a0814;font-weight:700}
+.avo-btn.is-primary:hover{background:#9b7eff}
+.avo-btn svg{width:15px;height:15px}
+
+@media(max-width:640px){
+  .avo-card:not(.is-centered){top:auto!important;left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;width:auto!important;max-height:56dvh}
+  .avo-card{padding:18px 16px 16px;border-radius:16px}
+  .avo-title{font-size:18px}
+  .avo-body{font-size:13.5px;margin-bottom:14px}
+  .avo-actions{flex-wrap:wrap}
+  .avo-actions-right{margin-left:auto}
+  .avo-btn{min-height:44px;padding:0 14px;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  .avo-backdrop,.avo-spotlight,.avo-card,.avo-progress-fill{transition:none!important}
+}

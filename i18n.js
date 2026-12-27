@@ -1,302 +1,9 @@
-(() => {
-  "use strict";
-
-  const STORAGE_KEY = "aivanta.locale.v1";
-  const SUPPORTED = ["uz", "en", "ru"];
-  const LABELS = { uz: "O‘zbekcha", en: "English", ru: "Русский" };
-
-  let preferenceClient = null;
-  let preferenceUserId = null;
-  let preferenceReady = false;
-  let preferenceSyncSequence = 0;
-
-  function initializeAccountPreferenceSync() {
-    if (preferenceClient) return;
-    if (!window.supabase?.createClient || !window.AIVANTA_SUPABASE_URL || !window.AIVANTA_SUPABASE_KEY) {
-      window.addEventListener("aivanta:supabase-ready", initializeAccountPreferenceSync, { once: true });
-      return;
-    }
-    try {
-      preferenceClient = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
-      preferenceClient.auth.getSession().then(({ data, error }) => {
-        if (!error) syncAccountPreference(data.session);
-      }).catch(() => {});
-      preferenceClient.auth.onAuthStateChange((_event, session) => {
-        window.setTimeout(() => syncAccountPreference(session), 0);
-      });
-    } catch (_) {
-      preferenceClient = null;
-    }
-  }
-
-  async function syncAccountPreference(session) {
-    const sequence = ++preferenceSyncSequence;
-    preferenceReady = false;
-    preferenceUserId = session?.user?.id || null;
-    if (!preferenceUserId || !preferenceClient) return;
-    try {
-      const { data, error } = await preferenceClient
-        .from("aivanta_user_preferences")
-        .select("locale")
-        .eq("user_id", preferenceUserId)
-        .maybeSingle();
-      if (error || sequence !== preferenceSyncSequence || !preferenceUserId) return;
-      if (SUPPORTED.includes(data?.locale)) {
-        setLanguage(data.locale, { persist: false });
-      } else {
-        await persistAccountPreference(preferenceUserId);
-      }
-      if (sequence === preferenceSyncSequence) preferenceReady = true;
-    } catch (_) {
-      // Keep the local preference working when the account preference service is unavailable.
-    }
-  }
-
-  async function persistAccountPreference(userId = preferenceUserId) {
-    if (!preferenceClient || !userId) return;
-    try {
-      await preferenceClient.from("aivanta_user_preferences").upsert({
-        user_id: userId,
-        locale: language,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "user_id" });
-    } catch (_) {
-      // Local storage remains the fallback if account sync is unavailable.
-    }
-  }
-
-  // Add translations here as the product grows. English remains the source language.
-  const ROWS = [
-    ["AIVANTA — Your AI Marketing Team","AIVANTA — Sizning AI marketing jamoangiz","AIVANTA — Ваша AI-маркетинговая команда"],
-    ["Your AI Marketing Team","Sizning AI marketing jamoangiz","Ваша AI-маркетинговая команда"],
-    ["The work of a marketing agency. Powered by AI. Accessible to every business.","Marketing agentligi ishi. AI yordamida. Har bir biznes uchun.","Работа маркетингового агентства на базе ИИ — доступная каждому бизнесу."],
-    ["Your channels.","Kanallaringiz.","Ваши каналы."],
-    ["Your credentials.","Hisob ma’lumotlaringiz.","Ваши учётные данные."],
-    ["One post.","Bitta post.","Один пост."],
-    ["Every channel.","Barcha kanallarda.","Для всех каналов."],
-    ["Know your brand.","Brendingizni biling.","Знайте свой бренд."],
-    ["Own your growth.","O‘sishingizni boshqaring.","Управляйте своим ростом."],
-    ["Build a brand.","Brend yarating.","Создайте бренд."],
-    ["Not just a logo.","Shunchaki logotip emas.","Не просто логотип."],
-    ["Make every idea","Har bir g‘oyani","Превратите каждую идею"],
-    ["production-ready.","Ishlab chiqarishga tayyor qiling.","в готовый продукт."],
-    ["Everything you want to share.","Ulashmoqchi bo‘lgan hamma narsangiz.","Всё, чем вы хотите поделиться."],
-    ["All in one place.","Hammasi bir joyda.","Всё в одном месте."],
-    ["A home for your ideas, updates, photos and videos — made by you.","G‘oyalaringiz, yangiliklaringiz, suratlaringiz va videolaringiz uchun o‘z makoningiz.","Ваше пространство для идей, обновлений, фото и видео."],
-    ["Home","Bosh sahifa","Главная"],
-    ["Moments","Lahzalar","Моменты"],
-    ["Discover","Kashf etish","Обзор"],
-    ["Library","Kutubxona","Библиотека"],
-    ["Messages","Xabarlar","Сообщения"],
-    ["My profile","Profilim","Мой профиль"],
-    ["Creator Studio","Ijodkor studiyasi","Студия автора"],
-    ["Marketing Studio","Marketing studiyasi","Маркетинговая студия"],
-    ["AI Agents","AI agentlar","AI-агенты"],
-    ["Platform overview","Platforma sharhi","Обзор платформы"],
-    ["Platform control","Platformani boshqarish","Управление платформой"],
-    ["Create","Yaratish","Создать"],
-    ["For you","Siz uchun","Для вас"],
-    ["For You","Siz uchun","Для вас"],
-    ["Following","Kuzatilayotganlar","Подписки"],
-    ["Latest","Eng so‘nggi","Новое"],
-    ["Nearby","Yaqin atrofda","Рядом"],
-    ["Log in","Kirish","Войти"],
-    ["Join AIVANTA","AIVANTA'ga qo‘shilish","Присоединиться к AIVANTA"],
-    ["Sign in","Kirish","Войти"],
-    ["Sign out","Chiqish","Выйти"],
-    ["Administrator sign in","Administrator sifatida kirish","Вход администратора"],
-    ["Use the authorized AIVANTA Supabase account.","Ruxsat berilgan AIVANTA Supabase akkauntidan foydalaning.","Используйте авторизованную учётную запись AIVANTA Supabase."],
-    ["Email","Elektron pochta","Электронная почта"],
-    ["Email address","Elektron pochta manzili","Адрес электронной почты"],
-    ["Password","Parol","Пароль"],
-    ["Name","Ism","Имя"],
-    ["At least 8 characters","Kamida 8 ta belgi","Не менее 8 символов"],
-    ["Your display name","Ko‘rinadigan ismingiz","Ваше отображаемое имя"],
-    ["Create account","Akkaunt yaratish","Создать аккаунт"],
-    ["Creating your account…","Akkaunt yaratilmoqda…","Создание аккаунта…"],
-    ["Signing you in…","Tizimga kirilmoqda…","Выполняется вход…"],
-    ["Account created. Check your email to confirm it, then log in here.","Akkaunt yaratildi. Tasdiqlash uchun emailingizni tekshiring, so‘ng bu yerga kiring.","Аккаунт создан. Подтвердите его по электронной почте, затем войдите здесь."],
-    ["Could not authenticate.","Autentifikatsiyadan o‘tib bo‘lmadi.","Не удалось выполнить аутентификацию."],
-    ["Workspace","Ish maydoni","Рабочее пространство"],
-    ["Client / brand","Mijoz / brend","Клиент / бренд"],
-    ["Clients","Mijozlar","Клиенты"],
-    ["New client / brand","Yangi mijoz / brend","Новый клиент / бренд"],
-    ["New brand","Yangi brend","Новый бренд"],
-    ["Add client","Mijoz qo‘shish","Добавить клиента"],
-    ["Client created.","Mijoz yaratildi.","Клиент создан."],
-    ["Select a client.","Mijozni tanlang.","Выберите клиента."],
-    ["No connected accounts for this client yet.","Bu mijoz uchun hali ulangan akkauntlar yo‘q.","Для этого клиента пока нет подключённых аккаунтов."],
-    ["Refresh","Yangilash","Обновить"],
-    ["Refresh data","Ma’lumotlarni yangilash","Обновить данные"],
-    ["Loading…","Yuklanmoqda…","Загрузка…"],
-    ["Loading your feed…","Lenta yuklanmoqda…","Загрузка ленты…"],
-    ["Loading articles…","Maqolalar yuklanmoqda…","Загрузка статей…"],
-    ["Request failed","So‘rov bajarilmadi","Запрос не выполнен"],
-    ["Please sign in again.","Iltimos, qayta tizimga kiring.","Пожалуйста, войдите снова."],
-    ["Marketing workspace","Marketing ish maydoni","Маркетинговое пространство"],
-    ["MARKETING OS · CLIENT CONNECTIONS","MARKETING OS · MIJOZ ULANISHLARI","MARKETING OS · ПОДКЛЮЧЕНИЯ КЛИЕНТОВ"],
-    ["MARKETING OS · PUBLISHING ENGINE","MARKETING OS · NASHR QILISH TIZIMI","MARKETING OS · СИСТЕМА ПУБЛИКАЦИИ"],
-    ["MARKETING OS · BRAND INTELLIGENCE","MARKETING OS · BREND TAHLILI","MARKETING OS · АНАЛИТИКА БРЕНДА"],
-    ["MARKETING OS · BRAND IDENTITY","MARKETING OS · BREND IDENTIKASI","MARKETING OS · ИДЕНТИЧНОСТЬ БРЕНДА"],
-    ["CLIENT PORTFOLIO","MIJOZLAR PORTFELI","ПОРТФЕЛЬ КЛИЕНТОВ"],
-    ["CONNECTED DESTINATIONS","ULANGAN PLATFORMALAR","ПОДКЛЮЧЁННЫЕ ПЛАТФОРМЫ"],
-    ["BRING YOUR OWN TOKEN","O‘Z TOKENINGIZNI ULANG","ПОДКЛЮЧИТЕ СВОЙ ТОКЕН"],
-    ["Connect a platform","Platformani ulash","Подключить платформу"],
-    ["Connect each client's own social accounts. Credentials are encrypted on the server and are never displayed again after saving.","Har bir mijozning ijtimoiy tarmoq akkauntlarini ulang. Hisob ma’lumotlari serverda shifrlanadi va saqlangandan keyin qayta ko‘rsatilmaydi.","Подключайте социальные аккаунты каждого клиента. Данные шифруются на сервере и не отображаются повторно после сохранения."],
-    ["The client obtains its own API token or OAuth credential from the platform's developer portal, then enters it here. Never paste account passwords, recovery codes or 2FA codes.","Mijoz API tokeni yoki OAuth ma’lumotini platformaning dasturchilar portalidan oladi va shu yerga kiritadi. Akkaunt paroli, tiklash kodi yoki 2FA kodini kiritmang.","Клиент получает API-токен или OAuth-данные на портале разработчиков платформы и вводит их здесь. Не вставляйте пароли, коды восстановления или 2FA."],
-    ["Account / channel name","Akkaunt / kanal nomi","Название аккаунта / канала"],
-    ["Platform account ID or handle","Platforma akkaunti ID yoki username","ID аккаунта или имя пользователя платформы"],
-    ["Account URL (optional)","Akkaunt havolasi (ixtiyoriy)","Ссылка на аккаунт (необязательно)"],
-    ["Credentials JSON","Hisob ma’lumotlari JSON","Учётные данные JSON"],
-    ["Granted scopes (optional)","Berilgan ruxsatlar (ixtiyoriy)","Предоставленные разрешения (необязательно)"],
-    ["Require approval before AI agents publish for this client","AI agentlar bu mijoz nomidan nashr qilishidan oldin tasdiq talab qilinsin","Требовать подтверждение перед публикацией AI-агентами для этого клиента"],
-    ["Encrypt & connect account ↗","Shifrlash va akkauntni ulash ↗","Зашифровать и подключить аккаунт ↗"],
-    ["Encrypting credentials and saving…","Hisob ma’lumotlari shifrlanib saqlanmoqda…","Шифрование и сохранение данных…"],
-    ["Credentials must be valid JSON.","Hisob ma’lumotlari to‘g‘ri JSON bo‘lishi kerak.","Учётные данные должны быть корректным JSON."],
-    ["Credentials saved securely.","Hisob ma’lumotlari xavfsiz saqlandi.","Учётные данные безопасно сохранены."],
-    ["Security:","Xavfsizlik:","Безопасность:"],
-    ["Connect each client's own social accounts.","Har bir mijozning ijtimoiy tarmoq akkauntlarini ulang.","Подключайте социальные аккаунты каждого клиента."],
-    ["One post. Every channel.","Bitta post. Barcha kanallarda.","Один пост. На всех каналах."],
-    ["Create platform-ready content, select the client's connected accounts, submit for approval and schedule distribution from one workspace.","Platformalarga mos kontent yarating, mijozning ulangan akkauntlarini tanlang, tasdiqqa yuboring va tarqatishni bitta ish maydonidan rejalashtiring.","Создавайте контент для платформ, выбирайте подключённые аккаунты клиента, отправляйте на утверждение и планируйте публикации из одного пространства."],
-    ["NEWSROOM INTEGRATION","NEWSROOM INTEGRATSIYASI","ИНТЕГРАЦИЯ NEWSROOM"],
-    ["Published newsroom stories","Nashr qilingan Newsroom maqolalari","Опубликованные материалы Newsroom"],
-    ["Import an editorial story into this client as a draft. Nothing is published automatically.","Tahririyat maqolasini ushbu mijozga qoralama sifatida import qiling. Hech narsa avtomatik nashr qilinmaydi.","Импортируйте редакционную статью клиенту как черновик. Ничего не публикуется автоматически."],
-    ["Refresh stories","Maqolalarni yangilash","Обновить материалы"],
-    ["Search published stories","Nashr qilingan maqolalarni qidirish","Поиск опубликованных материалов"],
-    ["All categories","Barcha toifalar","Все категории"],
-    ["Choose a client to load published stories.","Nashr qilingan maqolalarni yuklash uchun mijozni tanlang.","Выберите клиента, чтобы загрузить опубликованные материалы."],
-    ["CONTENT COMPOSER","KONTENT MUHARRIRI","РЕДАКТОР КОНТЕНТА"],
-    ["Create a post","Post yaratish","Создать публикацию"],
-    ["Post title","Post sarlavhasi","Заголовок публикации"],
-    ["Campaign title","Kampaniya sarlavhasi","Название кампании"],
-    ["Content type","Kontent turi","Тип контента"],
-    ["Post","Post","Публикация"],
-    ["Story","Hikoya","История"],
-    ["Reel","Reels","Reels"],
-    ["Short","Short","Short"],
-    ["Video","Video","Видео"],
-    ["Carousel","Karusel","Карусель"],
-    ["Article","Maqola","Статья"],
-    ["Schedule (optional)","Rejalashtirish (ixtiyoriy)","Запланировать (необязательно)"],
-    ["Caption / content","Izoh / kontent","Подпись / содержание"],
-    ["Write the post copy…","Post matnini yozing…","Напишите текст публикации…"],
-    ["Public media URL (optional)","Ochiq media URL (ixtiyoriy)","Публичная ссылка на медиа (необязательно)"],
-    ["Media type","Media turi","Тип медиа"],
-    ["Image","Rasm","Изображение"],
-    ["Photo","Surat","Фото"],
-    ["Publishing","Nashr qilish","Публикация"],
-    ["Connections","Ulanishlar","Подключения"],
-    ["Strategy","Strategiya","Стратегия"],
-    ["Brand Strategy","Brend strategiyasi","Стратегия бренда"],
-    ["Brand OS","Brend OS","Brand OS"],
-    ["Creative Studio","Kreativ studiya","Креативная студия"],
-    ["AI Agent Manager","AI agentlar boshqaruvi","Управление AI-агентами"],
-    ["Your brand.","Brendingiz.","Ваш бренд."],
-    ["Your growth.","O‘sishingiz.","Ваш рост."],
-    ["Teach AIVANTA about your business. Your strategist turns the profile into positioning, campaigns and a practical 30-day content calendar.","AIVANTA'ga biznesingiz haqida ma’lumot bering. Strategist profilingiz asosida pozitsiyalash, kampaniyalar va amaliy 30 kunlik kontent rejasini yaratadi.","Расскажите AIVANTA о своём бизнесе. Стратег создаст позиционирование, кампании и практический контент-план на 30 дней."],
-    ["BRAND ONBOARDING","BRENDNI SOZLASH","НАСТРОЙКА БРЕНДА"],
-    ["Business profile","Biznes profili","Профиль бизнеса"],
-    ["Business name","Biznes nomi","Название бизнеса"],
-    ["Industry","Soha","Отрасль"],
-    ["Website","Veb-sayt","Веб-сайт"],
-    ["Location","Joylashuv","Местоположение"],
-    ["What does your business do?","Biznesingiz nima bilan shug‘ullanadi?","Чем занимается ваш бизнес?"],
-    ["Products / services","Mahsulotlar / xizmatlar","Товары / услуги"],
-    ["Target audience","Maqsadli auditoriya","Целевая аудитория"],
-    ["Who buys from you?","Sizdan kim xarid qiladi?","Кто у вас покупает?"],
-    ["Customer pain points","Mijozlar muammolari","Проблемы клиентов"],
-    ["Main competitors","Asosiy raqobatchilar","Основные конкуренты"],
-    ["Brand voice","Brend ohangi","Голос бренда"],
-    ["Unique value","Noyob qiymat taklifi","Уникальное ценностное предложение"],
-    ["Marketing goals","Marketing maqsadlari","Маркетинговые цели"],
-    ["Primary channels","Asosiy kanallar","Основные каналы"],
-    ["Monthly marketing budget","Oylik marketing budjeti","Ежемесячный маркетинговый бюджет"],
-    ["Content language","Kontent tili","Язык контента"],
-    ["Restrictions / things to avoid","Cheklovlar / oldini olish kerak bo‘lgan narsalar","Ограничения / чего следует избегать"],
-    ["Save brand profile","Brend profilini saqlash","Сохранить профиль бренда"],
-    ["AI MARKETING STRATEGIST","AI MARKETING STRATEG","AI-МАРКЕТОЛОГ"],
-    ["Your growth blueprint","O‘sish rejangiz","План вашего роста"],
-    ["Generate a strategy after saving the brand profile. AIVANTA will create a 30-day plan based on your business, market and budget.","Brend profilini saqlagandan keyin strategiya yarating. AIVANTA biznesingiz, bozoringiz va budjetingiz asosida 30 kunlik reja tuzadi.","После сохранения профиля бренда создайте стратегию. AIVANTA подготовит план на 30 дней с учётом бизнеса, рынка и бюджета."],
-    ["Generate 30-day strategy ↗","30 kunlik strategiya yaratish ↗","Создать стратегию на 30 дней ↗"],
-    ["No strategy generated yet.","Hali strategiya yaratilmagan.","Стратегия ещё не создана."],
-    ["BRAND IDENTITY","BREND IDENTIKASI","ИДЕНТИЧНОСТЬ БРЕНДА"],
-    ["Build a brand. Not just a logo.","Brend yarating. Shunchaki logotip emas.","Создайте бренд. Не просто логотип."],
-    ["Create a complete identity system: positioning, voice, colors, typography, logo direction, visual language and a brandbook blueprint. Every version is saved to the selected client.","To‘liq identika tizimini yarating: pozitsiyalash, brend ohangi, ranglar, shriftlar, logotip yo‘nalishi, vizual til va brandbook rejasi. Har bir versiya tanlangan mijozga saqlanadi.","Создайте полную систему идентичности: позиционирование, тон, цвета, типографику, направление логотипа, визуальный язык и план брендбука. Каждая версия сохраняется для выбранного клиента."],
-    ["IDENTITY GENERATOR","IDENTIKA GENERATORI","ГЕНЕРАТОР ИДЕНТИЧНОСТИ"],
-    ["Visual identity studio","Vizual identika studiyasi","Студия визуальной идентичности"],
-    ["First complete and save the required business profile in Brand Strategy. Then generate your identity system here.","Avval Brend strategiyasida biznes profilingizni to‘ldirib saqlang. Keyin bu yerda identika tizimini yarating.","Сначала заполните и сохраните профиль бизнеса в разделе «Стратегия бренда». Затем создайте здесь систему идентичности."],
-    ["Open Brand Strategy →","Brend strategiyasini ochish →","Открыть стратегию бренда →"],
-    ["Generate brand identity ↗","Brend identikasini yaratish ↗","Создать идентичность бренда ↗"],
-    ["LATEST VERSION","SO‘NGGI VERSIYA","ПОСЛЕДНЯЯ ВЕРСИЯ"],
-    ["BRAND ASSETS","BREND AKTIVLARI","АКТИВЫ БРЕНДА"],
-    ["Creative asset briefs","Kreativ material topshiriqlari","Брифы на креативы"],
-    ["No identity created yet.","Hali identika yaratilmagan.","Идентичность ещё не создана."],
-    ["No asset briefs yet.","Hali kreativ topshiriqlar yo‘q.","Брифов на креативы пока нет."],
-    ["Logo concepts are saved as prompts. Open Creative Studio to generate images from those prompts. Downloadable brandbook export is a later milestone.","Logotip g‘oyalari prompt sifatida saqlanadi. Ular asosida rasm yaratish uchun Kreativ studiyani oching. Yuklab olinadigan brandbook keyingi bosqichda qo‘shiladi.","Концепции логотипа сохраняются как промпты. Откройте Креативную студию, чтобы создать изображения. Экспорт брендбука будет добавлен позже."],
-    ["MARKETING OS · CREATIVE PRODUCTION","MARKETING OS · KREATIV ISHLAB CHIQARISH","MARKETING OS · СОЗДАНИЕ КРЕАТИВА"],
-    ["Generate branded images, campaign creatives and structured video plans. Review every asset before it enters your marketing workflow.","Brend uslubidagi rasmlar, kampaniya kreativlari va tuzilgan video rejalar yarating. Har bir materialni marketing jarayoniga qo‘shishdan oldin tekshiring.","Создавайте брендированные изображения, рекламные креативы и структурированные видеопланы. Проверяйте каждый материал перед добавлением в маркетинговый процесс."],
-    ["Generate image","Rasm yaratish","Создать изображение"],
-    ["Generate video plan","Video reja yaratish","Создать видеоплан"],
-    ["Generate","Yaratish","Создать"],
-    ["Save","Saqlash","Сохранить"],
-    ["Cancel","Bekor qilish","Отмена"],
-    ["Delete","O‘chirish","Удалить"],
-    ["Edit","Tahrirlash","Редактировать"],
-    ["Approve","Tasdiqlash","Утвердить"],
-    ["Reject","Rad etish","Отклонить"],
-    ["Retry","Qayta urinish","Повторить"],
-    ["Retry delivery","Yetkazishni qayta urinish","Повторить отправку"],
-    ["Approve & queue","Tasdiqlash va navbatga qo‘shish","Утвердить и поставить в очередь"],
-    ["Cancel queued","Navbatni bekor qilish","Отменить очередь"],
-    ["No agents yet.","Hali agentlar yo‘q.","Агентов пока нет."],
-    ["Create an agent","Agent yaratish","Создать агента"],
-    ["Agent name","Agent nomi","Имя агента"],
-    ["Agent key","Agent kaliti","Ключ агента"],
-    ["Module","Modul","Модуль"],
-    ["Marketing Strategy","Marketing strategiyasi","Маркетинговая стратегия"],
-    ["Content Studio","Kontent studiyasi","Контент-студия"],
-    ["Creative Production","Kreativ ishlab chiqarish","Создание креатива"],
-    ["Publishing & Distribution","Nashr va tarqatish","Публикация и распространение"],
-    ["Marketing Analytics","Marketing tahlili","Маркетинговая аналитика"],
-    ["Community Management","Hamjamiyat boshqaruvi","Управление сообществом"],
-    ["Gemini model","Gemini modeli","Модель Gemini"],
-    ["Description","Tavsif","Описание"],
-    ["What this agent is responsible for","Bu agent nima uchun javobgar","За что отвечает этот агент"],
-    ["System instructions","Tizim ko‘rsatmalari","Системные инструкции"],
-    ["Temperature","Harorat","Температура"],
-    ["Retries","Qayta urinishlar","Повторные попытки"],
-    ["Timeout (seconds)","Kutish vaqti (soniya)","Тайм-аут (секунды)"],
-    ["Save agent","Agentni saqlash","Сохранить агента"],
-    ["New","Yangi","Новый"],
-    ["REGISTRY","REYESTR","РЕЕСТР"],
-    ["Your agents","Agentlaringiz","Ваши агенты"],
-    ["CONFIGURATION","SOZLAMALAR","КОНФИГУРАЦИЯ"],
-    ["AGENT WORKSPACE","AGENT ISH MAYDONI","РАБОЧЕЕ ПРОСТРАНСТВО АГЕНТА"],
-    ["Scheduled worker · every 5 minutes","Rejalashtirilgan jarayon · har 5 daqiqada","Планировщик · каждые 5 минут"],
-    ["FULL ECOSYSTEM · AUTOMATION","TO‘LIQ EKOTIZIM · AVTOMATLASHTIRISH","ПОЛНАЯ ЭКОСИСТЕМА · АВТОМАТИЗАЦИЯ"],
-    ["AI Agent Manager.","AI agentlar boshqaruvi.","Управление AI-агентами."],
-    ["Create, configure and run your AIVANTA agents. Tasks are queued and processed by the scheduled Gemini worker.","AIVANTA agentlarini yarating, sozlang va ishga tushiring. Vazifalar navbatga qo‘yilib, rejalashtirilgan Gemini jarayoni tomonidan bajariladi.","Создавайте, настраивайте и запускайте агентов AIVANTA. Задачи ставятся в очередь и обрабатываются планировщиком Gemini."],
-    ["FULL ECOSYSTEM · CONTROL CENTER","TO‘LIQ EKOTIZIM · BOSHQARUV MARKAZI","ПОЛНАЯ ЭКОСИСТЕМА · ЦЕНТР УПРАВЛЕНИЯ"],
-    ["Platform overview.","Platforma sharhi.","Обзор платформы."],
-    ["One place to monitor AIVANTA workspaces, AI agents, runs and content assets.","AIVANTA ish maydonlari, AI agentlari, bajarilishlar va kontent aktivlarini bitta joydan kuzating.","Отслеживайте рабочие пространства AIVANTA, AI-агентов, запуски и контент-активы в одном месте."],
-    ["SYSTEM SNAPSHOT","TIZIM HOLATI","СОСТОЯНИЕ СИСТЕМЫ"],
-    ["Welcome back","Xush kelibsiz","С возвращением"],
-    ["Manage AI agents ↗","AI agentlarni boshqarish ↗","Управлять AI-агентами ↗"],
-    ["Workspaces","Ish maydonlari","Рабочие пространства"],
-    ["Registered environments","Ro‘yxatdan o‘tgan muhitlar","Зарегистрированные среды"],
-    ["AI agents","AI agentlar","AI-агенты"],
-    ["Configured agents","Sozlangan agentlar","Настроенные агенты"],
-    ["Agent runs","Agent ishga tushirishlari","Запуски агентов"],
-    ["Execution records","Bajarilish yozuvlari","Записи выполнений"],
-    ["Content assets","Kontent materiallari","Контент-материалы"],
-    ["Marketing and media assets","Marketing va media materiallari","Маркетинговые и медиа-материалы"],
-    ["AUTOMATION","AVTOMATLASHTIRISH","АВТОМАТИЗАЦИЯ"],
+[... earlier output omitted: 368 lines, 29940 characters dropped from the start ...]
     ["Recent agent runs","So‘nggi agent ishga tushirishlari","Последние запуски агентов"],
     ["ORCHESTRATION","MUVOFIQLASHTIRISH","ОРКЕСТРАЦИЯ"],
     ["Registered agents","Ro‘yxatdan o‘tgan agentlar","Зарегистрированные агенты"],
     ["Environments","Muhitlar","Среды"],
     ["LIVE DATABASE","JONLI MA’LUMOTLAR BAZASI","ЖИВАЯ БАЗА ДАННЫХ"],
-    ["NEWSROOM CONTROL","NEWSROOM BOSHQARUVI","УПРАВЛЕНИЕ NEWSROOM"],
     ["Article editor","Maqola muharriri","Редактор статей"],
     ["Video library","Video kutubxonasi","Видеотека"],
     ["Moderation queue","Moderatsiya navbati","Очередь модерации"],
@@ -381,7 +88,6 @@
     ["AIVANTA · AI Agent Manager","AIVANTA · AI agentlar boshqaruvi","AIVANTA · Управление AI-агентами"],
     ["AIVANTA Platform","AIVANTA platformasi","Платформа AIVANTA"],
     ["AIVANTA — Social","AIVANTA — Ijtimoiy tarmoq","AIVANTA — Социальная сеть"],
-    ["AIVANTA Admin · Newsroom","AIVANTA Admin · Newsroom","AIVANTA Админ · Newsroom"],
     ["Choose language","Tilni tanlang","Выберите язык"],
     ["Uzbek","O‘zbekcha","Узбекский"],
     ["English","Inglizcha","Английский"],
@@ -630,7 +336,6 @@
     ["Admin navigation","Administrator navigatsiyasi","Навигация администратора"],
     ["Good to see you","Sizni ko‘rib turganimizdan xursandmiz","Рады вас видеть"],
     ["＋ New article","＋ Yangi maqola","＋ Новая статья"],
-    ["Connecting to newsroom…","Newsroom'ga ulanmoqda…","Подключение к Newsroom…"],
     ["↻ Refresh data","↻ Ma’lumotlarni yangilash","↻ Обновить данные"],
     ["EDITORIAL WORKFLOW","TAHRIRIYAT JARAYONI","РЕДАКЦИОННЫЙ ПРОЦЕСС"],
     ["Loading moderation queue…","Moderatsiya navbati yuklanmoqda…","Загрузка очереди модерации…"],
@@ -1011,7 +716,6 @@
     // 404, Admin, Agents, Analytics, Billing Admin, Checkout, Plans, Platform, Reset Password
     ["Page not found — AIVANTA","Sahifa topilmadi — AIVANTA","Страница не найдена — AIVANTA"],
     ["This page isn't in our signal.","Bu sahifa topilmadi.","Эта страница не найдена."],
-    ["Newsroom access.","Newsroom kirishi.","Доступ к Newsroom."],
     ["Access denied.","Kirish rad etildi.","Доступ запрещён."],
     ["Good to see you back.","Xush kelibsiz.","С возвращением."],
     ["AI cost management.","AI xarajatlarini boshqarish.","Управление расходами ИИ."],
@@ -1053,7 +757,6 @@
     ["Set a new password","Yangi parol o‘rnatish","Установить новый пароль"],
     ["Enter your account email and we will send a password recovery link.","Akkauntingiz elektron pochtasini kiriting — parolni tiklash havolasini yuboramiz.","Введите email вашего аккаунта, и мы отправим ссылку для восстановления пароля."],
     ["Choose a strong password with at least 8 characters.","Kamida 8 ta belgidan iborat mustahkam parol tanlang.","Выберите надёжный пароль длиной не менее 8 символов."],
-    ["Newsroom","Newsroom","Newsroom"],
     ["access.","kirishi.","доступ."],
     ["Access","Kirish","Доступ"],
     ["denied.","rad etildi.","запрещён."],
@@ -1072,7 +775,6 @@
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
   const IGNORE = [
     "#feed", "#storiesStrip", "#momentsFeed", "#savedFeed", "#creatorGrid",
-    "#profileView", "#strategy", "#newsroom-articles",
     ".user-generated", ".post-content", ".story-content", "[data-no-translate]"
   ].join(",");
 
