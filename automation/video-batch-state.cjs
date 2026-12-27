@@ -1,7 +1,7 @@
 "use strict";
 
 async function advanceBatchState({ batch, job, patch }) {
-  if (!batch?.id || !batch?.client_id || !job?.id || typeof patch !== "function") {
+  if (!batch?.id || !batch?.client_id || !batch?.lease_expires_at || !job?.id || typeof patch !== "function") {
     throw new Error("Video batch advance requires a batch, owning job and patch function.");
   }
   const next = Number(batch.next_index) + 1;
