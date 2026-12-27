@@ -5,7 +5,7 @@ export async function* iteratePublishedVideoPages(request, cutoff, pageSize = 50
   }
   const base = "video_publications?platform=eq.youtube&status=eq.published&published_at=lte." +
     encodeURIComponent(cutoff) +
-    "&select=job_id,published_at,external_id,permalink&order=published_at.asc";
+    "&select=job_id,published_at,external_id,permalink&order=published_at.asc,id.asc";
   for (let offset = 0; ; offset += pageSize) {
     const page = await request(base + "&limit=" + pageSize + "&offset=" + offset);
     if (!Array.isArray(page)) throw new Error("Published video page response must be an array.");
