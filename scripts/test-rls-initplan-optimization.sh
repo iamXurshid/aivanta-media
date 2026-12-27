@@ -19,13 +19,18 @@ CREATE SCHEMA IF NOT EXISTS auth;
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
 LANGUAGE sql STABLE
 AS $$ SELECT NULL::uuid $$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb
+LANGUAGE sql STABLE
+AS $$ SELECT '{"role":"authenticated"}'::jsonb $$;
 DROP TABLE IF EXISTS public.rls_initplan_fixture;
 CREATE TABLE public.rls_initplan_fixture (id bigint primary key, owner_id uuid not null);
 ALTER TABLE public.rls_initplan_fixture ENABLE ROW LEVEL SECURITY;
 CREATE POLICY rls_initplan_fixture_select ON public.rls_initplan_fixture
-  FOR SELECT TO authenticated USING (owner_id = auth.uid());
+  FOR SELECT TO authenticated USING (owner_id = auth.uid() OR owner_id = auth.uid());
 CREATE POLICY rls_initplan_fixture_insert ON public.rls_initplan_fixture
   FOR INSERT TO authenticated WITH CHECK (owner_id = auth.uid());
+CREATE POLICY rls_initplan_fixture_jwt ON public.rls_initplan_fixture
+  FOR SELECT TO authenticated USING ((auth.jwt() ->> 'role') = 'authenticated');
 SQL
 
 # Prove the migration is transactional and leaves the original policy intact on rollback.
@@ -48,12 +53,16 @@ END
 $$;
 SQL
 
+# Apply twice to verify uid/jwt handling and idempotency.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v migration="$MIGRATION" <<'SQL'
+\i :migration
 \i :migration
 DO $$
 DECLARE
   select_expression text;
   insert_expression text;
+  jwt_expression text;
+  uid_count integer;
 BEGIN
   SELECT qual INTO select_expression FROM pg_policies
   WHERE schemaname='public' AND tablename='rls_initplan_fixture'
@@ -61,11 +70,28 @@ BEGIN
   SELECT with_check INTO insert_expression FROM pg_policies
   WHERE schemaname='public' AND tablename='rls_initplan_fixture'
     AND policyname='rls_initplan_fixture_insert';
+  SELECT qual INTO jwt_expression FROM pg_policies
+  WHERE schemaname='public' AND tablename='rls_initplan_fixture'
+    AND policyname='rls_initplan_fixture_jwt';
+
   IF position('select auth.uid()' IN lower(select_expression)) = 0 THEN
     RAISE EXCEPTION 'SELECT policy was not optimized: %', select_expression;
   END IF;
+  uid_count := (length(lower(select_expression)) - length(replace(lower(select_expression), 'select auth.uid()', '')))
+    / length('select auth.uid()');
+  IF uid_count <> 2 THEN
+    RAISE EXCEPTION 'expected both auth.uid() calls to be optimized exactly once, found %: %', uid_count, select_expression;
+  END IF;
   IF position('select auth.uid()' IN lower(insert_expression)) = 0 THEN
     RAISE EXCEPTION 'INSERT policy was not optimized: %', insert_expression;
+  END IF;
+  IF position('select auth.jwt()' IN lower(jwt_expression)) = 0 THEN
+    RAISE EXCEPTION 'JWT policy was not optimized: %', jwt_expression;
+  END IF;
+  IF select_expression LIKE '%(select (select auth.uid()))%'
+     OR insert_expression LIKE '%(select (select auth.uid()))%'
+     OR jwt_expression LIKE '%(select (select auth.jwt()))%' THEN
+    RAISE EXCEPTION 'migration is not idempotent; nested scalar subquery detected';
   END IF;
 END
 $$;
