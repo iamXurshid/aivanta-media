@@ -39,8 +39,8 @@ for (const phrase of ["All connected.", "Plans", "Reset password", "Forgot passw
     "Missing translation dictionary entry: " + phrase);
 }
 assert.ok(i18n.includes("const DICTIONARY = Object.fromEntries(ROWS.map"));
-assert.ok(menuCss.includes(".avm-hidden-nav{display:none!important}"),
-  "Page navigation must be replaced by the global drawer at all viewport widths.");
+assert.ok(menuCss.includes("@media(max-width:760px){.avm-hidden-nav,.avm-desktop-nav{display:none!important}}"),
+  "Page navigation must collapse into the global drawer on phones only.");
 
 for (const page of ["brand-strategy.html", "brand-os.html", "creative-studio.html"]) {
   const html = fs.readFileSync(page, "utf8");

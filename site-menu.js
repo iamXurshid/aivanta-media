@@ -249,6 +249,25 @@
       window.AIVANTA_I18N?.setLanguage(btn.dataset.lang);
       syncLanguage();
     }));
+    if (header && !header.querySelector(":scope > nav") && !header.classList.contains("topbar")) {
+      const desktopNav = el("nav", { class: "avm-desktop-nav", "aria-label": "Primary navigation" });
+      const desktopLinks = [
+        ["/marketing-studio.html", "Marketing Studio"],
+        ["/brand-strategy.html", "Brand Strategy"],
+        ["/brand-os.html", "Brand OS"],
+        ["/creative-studio.html", "Creative Studio"],
+        ["/marketing-connections.html", "Connections"],
+        ["/plans.html", "Plans & usage"],
+        ["/social.html", "AIVANTA Social"]
+      ];
+      const currentPath = location.pathname.endsWith("/index.html") ? "/" : location.pathname;
+      desktopLinks.forEach(([href, label]) => {
+        const a = el("a", { href }, esc(label));
+        if (href === currentPath || (href !== "/" && currentPath.endsWith(href))) a.setAttribute("aria-current", "page");
+        desktopNav.appendChild(a);
+      });
+      header.insertBefore(desktopNav, toggle);
+    }
     if (header) header.insertBefore(tools, toggle); else document.body.appendChild(tools);
 
     toggle.addEventListener("click", () => (isOpen ? close() : open()));

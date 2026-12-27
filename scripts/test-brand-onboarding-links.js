@@ -35,7 +35,7 @@ function loadPage(script, session, signUpResult) {
   const window = { supabase: { createClient: () => db }, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon" };
   const location = { reload() {}, assign() {}, search: "" };
   window.location = location;
-  const document = { getElementById: $, querySelectorAll: () => [], querySelector: () => null, createElement: makeElement, addEventListener() {} };
+  const document = { documentElement: { classList: { add() {}, remove() {}, toggle() {} } }, getElementById: $, querySelectorAll: () => [], querySelector: () => null, createElement: makeElement, addEventListener() {} };
   const fetchStub = async () => ({ ok: true, status: 200, text: async () => "{}", json: async () => ({ clients: [] }) });
   const ctx = vm.createContext({ window, document, fetch: fetchStub, console, URL, URLSearchParams, location, setTimeout, clearTimeout, prompt: () => null });
   vm.runInContext(read("marketing-onboarding.js"), ctx);

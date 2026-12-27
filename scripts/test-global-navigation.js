@@ -31,8 +31,9 @@ assert.ok(js.includes('Billing preview'), "Demo billing link must be labeled as 
 const desktopStart = css.lastIndexOf("@media(min-width:761px){");
 assert.ok(desktopStart >= 0, "desktop navigation rule must exist");
 const desktop = css.slice(desktopStart);
-assert.ok(desktop.includes(".avm-toggle{display:inline-flex!important"), "desktop hamburger must remain visible");
-assert.ok(desktop.includes(".avm-tools{display:none!important"), "duplicate header tools must not compete with the drawer");
+assert.ok(desktop.includes(".avm-toggle,.avm-panel,.avm-overlay{display:none!important}"), "hamburger menu must be phone-only and hidden on tablet/desktop");
+assert.ok(desktop.includes(".avm-tools{display:inline-flex!important}"), "desktop/tablet header language and account tools must remain visible");
+assert.ok(desktop.includes(".avm-desktop-nav{display:inline-flex}"), "desktop/tablet long navigation must stay visible and responsive");
 assert.ok(css.includes(".avm-panel.is-open") && css.includes(".avm-overlay.is-open"), "drawer and overlay need explicit open states");
-assert.ok(css.includes(".avm-hidden-nav{display:none!important}"), "old page nav must be hidden when the global drawer is active");
+assert.ok(css.includes("@media(max-width:760px){.avm-hidden-nav,.avm-desktop-nav{display:none!important}}"), "page nav must collapse into the drawer on phones only");
 console.log("PASS: all 23 pages share the desktop/mobile navigation and accessible drawer contract.");
