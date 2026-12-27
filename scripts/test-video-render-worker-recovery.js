@@ -6,7 +6,7 @@ process.env.SUPABASE_URL = "https://jmeiqyktdzbrcbbrbdtl.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 
 const jobs = [
-  { id: "job-no-cost", asset_id: "asset-no-cost", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-no-cost", asset_id: "asset-no-cost", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
   { id: "job-uncertain", asset_id: "asset-uncertain", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
   { id: "job-settled", asset_id: "asset-settled", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 2 } },
   { id: "job-released", asset_id: "asset-released", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
@@ -28,6 +28,10 @@ global.fetch = async (input, options = {}) => {
     assetQueries.push(url);
     if (url.includes("asset-complete")) return new Response(JSON.stringify([{ id: "asset-complete", storage_path: "workspace/final.mp4" }]), { status: 200 });
     return new Response(JSON.stringify([]), { status: 200 });
+  }
+  if (url.includes("/rest/v1/workspace_clients?")) {
+    assert.ok(url.includes("select=workspace_id"));
+    return new Response(JSON.stringify([{ workspace_id: "ws-test" }]), { status: 200 });
   }
   if (url.includes("/rest/v1/workspace_ai_cost_events?")) {
     eventQueries.push(url);
@@ -65,6 +69,7 @@ global.fetch = async (input, options = {}) => {
     "recovery must verify output assets inside the owning client workspace");
   assert.ok(jobPatchQueries.length === jobs.length && jobPatchQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000")),
     "every stale recovery job update must be scoped to the owning client workspace");
+  assert.ok(eventQueries.every(url => url.includes("workspace_id=eq.ws-test")), "cost history lookup must use the workspace resolved from client_id");
   assert.ok(eventQueries.some(url => url.includes("reference_key=like.*job-uncertain*")),
     "recovery must check all render and TTS cost events across every attempt");
   console.log("PASS: stale video render recovery blocks duplicate charges and only requeues safe attempts.");
