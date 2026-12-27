@@ -17,6 +17,7 @@ for await (const row of iteratePublishedVideoPages(request, "2026-12-01T00:00:00
 assert.deepEqual(rows.map(row => row.job_id), ["job-1", "job-2", "job-3", "job-4", "job-5"]);
 assert.deepEqual(calls.map(path => Number(path.match(/&offset=(\d+)$/)?.[1])), [0, 2, 4]);
 assert.ok(calls.every(path => path.includes("platform=eq.youtube&status=eq.published")));
+assert.ok(calls.every(path => path.includes("&order=published_at.asc,id.asc")));
 assert.ok(calls.every(path => path.includes("published_at=lte.2026-12-01T00%3A00%3A00.000Z")));
 
 let shortCalls = 0;
