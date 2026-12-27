@@ -1,5 +1,6 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { getPublishedVideoObjectPath } from "./published-video-object-path.mjs";
+import { deletePublishedVideoObject } from "./published-video-storage-delete.mjs";
 // Delete only the Supabase MP4 object after a confirmed YouTube publication is at least 24 hours old.
 // Article rows, video_jobs, video_publications, YouTube IDs, permalinks and timestamps are retained.
 const base = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -28,15 +29,10 @@ async function main() {
       continue;
     }
     if (!objectPath) continue;
-    const del = await fetch(`${base}/storage/v1/object/aivanta-videos`, {
-      method: "POST",
-      redirect: "error",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ prefixes: [objectPath] }),
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!del.ok) {
-      console.error("Storage delete failed; will retry next run", job.id, del.status, (await del.text()).slice(0,300));
+    try {
+      await deletePublishedVideoObject(base, key, objectPath);
+    } catch (error) {
+      console.error("Storage delete failed; will retry next run", job.id, error.message);
       continue;
     }
     await request(`video_jobs?id=eq.${encodeURIComponent(job.id)}`, {
