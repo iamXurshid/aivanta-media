@@ -85,13 +85,20 @@ async function rest(path, options = {}) {
     }];
   }
   if (path.startsWith("creative_generation_jobs?client_id=")) return [];
-  if (path === "brand_assets" && method === "POST") {
-    state.asset = { id: "asset-1", ...JSON.parse(options.body) };
-    return [{ ...state.asset }];
-  }
-  if (path === "creative_generation_jobs" && method === "POST") {
-    state.job = { id: "job-1", ...JSON.parse(options.body) };
-    return [{ ...state.job }];
+  if (path === "rpc/aivanta_create_video_batch_scene_with_lease" && method === "POST") {
+    const args = JSON.parse(options.body);
+    if (state.batch.status !== "running" || state.batch.client_id !== args.p_client_id ||
+        state.batch.lease_expires_at !== args.p_lease_expires_at ||
+        state.batch.current_job_id !== null || Date.parse(state.batch.lease_expires_at) <= Date.now()) {
+      return { lease_lost: true };
+    }
+    state.asset = { id: "asset-1", client_id: args.p_client_id, ...args.p_asset };
+    state.job = { id: "job-1", client_id: args.p_client_id, asset_id: "asset-1",
+      parent_asset_id: "plan-1", scene_number: args.p_scene_number, batch_id: args.p_batch_id,
+      ...args.p_job };
+    state.asset.metadata = { ...state.asset.metadata, job_id: state.job.id };
+    state.batch.current_job_id = state.job.id;
+    return { asset: { ...state.asset }, job: { ...state.job }, reused: false };
   }
   if (path.startsWith("workspace_clients?")) return [{ workspace_id: "workspace-1" }];
   if (path.startsWith("creative_generation_jobs?id=eq.job-1&client_id=eq.client-1") && method === "PATCH") {
