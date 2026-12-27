@@ -8,6 +8,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
 process.env.ELEVENLABS_API_KEY = "test-provider-key";
 
 let state;
+const patchQueries = [];
 const originalLoad = Module._load;
 const originalFetch = global.fetch;
 Module._load = function(request, parent, isMain) {
@@ -65,6 +66,7 @@ function freshState(rejectQuota = false, rejectRate = false, rejectCost = false,
 
 async function rest(path, options = {}) {
   const method = options.method || "GET";
+  if (method === "PATCH") patchQueries.push(path);
   if (path.startsWith("video_generation_batches?status=eq.running")) return [];
   if (path.startsWith("video_generation_batches?status=eq.queued")) {
     return state.batch.status === "queued" ? [{ ...state.batch }] : [];
@@ -139,6 +141,8 @@ const { handler } = require("../netlify/functions/video-batch-worker");
     assert.equal(state.job.provider_job_id, "provider-job-1");
     assert.equal(state.batch.status, "completed");
     assert.equal(state.batch.submitted_count, 1);
+    assert.ok(patchQueries.length > 0 && patchQueries.every(query => query.includes("&client_id=eq.client-1")),
+      "every video batch, asset and job update must include the owning client ID");
 
     freshState(true);
     response = await handler();
