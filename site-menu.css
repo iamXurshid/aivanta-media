@@ -145,6 +145,10 @@ html.avm-clip,html:has(> body .avm-panel){overflow-x:clip}
   .avm-toggle,.avm-panel,.avm-overlay{display:none!important}
   .avm-tools{display:inline-flex!important}
   .avm-desktop-nav{display:inline-flex}
+  .avm-desktop-nav{gap:clamp(10px,1.2vw,18px);align-items:center}
+  .avm-desktop-nav a{padding:6px 8px;border-radius:8px;transition:color .2s ease,background .2s ease}
+  .avm-desktop-nav a:hover{background:#ffffff0d;color:#fff}
+  .avm-desktop-nav a[aria-current="page"]{background:#9272ff1f;color:#fff;text-decoration:none}
   header.avm-header{min-width:0}
   header.avm-header .brand{min-width:0}
 }
