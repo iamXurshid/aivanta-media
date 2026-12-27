@@ -1,4 +1,14 @@
-[... earlier output omitted: 11 lines, 619 characters dropped from the start ...]
+(() => {
+  // Runs before the Supabase client is created, so the message does not depend on the SDK or config.
+  // YouTube OAuth result. youtube-oauth-callback.js redirects to /admin.html?youtube=...,
+  // which Netlify 301-redirects here and keeps the query. Values sent by the callback:
+  // connected (+channel=<channel title>), denied, invalid_state, error.
+  function showYoutubeResult() {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("youtube")) return;
+    const state = params.get("youtube");
+    const box = document.getElementById("youtube-result-msg");
+    if (!box) return;
     const clean = value => String(value || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 100);
     let text = "", isError = false;
     if (state === "connected") {
