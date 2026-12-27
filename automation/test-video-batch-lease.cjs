@@ -26,7 +26,7 @@ const { patchBatchWithLease, renewBatchLease } = require("./video-batch-lease.cj
   liveMode="recovery";
   assert.equal(await patchBatchWithLease({batch,supabase,mode:"recovery",data:{status:"queued"}}),false,
     "recovery must not mutate a lease that is still live");
-  liveExpiry="2026-12-27T09:59:00.000Z";
+  liveExpiry=new Date(Date.now()-60_000).toISOString();
   assert.equal(await patchBatchWithLease({batch,supabase,mode:"recovery",data:{status:"queued"}}),true);
   assert.equal(calls.at(-1).args.p_mode,"recovery");
 
