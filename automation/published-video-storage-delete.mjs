@@ -1,5 +1,5 @@
 export async function deletePublishedVideoObject(base, key, objectPath, fetchImpl = fetch) {
-  const origin = String(base || "").replace(/\\/+$/, "");
+  const origin = String(base || "").replace(/\/+$/, "");
   if (!origin || !key || !objectPath) throw new Error("Video storage delete is not configured.");
   const response = await fetchImpl(origin + "/storage/v1/object/aivanta-videos", {
     method: "DELETE",
