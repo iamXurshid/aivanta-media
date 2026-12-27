@@ -75,7 +75,7 @@ async function processBatch(batch){
   return true;
  }
  const idempotency=live.plan_asset_id+":scene:"+sceneNo;
- const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(live.client_id)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&select=id,asset_id,provider_job_id,provider_status,status&limit=1");
+ const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(live.client_id)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&select=id,client_id,asset_id,provider_job_id,provider_status,status&limit=1");
  if(existing?.length){
   const prior=existing[0];
   if(prior.provider_job_id){
