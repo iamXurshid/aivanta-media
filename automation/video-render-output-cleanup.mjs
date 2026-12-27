@@ -10,7 +10,7 @@ export async function deleteUnreferencedRenderOutput({
   objectPath,
   fetchImpl = fetch
 }) {
-  const origin = String(base || "").replace(/\\/+$/, "");
+  const origin = String(base || "").replace(/\/+$/, "");
   if (!origin || !key || !assetId) throw new Error("Render output cleanup is not configured.");
   const safePath = validateClientStoragePath(clientId, objectPath);
   const assetUrl = origin + "/rest/v1/brand_assets?id=eq." + encodeURIComponent(assetId) +
