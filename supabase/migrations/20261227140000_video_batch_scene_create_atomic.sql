@@ -65,6 +65,11 @@ begin
     return jsonb_build_object('lease_lost',true);
   end if;
 
+  if p_asset->'metadata'->>'parent_asset_id' <> batch_row.plan_asset_id::text
+     or p_asset->'metadata'->>'media_type' <> 'video/mp4' then
+    return jsonb_build_object('invalid_payload',true);
+  end if;
+
   select * into job_row
     from public.creative_generation_jobs as job
    where job.client_id = p_client_id
