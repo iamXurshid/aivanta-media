@@ -6,6 +6,7 @@ const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
 const { assertAllowedPublishMediaUrl } = require("./_shared/publish-media-url");
+const { validateYoutubeResumableUploadUrl } = require("./_shared/youtube-resumable-url");
 const { sanitizeProviderErrorMessage } = require("./_shared/publish-error-sanitizer");
 
 // Bounded automatic retry: at most MAX_PUBLISH_ATTEMPTS deliveries per publication
@@ -131,24 +132,25 @@ async function telegramPublish(job, credentials) {
   const text = String(variant.text || variant.caption || job.content || "").trim();
   const media = Array.isArray(job.media) ? job.media.find(item => item && item.url) : null;
   const method = media?.type === "video" ? "sendVideo" : media ? "sendPhoto" : "sendMessage";
+  if (method === "sendMessage" && !text) throw Object.assign(new Error("Telegram post text is required."), { status: 422 });
   const payload = method === "sendVideo"
     ? { chat_id: chatId, video: media.url, caption: text.slice(0, 1024) }
     : method === "sendPhoto"
       ? { chat_id: chatId, photo: media.url, caption: text.slice(0, 1024) }
       : { chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: false };
   const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(30000)
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok) throw Object.assign(new Error(result.description || "Telegram rejected the publication."), { status: response.status >= 400 ? response.status : 422 });
   const message = result.result || {};
-  return { external_post_id: String(message.message_id || ""), permalink: chatId.startsWith("@") ? "https://t.me/" + chatId.slice(1) + "/" + message.message_id : null };
+  return { external_post_id: String(message.message_id || ""), permalink: chatId.startsWith("@") && message.message_id ? "https://t.me/" + chatId.slice(1) + "/" + message.message_id : null };
 }
 
 async function fetchApprovedMedia(source) {
   let current = assertAllowedPublishMediaUrl(source, "media");
   for (let hop = 0; hop < 4; hop++) {
-    const response = await fetch(current, { redirect: "manual" });
+    const response = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(30000) });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
       if (!location || hop === 3) throw Object.assign(new Error("Video source redirect could not be safely followed."), { status: 422 });
@@ -180,16 +182,18 @@ async function youtubePublish(job, credentials) {
       Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8",
       "X-Upload-Content-Type": mime, "X-Upload-Content-Length": String(bytes.length)
     },
-    body: JSON.stringify(metadata)
+    body: JSON.stringify(metadata),
+    signal: AbortSignal.timeout(30000)
   });
   if (!start.ok) {
     const detail = await start.text();
     throw Object.assign(new Error("YouTube upload initialization failed: " + detail.slice(0, 300)), { status: start.status });
   }
-  const uploadUrl = start.headers.get("location");
-  if (!uploadUrl) throw new Error("YouTube did not return a resumable upload URL.");
+  const rawUploadUrl = start.headers.get("location");
+  if (!rawUploadUrl) throw new Error("YouTube did not return a resumable upload URL.");
+  const uploadUrl = validateYoutubeResumableUploadUrl(rawUploadUrl);
   const uploaded = await fetch(uploadUrl, {
-    method: "PUT", headers: { "Content-Type": mime }, body: bytes
+    method: "PUT", headers: { "Content-Type": mime }, body: bytes, signal: AbortSignal.timeout(120000)
   });
   const result = await uploaded.json().catch(() => ({}));
   if (!uploaded.ok) throw Object.assign(new Error(result.error?.message || "YouTube upload was not confirmed."), { status: uploaded.status || 502 });
@@ -494,7 +498,7 @@ async function instagramPublish(job, credentials) {
       const status = await providerJson("https://" + host + "/" + version + "/" + encodeURIComponent(created.id) + "?fields=status_code", { headers: bearerHeaders(token) });
       if (status.status_code === "FINISHED") { ready = true; break; }
       if (status.status_code === "ERROR" || status.status_code === "EXPIRED") throw Object.assign(new Error("Instagram video processing failed: " + status.status_code), { status: 422 });
-      await new Promise(resolve => setTimeout(resolve, 2500));
+      await sleep(pollDelayMs(2500));
     }
     if (!ready) throw Object.assign(new Error("Instagram video is still processing. Reconcile the container before retrying."), { status: 502 });
   }
@@ -548,10 +552,12 @@ async function tiktokPublish(job, credentials) {
     const state = status.data?.status;
     if (state === "PUBLISH_COMPLETE") break;
     if (["FAILED", "SEND_TO_USER_INBOX"].includes(state)) throw Object.assign(new Error("TikTok did not complete Direct Post: " + state), { status: 422 });
-    await new Promise(resolve => setTimeout(resolve, 2500));
+    await sleep(pollDelayMs(2500));
   }
   if (status?.data?.status !== "PUBLISH_COMPLETE") throw Object.assign(new Error("TikTok accepted the video but processing is not confirmed yet. Reconcile the publish ID before retrying."), { status: 502 });
-  const videoId = status.data?.publicaly_available_post_id || status.data?.video_id || publishId;
+  const rawPostId = status.data?.publicaly_available_post_id;
+  const publicPostId = Array.isArray(rawPostId) ? rawPostId[0] : rawPostId;
+  const videoId = publicPostId || status.data?.video_id || publishId;
   const handle = String(job.account_handle || credentials.username || "").replace(/^@/, "");
   return { external_post_id: String(videoId), permalink: handle ? "https://www.tiktok.com/@" + handle + "/video/" + videoId : null };
 }
@@ -568,7 +574,7 @@ async function deliver(job) {
   if (job.platform === "facebook") return facebookPublish(job, credentials);
   if (job.platform === "instagram") return instagramPublish(job, credentials);
   if (job.platform === "tiktok") return tiktokPublish(job, credentials);
-  throw Object.assign(new Error("Publishing adapter is not yet enabled for " + job.platform + "."), { status: 501 });
+  throw Object.assign(new Error("Publishing adapter is not yet enabled for " + job.platform + "."), { status: 422, code: "PLATFORM_ADAPTER_DISABLED" });
 }
 
 async function clientPolicy(job) {

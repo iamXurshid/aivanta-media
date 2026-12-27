@@ -21,7 +21,8 @@ function formBody(values) {
 async function stripeAccount() {
   if (!process.env.STRIPE_SECRET_KEY) return null;
   const response = await fetch("https://api.stripe.com/v1/account", {
-    headers: { Authorization: "Bearer " + process.env.STRIPE_SECRET_KEY }
+    headers: { Authorization: "Bearer " + process.env.STRIPE_SECRET_KEY },
+    signal: AbortSignal.timeout(25000)
   });
   if (!response.ok) return null;
   const account = await response.json();
@@ -73,7 +74,8 @@ async function stripeCheckout(order, plan, totalUsd) {
   const response = await fetch("https://api.stripe.com/v1/checkout/sessions",{
     method:"POST",
     headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"aivanta:"+order.order_code},
-    body:payload
+    body:payload,
+    signal:AbortSignal.timeout(25000)
   });
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!result.url) throw new Error("Stripe Checkout session could not be created.");
@@ -115,12 +117,12 @@ exports.handler = async event => {
       if(order.status==="paid")return json(409,{error:"This payment is already confirmed and cannot be cancelled from the browser."});
       if(order.status!=="pending")return json(200,{ok:true,status:order.status});
       const headers={Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY};
-      const currentResponse=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId),{headers});
+      const currentResponse=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId),{headers,signal:AbortSignal.timeout(25000)});
       const current=await currentResponse.json().catch(()=>({}));
       if(!currentResponse.ok||current.client_reference_id!==orderCode)return json(502,{error:"Could not verify the Stripe checkout session."});
       if(current.payment_status==="paid"||current.status==="complete")return json(409,{error:"Stripe reports that this checkout has completed. Wait for its signed webhook."});
       if(current.status==="open"){
-        const expireResponse=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId)+"/expire",{method:"POST",headers});
+        const expireResponse=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId)+"/expire",{method:"POST",headers,signal:AbortSignal.timeout(25000)});
         const expired=await expireResponse.json().catch(()=>({}));
         if(!expireResponse.ok||expired.status!=="expired")return json(502,{error:"Stripe did not confirm session cancellation."});
       }else if(current.status!=="expired"){

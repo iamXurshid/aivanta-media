@@ -220,7 +220,7 @@ async function refreshSocialAccountToken(account) {
   // connected credentials instead of returning or persisting this stale response.
   const latest = await readLatestConnectedCredentials(account);
   if (!latest || isTokenExpired(latest.token_expires_at)) {
-    throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
+    throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409, retryable: true, code: "OAUTH_REFRESH_CONFLICT" });
   }
   return { ...latest, refreshed: true };
 }
@@ -287,7 +287,7 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
       if (changed?.length !== 1) {
         const latest = await readLatestConnectedCredentials(account).catch(() => null);
         if (latest && !isTokenExpired(latest.token_expires_at)) return latest.credentials;
-        throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
+        throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409, retryable: true, code: "OAUTH_REFRESH_CONFLICT" });
       }
       throw Object.assign(new Error("OAuth token expired and could not be refreshed. Reconnect the account."), { status: 401 });
     }
@@ -303,7 +303,7 @@ async function ensureFreshAccountCredentials(job, bufferMs = DEFAULT_REFRESH_BUF
     if (changed?.length !== 1) {
       const latest = await readLatestConnectedCredentials(account).catch(() => null);
       if (latest && !isTokenExpired(latest.token_expires_at)) return latest.credentials;
-      throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409 });
+      throw Object.assign(new Error("Social account changed during token refresh; retry publishing."), { status: 409, retryable: true, code: "OAUTH_REFRESH_CONFLICT" });
     }
 
     if (!isTokenExpired(account.token_expires_at)) {

@@ -78,7 +78,7 @@ async function upsertAccount({ clientId, userId, platform, externalId, name, han
       access_token_ciphertext: encryptCredentialBundle(credentials), refresh_token_ciphertext: null,
       token_expires_at: expiresAt || null, refresh_expires_at: null,
       auth_method: "oauth", credential_format: "oauth_bundle",
-      credential_label: "Meta OAuth", status: "connected",
+      credential_label: "Meta OAuth", status: "connected", last_error_code: null,
       connected_by: userId, connected_at: new Date().toISOString(), updated_at: new Date().toISOString()
     })
   });
