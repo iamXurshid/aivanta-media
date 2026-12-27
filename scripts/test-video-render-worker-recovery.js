@@ -16,6 +16,7 @@ const jobs = [
 const updates = new Map();
 const eventQueries = [];
 const assetQueries = [];
+const jobPatchQueries = [];
 
 global.fetch = async (input, options = {}) => {
   const url = String(input);
@@ -37,6 +38,7 @@ global.fetch = async (input, options = {}) => {
     return new Response(JSON.stringify([]), { status: 200 });
   }
   if (method === "PATCH" && url.includes("/rest/v1/creative_generation_jobs?id=eq.")) {
+    jobPatchQueries.push(url);
     const match = url.match(/creative_generation_jobs\?id=eq\.([^&]+)/);
     const id = decodeURIComponent(match?.[1] || "");
     updates.set(id, JSON.parse(options.body || "{}"));
@@ -61,6 +63,8 @@ global.fetch = async (input, options = {}) => {
   assert.equal(updates.get("job-complete")?.status, "completed", "an uploaded output is reconciled without re-rendering");
   assert.ok(assetQueries.length === jobs.length && assetQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000&")),
     "recovery must verify output assets inside the owning client workspace");
+  assert.ok(jobPatchQueries.length === jobs.length && jobPatchQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000")),
+    "every stale recovery job update must be scoped to the owning client workspace");
   assert.ok(eventQueries.some(url => url.includes("reference_key=like.*job-uncertain*")),
     "recovery must check all render and TTS cost events across every attempt");
   console.log("PASS: stale video render recovery blocks duplicate charges and only requeues safe attempts.");
