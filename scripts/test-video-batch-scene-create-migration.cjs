@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const sql=fs.readFileSync(path.join(__dirname,"../supabase/migrations/20261227140000_video_batch_scene_create_atomic.sql"),"utf8");
+assert.match(sql,/security definer\s+set search_path = ''/i);
+assert.match(sql,/batch\.status = 'running'[\s\S]*?batch\.current_job_id is null[\s\S]*?batch\.lease_expires_at = p_lease_expires_at[\s\S]*?batch\.lease_expires_at > now\(\)[\s\S]*?for update/i);
+assert.match(sql,/insert into public\.brand_assets[\s\S]*?insert into public\.creative_generation_jobs/i);
+assert.match(sql,/on conflict \(client_id,idempotency_key\)[\s\S]*?do nothing/i);
+assert.match(sql,/update public\.video_generation_batches[\s\S]*?set current_job_id = job_row\.id/i);
+assert.match(sql,/p_idempotency_key = batch\.plan_asset_id::text \|\| ':scene:'/i);
+assert.match(sql,/revoke all on function[\s\S]*?from public, anon, authenticated/i);
+assert.match(sql,/grant execute on function[\s\S]*?to service_role/i);
+console.log("PASS: scene asset/job creation is transactional, idempotent and fenced by the exact active lease.");
