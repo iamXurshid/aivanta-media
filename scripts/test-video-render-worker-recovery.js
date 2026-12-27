@@ -17,11 +17,13 @@ const updates = new Map();
 const eventQueries = [];
 const assetQueries = [];
 const jobPatchQueries = [];
+let staleJobQuery = "";
 
 global.fetch = async (input, options = {}) => {
   const url = String(input);
   const method = options.method || "GET";
   if (url.includes("/rest/v1/creative_generation_jobs?operation=eq.video_render")) {
+    staleJobQuery = url;
     return new Response(JSON.stringify(jobs), { status: 200 });
   }
   if (url.includes("/rest/v1/brand_assets?id=eq.")) {
@@ -66,6 +68,7 @@ global.fetch = async (input, options = {}) => {
   assert.equal(updates.get("job-query-error")?.status, "failed", "failure to verify cost history must fail closed");
   assert.equal(updates.get("job-query-error")?.provider_status, "cost_reconciliation_required");
   assert.equal(updates.get("job-complete")?.status, "completed", "an uploaded output is reconciled without re-rendering");
+  assert.ok(staleJobQuery.includes("&status=eq.running") && staleJobQuery.includes("started_at=lt."), "recovery must only scan stale running attempts with a captured attempt token");
   assert.ok(assetQueries.length === jobs.length && assetQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000&")),
     "recovery must verify output assets inside the owning client workspace");
   assert.ok(jobPatchQueries.length === jobs.length && jobPatchQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000") && url.includes("&status=eq.running") && url.includes("&started_at=eq.2026-12-27T10%3A00%3A00.000Z")),
