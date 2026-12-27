@@ -220,7 +220,7 @@ async function processOne(){
   });
   if(!updatedOutputAssets?.length)throw new Error("Output asset does not belong to this client workspace.");
   outputAssetPersisted=true;
-  const completedJobUpdates=await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.running,{
+  const completedJobUpdates=await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.running",{
    method:"PATCH",
    body:JSON.stringify({
     status:"completed",provider_status:"completed",
