@@ -39,18 +39,21 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
 :where(a:not([class])){text-decoration-thickness:1px}
 :where(.panel,.card,.metric-card,.analytics-card,.connection-card,.brand-card,.post-card,.workspace-panel){min-width:0}
 :where(.toolbar,.toolbar-actions,.section-head,.panel-heading,.form-actions){min-width:0}
+:where(img,svg,canvas,video,iframe){max-width:100%}
+:where(dialog,[role="dialog"],.modal,.modal-card){max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box}
+:where(.table-wrap,.ba-table-wrap){max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+:where(input[type="file"]){max-width:100%;min-width:0}
+@media(max-width:1024px){
+  /* iOS & iPadOS Safari auto-zoom focused controls below 16px across phones and tablets. */
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="file"]),select,textarea){font-size:16px!important}
+}
 @media(max-width:760px){
   body{min-width:320px}
   :where(main,.shell,.wrap,.container,.social-app){max-width:100%;min-width:0}
   :where(main,.shell,.wrap,.container){overflow-wrap:anywhere}
   :where(.panel,.card,.metric-card,.analytics-card,.connection-card,.brand-card,.post-card){min-width:0}
   :where(.toolbar,.toolbar-actions,.section-head,.panel-heading,.form-actions){flex-wrap:wrap}
-  /* iOS Safari auto-zooms focused controls below 16px. Use !important because page styles often apply the font shorthand after this shared layer. */
   :where(input,select,textarea){font-size:16px!important}
-}
-@media(max-width:1024px),(hover:none) and (pointer:coarse){
-  /* Cover iPhone landscape (>760px) and touch tablets/iPads so iOS/iPadOS Safari never auto-zooms on focus. */
-  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea){font-size:16px!important}
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto!important}
