@@ -32,9 +32,9 @@ const { leaseFilter, patchBatchWithLease, renewBatchLease } = require("./video-b
     "stale recovery must not overwrite a batch after another worker changed its lease");
 
   currentLease = batch.lease_expires_at;
-  const renewed = await renewBatchLease({ batch, patch, now: Date.parse("2026-12-27T10:00:00.000Z") });
-  assert.equal(renewed.lease_expires_at, "2026-12-27T10:05:00.000Z");
-  assert.equal(calls.at(-1).data.lease_expires_at, "2026-12-27T10:05:00.000Z");
+  const renewed = await renewBatchLease({ batch, patch, now: Date.parse("2026-12-27T10:01:00.000Z") });
+  assert.equal(renewed.lease_expires_at, "2026-12-27T10:06:00.000Z");
+  assert.equal(calls.at(-1).data.lease_expires_at, "2026-12-27T10:06:00.000Z");
 
   const expired = await renewBatchLease({ batch, patch, now: Date.parse("2026-12-27T10:05:00.000Z") });
   assert.equal(expired, null, "an expired worker must not renew its lease");
