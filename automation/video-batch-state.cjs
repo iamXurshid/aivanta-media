@@ -24,7 +24,7 @@ async function advanceBatchState({ batch, job, patch }) {
       last_error: null,
       updated_at: new Date().toISOString()
     },
-    "&status=eq.running&current_job_id=eq." + encodeURIComponent(job.id)
+    "&status=eq.running&current_job_id=eq." + encodeURIComponent(job.id) + "&lease_expires_at=eq." + encodeURIComponent(batch.lease_expires_at || "")
   );
   // The current-job/status predicate is a compare-and-set lease. Only one
   // worker (including stale-lease recovery) may advance this scene.
