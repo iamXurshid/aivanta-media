@@ -252,7 +252,7 @@ async function processOne(){
 
 async function recoverExpiredJobs(){
  const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
- const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,asset_id,workspace_id,request&limit=10");
+ const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,asset_id,request&limit=10");
  for(const job of stale||[]){
   const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&select=id,storage_path&limit=1");
   if(assets?.[0]?.storage_path){
@@ -262,9 +262,11 @@ async function recoverExpiredJobs(){
    continue;
   }
   try{
-   if(!job.workspace_id)throw new Error("Missing workspace ID; cost history cannot be verified.");
+   const workspaceRows=await supabase("workspace_clients?id=eq."+encodeURIComponent(job.client_id)+"&select=workspace_id&limit=1");
+   const workspaceId=workspaceRows?.[0]?.workspace_id;
+   if(!workspaceId)throw new Error("Missing workspace mapping; cost history cannot be verified.");
    const events=await supabase(
-    "workspace_ai_cost_events?workspace_id=eq."+encodeURIComponent(job.workspace_id)+
+    "workspace_ai_cost_events?workspace_id=eq."+encodeURIComponent(workspaceId)+
     "&reference_key=like.*"+encodeURIComponent(job.id)+"*"+
     "&select=reference_key,status&limit=50"
    );
