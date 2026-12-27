@@ -109,7 +109,8 @@ async function processBatch(batch){
  const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
  const attached=await patchOwnedBatch(live,{current_job_id:job.id,updated_at:new Date().toISOString()});
  if(!attached)throw Object.assign(new Error("Video batch lease was lost before provider submission."),{code:"batch_lease_lost"});
- await patchBatchAssetWithLease({batch:live,jobId:job.id,assetId:asset.id,supabase:rest,data:{status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}}});
+ const assetClaimed=await patchBatchAssetWithLease({batch:live,jobId:job.id,assetId:asset.id,supabase:rest,data:{status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}}});
+ if(!assetClaimed)throw Object.assign(new Error("Video batch lease was lost before scene asset ownership was recorded."),{code:"batch_lease_lost"});
  let videoCostReserved=false,providerAccepted=false;
  try{
   // Verify workspace and reserve the clip before the paid provider request.
@@ -132,7 +133,8 @@ async function processBatch(batch){
   providerAccepted=true;
   await markAiCostUncertain(workspaceId,videoCostReference,"ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
   await patch("creative_generation_jobs",job.id,job.client_id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
-  await patchBatchAssetWithLease({batch:live,jobId:job.id,assetId:asset.id,supabase:rest,data:{status:"generating",provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}}});
+  const assetProviderSaved=await patchBatchAssetWithLease({batch:live,jobId:job.id,assetId:asset.id,supabase:rest,data:{status:"generating",provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}}});
+  if(!assetProviderSaved)throw Object.assign(new Error("Provider accepted the scene, but the batch lease was lost before its asset could be updated."),{code:"batch_lease_lost"});
   await advanceBatch(live,job);
   return true;
  }catch(error){
@@ -151,8 +153,8 @@ async function processBatch(batch){
    const workspaceId=clientRows?.[0]?.workspace_id;
    if(workspaceId)await releaseUsage(workspaceId,"monthly_videos",idempotency);
   }
-  await patch("creative_generation_jobs",job.id,job.client_id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   await patchBatchAssetWithLease({batch:live,jobId:job.id,assetId:asset.id,supabase:rest,data:{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}}}).catch(()=>false);
+  await patch("creative_generation_jobs",job.id,job.client_id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
   if(error.code!=="batch_lease_lost")await patchOwnedBatch({...live,current_job_id:job.id},{
    status:uncertain?"paused":"failed",lease_expires_at:null,current_job_id:job.id,
    last_error:uncertain?"Provider outcome unknown. Do not resume until this scene is reconciled.":clean(error.message,500),
