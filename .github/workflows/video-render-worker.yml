@@ -5,6 +5,8 @@ on:
     paths:
       - "automation/video-render-worker.mjs"
       - "automation/video-render-storage-paths.mjs"
+      - "automation/video-render-output-cleanup.mjs"
+      - "automation/test-video-render-output-cleanup.mjs"
       - "automation/test-video-render-storage-paths.mjs"
       - "automation/video-render-smoke-test.mjs"
       - "scripts/test-video-render-cost-guard.js"
@@ -44,6 +46,8 @@ jobs:
         run: node scripts/test-video-render-cost-guard.js
       - name: Test stale render recovery cost safety
         run: node scripts/test-video-render-worker-recovery.js
+      - name: Test safe cleanup of unreferenced render uploads
+        run: node automation/test-video-render-output-cleanup.mjs
   render:
     # Keep scheduled production rendering disabled until the cost guard migrations,
     # verified provider/runner rates, and workspace budgets are deployed and configured.
