@@ -2,6 +2,7 @@ import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { validateClientStoragePath } from "./video-render-storage-paths.mjs";
 import { deleteUnreferencedRenderOutput } from "./video-render-output-cleanup.mjs";
 import { patchRenderJobWithLease } from "./video-render-job-lease.cjs";
+import { patchRenderAssetWithLease } from "./video-render-asset-lease.cjs";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -208,20 +209,17 @@ async function processOne(){
   });
   const uploaded=await upload.json().catch(()=>({}));
   if(!upload.ok)throw new Error(uploaded.message||"Could not upload final MP4 to private storage.");
-  const updatedOutputAssets=await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
-   method:"PATCH",
-   body:JSON.stringify({
-    status:"review",storage_path:objectPath,provider:"ffmpeg",
-    metadata:{
-     media_type:"video/mp4",job_id:job.id,parent_asset_id:job.request.parent_asset_id,
-     render_status:"review",scene_count:ordered.length,
-     duration_seconds:duration,render_mode:job.request.render_mode||"final",edit_revision:Number(job.request.edit_revision)||0,width:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1080:1920,height:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1920:1080,fps:30,size_bytes:stat.size,
-     review_required:true
-    },
-    updated_at:new Date().toISOString()
-   })
-  });
-  if(!updatedOutputAssets?.length)throw new Error("Output asset does not belong to this client workspace.");
+  const updatedOutputAssets=await patchRenderAssetWithLease({job:ownedJob,assetId:outputAssetId,supabase,data:{
+   status:"review",storage_path:objectPath,provider:"ffmpeg",
+   metadata:{
+    media_type:"video/mp4",job_id:job.id,parent_asset_id:job.request.parent_asset_id,
+    render_status:"review",scene_count:ordered.length,
+    duration_seconds:duration,render_mode:job.request.render_mode||"final",edit_revision:Number(job.request.edit_revision)||0,width:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1080:1920,height:/shorts|reels|tiktok/i.test(String(job.request.format||""))?1920:1080,fps:30,size_bytes:stat.size,
+    review_required:true
+   },
+   updated_at:new Date().toISOString()
+  }});
+  if(!updatedOutputAssets?.length)throw new Error("Render attempt no longer owns the output asset.");
   outputAssetPersisted=true;
   const completedJobUpdates=await patchRenderJobWithLease({job:ownedJob,supabase,data:{
    status:"completed",provider_status:"completed",
@@ -252,10 +250,8 @@ async function processOne(){
    }
   }
   console.error("Video render failed:",error.message);
+  await patchRenderAssetWithLease({job:ownedJob,assetId:outputAssetId,supabase,data:{status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}}}).catch(()=>[]);
   await patchRenderJobWithLease({job:ownedJob,supabase,data:{status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()}});
-  await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
-   method:"PATCH",body:JSON.stringify({status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}})
-  }).catch(()=>{});
  }finally{
   if(directory)await fs.rm(directory,{recursive:true,force:true});
  }
