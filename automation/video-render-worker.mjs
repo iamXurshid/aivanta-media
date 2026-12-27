@@ -98,7 +98,7 @@ function makeSrt(segments){
 async function processOne(){
  const jobs=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.queued&select=id,client_id,asset_id,request,created_at&order=created_at.asc&limit=1");
  const job=jobs?.[0];if(!job)return false;
- const claimed=await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&status=eq.queued",{
+ const claimed=await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.queued",{
   method:"PATCH",body:JSON.stringify({status:"running",started_at:new Date().toISOString()}),prefer:"return=representation"
  });
  if(!claimed?.length)return true;
@@ -217,7 +217,7 @@ async function processOne(){
    })
   });
   if(!updatedOutputAssets?.length)throw new Error("Output asset does not belong to this client workspace.");
-  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",
    body:JSON.stringify({
     status:"completed",provider_status:"completed",
@@ -237,7 +237,7 @@ async function processOne(){
    catch(costError){console.error("ElevenLabs TTS cost reconciliation failed:",costError.message);}
   }
   console.error("Video render failed:",error.message);
-  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",body:JSON.stringify({status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()})
   });
   await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
@@ -256,7 +256,7 @@ async function recoverExpiredJobs(){
  for(const job of stale||[]){
   const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&select=id,storage_path&limit=1");
   if(assets?.[0]?.storage_path){
-   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
     method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
    });
    continue;
@@ -270,7 +270,7 @@ async function recoverExpiredJobs(){
    );
    const unresolved=(events||[]).some(event=>event.status!=="released");
    if(unresolved){
-    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
      method:"PATCH",body:JSON.stringify({
       status:"failed",provider_status:"cost_reconciliation_required_after_worker_timeout",
       error_message:"A prior render attempt has a reserved, uncertain, or settled provider cost. Manual reconciliation is required before retry.",
@@ -280,7 +280,7 @@ async function recoverExpiredJobs(){
     continue;
    }
   }catch(error){
-   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
     method:"PATCH",body:JSON.stringify({
      status:"failed",provider_status:"cost_reconciliation_required",
      error_message:"Cost history could not be verified after worker timeout; automatic retry was blocked.",
@@ -289,7 +289,7 @@ async function recoverExpiredJobs(){
    });
    continue;
   }
-  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
+  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
   });
  }
