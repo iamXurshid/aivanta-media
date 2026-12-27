@@ -6,12 +6,12 @@ process.env.SUPABASE_URL = "https://jmeiqyktdzbrcbbrbdtl.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 
 const jobs = [
-  { id: "job-no-cost", asset_id: "asset-no-cost", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
-  { id: "job-uncertain", asset_id: "asset-uncertain", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
-  { id: "job-settled", asset_id: "asset-settled", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 2 } },
-  { id: "job-released", asset_id: "asset-released", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
-  { id: "job-query-error", asset_id: "asset-query-error", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } },
-  { id: "job-complete", asset_id: "asset-complete", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 } }
+  { id: "job-no-cost", asset_id: "asset-no-cost", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 }, started_at: "2026-12-27T10:00:00.000Z" },
+  { id: "job-uncertain", asset_id: "asset-uncertain", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 }, started_at: "2026-12-27T10:00:00.000Z" },
+  { id: "job-settled", asset_id: "asset-settled", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 2 }, started_at: "2026-12-27T10:00:00.000Z" },
+  { id: "job-released", asset_id: "asset-released", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 }, started_at: "2026-12-27T10:00:00.000Z" },
+  { id: "job-query-error", asset_id: "asset-query-error", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 }, started_at: "2026-12-27T10:00:00.000Z" },
+  { id: "job-complete", asset_id: "asset-complete", client_id: "123e4567-e89b-42d3-a456-426614174000", request: { render_attempt: 1 }, started_at: "2026-12-27T10:00:00.000Z" }
 ];
 const updates = new Map();
 const eventQueries = [];
@@ -68,8 +68,8 @@ global.fetch = async (input, options = {}) => {
   assert.equal(updates.get("job-complete")?.status, "completed", "an uploaded output is reconciled without re-rendering");
   assert.ok(assetQueries.length === jobs.length && assetQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000&")),
     "recovery must verify output assets inside the owning client workspace");
-  assert.ok(jobPatchQueries.length === jobs.length && jobPatchQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000")),
-    "every stale recovery job update must be scoped to the owning client workspace");
+  assert.ok(jobPatchQueries.length === jobs.length && jobPatchQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000") && url.includes("&status=eq.running") && url.includes("&started_at=eq.2026-12-27T10%3A00%3A00.000Z")),
+    "every stale recovery update must be scoped to the exact running worker attempt");
   assert.ok(eventQueries.every(url => url.includes("workspace_id=eq.ws-test")), "cost history lookup must use the workspace resolved from client_id");
   assert.ok(eventQueries.some(url => url.includes("reference_key=like.*job-uncertain*")),
     "recovery must check all render and TTS cost events across every attempt");
