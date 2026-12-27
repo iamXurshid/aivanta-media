@@ -9,6 +9,8 @@ assert.match(sql,/insert into public\.brand_assets[\s\S]*?insert into public\.cr
 assert.match(sql,/on conflict \(client_id,idempotency_key\)[\s\S]*?do nothing/i);
 assert.match(sql,/update public\.video_generation_batches[\s\S]*?set current_job_id = job_row\.id/i);
 assert.match(sql,/p_idempotency_key = batch\.plan_asset_id::text \|\| ':scene:'/i);
+assert.match(sql,/p_asset->'metadata'->>'parent_asset_id' <> batch_row\.plan_asset_id::text/i);
+assert.match(sql,/p_asset->'metadata'->>'media_type' <> 'video\/mp4'/i);
 assert.match(sql,/revoke all on function[\s\S]*?from public, anon, authenticated/i);
 assert.match(sql,/grant execute on function[\s\S]*?to service_role/i);
 console.log("PASS: scene asset/job creation is transactional, idempotent and fenced by the exact active lease.");
