@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "netlify/functions/video-batch-worker.js"
+      - "supabase/migrations/20261227140000_video_batch_scene_create_atomic.sql"
+      - "scripts/test-video-batch-scene-create-migration.cjs"
       - "automation/video-batch-state.cjs"
       - "automation/test-video-batch-state.cjs"
       - "automation/video-batch-lease.cjs"
@@ -35,6 +37,8 @@ jobs:
           node-version: "22"
       - name: Check video batch worker syntax
         run: node --check netlify/functions/video-batch-worker.js
+      - name: Test atomic scene creation migration safety
+        run: node scripts/test-video-batch-scene-create-migration.cjs
       - name: Test transition lease migration safety
         run: node scripts/test-video-batch-transition-lease-migration.cjs
       - name: Test atomic batch state transitions
