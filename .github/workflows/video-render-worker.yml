@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "automation/video-render-worker.mjs"
+      - "automation/video-render-job-lease.cjs"
+      - "automation/test-video-render-job-lease.cjs"
       - "automation/video-render-storage-paths.mjs"
       - "automation/video-render-output-cleanup.mjs"
       - "automation/test-video-render-output-cleanup.mjs"
@@ -45,6 +47,8 @@ jobs:
         run: node automation/video-render-smoke-test.mjs
       - name: Test TTS and render cost reservations
         run: node scripts/test-video-render-cost-guard.js
+      - name: Test render worker attempt fencing
+        run: node automation/test-video-render-job-lease.cjs
       - name: Test stale render recovery cost safety
         run: node scripts/test-video-render-worker-recovery.js
       - name: Test safe cleanup of unreferenced render uploads
