@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { validateClientStoragePath } from "../automation/video-render-worker.mjs";
+import { validateClientStoragePath } from "../automation/video-render-storage-paths.mjs";
 
 const clientId="123e4567-e89b-42d3-a456-426614174000";
 assert.equal(validateClientStoragePath(clientId,clientId+"/video-renders/final.mp4"),clientId+"/video-renders/final.mp4");
