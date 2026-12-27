@@ -40,12 +40,12 @@ async function response(status, payload) {
   assert.equal(deletedCalls[1].options.redirect, "error");
   assert.deepEqual(JSON.parse(deletedCalls[1].options.body), { prefixes: [objectPath] });
 
-  let deleteAttempted = false;
+  const failedLookupCalls = [];
   await assert.rejects(() => deleteUnreferencedRenderOutput({
     base, key, clientId, assetId, objectPath,
-    fetchImpl: async () => response(503, { message: "lookup unavailable" })
+    fetchImpl: async (url, options) => { failedLookupCalls.push({ url: String(url), options }); return response(503, { message: "lookup unavailable" }); }
   }), /Could not verify render output reference/);
-  assert.equal(deleteAttempted, false);
+  assert.equal(failedLookupCalls.length, 1, "cleanup must stop after an unverifiable asset lookup");
 
   await assert.rejects(() => deleteUnreferencedRenderOutput({
     base, key, clientId, assetId,
