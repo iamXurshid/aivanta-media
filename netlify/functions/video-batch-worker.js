@@ -2,10 +2,11 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const {rest}=require("./_shared/aivanta");
 const {reserveUsage,releaseUsage}=require("./_shared/usage-limits");
 const {getElevenLabsVideoRate,reserveAiCost,markAiCostUncertain,releaseAiCost}=require("./_shared/ai-cost-guard");
+const {advanceBatchState}=require("../../automation/video-batch-state.cjs");
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const clean=(v,n=4000)=>String(v??"").trim().slice(0,n);
-const patch=(table,id,clientId,data)=>rest(table+"?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify(data)});
+const patch=(table,id,clientId,data,conditions="")=>rest(table+"?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId)+conditions,{method:"PATCH",body:JSON.stringify(data)});
 
 async function provider(path,options={}){
  if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured."),{status:503});
@@ -24,13 +25,11 @@ async function provider(path,options={}){
 }
 
 async function advanceBatch(batch,job){
- const next=batch.next_index+1,submitted=batch.submitted_count+1;
- const done=next>=batch.scene_numbers.length;
- await patch("video_generation_batches",batch.id,batch.client_id,{
-  next_index:next,submitted_count:submitted,current_job_id:null,
-  status:done?"completed":"queued",lease_expires_at:null,last_error:null,updated_at:new Date().toISOString()
+ return advanceBatchState({
+  batch,
+  job,
+  patch
  });
- await patch("creative_generation_jobs",job.id,job.client_id,{batch_id:batch.id});
 }
 
 async function processBatch(batch){
