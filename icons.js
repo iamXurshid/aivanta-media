@@ -40,7 +40,7 @@
     chevron: '<path d="m9 18 6-6-6-6"/>'
   };
   const aliases = {
-    "✦":"sparkles","✧":"sparkles","✓":"check","🌐":"globe","◫":"grid","▤":"layers","▥":"layers","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","+":"plus","✎":"edit","▶":"play","●":"message","›":"chevron","!":"warning","×":"close","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"
+    "✦":"sparkles","✧":"sparkles","✓":"check","🌐":"globe","◫":"grid","▦":"grid","▤":"layers","▥":"layers","▧":"layers","✈":"send","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","+":"plus","✎":"edit","▶":"play","●":"message","›":"chevron","!":"warning","×":"close","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"
   };
   function svg(name) {
     const body = paths[name] || paths.sparkles;

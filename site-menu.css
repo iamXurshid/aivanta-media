@@ -12,9 +12,13 @@
 .avm-toggle[aria-expanded="true"] .avm-icon span:nth-child(3){top:6px;width:100%;transform:rotate(-45deg)}
 .avm-toggle-label{letter-spacing:.2px}
 
-/* The drawer replaces page-level nav/actions at every viewport. Keeping both visible
-   alongside the injected menu causes duplicate links and tablet header collisions. */
-.avm-hidden-nav{display:none!important}
+/* Mobile phones (<=760px) collapse page-level nav/actions into the slide-out drawer;
+   tablet and desktop (>=761px) keep the full horizontal navigation visible and responsive. */
+@media(max-width:760px){.avm-hidden-nav,.avm-desktop-nav{display:none!important}}
+.avm-desktop-nav{display:none;align-items:center;gap:16px;flex-wrap:wrap;min-width:0}
+.avm-desktop-nav a{color:#c9c5da;font:500 13.5px/1.2 "DM Sans",system-ui,sans-serif;text-decoration:none;white-space:nowrap;transition:color .2s ease}
+.avm-desktop-nav a:hover,.avm-desktop-nav a[aria-current="page"]{color:#fff}
+.avm-desktop-nav a[aria-current="page"]{text-decoration:underline;text-decoration-color:#9272ff;text-underline-offset:5px}
 header.avm-header,header.wrap.avm-header{display:flex!important;align-items:center;justify-content:space-between;gap:12px}
 header.avm-header .brand{margin-right:auto}
 
@@ -135,17 +139,15 @@ html.avm-clip,html:has(> body .avm-panel){overflow-x:clip}
 .avm-usage-content{display:grid;gap:8px}
 
 
-/* Desktop navigation uses the same complete drawer as mobile.
-   The old desktop override hid the hamburger and left only a few header actions,
-   making most workspace pages unreachable on PC. */
+/* Standing AIVANTA navigation contract: hamburger drawer is ONLY for phones (<=760px).
+   Tablet and laptop/desktop (>=761px) keep the full horizontal navigation and header tools. */
 @media(min-width:761px){
-  .avm-tools{display:none!important}
-  .avm-toggle{display:inline-flex!important}
-  .avm-overlay{display:block!important}
-  .avm-panel{display:flex!important;width:min(440px,92vw)}
-  header.avm-header{flex-wrap:nowrap!important;min-width:0}
+  .avm-toggle,.avm-panel,.avm-overlay{display:none!important}
+  .avm-tools{display:inline-flex!important}
+  .avm-desktop-nav{display:inline-flex}
+  header.avm-header{min-width:0}
   header.avm-header .brand{min-width:0}
 }
-@media(min-width:761px) and (max-width:1100px){
-  .avm-panel{width:min(420px,92vw)}
+@media(min-width:761px) and (max-width:1240px){
+  header.avm-header > .avm-desktop-nav{order:3;flex:1 1 100%;justify-content:center;padding-top:8px;border-top:1px solid #ffffff0d;gap:14px}
 }

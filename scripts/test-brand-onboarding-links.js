@@ -35,7 +35,7 @@ function loadPage(script, session, signUpResult) {
   const window = { supabase: { createClient: () => db }, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon" };
   const location = { reload() {}, assign() {}, search: "" };
   window.location = location;
-  const document = { getElementById: $, querySelectorAll: () => [], querySelector: () => null, createElement: makeElement, addEventListener() {} };
+  const document = { documentElement: { classList: { add() {}, remove() {}, toggle() {} } }, getElementById: $, querySelectorAll: () => [], querySelector: () => null, createElement: makeElement, addEventListener() {} };
   const fetchStub = async () => ({ ok: true, status: 200, text: async () => "{}", json: async () => ({ clients: [] }) });
   const ctx = vm.createContext({ window, document, fetch: fetchStub, console, URL, URLSearchParams, location, setTimeout, clearTimeout, prompt: () => null });
   vm.runInContext(read("marketing-onboarding.js"), ctx);
@@ -96,10 +96,25 @@ const ok = () => { checks++; };
   }
 
   // 5. Normal-user pages do not link to admin-only Agent Manager / Platform pages.
-  for (const file of ["index.html", "marketing-studio.html", "marketing-connections.html", "site-menu.js",
+  const adminLink = /href=["']\/?(agents|platform)(\.html)?["']|["']\/(agents|platform)\.html["']/;
+  for (const file of ["index.html", "marketing-studio.html", "marketing-connections.html",
     "brand-strategy.html", "brand-os.html", "creative-studio.html", "home.js"]) {
-    assert.doesNotMatch(read(file), /href=["']\/?(agents|platform)(\.html)?["']|["']\/(agents|platform)\.html["']/, file + " must not link normal users to admin-only pages"); ok();
+    assert.doesNotMatch(read(file), adminLink, file + " must not link normal users to admin-only pages"); ok();
   }
+  // The shared phone drawer intentionally lists every destination (including the admin-only
+  // Agent Manager and Platform pages), so each such shared-menu entry must be clearly labeled
+  // as admin-only, and the tablet/desktop horizontal navigation must not link to them at all.
+  const menu = read("site-menu.js");
+  const adminEntries = [...menu.matchAll(/\["\/(agents|platform)\.html", "([^"]*)"/g)];
+  assert.ok(adminEntries.length >= 1, "shared menu admin entries must use the [href, label] tuple form"); ok();
+  for (const [, page, label] of adminEntries) {
+    assert.match(label, /Admin/, "site-menu.js entry for /" + page + ".html must be labeled as admin-only, got: " + label); ok();
+  }
+  const menuRefs = [...menu.matchAll(/["']\/?(agents|platform)(\.html)?["']/g)].length;
+  assert.equal(menuRefs, adminEntries.length, "every site-menu.js reference to an admin-only page must be a labeled menu tuple"); ok();
+  const desktopLinks = menu.match(/const desktopLinks = \[([\s\S]*?)\];/);
+  assert.ok(desktopLinks, "tablet/desktop horizontal navigation link list must exist"); ok();
+  assert.doesNotMatch(desktopLinks[1], /agents|platform/, "tablet/desktop horizontal navigation must not link normal users to admin-only pages"); ok();
   assert.match(read("index.html"), /id="modules"/, "homepage module anchor used by the platform overview link exists"); ok();
 
   console.log("PASS: Brand Strategy/Brand OS signup and admin-link checks (" + checks + "/" + checks + ")");

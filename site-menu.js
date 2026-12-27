@@ -103,6 +103,7 @@
     ["PREVIEW", "NAMUNA", "ПРЕДПРОСМОТР"],
     ["YOU STAY IN CONTROL", "NAZORAT SIZDA", "ВЫ СОХРАНЯЕТЕ КОНТРОЛЬ"],
     ["AI Agents · Admin", "AI agentlar · Admin", "AI-агенты · Администратор"],
+    ["Platform overview · Admin", "Platforma haqida · Admin", "Обзор платформы · Администратор"],
     ["Billing preview", "To‘lovlar ko‘rib chiqish", "Предпросмотр платежей"]
   ];
 
@@ -128,7 +129,7 @@
       ["/agents.html", "AI Agents · Admin", "bot"],
       ["/plans.html", "Plans & usage", "shield"],
       ["/billing.html", "Billing preview", "dollar"],
-      ["/platform.html", "Platform overview", "grid"]
+      ["/platform.html", "Platform overview · Admin", "grid"]
     ],
     legal: [["/pricing.html", "Pricing", "dollar"], ["/privacy.html", "Privacy", "shield"], ["/terms.html", "Terms", "shield"]]
   };
@@ -249,6 +250,25 @@
       window.AIVANTA_I18N?.setLanguage(btn.dataset.lang);
       syncLanguage();
     }));
+    if (header && !header.querySelector(":scope > nav") && !header.classList.contains("topbar")) {
+      const desktopNav = el("nav", { class: "avm-desktop-nav", "aria-label": "Primary navigation" });
+      const desktopLinks = [
+        ["/marketing-studio.html", "Marketing Studio"],
+        ["/brand-strategy.html", "Brand Strategy"],
+        ["/brand-os.html", "Brand OS"],
+        ["/creative-studio.html", "Creative Studio"],
+        ["/marketing-connections.html", "Connections"],
+        ["/plans.html", "Plans & usage"],
+        ["/social.html", "AIVANTA Social"]
+      ];
+      const currentPath = location.pathname.endsWith("/index.html") ? "/" : location.pathname;
+      desktopLinks.forEach(([href, label]) => {
+        const a = el("a", { href }, esc(label));
+        if (href === currentPath || (href !== "/" && currentPath.endsWith(href))) a.setAttribute("aria-current", "page");
+        desktopNav.appendChild(a);
+      });
+      header.insertBefore(desktopNav, toggle);
+    }
     if (header) header.insertBefore(tools, toggle); else document.body.appendChild(tools);
 
     toggle.addEventListener("click", () => (isOpen ? close() : open()));
