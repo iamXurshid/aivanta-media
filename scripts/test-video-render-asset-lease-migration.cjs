@@ -1,0 +1,10 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const sql = fs.readFileSync(new URL("../supabase/migrations/20261227100000_video_render_asset_lease_fencing.sql", "file://" + __filename).pathname, "utf8");
+assert.match(sql, /security definer\s+set search_path = ''/i);
+assert.match(sql, /job\.status = 'running'[\s\S]*?job\.started_at = p_started_at[\s\S]*?for update/i);
+assert.match(sql, /asset\.client_id = p_client_id[\s\S]*?asset\.metadata->>'job_id' = p_job_id::text/i);
+assert.match(sql, /revoke all on function[\s\S]*?from public, anon, authenticated/i);
+assert.match(sql, /grant execute on function[\s\S]*?to service_role/i);
+console.log("PASS: render asset lease RPC locks and verifies the exact client-scoped running attempt.");
