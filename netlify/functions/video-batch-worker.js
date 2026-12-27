@@ -5,7 +5,7 @@ const {getElevenLabsVideoRate,reserveAiCost,markAiCostUncertain,releaseAiCost}=r
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const clean=(v,n=4000)=>String(v??"").trim().slice(0,n);
-const patch=(table,id,data)=>rest(table+"?id=eq."+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(data)});
+const patch=(table,id,clientId,data)=>rest(table+"?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify(data)});
 
 async function provider(path,options={}){
  if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured."),{status:503});
@@ -26,30 +26,30 @@ async function provider(path,options={}){
 async function advanceBatch(batch,job){
  const next=batch.next_index+1,submitted=batch.submitted_count+1;
  const done=next>=batch.scene_numbers.length;
- await patch("video_generation_batches",batch.id,{
+ await patch("video_generation_batches",batch.id,batch.client_id,{
   next_index:next,submitted_count:submitted,current_job_id:null,
   status:done?"completed":"queued",lease_expires_at:null,last_error:null,updated_at:new Date().toISOString()
  });
- await patch("creative_generation_jobs",job.id,{batch_id:batch.id});
+ await patch("creative_generation_jobs",job.id,job.client_id,{batch_id:batch.id});
 }
 
 async function processBatch(batch){
  const now=new Date().toISOString();
- const claim=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&status=eq.queued",{
+ const claim=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&client_id=eq."+encodeURIComponent(batch.client_id)+"&status=eq.queued",{
   method:"PATCH",body:JSON.stringify({status:"running",lease_expires_at:new Date(Date.now()+5*60*1000).toISOString(),updated_at:now})
  });
  if(!claim?.length)return false;
- const current=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&select=*&limit=1");
+ const current=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&client_id=eq."+encodeURIComponent(batch.client_id)+"&select=*&limit=1");
  const live=current?.[0];if(!live)return true;
 
  if(live.current_job_id){
-  const prior=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(live.current_job_id)+"&select=id,provider_job_id,provider_status,status&limit=1");
+  const prior=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(live.current_job_id)+"&client_id=eq."+encodeURIComponent(live.client_id)+"&select=id,client_id,provider_job_id,provider_status,status&limit=1");
   const job=prior?.[0];
   if(job?.provider_job_id){
    await advanceBatch(live,job);
    return true;
   }
-  await patch("video_generation_batches",live.id,{
+  await patch("video_generation_batches",live.id,live.client_id,{
    status:"paused",lease_expires_at:null,
    last_error:"A scene submission may have reached the provider, but its generation ID was not saved. Reconcile this job before resuming to avoid duplicate charges.",
    updated_at:new Date().toISOString()
@@ -58,7 +58,7 @@ async function processBatch(batch){
  }
 
  if(live.next_index>=live.scene_numbers.length){
-  await patch("video_generation_batches",live.id,{status:"completed",lease_expires_at:null,updated_at:new Date().toISOString()});
+  await patch("video_generation_batches",live.id,live.client_id,{status:"completed",lease_expires_at:null,updated_at:new Date().toISOString()});
   return true;
  }
 
@@ -66,23 +66,23 @@ async function processBatch(batch){
  const planRows=await rest("brand_assets?id=eq."+encodeURIComponent(live.plan_asset_id)+"&client_id=eq."+encodeURIComponent(live.client_id)+"&select=id,title,metadata&limit=1");
  const planAsset=planRows?.[0],plan=planAsset?.metadata?.video_plan;
  if(!plan||!Array.isArray(plan.scenes)){
-  await patch("video_generation_batches",live.id,{status:"failed",lease_expires_at:null,last_error:"Video plan is missing.",updated_at:new Date().toISOString()});
+  await patch("video_generation_batches",live.id,live.client_id,{status:"failed",lease_expires_at:null,last_error:"Video plan is missing.",updated_at:new Date().toISOString()});
   return true;
  }
  const scene=plan.scenes.find(x=>Number(x.scene_number)===sceneNo);
  if(!scene){
-  await patch("video_generation_batches",live.id,{status:"failed",lease_expires_at:null,last_error:"Scene "+sceneNo+" is missing from the plan.",updated_at:new Date().toISOString()});
+  await patch("video_generation_batches",live.id,live.client_id,{status:"failed",lease_expires_at:null,last_error:"Scene "+sceneNo+" is missing from the plan.",updated_at:new Date().toISOString()});
   return true;
  }
  const idempotency=live.plan_asset_id+":scene:"+sceneNo;
- const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(live.client_id)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&select=id,asset_id,provider_job_id,provider_status,status&limit=1");
+ const existing=await rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(live.client_id)+"&idempotency_key=eq."+encodeURIComponent(idempotency)+"&select=id,client_id,asset_id,provider_job_id,provider_status,status&limit=1");
  if(existing?.length){
   const prior=existing[0];
   if(prior.provider_job_id){
-   await patch("video_generation_batches",live.id,{current_job_id:prior.id,updated_at:new Date().toISOString()});
+   await patch("video_generation_batches",live.id,live.client_id,{current_job_id:prior.id,updated_at:new Date().toISOString()});
    await advanceBatch({...live,current_job_id:prior.id},prior);
   }else{
-   await patch("video_generation_batches",live.id,{status:"paused",lease_expires_at:null,current_job_id:prior.id,last_error:"A previous scene job has no confirmed provider ID. Reconcile before resuming.",updated_at:new Date().toISOString()});
+   await patch("video_generation_batches",live.id,live.client_id,{status:"paused",lease_expires_at:null,current_job_id:prior.id,last_error:"A previous scene job has no confirmed provider ID. Reconcile before resuming.",updated_at:new Date().toISOString()});
   }
   return true;
  }
@@ -102,8 +102,8 @@ async function processBatch(batch){
   created_by:live.created_by,started_at:new Date().toISOString()
  })});
  const job=jobRows?.[0];if(!job)throw new Error("Could not create scene generation job.");
- await patch("video_generation_batches",live.id,{current_job_id:job.id,updated_at:new Date().toISOString()});
- await patch("brand_assets",asset.id,{metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}});
+ await patch("video_generation_batches",live.id,live.client_id,{current_job_id:job.id,updated_at:new Date().toISOString()});
+ await patch("brand_assets",asset.id,live.client_id,{metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:"submitting",batch_id:live.id}});
  let videoCostReserved=false,providerAccepted=false;
  try{
   // Verify workspace and reserve the clip before the paid provider request.
@@ -122,8 +122,8 @@ async function processBatch(batch){
   if(!result.id)throw Object.assign(new Error("Video provider did not return a generation ID; reconcile before retrying."),{status:502,providerRequestStarted:true});
   providerAccepted=true;
   await markAiCostUncertain(workspaceId,videoCostReference,"ELEVENLABS_CHARGE_AWAITING_VERIFICATION");
-  await patch("creative_generation_jobs",job.id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
-  await patch("brand_assets",asset.id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}});
+  await patch("creative_generation_jobs",job.id,job.client_id,{status:"running",provider_job_id:result.id,provider_status:result.status||"pending"});
+  await patch("brand_assets",asset.id,live.client_id,{provider_job_id:result.id,metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:result.status||"pending",batch_id:live.id}});
   await advanceBatch(live,job);
   return true;
  }catch(error){
@@ -142,9 +142,9 @@ async function processBatch(batch){
    const workspaceId=clientRows?.[0]?.workspace_id;
    if(workspaceId)await releaseUsage(workspaceId,"monthly_videos",idempotency);
   }
-  await patch("creative_generation_jobs",job.id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
-  await patch("brand_assets",asset.id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
-  await patch("video_generation_batches",live.id,{
+  await patch("creative_generation_jobs",job.id,job.client_id,{status:uncertain?"running":"failed",provider_status:uncertain?"submission_unknown":"rejected",error_message:clean(error.message,500)});
+  await patch("brand_assets",asset.id,live.client_id,{status:uncertain?"generating":"failed",metadata:{media_type:"video/mp4",parent_asset_id:live.plan_asset_id,scene_number:sceneNo,job_id:job.id,render_status:uncertain?"submission_unknown":"failed",batch_id:live.id,error:clean(error.message,500)}});
+  await patch("video_generation_batches",live.id,live.client_id,{
    status:uncertain?"paused":"failed",lease_expires_at:null,current_job_id:job.id,
    last_error:uncertain?"Provider outcome unknown. Do not resume until this scene is reconciled.":clean(error.message,500),
    updated_at:new Date().toISOString()
@@ -156,18 +156,18 @@ async function processBatch(batch){
 exports.handler=async()=>{
  if(!process.env.ELEVENLABS_API_KEY){console.error("Video batch worker paused: ELEVENLABS_API_KEY is not configured.");return {statusCode:503,body:"Video provider is not configured."};}
  try{
-  const stale=await rest("video_generation_batches?status=eq.running&lease_expires_at=lt."+encodeURIComponent(new Date().toISOString())+"&select=id,current_job_id&limit=10");
+  const stale=await rest("video_generation_batches?status=eq.running&lease_expires_at=lt."+encodeURIComponent(new Date().toISOString())+"&select=id,client_id,current_job_id&limit=10");
   for(const batch of stale||[]){
    if(batch.current_job_id){
-    const jobs=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(batch.current_job_id)+"&select=id,provider_job_id&limit=1");
+    const jobs=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(batch.current_job_id)+"&client_id=eq."+encodeURIComponent(batch.client_id)+"&select=id,client_id,provider_job_id&limit=1");
     if(jobs?.[0]?.provider_job_id){
      const rows=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&select=*&limit=1");
      if(rows?.[0])await advanceBatch(rows[0],jobs[0]);
     }else{
-     await patch("video_generation_batches",batch.id,{status:"paused",lease_expires_at:null,last_error:"Worker lease expired while a provider submission was in flight. Reconcile before resuming.",updated_at:new Date().toISOString()});
+     await patch("video_generation_batches",batch.id,batch.client_id,{status:"paused",lease_expires_at:null,last_error:"Worker lease expired while a provider submission was in flight. Reconcile before resuming.",updated_at:new Date().toISOString()});
     }
    }else{
-    await patch("video_generation_batches",batch.id,{status:"queued",lease_expires_at:null,updated_at:new Date().toISOString()});
+    await patch("video_generation_batches",batch.id,batch.client_id,{status:"queued",lease_expires_at:null,updated_at:new Date().toISOString()});
    }
   }
   const batches=await rest("video_generation_batches?status=eq.queued&select=*&order=created_at.asc&limit=5");

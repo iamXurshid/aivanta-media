@@ -8,6 +8,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
 process.env.ELEVENLABS_API_KEY = "test-provider-key";
 
 let state;
+const patchQueries = [];
 const originalLoad = Module._load;
 const originalFetch = global.fetch;
 Module._load = function(request, parent, isMain) {
@@ -65,15 +66,16 @@ function freshState(rejectQuota = false, rejectRate = false, rejectCost = false,
 
 async function rest(path, options = {}) {
   const method = options.method || "GET";
+  if (method === "PATCH") patchQueries.push(path);
   if (path.startsWith("video_generation_batches?status=eq.running")) return [];
   if (path.startsWith("video_generation_batches?status=eq.queued")) {
     return state.batch.status === "queued" ? [{ ...state.batch }] : [];
   }
-  if (path.startsWith("video_generation_batches?id=eq.batch-1&status=eq.queued") && method === "PATCH") {
+  if (path.startsWith("video_generation_batches?id=eq.batch-1&client_id=eq.client-1&status=eq.queued") && method === "PATCH") {
     state.batch = { ...state.batch, ...JSON.parse(options.body) };
     return [{ ...state.batch }];
   }
-  if (path.startsWith("video_generation_batches?id=eq.batch-1&select=*&limit=1")) return [{ ...state.batch }];
+  if (path.startsWith("video_generation_batches?id=eq.batch-1&client_id=eq.client-1&select=*&limit=1")) return [{ ...state.batch }];
   if (path.startsWith("brand_assets?id=eq.plan-1")) {
     return [{
       id: "plan-1", title: "Demo campaign",
@@ -92,11 +94,11 @@ async function rest(path, options = {}) {
     return [{ ...state.job }];
   }
   if (path.startsWith("workspace_clients?")) return [{ workspace_id: "workspace-1" }];
-  if (path.startsWith("creative_generation_jobs?id=eq.job-1") && method === "PATCH") {
+  if (path.startsWith("creative_generation_jobs?id=eq.job-1&client_id=eq.client-1") && method === "PATCH") {
     state.job = { ...state.job, ...JSON.parse(options.body) };
     return [{ ...state.job }];
   }
-  if (path.startsWith("brand_assets?id=eq.asset-1") && method === "PATCH") {
+  if (path.startsWith("brand_assets?id=eq.asset-1&client_id=eq.client-1") && method === "PATCH") {
     state.asset = { ...state.asset, ...JSON.parse(options.body) };
     return [{ ...state.asset }];
   }
@@ -139,6 +141,8 @@ const { handler } = require("../netlify/functions/video-batch-worker");
     assert.equal(state.job.provider_job_id, "provider-job-1");
     assert.equal(state.batch.status, "completed");
     assert.equal(state.batch.submitted_count, 1);
+    assert.ok(patchQueries.length > 0 && patchQueries.every(query => query.includes("&client_id=eq.client-1")),
+      "every video batch, asset and job update must include the owning client ID");
 
     freshState(true);
     response = await handler();
