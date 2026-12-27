@@ -1,6 +1,7 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { validateClientStoragePath } from "./video-render-storage-paths.mjs";
 import { deleteUnreferencedRenderOutput } from "./video-render-output-cleanup.mjs";
+import { patchRenderJobWithLease } from "./video-render-job-lease.cjs";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -99,10 +100,12 @@ function makeSrt(segments){
 async function processOne(){
  const jobs=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.queued&select=id,client_id,asset_id,request,created_at&order=created_at.asc&limit=1");
  const job=jobs?.[0];if(!job)return false;
+ const claimedAt=new Date().toISOString();
  const claimed=await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.queued",{
-  method:"PATCH",body:JSON.stringify({status:"running",started_at:new Date().toISOString()}),prefer:"return=representation"
+  method:"PATCH",body:JSON.stringify({status:"running",started_at:claimedAt}),prefer:"return=representation"
  });
  if(!claimed?.length)return true;
+ const ownedJob={...job,started_at:claimedAt};
  const outputAssetId=job.asset_id;
  let directory=null,renderCostReference=null,renderCostReserved=false,renderCostUncertain=false,ttsCostReference=null,ttsCostReserved=false,ttsCostUncertain=false,ttsChunksCompleted=0,uploadedObjectPath=null,outputAssetPersisted=false;
  const workerStartedAt=Date.now();
@@ -220,14 +223,11 @@ async function processOne(){
   });
   if(!updatedOutputAssets?.length)throw new Error("Output asset does not belong to this client workspace.");
   outputAssetPersisted=true;
-  const completedJobUpdates=await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.running",{
-   method:"PATCH",
-   body:JSON.stringify({
-    status:"completed",provider_status:"completed",
-    result:{storage_path:objectPath,mime_type:"video/mp4",size_bytes:stat.size,scene_count:ordered.length,render_runner_label:RENDER_RUNNER_LABEL,worker_duration_seconds:Math.ceil((Date.now()-workerStartedAt)/1000)},
-    completed_at:new Date().toISOString()
-   })
-  });
+  const completedJobUpdates=await patchRenderJobWithLease({job:ownedJob,supabase,data:{
+   status:"completed",provider_status:"completed",
+   result:{storage_path:objectPath,mime_type:"video/mp4",size_bytes:stat.size,scene_count:ordered.length,render_runner_label:RENDER_RUNNER_LABEL,worker_duration_seconds:Math.ceil((Date.now()-workerStartedAt)/1000)},
+   completed_at:new Date().toISOString()
+  }});
   if(!completedJobUpdates?.length)throw new Error("Render job state changed before completion could be recorded.");
   console.log("Rendered video job "+job.id+" from "+ordered.length+" approved clips.");
  }catch(error){
@@ -252,9 +252,7 @@ async function processOne(){
    }
   }
   console.error("Video render failed:",error.message);
-  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.running",{
-   method:"PATCH",body:JSON.stringify({status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()})
-  });
+  await patchRenderJobWithLease({job:ownedJob,supabase,data:{status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()}});
   await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",body:JSON.stringify({status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}})
   }).catch(()=>{});
@@ -267,7 +265,7 @@ async function processOne(){
 
 async function recoverExpiredJobs(){
  const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
- const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,asset_id,request&limit=10");
+ const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,asset_id,request,started_at&limit=10");
  for(const job of stale||[]){
   const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&select=id,status,storage_path,metadata&limit=1");
   const recoveredAsset=assets?.[0];
@@ -276,9 +274,8 @@ async function recoverExpiredJobs(){
    try{validateClientStoragePath(job.client_id,recoveredAsset.storage_path);recoveredPathValid=true;}catch{}
   }
   if(recoveredPathValid){
-   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
-    method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
-   });
+   await patchRenderJobWithLease({job,supabase,data:{status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()}});
+   continue;
    continue;
   }
   try{
@@ -292,28 +289,22 @@ async function recoverExpiredJobs(){
    );
    const unresolved=(events||[]).some(event=>event.status!=="released");
    if(unresolved){
-    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
-     method:"PATCH",body:JSON.stringify({
-      status:"failed",provider_status:"cost_reconciliation_required_after_worker_timeout",
-      error_message:"A prior render attempt has a reserved, uncertain, or settled provider cost. Manual reconciliation is required before retry.",
-      completed_at:new Date().toISOString()
-     })
-    });
+    await patchRenderJobWithLease({job,supabase,data:{
+     status:"failed",provider_status:"cost_reconciliation_required_after_worker_timeout",
+     error_message:"A prior render attempt has a reserved, uncertain, or settled provider cost. Manual reconciliation is required before retry.",
+     completed_at:new Date().toISOString()
+    }});
     continue;
    }
   }catch(error){
-   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
-    method:"PATCH",body:JSON.stringify({
-     status:"failed",provider_status:"cost_reconciliation_required",
-     error_message:"Cost history could not be verified after worker timeout; automatic retry was blocked.",
-     completed_at:new Date().toISOString()
-    })
-   });
+   await patchRenderJobWithLease({job,supabase,data:{
+    status:"failed",provider_status:"cost_reconciliation_required",
+    error_message:"Cost history could not be verified after worker timeout; automatic retry was blocked.",
+    completed_at:new Date().toISOString()
+   }});
    continue;
   }
-  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
-   method:"PATCH",body:JSON.stringify({status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"})
-  });
+  await patchRenderJobWithLease({job,supabase,data:{status:"queued",started_at:null,provider_status:"requeued_after_worker_timeout"}});
  }
 }
 
