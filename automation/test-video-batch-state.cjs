@@ -4,7 +4,7 @@ const { advanceBatchState } = require("./video-batch-state.cjs");
 
 (async () => {
   const batch={id:"batch-1",client_id:"client-1",status:"running",
-    lease_expires_at:"2026-12-27T10:05:00.000Z",current_job_id:"job-1",
+    lease_expires_at:new Date(Date.now()+5*60_000).toISOString(),current_job_id:"job-1",
     next_index:0,submitted_count:0,scene_numbers:[1,2]};
   let live={...batch}; const calls=[];
   const supabase=async(path,options)=>{
