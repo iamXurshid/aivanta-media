@@ -19,8 +19,15 @@ BEGIN
     using_expr := policy_row.qual;
     check_expr := policy_row.with_check;
 
-    IF using_expr IS NOT NULL
-       AND using_expr !~* '\(select\s+auth\.(uid|jwt)\s*\(' THEN
+    -- Normalize wrappers created by this migration before rewriting every call.
+    -- pg_get_expr may render scalar subqueries with an AS uid/jwt output alias.
+    IF using_expr IS NOT NULL THEN
+      using_expr := regexp_replace(
+        using_expr,
+        '\(\s*select\s+auth\.(uid|jwt)\s*\(\s*\)(\s+AS\s+[a-zA-Z_][a-zA-Z_0-9]*)?\s*\)',
+        'auth.\1()',
+        'gi'
+      );
       using_expr := regexp_replace(
         using_expr,
         'auth\.(uid|jwt)\s*\(\s*\)',
@@ -29,8 +36,13 @@ BEGIN
       );
     END IF;
 
-    IF check_expr IS NOT NULL
-       AND check_expr !~* '\(select\s+auth\.(uid|jwt)\s*\(' THEN
+    IF check_expr IS NOT NULL THEN
+      check_expr := regexp_replace(
+        check_expr,
+        '\(\s*select\s+auth\.(uid|jwt)\s*\(\s*\)(\s+AS\s+[a-zA-Z_][a-zA-Z_0-9]*)?\s*\)',
+        'auth.\1()',
+        'gi'
+      );
       check_expr := regexp_replace(
         check_expr,
         'auth\.(uid|jwt)\s*\(\s*\)',
