@@ -3,6 +3,7 @@ const {rest}=require("./_shared/aivanta");
 const {reserveUsage,releaseUsage}=require("./_shared/usage-limits");
 const {getElevenLabsVideoRate,reserveAiCost,markAiCostUncertain,releaseAiCost}=require("./_shared/ai-cost-guard");
 const {advanceBatchState}=require("../../automation/video-batch-state.cjs");
+const {patchBatchWithLease,renewBatchLease}=require("../../automation/video-batch-lease.cjs");
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const clean=(v,n=4000)=>String(v??"").trim().slice(0,n);
@@ -30,6 +31,10 @@ async function advanceBatch(batch,job){
   job,
   patch
  });
+}
+
+async function patchOwnedBatch(batch,data){
+ return patchBatchWithLease({batch,patch,data});
 }
 
 async function processBatch(batch){
