@@ -7,6 +7,7 @@ const { advanceBatchState } = require("./video-batch-state.cjs");
     id: "batch-1",
     client_id: "client-1",
     status: "running",
+    lease_expires_at: "2026-12-27T10:05:00.000Z",
     current_job_id: "job-1",
     next_index: 0,
     submitted_count: 0,
@@ -32,7 +33,7 @@ const { advanceBatchState } = require("./video-batch-state.cjs");
   assert.equal(live.submitted_count, 1);
   assert.equal(live.status, "queued");
   assert.equal(live.current_job_id, null);
-  assert.ok(filters.every(value => value.includes("&status=eq.running&current_job_id=eq.job-1")));
+  assert.ok(filters.every(value => value.includes("&status=eq.running&current_job_id=eq.job-1&lease_expires_at=eq.2026-12-27T10%3A05%3A00.000Z")));
 
   const wrongJob = await advanceBatchState({
     batch: { ...batch, current_job_id: "job-2" },
