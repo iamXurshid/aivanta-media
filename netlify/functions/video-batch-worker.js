@@ -27,16 +27,12 @@ async function provider(path,options={}){
  }finally{clearTimeout(timer)}
 }
 
-async function advanceBatch(batch,job){
- return advanceBatchState({
-  batch,
-  job,
-  patch
- });
+async function advanceBatch(batch,job,mode="active"){
+ return advanceBatchState({batch,job,supabase:rest,mode});
 }
 
-async function patchOwnedBatch(batch,data){
- return patchBatchWithLease({batch,patch,data});
+async function patchOwnedBatch(batch,data,mode="active"){
+ return patchBatchWithLease({batch,supabase:rest,data,mode,expectedJobId:batch.current_job_id||null});
 }
 
 async function processBatch(batch){
@@ -123,7 +119,7 @@ async function processBatch(batch){
   const videoCostReference="creative-video-scene:"+job.id;
   await reserveAiCost(workspaceId,videoCostReference,Number(videoRate.estimated_usd),"elevenlabs",VIDEO_MODEL+"|720p|"+(Number(scene.duration_seconds)||8)+"s|audio","elevenlabs_video_cost_rates",videoRate.rate_id);
   videoCostReserved=true;
-  const renewed=await renewBatchLease({batch:{...live,current_job_id:job.id},patch});
+  const renewed=await renewBatchLease({batch:{...live,current_job_id:job.id},supabase:rest});
   if(!renewed)throw Object.assign(new Error("Video batch lease expired or was replaced before provider submission."),{code:"batch_lease_lost"});
   live=renewed;
   const result=await provider("",{method:"POST",body:{
@@ -169,18 +165,18 @@ async function processBatch(batch){
 exports.handler=async()=>{
  if(!process.env.ELEVENLABS_API_KEY){console.error("Video batch worker paused: ELEVENLABS_API_KEY is not configured.");return {statusCode:503,body:"Video provider is not configured."};}
  try{
-  const stale=await rest("video_generation_batches?status=eq.running&lease_expires_at=lt."+encodeURIComponent(new Date().toISOString())+"&select=id,client_id,current_job_id,lease_expires_at&limit=10");
+  const stale=await rest("video_generation_batches?status=eq.running&lease_expires_at=lt."+encodeURIComponent(new Date().toISOString())+"&select=id,client_id,status,current_job_id,lease_expires_at&limit=10");
   for(const batch of stale||[]){
    if(batch.current_job_id){
     const jobs=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(batch.current_job_id)+"&client_id=eq."+encodeURIComponent(batch.client_id)+"&select=id,client_id,provider_job_id&limit=1");
     if(jobs?.[0]?.provider_job_id){
      const rows=await rest("video_generation_batches?id=eq."+encodeURIComponent(batch.id)+"&client_id=eq."+encodeURIComponent(batch.client_id)+"&select=*&limit=1");
-     if(rows?.[0])await advanceBatch(rows[0],jobs[0]);
+     if(rows?.[0])await advanceBatch(rows[0],jobs[0],"recovery");
     }else{
-     await patchOwnedBatch(batch,{status:"paused",lease_expires_at:null,last_error:"Worker lease expired while a provider submission was in flight. Reconcile before resuming.",updated_at:new Date().toISOString()});
+     await patchOwnedBatch(batch,{status:"paused",lease_expires_at:null,last_error:"Worker lease expired while a provider submission was in flight. Reconcile before resuming.",updated_at:new Date().toISOString()},"recovery");
     }
    }else{
-    await patchOwnedBatch(batch,{status:"queued",lease_expires_at:null,updated_at:new Date().toISOString()});
+    await patchOwnedBatch(batch,{status:"queued",lease_expires_at:null,updated_at:new Date().toISOString()},"recovery");
    }
   }
   const batches=await rest("video_generation_batches?status=eq.queued&select=*&order=created_at.asc&limit=5");

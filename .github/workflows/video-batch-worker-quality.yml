@@ -7,6 +7,8 @@ on:
       - "automation/video-batch-state.cjs"
       - "automation/test-video-batch-state.cjs"
       - "automation/video-batch-lease.cjs"
+      - "supabase/migrations/20261227130000_video_batch_transition_lease_guard.sql"
+      - "scripts/test-video-batch-transition-lease-migration.cjs"
       - "automation/video-batch-asset-lease.cjs"
       - "automation/video-batch-job-lease.cjs"
       - "automation/test-video-batch-job-lease.cjs"
@@ -33,6 +35,8 @@ jobs:
           node-version: "22"
       - name: Check video batch worker syntax
         run: node --check netlify/functions/video-batch-worker.js
+      - name: Test transition lease migration safety
+        run: node scripts/test-video-batch-transition-lease-migration.cjs
       - name: Test atomic batch state transitions
         run: node automation/test-video-batch-state.cjs
       - name: Test lease fencing and renewal

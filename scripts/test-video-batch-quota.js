@@ -122,9 +122,16 @@ async function rest(path, options = {}) {
     state.asset = { ...state.asset, ...args.p_patch };
     return true;
   }
-  if (path.startsWith("video_generation_batches?id=eq.batch-1") && method === "PATCH") {
-    state.batch = { ...state.batch, ...JSON.parse(options.body) };
-    return [{ ...state.batch }];
+  if (path === "rpc/aivanta_patch_video_batch_with_lease" && method === "POST") {
+    const args = JSON.parse(options.body);
+    if (state.batch.status !== "running" || state.batch.id !== args.p_batch_id ||
+        state.batch.client_id !== args.p_client_id ||
+        state.batch.lease_expires_at !== args.p_lease_expires_at ||
+        (state.batch.current_job_id || null) !== (args.p_expected_job_id || null)) return false;
+    if (args.p_mode === "active" && Date.parse(state.batch.lease_expires_at) <= Date.now()) return false;
+    if (args.p_mode === "recovery" && Date.parse(state.batch.lease_expires_at) > Date.now()) return false;
+    state.batch = { ...state.batch, ...args.p_patch };
+    return true;
   }
   throw new Error("Unexpected mocked Supabase request: " + method + " " + path);
 }
