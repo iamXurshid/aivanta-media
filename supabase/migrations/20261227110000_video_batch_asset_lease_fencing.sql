@@ -13,6 +13,7 @@ set search_path = ''
 as $$
 declare
   locked_batch_id uuid;
+  locked_job_id uuid;
   affected_rows integer;
 begin
   if p_batch_id is null or p_client_id is null or p_job_id is null or p_asset_id is null
@@ -46,16 +47,18 @@ begin
     return false;
   end if;
 
-  if not exists (
-    select 1
-      from public.creative_generation_jobs as job
-     where job.id = p_job_id
-       and job.client_id = p_client_id
-       and job.asset_id = p_asset_id
-       and job.batch_id = p_batch_id
-       and job.operation = 'video_scene_generation'
-       and job.status in ('queued','running')
-  ) then
+  select job.id
+    into locked_job_id
+    from public.creative_generation_jobs as job
+   where job.id = p_job_id
+     and job.client_id = p_client_id
+     and job.asset_id = p_asset_id
+     and job.batch_id = p_batch_id
+     and job.operation = 'video_scene_generation'
+     and job.status in ('queued','running')
+   for update;
+
+  if not found then
     return false;
   end if;
 
