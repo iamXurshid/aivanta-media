@@ -18,13 +18,15 @@ begin
   if p_job_id is null or p_client_id is null or p_asset_id is null or p_started_at is null
      or p_patch is null or jsonb_typeof(p_patch) <> 'object'
      or not (p_patch ? 'status')
-     or p_patch->>'status' not in ('review','failed') then
+     or p_patch->>'status' is null
+     or p_patch->>'status' not in ('review','failed')
+     or (p_patch ? 'metadata' and jsonb_typeof(p_patch->'metadata') <> 'object') then
     return false;
   end if;
 
   if exists (
     select 1
-      from jsonb_object_keys(p_patch) as patch_key
+      from jsonb_object_keys(p_patch) as keys(patch_key)
      where patch_key not in ('status','storage_path','provider','metadata','updated_at')
   ) then
     return false;
