@@ -1,5 +1,6 @@
 import { assertProductionSupabaseUrl } from "./production-supabase-origin.mjs";
 import { validateClientStoragePath } from "./video-render-storage-paths.mjs";
+import { deleteUnreferencedRenderOutput } from "./video-render-output-cleanup.mjs";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -103,7 +104,7 @@ async function processOne(){
  });
  if(!claimed?.length)return true;
  const outputAssetId=job.asset_id;
- let directory=null,renderCostReference=null,renderCostReserved=false,renderCostUncertain=false,ttsCostReference=null,ttsCostReserved=false,ttsCostUncertain=false,ttsChunksCompleted=0;
+ let directory=null,renderCostReference=null,renderCostReserved=false,renderCostUncertain=false,ttsCostReference=null,ttsCostReserved=false,ttsCostUncertain=false,ttsChunksCompleted=0,uploadedObjectPath=null,outputAssetPersisted=false;
  const workerStartedAt=Date.now();
  const renderAttempt=Math.max(1,Number(job.request?.render_attempt)||1);
  let workspaceId=null,renderMode=job.request?.render_mode==="preview"?"preview":"final";
@@ -196,6 +197,7 @@ async function processOne(){
   const stat=await fs.stat(outputFile);
   if(!stat.size||stat.size>MAX_RENDER_BYTES)throw new Error("Final MP4 is empty or exceeds the 1 GB bucket limit.");
   const objectPath=job.client_id+"/video-renders/"+crypto.randomUUID()+".mp4";
+  uploadedObjectPath=objectPath;
   const upload=await fetch(storageUrl(objectPath),{
    method:"POST",
    headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","Content-Length":String(stat.size),"x-upsert":"false"},
@@ -217,6 +219,7 @@ async function processOne(){
    })
   });
   if(!updatedOutputAssets?.length)throw new Error("Output asset does not belong to this client workspace.");
+  outputAssetPersisted=true;
   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",
    body:JSON.stringify({
@@ -235,6 +238,17 @@ async function processOne(){
    try{if((ttsChunksCompleted>0||!error.providerRejected)&&!ttsCostUncertain)await markAiCostUncertain(workspaceId,ttsCostReference,"ELEVENLABS_TTS_OUTCOME_UNKNOWN");
    else await releaseAiCost(workspaceId,ttsCostReference,"ELEVENLABS_TTS_REJECTED_BEFORE_BILLABLE_OUTPUT");}
    catch(costError){console.error("ElevenLabs TTS cost reconciliation failed:",costError.message);}
+  }
+  if(uploadedObjectPath&&!outputAssetPersisted){
+   try{
+    const deleted=await deleteUnreferencedRenderOutput({
+     base:URL_BASE,key:SERVICE_KEY,clientId:job.client_id,assetId:outputAssetId,objectPath:uploadedObjectPath
+    });
+    if(deleted)console.warn("Removed unreferenced render upload for job "+job.id+".");
+    else console.warn("Kept render upload because the output asset references it for job "+job.id+".");
+   }catch(cleanupError){
+    console.error("Render output cleanup deferred; reference verification or storage deletion failed:",cleanupError.message);
+   }
   }
   console.error("Video render failed:",error.message);
   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id),{
