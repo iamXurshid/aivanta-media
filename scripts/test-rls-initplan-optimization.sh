@@ -44,6 +44,8 @@ DO $$
 DECLARE
   policy_expression text;
   mixed_expression text;
+  mixed_call_count integer;
+  mixed_subquery_count integer;
 BEGIN
   SELECT qual INTO policy_expression
   FROM pg_policies
@@ -56,8 +58,12 @@ BEGIN
   FROM pg_policies
   WHERE schemaname='public' AND tablename='rls_initplan_fixture'
     AND policyname='rls_initplan_fixture_mixed';
-  IF mixed_expression NOT LIKE '%(select auth.uid())%' OR mixed_expression NOT LIKE '%auth.uid()%' THEN
-    RAISE EXCEPTION 'rollback did not restore original mixed policy: %', mixed_expression;
+  mixed_call_count := (length(lower(mixed_expression)) - length(replace(lower(mixed_expression), 'auth.uid()', '')))
+    / length('auth.uid()');
+  mixed_subquery_count := (length(lower(mixed_expression)) - length(replace(lower(mixed_expression), 'select auth.uid()', '')))
+    / length('select auth.uid()');
+  IF mixed_call_count <> 2 OR mixed_subquery_count <> 1 THEN
+    RAISE EXCEPTION 'rollback did not restore mixed policy: %', mixed_expression;
   END IF;
 END
 $$;
