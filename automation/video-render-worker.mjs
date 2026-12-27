@@ -22,6 +22,7 @@ assertProductionSupabaseUrl("Video render worker");
 async function supabase(resource,options={}){
  const response=await fetch(URL_BASE+"/rest/v1/"+resource,{
   ...options,
+  redirect:"error",
   headers:{
    apikey:SERVICE_KEY,
    Authorization:"Bearer "+SERVICE_KEY,
@@ -46,7 +47,7 @@ function probeMedia(file){
 }
 async function downloadClip(clip,directory,index){
  if(!clip.storage_path||clip.status!=="approved"||clip.metadata?.media_type!=="video/mp4")throw new Error("A scene clip is missing, unapproved or not MP4: "+clip.id);
- const response=await fetch(storageUrl(clip.storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+ const response=await fetch(storageUrl(clip.storage_path),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
  if(!response.ok)throw new Error("Could not download approved scene "+clip.metadata?.scene_number+".");
  const bytes=Buffer.from(await response.arrayBuffer());
  if(!bytes.length||bytes.length>300*1024*1024)throw new Error("Scene clip has an invalid or oversized file.");
@@ -172,7 +173,7 @@ async function processOne(){
   let musicFile=null;
   if(job.request.music_storage_path){
    if(!/^[0-9a-f-]{36}\//i.test(job.request.music_storage_path))throw new Error("Music asset path is invalid.");
-   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
+   const musicResponse=await fetch(storageUrl(job.request.music_storage_path),{redirect:"error",headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY}});
    if(!musicResponse.ok)throw new Error("Could not download approved background music.");
    const musicBytes=Buffer.from(await musicResponse.arrayBuffer());if(!musicBytes.length||musicBytes.length>100*1024*1024)throw new Error("Music track is empty or exceeds 100 MB.");
    musicFile=path.join(directory,"background-music"+(job.request.music_storage_path.toLowerCase().endsWith(".wav")?".wav":".mp3"));await fs.writeFile(musicFile,musicBytes);
@@ -201,7 +202,7 @@ async function processOne(){
   const upload=await fetch(storageUrl(objectPath),{
    method:"POST",
    headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY,"Content-Type":"video/mp4","Content-Length":String(stat.size),"x-upsert":"false"},
-   body:fs.createReadStream(outputFile),duplex:"half"
+   body:fs.createReadStream(outputFile),duplex:"half",redirect:"error"
   });
   const uploaded=await upload.json().catch(()=>({}));
   if(!upload.ok)throw new Error(uploaded.message||"Could not upload final MP4 to private storage.");
