@@ -6,15 +6,16 @@ process.env.SUPABASE_URL = "https://jmeiqyktdzbrcbbrbdtl.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 
 const jobs = [
-  { id: "job-no-cost", asset_id: "asset-no-cost", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-uncertain", asset_id: "asset-uncertain", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-settled", asset_id: "asset-settled", workspace_id: "ws-test", request: { render_attempt: 2 } },
-  { id: "job-released", asset_id: "asset-released", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-query-error", asset_id: "asset-query-error", workspace_id: "ws-test", request: { render_attempt: 1 } },
-  { id: "job-complete", asset_id: "asset-complete", workspace_id: "ws-test", request: { render_attempt: 1 } }
+  { id: "job-no-cost", asset_id: "asset-no-cost", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-uncertain", asset_id: "asset-uncertain", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-settled", asset_id: "asset-settled", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 2 } },
+  { id: "job-released", asset_id: "asset-released", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-query-error", asset_id: "asset-query-error", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } },
+  { id: "job-complete", asset_id: "asset-complete", client_id: "123e4567-e89b-42d3-a456-426614174000", workspace_id: "ws-test", request: { render_attempt: 1 } }
 ];
 const updates = new Map();
 const eventQueries = [];
+const assetQueries = [];
 
 global.fetch = async (input, options = {}) => {
   const url = String(input);
@@ -23,6 +24,7 @@ global.fetch = async (input, options = {}) => {
     return new Response(JSON.stringify(jobs), { status: 200 });
   }
   if (url.includes("/rest/v1/brand_assets?id=eq.")) {
+    assetQueries.push(url);
     if (url.includes("asset-complete")) return new Response(JSON.stringify([{ id: "asset-complete", storage_path: "workspace/final.mp4" }]), { status: 200 });
     return new Response(JSON.stringify([]), { status: 200 });
   }
@@ -57,6 +59,8 @@ global.fetch = async (input, options = {}) => {
   assert.equal(updates.get("job-query-error")?.status, "failed", "failure to verify cost history must fail closed");
   assert.equal(updates.get("job-query-error")?.provider_status, "cost_reconciliation_required");
   assert.equal(updates.get("job-complete")?.status, "completed", "an uploaded output is reconciled without re-rendering");
+  assert.ok(assetQueries.length === jobs.length && assetQueries.every(url => url.includes("&client_id=eq.123e4567-e89b-42d3-a456-426614174000&")),
+    "recovery must verify output assets inside the owning client workspace");
   assert.ok(eventQueries.some(url => url.includes("reference_key=like.*job-uncertain*")),
     "recovery must check all render and TTS cost events across every attempt");
   console.log("PASS: stale video render recovery blocks duplicate charges and only requeues safe attempts.");
