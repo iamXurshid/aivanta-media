@@ -203,7 +203,7 @@ async function processOne(){
   });
   const uploaded=await upload.json().catch(()=>({}));
   if(!upload.ok)throw new Error(uploaded.message||"Could not upload final MP4 to private storage.");
-  await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId),{
+  const updatedOutputAssets=await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",
    body:JSON.stringify({
     status:"review",storage_path:objectPath,provider:"ffmpeg",
@@ -216,6 +216,7 @@ async function processOne(){
     updated_at:new Date().toISOString()
    })
   });
+  if(!updatedOutputAssets?.length)throw new Error("Output asset does not belong to this client workspace.");
   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
    method:"PATCH",
    body:JSON.stringify({
@@ -239,7 +240,7 @@ async function processOne(){
   await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
    method:"PATCH",body:JSON.stringify({status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()})
   });
-  await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId),{
+  await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
    method:"PATCH",body:JSON.stringify({status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}})
   }).catch(()=>{});
  }finally{
@@ -251,9 +252,9 @@ async function processOne(){
 
 async function recoverExpiredJobs(){
  const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
- const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,asset_id,workspace_id,request&limit=10");
+ const stale=await supabase("creative_generation_jobs?operation=eq.video_render&status=eq.running&started_at=lt."+encodeURIComponent(cutoff)+"&select=id,client_id,asset_id,workspace_id,request&limit=10");
  for(const job of stale||[]){
-  const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&select=id,storage_path&limit=1");
+  const assets=await supabase("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&select=id,storage_path&limit=1");
   if(assets?.[0]?.storage_path){
    await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id),{
     method:"PATCH",body:JSON.stringify({status:"completed",provider_status:"reconciled_after_worker_timeout",completed_at:new Date().toISOString()})
