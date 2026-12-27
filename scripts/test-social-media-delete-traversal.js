@@ -1,8 +1,10 @@
 "use strict";
 // New traversal tests for the follow-up delete paths. Mocked network and mocked storage with decode-once and decode-twice models.
 const assert = require("node:assert/strict");
-const REPO = process.env.REPO_DIR;
-process.env.SUPABASE_URL = "https://supabase.test";
+const path = require("node:path");
+const REPO = process.env.REPO_DIR || path.resolve(__dirname, "..");
+process.env.AIVANTA_RUNTIME_CONTEXT = "deploy-preview";
+process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
 const USER_A = { id: "user-a" };
 const CLIENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

@@ -56,9 +56,15 @@ async function runWorker({ job = {}, account = {}, provider }) {
     const method = options.method || "GET";
     calls.push({ url, method, body: parseBody(options.body), headers: options.headers || {} });
     if (url.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) return reply([fullJob]);
-    if (url.includes("/rest/v1/workspace_clients?")) return reply([{ id: "client-1", status: "active", approval_required: false }]);
+    if (url.includes("/rest/v1/workspace_clients?")) return reply([{ id: "client-1", workspace_id: "ws-1", status: "active", approval_required: false }]);
+    if (url.includes("/rest/v1/workspace_subscriptions?")) return reply([{ plan_id: "growth", status: "active", grace_period_end: null }]);
     if (url.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) return reply([{ id: "post-1", status: "approved", approval_status: "not_required" }]);
     if (url.includes("/rest/v1/social_accounts?") && method === "GET") return reply([accountRow]);
+    if (url.includes("/rest/v1/social_accounts?") && method === "PATCH") return reply([accountRow]);
+    if (url.includes("/rest/v1/marketing_publications?id=eq.") && method === "PATCH") {
+      const p = parseBody(options.body) || {};
+      return reply([{ id: fullJob.publication_id, status: p.status }]);
+    }
     if (url.includes("/rest/v1/marketing_publications?post_id=eq.post-1&status=not.eq.published")) return reply([]);
     if (url.includes("/rest/v1/")) return reply([]);
     const handled = await provider(url, method, options);
@@ -356,7 +362,7 @@ async function metaRefreshTests() {
       global.fetch = async (input, options = {}) => {
         const url = String(input);
         if (url.includes("/rest/v1/social_accounts?") && (options.method || "GET") === "GET") return reply([row]);
-        if (url.includes("/rest/v1/social_accounts?")) { patches.push(JSON.parse(options.body)); return reply([]); }
+        if (url.includes("/rest/v1/social_accounts?")) { patches.push(JSON.parse(options.body)); return reply([row]); }
         if (url.startsWith("https://" + host + "/refresh_access_token")) { assert.ok(url.includes(grant)); return reply(s.body, s.status); }
         throw new Error("Unexpected " + url);
       };

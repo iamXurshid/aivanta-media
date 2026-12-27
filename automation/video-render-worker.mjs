@@ -307,6 +307,8 @@ export { recoverExpiredJobs };
 
 import { pathToFileURL } from "node:url";
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+assertProductionSupabaseUrl(URL_BASE, "video-render-worker");
+if (!SERVICE_KEY) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required.");
 await recoverExpiredJobs();
 let processed=0;
 for(let i=0;i<2;i++){

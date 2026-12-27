@@ -38,9 +38,9 @@ async function withMockFetch(fn) {
       return jsonResponse({ ok: true, result: { message_id: 12345 } });
     }
     if (target.includes("youtube/v3/videos?uploadType=resumable")) {
-      return jsonResponse({}, 200, { location: "https://upload.youtube.test/session/abc" });
+      return jsonResponse({}, 200, { location: "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=session-1" });
     }
-    if (target === "https://upload.youtube.test/session/abc") {
+    if (target === "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=session-1") {
       return jsonResponse({ id: "yt-video-1" });
     }
     if (target === "https://api.x.com/2/tweets") {
@@ -98,7 +98,7 @@ async function main() {
     );
     assert.equal(youtube.external_post_id, "yt-video-1");
     assert.ok(calls.some(c => c.url.includes("youtube/v3/videos?uploadType=resumable")));
-    assert.ok(calls.some(c => c.method === "PUT" && c.url.includes("upload.youtube.test")));
+    assert.ok(calls.some(c => c.method === "PUT" && c.url.includes("upload_id=session-1")));
 
     const x = await adapters.xPublish({ content: "X contract test" }, { access_token: "mock-token" });
     assert.equal(x.external_post_id, "x-post-1");
@@ -149,7 +149,7 @@ async function main() {
       ),
       /exceeds the 128 MB size limit/
     );
-    assert.equal(calls.filter(c => c.url.includes("youtube/v3/videos") || c.url.includes("upload.youtube.test")).length, 0,
+    assert.equal(calls.filter(c => c.url.includes("youtube/v3/videos") || c.url.includes("upload_id=session-1")).length, 0,
       "oversized media must be rejected before YouTube upload initialization");
 
     // A declared video whose response is actually an image must fail closed.
@@ -162,7 +162,7 @@ async function main() {
       ),
       /Content-Type/
     );
-    assert.equal(calls.filter(c => c.url.includes("youtube/v3/videos") || c.url.includes("upload.youtube.test")).length, 0,
+    assert.equal(calls.filter(c => c.url.includes("youtube/v3/videos") || c.url.includes("upload_id=session-1")).length, 0,
       "MIME mismatch must be rejected before YouTube upload initialization");
 
     // A missing Content-Length cannot bypass the streaming byte cap.

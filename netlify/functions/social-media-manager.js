@@ -109,7 +109,8 @@ async function uploadToStorage(storagePath, buffer, mimeType) {
       "Content-Type": mimeType,
       "x-upsert": "true"
     },
-    body: buffer
+    body: buffer,
+    signal: AbortSignal.timeout(25000)
   });
   if (!response.ok) {
     const errText = await response.text().catch(() => "");
@@ -124,7 +125,8 @@ async function deleteFromStorage(storagePath) {
   const encoded = storagePath.split("/").map(encodeURIComponent).join("/");
   await fetch(base + "/storage/v1/object/" + BUCKET + "/" + encoded, {
     method: "DELETE",
-    headers: { apikey: key, Authorization: "Bearer " + key }
+    headers: { apikey: key, Authorization: "Bearer " + key },
+    signal: AbortSignal.timeout(25000)
   }).catch(() => {});
 }
 
