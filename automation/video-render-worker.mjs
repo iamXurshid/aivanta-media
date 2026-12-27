@@ -252,7 +252,7 @@ async function processOne(){
    }
   }
   console.error("Video render failed:",error.message);
-  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.running,{
+  await supabase("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(job.client_id)+"&status=eq.running",{
    method:"PATCH",body:JSON.stringify({status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()})
   });
   await supabase("brand_assets?id=eq."+encodeURIComponent(outputAssetId)+"&client_id=eq."+encodeURIComponent(job.client_id),{
