@@ -118,6 +118,7 @@ function computeSuperadminFinancials({
   failedPublications = [],
   socialAccounts = [],
   auditEvents = [],
+  workerHeartbeats = [],
   nowMs = Date.now()
 } = {}) {
   // MRR / ARR strictly from active subscriptions
@@ -175,6 +176,29 @@ function computeSuperadminFinancials({
     health: evaluateAccountHealth({ ...acc, last_error: acc.last_error_code || acc.last_error || null }, nowMs)
   }));
 
+
+  const heartbeatCutoff2m = nowMs - 2 * 60_000;
+  const activeWorkers = (workerHeartbeats || []).filter(
+    (w) => w.status === "running" && w.last_heartbeat_at && Date.parse(w.last_heartbeat_at) >= heartbeatCutoff2m
+  ).length;
+  const queueDepth = (videoRenderJobs || []).filter((j) => j.status === "queued").length;
+  const processingJobs = (videoRenderJobs || []).filter((j) => j.status === "processing" || j.status === "uploading").length;
+  const completedVideoJobs = (videoRenderJobs || []).filter((j) => j.status === "completed");
+  const retryingVideoJobs = (videoRenderJobs || []).filter((j) => j.status === "retrying" || j.status === "retry_scheduled").length;
+  const canceledVideoJobs = (videoRenderJobs || []).filter((j) => j.status === "canceled" || j.status === "cancelled").length;
+  const stuckVideoJobs = (videoRenderJobs || []).filter(
+    (j) => (j.status === "processing" || j.status === "uploading") && j.lease_expires_at && Date.parse(j.lease_expires_at) < nowMs
+  ).length;
+  const storageUploadFailures = (videoRenderJobs || []).filter(
+    (j) => j.error_category === "storage_upload_error"
+  ).length;
+  const durations = completedVideoJobs
+    .map((j) => Number(j.render_duration_ms))
+    .filter((d) => Number.isFinite(d) && d > 0);
+  const avgRenderDurationMs = durations.length > 0
+    ? Math.round(durations.reduce((s, d) => s + d, 0) / durations.length)
+    : 0;
+
   return {
     derived_from_real_db: true,
     generated_at: new Date(nowMs).toISOString(),
@@ -211,6 +235,29 @@ function computeSuperadminFinancials({
       healthy_accounts: socialHealth.filter((a) => a.health.status === "healthy").length,
       degraded_or_expired: socialHealth.filter((a) => a.health.status !== "healthy").length,
       accounts: socialHealth
+    },
+    video_worker_monitoring: {
+      active_workers: activeWorkers,
+      heartbeats: (workerHeartbeats || []).slice(0, 30).map((w) => ({
+        worker_id: w.worker_id,
+        hostname: w.hostname || "",
+        status: w.status,
+        concurrency_limit: w.concurrency_limit,
+        active_jobs: w.active_jobs,
+        processed_count: w.processed_count,
+        failed_count: w.failed_count,
+        last_heartbeat_at: w.last_heartbeat_at
+      })),
+      queue_depth: queueDepth,
+      processing_jobs: processingJobs,
+      completed_jobs: completedVideoJobs.length,
+      failed_jobs: failedVideoJobs,
+      retrying_jobs: retryingVideoJobs,
+      canceled_jobs: canceledVideoJobs,
+      stuck_jobs: stuckVideoJobs,
+      avg_render_duration_ms: avgRenderDurationMs,
+      storage_upload_failures: storageUploadFailures,
+      render_cost_total_usd: round2(videoRenderCostUsd)
     },
     system_monitoring: {
       node_version: process.version,
@@ -256,20 +303,22 @@ async function loadRealSuperadminReport(restFn = rest, opts = {}) {
     failedPubs,
     socialAccounts,
     auditEvents,
-    memberRows
+    memberRows,
+    workerHeartbeats
   ] = await Promise.all([
     querySourceStrict(restFn, "workspaces", `workspaces?select=id,created_at&limit=1000${wsIdFilter}`),
     querySourceStrict(restFn, "workspace_subscriptions", `workspace_subscriptions?select=workspace_id,plan_id,status,provider,current_period_start,current_period_end&limit=1000${wsFilter}`),
     querySourceStrict(restFn, "payment_webhook_events", `payment_webhook_events?select=id,provider,idempotency_key,event_type,workspace_id,amount_minor,amount_usd,currency,signature_valid,status,is_partial_refund,refunded_amount_minor,created_at&limit=1000${wsFilter}`),
     querySourceStrict(restFn, "workspace_ai_cost_events", `workspace_ai_cost_events?select=id,workspace_id,reference_key,provider,model,reserved_usd,actual_usd,status,created_at&limit=1000${wsFilter}`),
     querySourceStrict(restFn, "ai_agent_runs", `ai_agent_runs?select=id,workspace_id,actual_cost_usd,status,created_at&limit=1000${wsFilter}`),
-    querySourceStrict(restFn, "video_render_jobs", `video_render_jobs?select=id,workspace_id,status,actual_cost_usd,created_at&limit=500${wsFilter}`),
+    querySourceStrict(restFn, "video_render_jobs", `video_render_jobs?select=id,workspace_id,status,actual_cost_usd,lease_expires_at,render_duration_ms,error_category,output_size_bytes,created_at&limit=500${wsFilter}`),
     querySourceStrict(restFn, "infrastructure_expense_ledger", "infrastructure_expense_ledger?select=id,month_key,provider,category,amount_usd&limit=500"),
     querySourceStrict(restFn, "ai_agent_tasks", `ai_agent_tasks?select=id,workspace_id,status,created_at&limit=500${wsFilter}`),
     querySourceStrict(restFn, "marketing_publications", "marketing_publications?status=eq.failed&select=id,platform,status,created_at&limit=200"),
     querySourceStrict(restFn, "social_accounts", "social_accounts?select=id,platform,status,token_expires_at,last_error_code&limit=200"),
     querySourceStrict(restFn, "audit_events", `audit_events?select=id,actor_user_id,action,resource_type,created_at&order=created_at.desc&limit=50${wsFilter}`),
-    querySourceStrict(restFn, "workspace_members", `workspace_members?select=user_id&limit=5000${wsFilter}`)
+    querySourceStrict(restFn, "workspace_members", `workspace_members?select=user_id&limit=5000${wsFilter}`),
+    querySourceStrict(restFn, "video_worker_heartbeats", "video_worker_heartbeats?select=worker_id,hostname,pid,status,concurrency_limit,active_jobs,processed_count,failed_count,last_heartbeat_at,started_at&order=last_heartbeat_at.desc&limit=100")
   ]);
 
   const uniqueUsers = new Set(memberRows.map((r) => r.user_id).filter(Boolean)).size;
@@ -286,7 +335,8 @@ async function loadRealSuperadminReport(restFn = rest, opts = {}) {
     aiAgentTasks: aiTasks,
     failedPublications: failedPubs,
     socialAccounts,
-    auditEvents
+    auditEvents,
+    workerHeartbeats
   });
 }
 
