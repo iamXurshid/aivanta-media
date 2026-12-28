@@ -5,7 +5,7 @@ const path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const build=require("./build-public-site.js");
 const htmlPages=build.PUBLIC_FILES.filter(file=>/\.html$/i.test(file));
-assert.equal(htmlPages.length,23,"all public routes must receive global motion assets");
+assert.equal(htmlPages.length,24,"all public routes must receive global motion assets");
 for(const page of htmlPages){
   const source=fs.readFileSync(path.join(root,page),"utf8");
   const published=build.injectMotionAssets(source,page);

@@ -5,7 +5,7 @@ const path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const build=require("./build-public-site.js");
 const pages=build.PUBLIC_FILES.filter(f=>/\.html$/i.test(f));
-assert.equal(pages.length,23,"all public pages must receive the icon system");
+assert.equal(pages.length,24,"all public pages must receive the icon system");
 for(const page of pages){
  const html=build.injectIconAssets(fs.readFileSync(path.join(root,page),"utf8"),page);
  assert.ok(html.includes('href="/icons.css"'),page+" must load the icon design system");
