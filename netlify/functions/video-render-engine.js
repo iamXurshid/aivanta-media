@@ -9,6 +9,7 @@ const {
   checkFfmpegAvailable,
   getVideoProviderCapabilities
 } = require("./_shared/ffmpeg-video-engine");
+const { executeWithFailClosedCostGuard } = require("./_shared/fail-closed-cost-guard");
 
 async function assertWorkspaceMember(workspaceId, userId) {
   const rows = await rest(
@@ -73,20 +74,38 @@ exports.handler = async (event) => {
           hasVoiceover: Boolean(check.normalized.voiceover_url),
           hasSubtitles: Boolean(check.normalized.subtitles_srt && check.normalized.subtitle_lang !== "none")
         });
-        const created = await rest("video_render_jobs", {
-          method: "POST",
-          body: JSON.stringify({
-            workspace_id: workspaceId,
-            created_by: auth.user.id,
-            ...check.normalized,
-            status: "queued",
-            progress_pct: 0,
-            estimated_cost_usd: estCost
-          })
+        const guarded = await executeWithFailClosedCostGuard({
+          workspaceId,
+          userId: auth.user.id,
+          endpoint: "video-render-engine:enqueue",
+          metric: "monthly_videos",
+          units: 1,
+          provider: "ffmpeg_worker",
+          model: check.normalized.preset || "reels_hd",
+          rateKind: "video_render",
+          estimatedUsd: Math.max(0.005, estCost),
+          referenceKey: body.idempotency_key || null,
+          dryRun: body.dry_run === true,
+          operation: async () => {
+            const created = await rest("video_render_jobs", {
+              method: "POST",
+              body: JSON.stringify({
+                workspace_id: workspaceId,
+                created_by: auth.user.id,
+                ...check.normalized,
+                status: "queued",
+                progress_pct: 0,
+                estimated_cost_usd: estCost
+              })
+            });
+            return { job: Array.isArray(created) ? created[0] : created, actual_cost_usd: estCost };
+          }
         });
+        if (guarded.dry_run) return json(200, guarded);
         return json(201, {
           ok: true,
-          job: Array.isArray(created) ? created[0] : created,
+          job: guarded.result.job,
+          cost_guard: { reference_key: guarded.reference_key, estimated_cost_usd: guarded.estimated_cost_usd },
           note: "Job queued for real FFmpeg worker execution; status remains queued until actual render completes."
         });
       }
@@ -109,6 +128,6 @@ exports.handler = async (event) => {
 
     return json(405, { error: "Method not allowed." });
   } catch (err) {
-    return json(err.status || err.guard?.status || 500, { error: err.message || "Video render engine error." });
+    return json(err.status || err.guard?.status || 500, { error: err.message || "Video render engine error.", code: err.code || null, upgrade: err.upgrade || null });
   }
 };

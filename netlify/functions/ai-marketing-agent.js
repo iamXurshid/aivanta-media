@@ -5,6 +5,7 @@
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { getProviderCapabilities } = require("./_shared/ai-provider-abstraction");
 const { createOrchestrator } = require("./_shared/ai-agent-orchestrator");
+const { executeWithFailClosedCostGuard } = require("./_shared/fail-closed-cost-guard");
 
 async function assertWorkspaceMember(workspaceId, userId) {
   if (!workspaceId) return null;
@@ -127,14 +128,30 @@ exports.handler = async (event) => {
 
   try {
     if (action === "plan_run") {
-      const res = await orchestrator.planRun({
+      const guarded = await executeWithFailClosedCostGuard({
         workspaceId,
-        clientId: body.client_id || null,
         userId: auth.user.id,
-        instruction: body.instruction
+        endpoint: "ai-marketing-agent:plan_run",
+        metric: "monthly_ai_requests",
+        units: 1,
+        provider: String(body.provider || "openai"),
+        model: String(body.model || "gpt-4o-mini"),
+        estimatedUsd: Number(body.estimated_cost_usd || 0.02),
+        referenceKey: body.idempotency_key || null,
+        dryRun: body.dry_run === true,
+        operation: async () => {
+          const res = await orchestrator.planRun({
+            workspaceId,
+            clientId: body.client_id || null,
+            userId: auth.user.id,
+            instruction: body.instruction
+          });
+          await audit(auth.user.id, "ai_agent_plan_run", "ai_agent_runs", res.run.id, { workspace_id: workspaceId });
+          return { ...res, actual_cost_usd: Number(res.run?.actual_cost_usd || 0.01) };
+        }
       });
-      await audit(auth.user.id, "ai_agent_plan_run", "ai_agent_runs", res.run.id, { workspace_id: workspaceId });
-      return json(200, { ok: true, ...res });
+      if (guarded.dry_run) return json(200, guarded);
+      return json(200, { ok: true, cost_guard: { reference_key: guarded.reference_key, actual_cost_usd: guarded.actual_cost_usd }, ...guarded.result });
     }
     if (action === "approve_run") {
       const res = await orchestrator.approveRun({
@@ -146,23 +163,53 @@ exports.handler = async (event) => {
       return json(200, { ok: true, ...res });
     }
     if (action === "execute_next_tasks") {
-      const res = await orchestrator.executeNextTasks({
+      const maxSteps = Math.min(20, Math.max(1, Number(body.max_steps || 10)));
+      const guarded = await executeWithFailClosedCostGuard({
         workspaceId,
-        runId: body.run_id,
         userId: auth.user.id,
-        maxSteps: Math.min(20, Math.max(1, Number(body.max_steps || 10))),
-        allowLivePaidCalls: false
+        endpoint: "ai-marketing-agent:execute_next_tasks",
+        metric: "monthly_ai_requests",
+        units: 1,
+        provider: String(body.provider || "openai"),
+        model: String(body.model || "gpt-4o-mini"),
+        estimatedUsd: Number(body.estimated_cost_usd || (0.01 * maxSteps)),
+        referenceKey: body.idempotency_key || null,
+        dryRun: body.dry_run === true,
+        operation: async () => {
+          const res = await orchestrator.executeNextTasks({
+            workspaceId,
+            runId: body.run_id,
+            userId: auth.user.id,
+            maxSteps,
+            allowLivePaidCalls: false
+          });
+          return { ...res, actual_cost_usd: Number(res.run?.actual_cost_usd || 0) };
+        }
       });
-      return json(200, { ok: true, ...res });
+      if (guarded.dry_run) return json(200, guarded);
+      return json(200, { ok: true, cost_guard: { reference_key: guarded.reference_key, actual_cost_usd: guarded.actual_cost_usd }, ...guarded.result });
     }
     if (action === "retry_failed_task") {
-      const res = await orchestrator.retryFailedTask({
+      const guarded = await executeWithFailClosedCostGuard({
         workspaceId,
-        runId: body.run_id,
-        taskId: body.task_id,
-        userId: auth.user.id
+        userId: auth.user.id,
+        endpoint: "ai-marketing-agent:retry_failed_task",
+        metric: "monthly_ai_requests",
+        units: 1,
+        provider: String(body.provider || "openai"),
+        model: String(body.model || "gpt-4o-mini"),
+        estimatedUsd: Number(body.estimated_cost_usd || 0.01),
+        referenceKey: body.idempotency_key || null,
+        dryRun: body.dry_run === true,
+        operation: async () => orchestrator.retryFailedTask({
+          workspaceId,
+          runId: body.run_id,
+          taskId: body.task_id,
+          userId: auth.user.id
+        })
       });
-      return json(200, { ok: true, ...res });
+      if (guarded.dry_run) return json(200, guarded);
+      return json(200, { ok: true, cost_guard: { reference_key: guarded.reference_key, actual_cost_usd: guarded.actual_cost_usd }, ...guarded.result });
     }
     if (action === "get_run_status") {
       const res = await orchestrator.getRunStatus({ workspaceId, runId: body.run_id });
@@ -174,6 +221,6 @@ exports.handler = async (event) => {
     }
     return json(400, { error: "Unknown action: " + action });
   } catch (err) {
-    return json(err.statusCode || 500, { error: err.message || "AI agent orchestration error.", details: err.details || null });
+    return json(err.status || err.statusCode || 500, { error: err.message || "AI agent orchestration error.", code: err.code || null, upgrade: err.upgrade || null, details: err.details || null });
   }
 };
