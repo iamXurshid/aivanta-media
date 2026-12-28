@@ -34,6 +34,22 @@
     <section id="app" hidden>
       <div class="toolbar"><div><span class="eyebrow">AGENT WORKSPACE</span><div id="welcome" class="welcome">Administrator</div></div><div class="toolbar-actions"><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div></div>
       <div id="notice" class="notice" role="status">Loading…</div>
+      
+      <section id="superadmin-2-panel" class="panel" aria-labelledby="superadmin-2-title">
+        <div class="panel-heading">
+          <div><span class="eyebrow">SUPERADMIN 2.0 · FINANCIAL &amp; OPERATIONAL CONTROL</span><h2 id="superadmin-2-title">Real-time Executive KPIs</h2></div>
+          <span class="pill">DB-DERIVED · ZERO FABRICATION</span>
+        </div>
+        <div class="kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:12px">
+          <div class="kpi-card" style="padding:12px;border:1px solid rgba(168,85,247,0.28);border-radius:10px;background:rgba(15,12,28,0.65)"><div class="eyebrow">MRR / ARR</div><div id="sa-mrr-arr" style="font-size:1.15rem;font-weight:700;margin-top:4px">--</div></div>
+          <div class="kpi-card" style="padding:12px;border:1px solid rgba(168,85,247,0.28);border-radius:10px;background:rgba(15,12,28,0.65)"><div class="eyebrow">NET REVENUE</div><div id="sa-net-rev" style="font-size:1.15rem;font-weight:700;margin-top:4px">--</div></div>
+          <div class="kpi-card" style="padding:12px;border:1px solid rgba(168,85,247,0.28);border-radius:10px;background:rgba(15,12,28,0.65)"><div class="eyebrow">AI + INFRA EXPENSES</div><div id="sa-expenses" style="font-size:1.15rem;font-weight:700;margin-top:4px">--</div></div>
+          <div class="kpi-card" style="padding:12px;border:1px solid rgba(168,85,247,0.28);border-radius:10px;background:rgba(15,12,28,0.65)"><div class="eyebrow">GROSS MARGIN</div><div id="sa-margin" style="font-size:1.15rem;font-weight:700;margin-top:4px">--</div></div>
+          <div class="kpi-card" style="padding:12px;border:1px solid rgba(168,85,247,0.28);border-radius:10px;background:rgba(15,12,28,0.65)"><div class="eyebrow">FAILED JOBS</div><div id="sa-failed-jobs" style="font-size:1.15rem;font-weight:700;margin-top:4px">--</div></div>
+          <div class="kpi-card" style="padding:12px;border:1px solid rgba(168,85,247,0.28);border-radius:10px;background:rgba(15,12,28,0.65)"><div class="eyebrow">SOCIAL HEALTH</div><div id="sa-social-health" style="font-size:1.15rem;font-weight:700;margin-top:4px">--</div></div>
+        </div>
+        <p id="sa-status-note" class="message" style="margin-top:10px">Authenticated superadmins load live database financials from /.netlify/functions/superadmin-control-center.</p>
+      </section>
       <div class="workspace-bar"><label>Workspace<select id="workspace"></select></label><span class="worker-state"><span class="live-dot"></span> Scheduled worker · every 5 minutes</span></div>
       <div class="layout">
         <section class="panel"><div class="panel-heading"><div><span class="eyebrow">REGISTRY</span><h2>Your agents</h2></div><span id="agent-count" class="pill">0 AGENTS</span></div><div id="agent-list" class="rows"><div class="empty">No agents yet.</div></div></section>
