@@ -59,3 +59,108 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
   html{scroll-behavior:auto!important}
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* ===== AIVANTA Wave 2: Premium Black & Purple SaaS Design System ===== */
+:root{
+  --av-bg:#070711;
+  --av-surface:#0e0e1e;
+  --av-surface-2:#141429;
+  --av-border:rgba(167,139,250,.22);
+  --av-purple:#8b5cf6;
+  --av-purple-bright:#a78bfa;
+  --av-purple-glow:rgba(139,92,246,.24);
+  --av-text:#f4f3ff;
+  --av-muted:#a9a9c4;
+  --av-success:#4ade80;
+  --av-warn:#fbbf24;
+  --av-danger:#fb7185;
+}
+
+/* Unified Loading / Empty / Error / Success states */
+.av-state-box{
+  display:flex;align-items:flex-start;gap:12px;padding:14px 16px;
+  border-radius:14px;border:1px solid var(--av-border);background:var(--av-surface);
+  color:var(--av-text);font-size:13.5px;line-height:1.5;margin:10px 0;
+}
+.av-state-box strong{display:block;font-size:14px;margin-bottom:2px}
+.av-state-box p{margin:0;color:var(--av-muted)}
+.av-state-loading{border-color:rgba(167,139,250,.38);background:rgba(139,92,246,.1)}
+.av-state-empty{border-style:dashed;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.02)}
+.av-state-error{border-color:rgba(251,113,133,.45);background:rgba(244,63,94,.1);color:#ffe4e6}
+.av-state-success{border-color:rgba(74,222,128,.45);background:rgba(34,197,94,.1);color:#dcfce7}
+.av-spinner{
+  width:18px;height:18px;border-radius:50%;flex:0 0 auto;margin-top:2px;
+  border:2px solid rgba(167,139,250,.28);border-top-color:#a78bfa;
+  animation:avSpin .8s linear infinite;
+}
+@keyframes avSpin{to{transform:rotate(360deg)}}
+
+/* Autonomous AI Marketing Agent Command Center */
+.av-agent-shell{
+  border:1px solid rgba(167,139,250,.34)!important;
+  background:linear-gradient(155deg,rgba(124,58,237,.12),rgba(11,12,24,.96) 55%)!important;
+  box-shadow:0 16px 48px rgba(0,0,0,.45);
+}
+.av-agent-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.av-agent-badges{display:flex;gap:8px;flex-wrap:wrap}
+.av-pill{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+  font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  border:1px solid rgba(167,139,250,.32);background:rgba(139,92,246,.14);color:#e9d5ff;
+}
+.av-pill.ok{border-color:rgba(74,222,128,.4);background:rgba(34,197,94,.14);color:#bbf7d0}
+.av-pill.warn{border-color:rgba(251,191,36,.42);background:rgba(245,158,11,.14);color:#fde68a}
+.av-pill.err{border-color:rgba(251,113,133,.45);background:rgba(244,63,94,.14);color:#fecdd3}
+.av-agent-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.av-agent-chip{
+  background:#121328;border:1px solid rgba(167,139,250,.26);color:#e2e0f8;
+  border-radius:999px;padding:7px 12px;font-size:12.5px;cursor:pointer;
+}
+.av-agent-chip:hover{background:rgba(139,92,246,.24);border-color:#a78bfa}
+.av-agent-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+.av-agent-queue{display:grid;gap:10px;margin-top:16px}
+.av-agent-task{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;
+  padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:#0b0c18;
+}
+.av-agent-task small{display:block;color:var(--av-muted);margin-top:3px;font-size:12px}
+.av-agent-meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.av-agent-kpi{padding:11px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:#0b0c18}
+.av-agent-kpi small{display:block;color:var(--av-muted);font-size:11.5px}
+.av-agent-kpi b{display:block;font-size:18px;margin-top:4px;color:#fff}
+
+/* Unified Social Inbox & Team/Settings Grid */
+.av-ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:16px}
+.av-inbox-item{padding:12px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#0b0c18;margin-top:10px}
+.av-inbox-item header{display:flex;justify-content:space-between;gap:8px;padding:0;border:0;background:transparent;position:static;margin-bottom:6px}
+
+/* Video Editing Workspace (Creative Studio) */
+.av-video-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;margin-top:14px}
+.av-video-stage{
+  aspect-ratio:16/9;max-height:320px;width:100%;border-radius:14px;
+  border:1px solid rgba(167,139,250,.32);background:radial-gradient(circle at 30% 20%,rgba(139,92,246,.28),#070712 72%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;text-align:center;
+}
+.av-video-stage.ratio-9-16{aspect-ratio:9/16;max-width:220px;margin:0 auto}
+.av-video-stage.ratio-1-1{aspect-ratio:1/1;max-width:280px;margin:0 auto}
+.av-video-controls{display:grid;gap:12px}
+.av-video-timeline{
+  padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#0b0c18;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+}
+
+/* Central Asia Currency Switcher Bar (Billing pages) */
+.av-currency-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:14px;border:1px solid rgba(167,139,250,.3);
+  background:rgba(139,92,246,.1);margin:14px 0 18px;
+}
+.av-currency-bar select{
+  background:#0a0b18;color:#fff;border:1px solid rgba(167,139,250,.35);
+  border-radius:10px;padding:8px 12px;min-height:40px;
+}
+
+@media(max-width:760px){
+  .av-video-grid{grid-template-columns:1fr}
+  .av-agent-task{grid-template-columns:1fr}
+}

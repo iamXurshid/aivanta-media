@@ -25,4 +25,49 @@
 <label class="wide">Brief<textarea id="video-brief" rows="5" maxlength="5000" required placeholder="Audience, message, story, tone, CTA and key information…"></textarea></label>
 <div class="wide"><button id="video-button" type="submit">Create storyboard ↗</button></div></form><p id="video-status" class="msg" role="status"></p><p class="muted">Generate a timed storyboard, then queue batches of up to 10 eight-second clips. AIVANTA submits one clip every two minutes and stops at the selected cap; each batch requires one explicit cost confirmation. Actual credit use depends on the model and settings. Approve every clip before assembling the final MP4. Final assembly can generate AI narration, burn timed subtitles and mix an approved background music track. Configure ElevenLabs voice secrets in GitHub Actions.</p></section></div>
 <section class="panel"><div class="top"><div><div class="eyebrow">ASSET LIBRARY</div><h2>Creative assets</h2></div><button id="refresh" class="secondary" type="button">Refresh</button></div><section class="panel" style="margin:12px 0"><div class="eyebrow">YOUR MEDIA</div><h3>Upload from your device</h3><p class="muted">Choose an image or MP4 video from your phone or computer. Files stay private in this client’s library until approved.</p><form id="media-upload-form" class="form"><label>Image or video (PNG, JPG, WebP, MP4 · max 100 MB)<input id="media-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" required></label><label>Asset title (optional)<input id="media-title" maxlength="160" placeholder="Campaign video / product photo"></label><button id="media-upload-button" type="submit">Upload image or video</button><p id="media-upload-status" class="msg" role="status"></p></form></section><form id="music-upload-form" class="form" style="margin:12px 0"><label>Upload background music (MP3/WAV, max 3 MB)<input id="music-file" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></label><label>Track title<input id="music-title" maxlength="160" placeholder="Brand ambient soundtrack"></label><button id="music-upload-button" type="submit">Upload music</button><p id="music-upload-status" class="msg" role="status"></p></form><div id="assets" class="asset-grid"><p class="empty">Select a client to load assets.</p></div></section>
-</section></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-preview-config.js"></script><script src="supabase-config.js"></script><script src="/marketing-context.js"></script><script src="/marketing-onboarding.js"></script><script src="/creative-studio.js"></script></body></html>
+</section>
+<section class="panel" id="video-editing-workspace" aria-label="Video Editing Workspace" style="max-width:1180px;margin:24px auto;padding:20px;border:1px solid rgba(167,139,250,.28);border-radius:16px;background:#0d0e1c">
+  <div class="av-agent-head">
+    <div>
+      <div class="eyebrow">VIDEO EDITING WORKSPACE</div>
+      <h2>Reels, Shorts &amp; Video Timeline Studio</h2>
+      <p class="muted">Aspekt nisbati (9:16 / 1:1 / 16:9), kesish (trim) va UZ/RU/EN subtitrlar bilan video loyihasini tayyorlang.</p>
+    </div>
+    <span id="av-video-duration-badge" class="av-pill">9:16 · 30s</span>
+  </div>
+  <div class="av-video-grid">
+    <div id="av-video-stage" class="av-video-stage ratio-9-16">
+      <div class="eyebrow">LIVE TIMELINE PREVIEW</div>
+      <h3 style="margin:8px 0">AIVANTA Video Canvas</h3>
+      <p id="av-video-sub-preview" style="background:rgba(0,0,0,.62);padding:8px 12px;border-radius:10px;color:#fff;font-size:13px">[UZ] AIVANTA Video Subtitle Preview</p>
+    </div>
+    <div class="av-video-controls">
+      <label>Aspect Ratio
+        <select id="av-video-ratio">
+          <option value="9:16">9:16 — Reels / TikTok / Shorts</option>
+          <option value="1:1">1:1 — Square Feed</option>
+          <option value="16:9">16:9 — YouTube Landscape</option>
+        </select>
+      </label>
+      <div class="av-video-timeline">
+        <label>Trim In (sec)<input id="av-video-trim-in" type="number" min="0" max="179" value="0"></label>
+        <label>Trim Out (sec)<input id="av-video-trim-out" type="number" min="1" max="180" value="30"></label>
+      </div>
+      <label>Subtitle Language
+        <select id="av-video-sub-lang">
+          <option value="UZ">O'zbekcha (UZ)</option>
+          <option value="RU">Русский (RU)</option>
+          <option value="EN">English (EN)</option>
+        </select>
+      </label>
+      <label>Subtitle Overlay Text
+        <textarea id="av-video-subtitle" rows="2" placeholder="Video subtitr matnini kiriting...">AIVANTA bilan kontentingizni 10x tezlashtiring</textarea>
+      </label>
+      <button id="av-video-queue-btn" type="button">Add to Video Render Queue</button>
+      <div id="av-video-queue-status" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-preview-config.js"></script><script src="supabase-config.js"></script><script src="/marketing-context.js"></script><script src="/marketing-onboarding.js"></script><script src="/creative-studio.js"></script><script src="/creative-video-workspace.js" defer></script>
+</body></html>

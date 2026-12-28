@@ -13,7 +13,7 @@
   <script src="/site-menu.js" defer></script>
   <link rel="stylesheet" href="/auth-ui.css">
   <link rel="stylesheet" href="/marketing-ui.css">
-  <link rel="stylesheet" href="/workspace-shell.css"><link rel="stylesheet" href="/onboarding-tutorial.css">
+  <link rel="stylesheet" href="/workspace-shell.css"><link rel="stylesheet" href="/onboarding-tutorial.css"><link rel="stylesheet" href="/onboarding-wizard.css">
 </head>
 <body>
 <header><a class="brand" href="/">AI<span>VANTA</span></a><nav aria-label="Primary navigation"><a href="/marketing-studio.html">Home</a><a href="/marketing-studio.html#recent-posts-panel">Content</a><a href="/marketing-studio.html#calendar">Schedule</a><a href="/creative-studio.html">Create</a><a href="/marketing-connections.html">Social accounts</a><a href="/marketing-studio.html#analytics">Results</a><a href="/marketing-studio.html#copilot-panel">AI Assistant</a><a href="/plans.html">Settings</a></nav></header>
@@ -92,6 +92,67 @@
   <p id="sm-msg" class="msg" role="status"></p>
   <div id="sm-list" class="accounts"><p class="empty">Select a client to view media assets.</p></div>
 </section>
+
+<section class="panel av-agent-shell" id="ai-marketing-agent-panel" aria-label="Autonomous AI Marketing Agent">
+  <div class="av-agent-head">
+    <div>
+      <div class="eyebrow">AUTONOMOUS AI MARKETING AGENT</div>
+      <h2>AI Marketing Agent Command Center</h2>
+      <p class="muted">Tabiiy tilda topshiriq yozing — agent brend profilini o'qiydi, vazifalar navbatini tuzadi, media formatlarini tekshiradi, tasdiqlash so'raydi va nashr jadvalini yaratadi.</p>
+    </div>
+    <div class="av-agent-badges">
+      <span class="av-pill ok">Workspace Isolated · RLS</span>
+      <span class="av-pill warn">Approval Gate Active</span>
+      <button type="button" class="secondary" data-open-onboarding-wizard="1">10-Step Brand Setup Wizard</button>
+    </div>
+  </div>
+  <div class="av-agent-chips" aria-label="Quick agent instructions">
+    <button type="button" class="av-agent-chip" data-agent-preset="Kelasi hafta uchun Instagram va Telegramga 3 ta reels, 5 ta story va 3 ta sotuv posti tayyorla">UZ: 3 Reels + 5 Story + 3 Post</button>
+    <button type="button" class="av-agent-chip" data-agent-preset="Create 7 Reels, 10 Stories and 5 posts for next week on Instagram and TikTok for sales">EN: 7 Reels + 10 Stories + 5 Posts</button>
+    <button type="button" class="av-agent-chip" data-agent-preset="Создай 4 рилса и 5 постов на следующую неделю для запуска продукта в Instagram и Telegram">RU: 4 Рилса + 5 Постов</button>
+  </div>
+  <form id="av-agent-form" class="form">
+    <label class="wide">Natural-language instruction (UZ / RU / EN)
+      <textarea id="av-agent-instruction" rows="3" maxlength="2000" placeholder="Masalan: Kelasi hafta uchun 5 ta Reels, 7 ta Story va 3 ta post tayyorla..."></textarea>
+    </label>
+    <div class="wide av-agent-actions">
+      <button id="av-agent-plan-btn" type="submit">1. Reja tuzish (Plan Run)</button>
+      <button id="av-agent-execute-btn" type="button" class="secondary" disabled>2. Bajarish (Execute Queue)</button>
+      <button id="av-agent-approve-btn" type="button" class="secondary" disabled>3. Tasdiqlash (Approve)</button>
+    </div>
+  </form>
+  <div id="av-agent-status" aria-live="polite"></div>
+  <div id="av-agent-kpis" class="av-agent-meta-grid"></div>
+  <div id="av-agent-queue" class="av-agent-queue"></div>
+</section>
+
+<div class="av-ops-grid" id="unified-inbox-and-team">
+  <section class="panel" id="unified-social-inbox">
+    <div class="eyebrow">UNIFIED SOCIAL INBOX</div>
+    <h2>Messages &amp; Comments Hub</h2>
+    <p class="muted">Instagram DM, Telegram va ijtimoiy izohlarni bir joyda boshqarish paneli.</p>
+    <div class="av-inbox-item">
+      <header><strong>Instagram · DM</strong><span class="av-pill warn">API Scope Pending</span></header>
+      <p class="muted" style="margin:0;font-size:13px">Meta Graph API <code>instagram_manage_messages</code> ruxsati ulanganda real kiruvchi xabarlar shu yerda sinxronlanadi. <a href="/marketing-connections.html" style="color:#c4b5fd">Ulanishlarni tekshirish →</a></p>
+    </div>
+    <div class="av-inbox-item">
+      <header><strong>AIVANTA Social · Community</strong><span class="av-pill ok">Active</span></header>
+      <p class="muted" style="margin:0;font-size:13px">Ichki hamjamiyat xabarlari va izohlari uchun <a href="/social.html" style="color:#c4b5fd">Social Hub</a> bilan bog'langan.</p>
+    </div>
+  </section>
+  <section class="panel" id="workspace-team-settings">
+    <div class="eyebrow">WORKSPACE &amp; TEAM</div>
+    <h2>Team, Billing &amp; Brand OS</h2>
+    <p class="muted">Ish maydoni a'zolari, brend identifikatsiyasi va Markaziy Osiyo tarif sozlamalariga tezkor o'tish.</p>
+    <div class="av-agent-actions" style="margin-top:14px">
+      <button type="button" data-open-onboarding-wizard="1">Brand Setup Wizard (10-Step)</button>
+      <a class="button secondary" href="/brand-os.html" style="text-decoration:none;display:inline-flex;align-items:center;padding:10px 14px;border-radius:10px;border:1px solid var(--line);color:#e9d5ff">Brand OS</a>
+      <a class="button secondary" href="/plans.html" style="text-decoration:none;display:inline-flex;align-items:center;padding:10px 14px;border-radius:10px;border:1px solid var(--line);color:#e9d5ff">Billing &amp; Usage</a>
+      <a class="button secondary" href="/marketing-connections.html" style="text-decoration:none;display:inline-flex;align-items:center;padding:10px 14px;border-radius:10px;border:1px solid var(--line);color:#e9d5ff">Social Accounts</a>
+    </div>
+  </section>
+</div>
+
 <section class="panel campaign-panel" id="campaign-panel">
   <div class="section-head"><div><div class="eyebrow">POST PLANS</div><h2>Post plans</h2><p class="muted">Group your posts around a launch, promotion, or weekly theme.</p></div></div>
   <form id="campaign-form" class="campaign-form-grid">
@@ -134,5 +195,5 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-preview-config.js"></script><script src="supabase-config.js"></script>
-<script src="/marketing-context.js"></script><script src="/marketing-onboarding.js"></script><script src="/onboarding-tutorial.js"></script><script src="/workspace-shell.js"></script><script src="/marketing-studio.js"></script>
+<script src="/marketing-context.js"></script><script src="/marketing-onboarding.js"></script><script src="/onboarding-tutorial.js"></script><script src="/workspace-shell.js"></script><script src="/onboarding-wizard.js"></script><script src="/ai-agent-ui.js"></script><script src="/marketing-studio.js"></script>
 </body></html>

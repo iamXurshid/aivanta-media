@@ -21,11 +21,14 @@ const MOTION_JS = '<script src="/motion.js" defer></script>';
 const ICON_CSS = '<link rel="stylesheet" href="/icons.css">';
 const ICON_JS = '<script src="/icons.js" defer></script>';
 const UI_POLISH_CSS = '<link rel="stylesheet" href="/ui-polish.css">';
+const UI_STATES_JS = '<script src="/ui-states.js" defer></script>';
 function injectUiPolishAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
   if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);
-  if (html.includes('href="/ui-polish.css"')) return html;
-  return html.replace(/<\/head>/i, "  " + UI_POLISH_CSS + "\n</head>");
+  let out = html;
+  if (!out.includes('href="/ui-polish.css"')) out = out.replace(/<\/head>/i, "  " + UI_POLISH_CSS + "\n</head>");
+  if (!out.includes('src="/ui-states.js"')) out = out.replace(/<\/head>/i, "  " + UI_STATES_JS + "\n</head>");
+  return out;
 }
 function injectIconAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
@@ -63,6 +66,11 @@ const PUBLIC_FILES = [
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
   "marketing-studio.js", "workspace-shell.js",
   "onboarding-tutorial.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
+  "onboarding-wizard.css",
+  "onboarding-wizard.js",
+  "ui-states.js",
+  "ai-agent-ui.js",
+  "creative-video-workspace.js",
   "supabase-config.js",
 ];
 
