@@ -26,7 +26,8 @@ assert.match(catalog, /monthly_images:\s*50/);
 assert.match(catalog, /monthly_stories:\s*30/);
 assert.match(catalog, /brands:\s*1/);
 
-const htmlFiles = fs.readdirSync(".").filter(file => file.endsWith(".html"));
+// superadmin.html is an isolated owner-only control center and intentionally does not load public user navigation.
+const htmlFiles = fs.readdirSync(".").filter(file => file.endsWith(".html") && file !== "superadmin.html");
 const missing = htmlFiles.filter(file => {
   const html = fs.readFileSync(path.join(".", file), "utf8");
   return !html.includes("/site-menu.js") || !html.includes("/site-menu.css");
