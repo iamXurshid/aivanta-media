@@ -41,6 +41,30 @@
   status = 301
   force = true
 
+[[redirects]]
+  from = "/billing.html"
+  to = "/plans.html"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/billing"
+  to = "/plans.html"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/upgrade.html"
+  to = "/plans.html"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/upgrade"
+  to = "/plans.html"
+  status = 301
+  force = true
+
 # Defense in depth: the publish directory (site-publish/) contains only public
 # website files, so internal files are not deployed at all. These rules also
 # return 404 for internal docs, SQL, function source, scripts, automation and
