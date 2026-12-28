@@ -22,12 +22,12 @@ assert.ok(js.includes('class: "avm-toggle"'), "shared menu toggle must be create
 assert.ok(js.includes('class="avm-toggle-label">Menu</span>'), "desktop menu toggle must have a visible text label");
 assert.ok(js.includes('"aria-expanded": "false"') && js.includes('toggle.setAttribute("aria-expanded", "true")'), "menu toggle must expose expanded state");
 assert.ok(js.includes('if (event.key === "Escape")') && js.includes('event.key !== "Tab"'), "menu must support Escape and keyboard focus trapping");
-for (const route of ["/brand-strategy.html", "/brand-os.html", "/creative-studio.html", "/marketing-studio.html", "/marketing-connections.html", "/social.html", "/plans.html", "/platform.html"]) {
+for (const route of ["/marketing-studio.html", "/marketing-studio.html#recent-posts-panel", "/marketing-studio.html#calendar", "/creative-studio.html", "/marketing-connections.html", "/marketing-studio.html#analytics", "/marketing-studio.html#copilot-panel", "/plans.html", "/brand-strategy.html", "/brand-os.html"]) {
   assert.ok(js.includes(route), "global navigation missing " + route);
 }
 assert.ok(js.includes('/marketing-studio.html#analytics'), "Analytics must deep-link into the live workspace panel");
-assert.ok(js.includes('AI Agents · Admin'), "Admin-only AI Agents link must be clearly labeled");
-assert.ok(js.includes('Billing preview'), "Demo billing link must be labeled as a preview");
+assert.ok(!js.includes('"/agents.html"') && !js.includes('"/platform.html"'), "Admin-only pages must be separated from normal user navigation");
+assert.ok(!js.includes('"/billing.html"') && !js.includes('"/upgrade.html"'), "Demo billing pages must not appear in normal user navigation");
 const desktopStart = css.lastIndexOf("@media(min-width:761px){");
 assert.ok(desktopStart >= 0, "desktop navigation rule must exist");
 const desktop = css.slice(desktopStart);

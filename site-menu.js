@@ -8,6 +8,20 @@
   window.__AIVANTA_MENU__ = true;
 
   const ROWS = [
+    ["Main menu", "Asosiy menyu", "Основное меню"],
+    ["More", "Qo‘shimcha", "Дополнительно"],
+    ["Home", "Bosh sahifa", "Главная"],
+    ["Content", "Kontent", "Контент"],
+    ["Schedule", "Reja", "План"],
+    ["Create", "Yaratish", "Создать"],
+    ["Social accounts", "Ijtimoiy tarmoqlar", "Соцсети"],
+    ["Results", "Natijalar", "Результаты"],
+    ["AI Assistant", "AI yordamchi", "AI-помощник"],
+    ["Settings", "Sozlamalar", "Настройки"],
+    ["Brand kit", "Brend uslubi", "Фирменный стиль"],
+    ["Brand guide", "Brend rejasi", "Бренд-план"],
+    ["Subscription", "Obuna", "Подписка"],
+    ["Replay tutorial", "Qo‘llanmani qayta ko‘rish", "Повторить обучение"],
     ["Menu", "Menyu", "Меню"],
     ["Close menu", "Menyuni yopish", "Закрыть меню"],
     ["Open menu", "Menyuni ochish", "Открыть меню"],
@@ -109,29 +123,25 @@
 
   const LINKS = {
     main: [
-      ["/", "Home", "home"],
-      ["/#platform", "Platform", "sparkles"],
-      ["/#modules", "Modules", "grid"],
-      ["/#how-it-works", "How it works", "compass"],
-      ["/#faq", "FAQ", "message"],
-      ["/pricing.html", "Pricing & plans", "dollar"]
+      ["/marketing-studio.html", "Home", "home"],
+      ["/marketing-studio.html#recent-posts-panel", "Content", "layers"],
+      ["/marketing-studio.html#calendar", "Schedule", "calendar"],
+      ["/creative-studio.html", "Create", "plus"],
+      ["/marketing-connections.html", "Social accounts", "link"],
+      ["/marketing-studio.html#analytics", "Results", "chart"]
     ],
-    workspace: [
-      ["/marketing-studio.html", "Marketing Studio", "calendar"],
-      ["/brand-strategy.html", "Brand Strategy", "compass"],
-      ["/brand-os.html", "Brand OS", "layers"],
-      ["/creative-studio.html", "Creative Studio", "palette"],
-      ["/marketing-connections.html", "Connections", "link"],
-      ["/social.html", "AIVANTA Social", "user"]
+    secondary: [
+      ["/marketing-studio.html#copilot-panel", "AI Assistant", "sparkles"],
+      ["/plans.html", "Settings", "settings"],
+      ["/brand-os.html", "Brand kit", "palette"],
+      ["/brand-strategy.html", "Brand guide", "compass"],
+      ["/subscription.html", "Subscription", "shield"],
+      ["/pricing.html", "Pricing", "dollar"]
     ],
-    tools: [
-      ["/marketing-studio.html#analytics", "Analytics", "chart"],
-      ["/agents.html", "AI Agents · Admin", "bot"],
-      ["/plans.html", "Plans & usage", "shield"],
-      ["/billing.html", "Billing preview", "dollar"],
-      ["/platform.html", "Platform overview · Admin", "grid"]
-    ],
-    legal: [["/pricing.html", "Pricing", "dollar"], ["/privacy.html", "Privacy", "shield"], ["/terms.html", "Terms", "shield"]]
+    legal: [
+      ["/privacy.html", "Privacy", "shield"],
+      ["/terms.html", "Terms", "shield"]
+    ]
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -220,9 +230,8 @@
       '<div class="avm-body"></div>';
     const body = $(".avm-body", panel);
     let i = 0;
-    body.appendChild(buildGroup("Main pages", LINKS.main, i)); i += LINKS.main.length + 1;
-    body.appendChild(buildGroup("Workspace", LINKS.workspace, i)); i += LINKS.workspace.length + 1;
-    body.appendChild(buildGroup("Tools & insights", LINKS.tools, i)); i += LINKS.tools.length + 1;
+    body.appendChild(buildGroup("Main menu", LINKS.main, i)); i += LINKS.main.length + 1;
+    body.appendChild(buildGroup("More", LINKS.secondary, i)); i += LINKS.secondary.length + 1;
 
     const lang = el("div", { class: "avm-group" });
     lang.innerHTML = '<span class="avm-label avm-anim" style="--i:' + i + '">Language</span>' +
@@ -253,13 +262,14 @@
     if (header && !header.querySelector(":scope > nav") && !header.classList.contains("topbar")) {
       const desktopNav = el("nav", { class: "avm-desktop-nav", "aria-label": "Primary navigation" });
       const desktopLinks = [
-        ["/marketing-studio.html", "Marketing Studio"],
-        ["/brand-strategy.html", "Brand Strategy"],
-        ["/brand-os.html", "Brand OS"],
-        ["/creative-studio.html", "Creative Studio"],
-        ["/marketing-connections.html", "Connections"],
-        ["/plans.html", "Plans & usage"],
-        ["/social.html", "AIVANTA Social"]
+        ["/marketing-studio.html", "Home"],
+        ["/marketing-studio.html#recent-posts-panel", "Content"],
+        ["/marketing-studio.html#calendar", "Schedule"],
+        ["/creative-studio.html", "Create"],
+        ["/marketing-connections.html", "Social accounts"],
+        ["/marketing-studio.html#analytics", "Results"],
+        ["/marketing-studio.html#copilot-panel", "AI Assistant"],
+        ["/plans.html", "Settings"]
       ];
       const currentPath = location.pathname.endsWith("/index.html") ? "/" : location.pathname;
       desktopLinks.forEach(([href, label]) => {
@@ -319,10 +329,20 @@
         '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">' + esc(initial) + '</span><span><small>Signed in as</small><b class="avm-email" data-no-translate>' + esc(user.email || "AIVANTA") + '</b></span></div>' +
         '<div class="avm-plan-usage" id="avm-plan-usage" aria-live="polite"><small>Plan & monthly usage</small><span>Loading your plan…</span></div>' +
         '<div class="avm-account-actions">' +
-        '<a class="avm-btn primary" href="/marketing-studio.html">My account</a>' +
-        '<a class="avm-btn" href="/marketing-connections.html">My social connections</a>' +
+        '<a class="avm-btn primary" href="/marketing-studio.html">Home</a>' +
+        '<a class="avm-btn" href="/marketing-connections.html">Social accounts</a>' +
+        '<button type="button" class="avm-btn" id="avm-replay-tutorial">Replay tutorial</button>' +
         '<button type="button" class="avm-btn" id="avm-signout">Sign out</button></div>';
       document.getElementById("avm-signout").addEventListener("click", signOut);
+      const replayBtn = document.getElementById("avm-replay-tutorial");
+      if (replayBtn) replayBtn.addEventListener("click", () => {
+        close(false);
+        if (window.AIVANTA_ONBOARDING?.open) {
+          window.AIVANTA_ONBOARDING.open({ manual: true });
+        } else {
+          location.href = "/marketing-studio.html?tutorial=1";
+        }
+      });
       loadPlanUsage(user);
     } else {
       box.innerHTML =

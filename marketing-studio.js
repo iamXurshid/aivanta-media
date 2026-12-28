@@ -82,7 +82,7 @@
     registerReconciliationTranslations();
   }
   const tr = key => window.AIVANTA_I18N?.t(key) || key;
-  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], newsroomArticles = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [], reconciliationSnapshot = null;
+  let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [], reconciliationSnapshot = null;
 
   function message(id, value, error = false) {
     $(id).textContent = value;
@@ -98,7 +98,8 @@
     return payload;
   }
   function syncWorkspaceShell(){
-    window.AIVANTA_WORKSPACE_SHELL?.setData({workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",posts,publications,accounts,campaigns,strategyCalendar});
+    if(session?.user && !window.__AIVANTA_ONBOARDING_CHECKED__){window.__AIVANTA_ONBOARDING_CHECKED__=true;window.AIVANTA_ONBOARDING?.maybeStart({user:session.user,db,accounts,posts});}
+    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",posts,publications,accounts,campaigns,strategyCalendar});
   }
   async function loadWorkspaceAgents(){
     const root=$("av-agents-live");
@@ -399,41 +400,6 @@
     } finally { button.disabled = false; }
   }
 
-  function renderNewsroom() {
-    const root = $("newsroom-articles");
-    if (!newsroomArticles.length) { root.innerHTML = '<p class="empty">No published stories found.</p>'; return; }
-    root.innerHTML = newsroomArticles.map(article => '<article class="newsroom-card">' +
-      (article.image_url ? '<img src="' + esc(article.image_url) + '" alt="" loading="lazy">' : '') +
-      '<small>' + esc(article.category || "News") + (article.published_at ? ' · ' + esc(new Date(article.published_at).toLocaleDateString()) : '') + '</small>' +
-      '<h3>' + esc(article.title) + '</h3><p>' + esc(article.excerpt || '') + '</p>' +
-      '<a href="' + esc(article.source_url) + '" target="_blank" rel="noopener">Read story ↗</a>' +
-      (article.imported ? '<button class="secondary" disabled>Already imported</button>' : '<button data-newsroom-import="' + esc(article.id) + '">Import as draft</button>') +
-      '</article>').join('');
-  }
-  async function loadNewsroom() {
-    const clientId = $("client").value;
-    if (!clientId) { newsroomArticles = []; renderNewsroom(); return; }
-    const query = new URLSearchParams({ client_id: clientId });
-    const search = $("newsroom-search").value.trim(), category = $("newsroom-category").value;
-    if (search) query.set("q", search);
-    if (category) query.set("category", category);
-    const data = await call("newsroom-integration", "GET", null, "?" + query.toString());
-    newsroomArticles = data.articles || []; renderNewsroom();
-  }
-  $("newsroom-refresh").addEventListener("click", () => loadNewsroom().catch(error => message("newsroom-msg", error.message, true)));
-  $("newsroom-search").addEventListener("keydown", event => { if (event.key === "Enter") loadNewsroom().catch(error => message("newsroom-msg", error.message, true)); });
-  $("newsroom-category").addEventListener("change", () => loadNewsroom().catch(error => message("newsroom-msg", error.message, true)));
-  $("newsroom-articles").addEventListener("click", async event => {
-    const button = event.target.closest("[data-newsroom-import]");
-    if (!button) return;
-    button.disabled = true;
-    try {
-      const data = await call("newsroom-integration", "POST", { client_id: $("client").value, article_id: button.dataset.newsroomImport });
-      message("newsroom-msg", data.already_imported ? "This story was already imported." : "Imported as a draft. Review and adapt it in Recent posts before approval.");
-      await Promise.all([loadNewsroom(), loadPosts()]);
-    } catch (error) { message("newsroom-msg", error.message, true); button.disabled = false; }
-  });
-
   function renderAnalytics(data) {
     const m = data.metrics || {};
     const fmt = value => typeof value === "string" ? value : Number(value || 0).toLocaleString();
@@ -704,6 +670,7 @@
       message("login-msg", "Creating your account…");
       try {
         const result = await onboarding.signUp(db, $("email").value, $("password").value);
+      window.AIVANTA_ONBOARDING?.markNewSignup(result?.user?.id || result?.session?.user?.id || "pending");
         if (result.needsConfirmation) { setAuthMode("signin"); message("login-msg", "Account created. Check your email to confirm it, then sign in here."); return; }
       } catch (error) { return message("login-msg", error.message, true); }
       try { await boot(); } catch (error) { message("login-msg", error.message, true); }
@@ -729,6 +696,8 @@
       if (clientName.length < 2) throw new Error("Enter a client or brand name with at least 2 characters.");
       const result = await onboarding.ensureWorkspace(db, session, workspaceName);
       await onboarding.ensureFirstClient(session, result.workspaces[0].id, clientName);
+      window.AIVANTA_ONBOARDING?.markNewSignup(session?.user?.id || "pending");
+      window.__AIVANTA_ONBOARDING_CHECKED__ = false;
       $("onboarding").hidden = true;
       await boot();
     } catch (error) { message("onboarding-msg", error.message, true); }

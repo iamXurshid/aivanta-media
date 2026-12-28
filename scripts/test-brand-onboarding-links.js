@@ -105,13 +105,8 @@ const ok = () => { checks++; };
   // Agent Manager and Platform pages), so each such shared-menu entry must be clearly labeled
   // as admin-only, and the tablet/desktop horizontal navigation must not link to them at all.
   const menu = read("site-menu.js");
-  const adminEntries = [...menu.matchAll(/\["\/(agents|platform)\.html", "([^"]*)"/g)];
-  assert.ok(adminEntries.length >= 1, "shared menu admin entries must use the [href, label] tuple form"); ok();
-  for (const [, page, label] of adminEntries) {
-    assert.match(label, /Admin/, "site-menu.js entry for /" + page + ".html must be labeled as admin-only, got: " + label); ok();
-  }
-  const menuRefs = [...menu.matchAll(/["']\/?(agents|platform)(\.html)?["']/g)].length;
-  assert.equal(menuRefs, adminEntries.length, "every site-menu.js reference to an admin-only page must be a labeled menu tuple"); ok();
+  const adminRefs = [...menu.matchAll(/["']\/?(agents|platform|admin|billing-admin)(\.html)?["']/g)];
+  assert.equal(adminRefs.length, 0, "normal user menu must not expose admin-only pages"); ok();
   const desktopLinks = menu.match(/const desktopLinks = \[([\s\S]*?)\];/);
   assert.ok(desktopLinks, "tablet/desktop horizontal navigation link list must exist"); ok();
   assert.doesNotMatch(desktopLinks[1], /agents|platform/, "tablet/desktop horizontal navigation must not link normal users to admin-only pages"); ok();
