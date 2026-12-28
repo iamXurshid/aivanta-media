@@ -5,7 +5,7 @@
 CREATE SCHEMA IF NOT EXISTS aivanta_acl_migration_backup;
 REVOKE ALL ON SCHEMA aivanta_acl_migration_backup FROM PUBLIC, anon, authenticated;
 
-CREATE TABLE aivanta_acl_migration_backup.column_privileges_20261226120000 (
+CREATE TABLE IF NOT EXISTS aivanta_acl_migration_backup.column_privileges_20261226120000 (
   table_schema text NOT NULL,
   table_name text NOT NULL,
   column_name text NOT NULL,
@@ -28,7 +28,11 @@ WHERE table_schema = 'public'
     'reward_ledger', 'social_bookmarks', 'social_comments', 'social_follows',
     'social_likes', 'social_notifications', 'social_posts', 'social_profiles',
     'social_recommendation_events', 'workspace_members', 'workspaces'
-  );
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM aivanta_acl_migration_backup.column_privileges_20261226120000
+  )
+ON CONFLICT DO NOTHING;
 
 DO $$
 DECLARE
