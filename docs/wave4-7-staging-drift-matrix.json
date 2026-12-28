@@ -1,0 +1,219 @@
+{
+  "audit": "AIVANTA Wave 4.7 — Staging Schema Reconciliation Matrix",
+  "generated_at_local": "2026-12-28 19:16:00 UTC+5",
+  "phase": "PHASE_A_PREFLIGHT_ONLY",
+  "live_databases_modified": false,
+  "environments": {
+    "staging_ref": "avzwtwbwzbzsbaknpoxm",
+    "production_ref": "jmeiqyktdzbrcbbrbdtl"
+  },
+  "classification_legend": [
+    "REQUIRED",
+    "OPTIONAL",
+    "INTENTIONAL",
+    "UNKNOWN",
+    "BLOCKED"
+  ],
+  "summary": {
+    "current_staging_public_tables": 66,
+    "intended_staging_public_tables": 73,
+    "current_staging_public_functions": 44,
+    "intended_staging_public_functions": 53,
+    "current_staging_schema_migrations": 27,
+    "proposed_wave4_7_migrations": 3,
+    "historical_migration_files_frozen": 83,
+    "historical_unique_versions": 81
+  },
+  "differences": [
+    {
+      "category": "storage_buckets",
+      "object": "storage.buckets['aivanta-social'].public",
+      "current_staging": true,
+      "intended_staging": false,
+      "production_state": false,
+      "migration": "20261229080000_reconcile_staging_social_private_storage.sql",
+      "classification": "REQUIRED",
+      "evidence": "Staging bucket is publicly readable while Production 20261226050829 set public=false; social.js already uses createSignedUrl(path, 3600) and zero getPublicUrl calls exist."
+    },
+    {
+      "category": "rls_policies",
+      "object": "storage.objects policy 'social media is publicly readable' -> 'social media follows post visibility'",
+      "current_staging": "bucket_id = 'aivanta-social' (unrestricted public SELECT)",
+      "intended_staging": "Post-visibility RLS (author_id = auth.uid() OR published+public OR published+followers)",
+      "production_state": "social media follows post visibility",
+      "migration": "20261229080000_reconcile_staging_social_private_storage.sql",
+      "classification": "REQUIRED",
+      "evidence": "Aligns Staging storage.objects SELECT policy with Production 20261226050829 while preserving all 8 other storage.objects policies."
+    },
+    {
+      "category": "storage_buckets",
+      "object": "storage.buckets['video-renders']",
+      "current_staging": "exists (public=false, 500MB limit)",
+      "intended_staging": "unchanged (public=false, 500MB limit)",
+      "production_state": "not yet provisioned (Wave 4.2 Staging-only)",
+      "migration": null,
+      "classification": "INTENTIONAL",
+      "evidence": "Provisioned by Wave 4.2 video worker migration on Staging; Production convergence deferred until Phase 2 after Production backup checkpoint B2."
+    },
+    {
+      "category": "storage_buckets",
+      "object": "storage.buckets['aivanta-videos']",
+      "current_staging": "absent",
+      "intended_staging": "absent",
+      "production_state": "exists (public=true, legacy 2026-12-15)",
+      "migration": null,
+      "classification": "OPTIONAL",
+      "evidence": "Legacy Production bucket superseded by private video-renders bucket in Wave 4.2."
+    },
+    {
+      "category": "tables",
+      "object": "public.workspace_subscription_admin_events",
+      "current_staging": "missing",
+      "intended_staging": "present (8 cols, RLS enabled, service_role only)",
+      "production_state": "present (8 cols, RLS enabled, service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Required by Production legacy billing baseline and aivanta_admin_activate_subscription RPC; zero naming conflicts in Staging."
+    },
+    {
+      "category": "tables",
+      "object": "public.aivanta_payment_orders",
+      "current_staging": "missing",
+      "intended_staging": "present (19 cols, 3 secondary indexes, click_prepare_seq, RLS enabled, service_role only)",
+      "production_state": "present (19 cols, 3 secondary indexes, click_prepare_seq, RLS enabled, service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Core legacy Click/Payme/Stripe order table required for Staging superset parity with Production."
+    },
+    {
+      "category": "tables",
+      "object": "public.aivanta_payment_provider_transactions",
+      "current_staging": "missing",
+      "intended_staging": "present (12 cols, 1 secondary index, RLS enabled, service_role only)",
+      "production_state": "present (12 cols, 1 secondary index, RLS enabled, service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Required by Click/Payme prepare/create/perform/cancel RPCs."
+    },
+    {
+      "category": "tables",
+      "object": "public.aivanta_billing_events",
+      "current_staging": "missing",
+      "intended_staging": "present (11 cols, UNIQUE(provider, provider_transaction_id), RLS enabled, service_role only)",
+      "production_state": "present (11 cols, UNIQUE(provider, provider_transaction_id), RLS enabled, service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Required by aivanta_complete_payment_order idempotency ledger."
+    },
+    {
+      "category": "tables",
+      "object": "public.aivanta_payment_reconciliation_incidents",
+      "current_staging": "missing",
+      "intended_staging": "present (15 cols, 2 secondary indexes, RLS enabled, service_role only)",
+      "production_state": "present (15 cols, 2 secondary indexes, RLS enabled, service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Required for Production payment reconciliation parity."
+    },
+    {
+      "category": "tables",
+      "object": "public.aivanta_payment_statement_lines",
+      "current_staging": "missing",
+      "intended_staging": "present (14 cols, 2 secondary indexes, RLS enabled, service_role only)",
+      "production_state": "present (14 cols, 2 secondary indexes, RLS enabled, service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Required for Production payment statement import parity."
+    },
+    {
+      "category": "rpcs",
+      "object": "7 Production legacy billing RPCs (aivanta_admin_activate_subscription, aivanta_click_cancel_transaction, aivanta_click_prepare_transaction, aivanta_complete_payment_order, aivanta_payme_cancel_transaction, aivanta_payme_create_transaction, aivanta_payme_perform_transaction)",
+      "current_staging": "missing (0/7)",
+      "intended_staging": "present (7/7, SECURITY DEFINER, SET search_path = '', service_role only)",
+      "production_state": "present (7/7, SECURITY DEFINER, SET search_path = '', service_role only)",
+      "migration": "20261229081000_reconcile_staging_legacy_billing_baseline.sql",
+      "classification": "REQUIRED",
+      "evidence": "Verified via pg_get_functiondef against live Production; 100% compatible with Staging's 19-col workspace_subscriptions."
+    },
+    {
+      "category": "tables",
+      "object": "public.rate_limit_buckets + rate_limit_buckets_reset_at_idx",
+      "current_staging": "missing",
+      "intended_staging": "present (5 cols, 4 CHECK constraints, reset_at_ms index, ENABLE+FORCE RLS, service_role only)",
+      "production_state": "missing (Phase 2 after Staging verification & Prod Checkpoint B2)",
+      "migration": "20261229082000_wave4_rate_limiter_hardening.sql",
+      "classification": "REQUIRED",
+      "evidence": "Wave 4.4/4.6 distributed rate limiter security hardening; verified in isolated PG 17.12."
+    },
+    {
+      "category": "rpcs",
+      "object": "public.aivanta_consume_rate_limit + public.aivanta_prune_expired_rate_limits",
+      "current_staging": "missing",
+      "intended_staging": "present (2/2, server clock_timestamp(), backwards-reset guard, SKIP LOCKED bounded prune, SECURITY DEFINER, search_path = pg_catalog, public, service_role only)",
+      "production_state": "missing (Phase 2)",
+      "migration": "20261229082000_wave4_rate_limiter_hardening.sql",
+      "classification": "REQUIRED",
+      "evidence": "Passes all 14 Wave 4.6/4.7 security & concurrency checks (20 parallel -> 5 allowed / 15 denied)."
+    },
+    {
+      "category": "columns",
+      "object": "public.workspace_subscriptions (19 cols / 9 statuses on Staging vs 10 cols / 5 statuses on Production)",
+      "current_staging": "19 cols (includes cancel_at_period_end, grace_period_end, refunded_at, total_refunded_minor, etc.)",
+      "intended_staging": "unchanged (19 cols preserved)",
+      "production_state": "10 cols (pre-Wave 4.1)",
+      "migration": null,
+      "classification": "INTENTIONAL",
+      "evidence": "Wave 4.1 billing lifecycle superset on Staging; legacy billing RPCs only write the 8 shared core columns."
+    },
+    {
+      "category": "tables",
+      "object": "15 Staging-only Wave 3/4.1/4.2 tables (ai_agent_*, workspace_ai_cost_*, video_render_*, payment_webhook_events, etc.)",
+      "current_staging": "present (15 tables)",
+      "intended_staging": "unchanged (15 tables preserved)",
+      "production_state": "absent (Phase 2 Production rollout)",
+      "migration": null,
+      "classification": "INTENTIONAL",
+      "evidence": "Forward Staging development verified in Waves 3-4.2; zero conflicts with Wave 4.7 migrations."
+    },
+    {
+      "category": "grants",
+      "object": "PUBLIC/anon/authenticated revocations on all 7 new Wave 4.7 tables and 9 new RPCs",
+      "current_staging": "N/A (objects not yet present)",
+      "intended_staging": "REVOKE ALL FROM PUBLIC, anon, authenticated; GRANT to service_role only",
+      "production_state": "Legacy 6 billing tables & 7 RPCs already service_role only",
+      "migration": "20261229081000 & 20261229082000",
+      "classification": "REQUIRED",
+      "evidence": "Verified 20/20 permission-denied checks for anon and authenticated in isolated PG 17.12."
+    },
+    {
+      "category": "triggers",
+      "object": "public triggers (19 existing Staging triggers)",
+      "current_staging": "19 triggers",
+      "intended_staging": "19 triggers (unchanged; 0 triggers on 6 legacy billing tables in Production)",
+      "production_state": "0 triggers on the 6 legacy billing tables",
+      "migration": null,
+      "classification": "INTENTIONAL",
+      "evidence": "Live Production introspection returned triggers=null for all 6 billing tables; all 19 Staging triggers preserved."
+    },
+    {
+      "category": "extensions",
+      "object": "Installed extensions (pgcrypto, uuid-ossp, btree_gist, pg_stat_statements, supabase_vault, pg_graphql)",
+      "current_staging": "6 extensions",
+      "intended_staging": "6 extensions (unchanged)",
+      "production_state": "6 extensions",
+      "migration": null,
+      "classification": "INTENTIONAL",
+      "evidence": "No extension changes required by any of the 3 Wave 4.7 migrations."
+    },
+    {
+      "category": "migration_history",
+      "object": "supabase_migrations.schema_migrations (27 Staging rows vs 28 Production rows; 83 frozen repo files / 81 unique versions)",
+      "current_staging": "27 rows (server-timestamp versions; supabase db push forbidden)",
+      "intended_staging": "27 existing rows preserved; 3 new forward-only migrations applied ONLY after explicit Phase B approval",
+      "production_state": "28 rows (read-only; Production reconciliation BLOCKED pending Checkpoint B2)",
+      "migration": "20261229080000, 20261229081000, 20261229082000",
+      "classification": "BLOCKED",
+      "evidence": "Execution is BLOCKED on human Phase B approval for Staging, and Production is BLOCKED on Supabase Pro PITR / verified Production backup Checkpoint B2."
+    }
+  ]
+}
