@@ -63,13 +63,21 @@ runTest('1. Migration SHA-256 checksum integrity matches Wave 4.3 baseline (83/8
   const manifest = loadWave43Manifest();
   const baseMap = new Map(manifest.migrations.map((m) => [m.file, m.sha256]));
   const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
-  assert.strictEqual(files.length, 83, `Expected 83 migration files, got ${files.length}`);
+  assert.ok(files.length >= 83, `Expected at least 83 migration files, got ${files.length}`);
   assert.strictEqual(baseMap.size, 83, `Expected 83 baseline entries, got ${baseMap.size}`);
 
+  for (const [baseFile, expectedHash] of baseMap.entries()) {
+    const fullPath = path.join(MIGRATIONS_DIR, baseFile);
+    assert.ok(fs.existsSync(fullPath), `Missing historical Wave 4.3 baseline migration: ${baseFile}`);
+    const actualHash = sha256File(fullPath);
+    assert.strictEqual(actualHash, expectedHash, `SHA-256 mismatch for historical file ${baseFile}`);
+  }
+
   for (const file of files) {
-    assert.ok(baseMap.has(file), `Unexpected new migration file: ${file}`);
-    const actualHash = sha256File(path.join(MIGRATIONS_DIR, file));
-    assert.strictEqual(actualHash, baseMap.get(file), `SHA-256 mismatch for ${file}`);
+    if (!baseMap.has(file)) {
+      const m = file.match(/^(\d{14})_[a-z0-9_]+\.sql$/);
+      assert.ok(m && m[1] >= '20261228080000', `New forward-only migration must use 14-digit UTC >= 20261228080000: ${file}`);
+    }
   }
 });
 
@@ -86,7 +94,7 @@ runTest('2. Duplicate prefix detector preserves exact 2 legacy pairs and forbids
     [...byVersion.entries()].filter(([, arr]) => arr.length > 1)
   );
   assert.deepStrictEqual(dups, EXPECTED_KNOWN_DUPLICATES, 'Duplicate prefixes diverged from frozen baseline');
-  assert.strictEqual(byVersion.size, 81, `Expected 81 unique versions, got ${byVersion.size}`);
+  assert.strictEqual(byVersion.size, files.length - 2, `Expected ${files.length - 2} unique versions (exact 2 legacy duplicates), got ${byVersion.size}`);
 });
 
 // 3. Migration ordering & forward-only version format validation
