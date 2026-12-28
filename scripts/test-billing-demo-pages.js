@@ -44,7 +44,7 @@ ok("pricing and plans show the new three-tier catalog", () => { for (const p of 
 ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
 
 ok("global site menu exposes pricing on every public HTML page", () => {
-  const htmlFiles = fs.readdirSync(".").filter(name => name.endsWith(".html"));
+  const htmlFiles = fs.readdirSync(".").filter(name => name.endsWith(".html") && name !== "superadmin.html");
   for (const name of htmlFiles) {
     const html = fs.readFileSync(name, "utf8");
     assert.match(html, /site-menu\.js/, name + " must load the shared menu");
