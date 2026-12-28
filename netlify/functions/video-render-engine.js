@@ -1,5 +1,5 @@
 "use strict";
-const { json, rest, authenticate } = require("./_shared/aivanta");
+const { json, rest, authenticate, handleCorsPreflight } = require("./_shared/aivanta");
 const { checkRateLimit } = require("./_shared/rate-limiter");
 const {
   EXPORT_PRESETS,
@@ -62,7 +62,7 @@ async function handleSignedUrlRequest({ workspaceId, jobId, expiresIn, userId, r
 }
 
 exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
+  if (event.httpMethod === "OPTIONS") return handleCorsPreflight(event);
 
   const ipLimit = checkRateLimit({ endpoint: "video-render-engine", event, limit: 40, windowMs: 60_000 });
   if (!ipLimit.allowed) return ipLimit.response;

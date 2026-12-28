@@ -35,35 +35,36 @@ assert.equal(paymeSess.configured, true);
 assert.equal(paymeSess.live_mode, false);
 assert.ok(paymeSess.checkout_url.startsWith("https://checkout.paycom.uz/"));
 
-// 3. Cryptographic webhook verification for all 5 providers
+// 3. Cryptographic webhook verification for all 5 providers (with Wave 4.4 default requireTimestamp=true)
+const nowSec = Math.floor(Date.parse("2026-12-28T12:00:00Z") / 1000);
+
 // Click MD5
 const clickSecret = "click-secret-xyz";
 const clickPayload = { click_trans_id: "9001", service_id: "55", merchant_trans_id: "ORD-1", merchant_prepare_id: "77", amount: "129000", action: "1", sign_time: "2026-12-28 12:00:00" };
 clickPayload.sign_string = crypto.createHash("md5").update("900155" + clickSecret + "ORD-17712900012026-12-28 12:00:00").digest("hex");
-assert.equal(verifyWebhook("click", { payload: clickPayload, secret: clickSecret }).valid, true);
-assert.equal(verifyWebhook("click", { payload: { ...clickPayload, sign_string: "bad" }, secret: clickSecret }).valid, false);
+assert.equal(verifyWebhook("click", { payload: clickPayload, secret: clickSecret, nowSec }).valid, true);
+assert.equal(verifyWebhook("click", { payload: { ...clickPayload, sign_string: "bad" }, secret: clickSecret, nowSec }).valid, false);
 
 // Payme Basic Auth
 const paymeKey = "payme-key-999";
 const paymeAuth = "Basic " + Buffer.from("Paycom:" + paymeKey).toString("base64");
-assert.equal(verifyWebhook("payme", { headers: { Authorization: paymeAuth }, payload: { method: "PerformTransaction", params: { id: "tx1" } }, secret: paymeKey }).valid, true);
-assert.equal(verifyWebhook("payme", { headers: { Authorization: "Basic d3Jvbmc=" }, payload: { method: "PerformTransaction" }, secret: paymeKey }).valid, false);
+assert.equal(verifyWebhook("payme", { headers: { Authorization: paymeAuth }, payload: { method: "PerformTransaction", params: { id: "tx1", time: nowSec * 1000 } }, secret: paymeKey, nowSec }).valid, true);
+assert.equal(verifyWebhook("payme", { headers: { Authorization: "Basic d3Jvbmc=" }, payload: { method: "PerformTransaction", params: { time: nowSec * 1000 } }, secret: paymeKey, nowSec }).valid, false);
 
 // Uzum HMAC-SHA256
 const uzumSecret = "uzum-sec";
-const uzumRaw = JSON.stringify({ transId: "uz-1", status: "COMPLETED" });
-assert.equal(verifyWebhook("uzum", { headers: { "X-Uzum-Signature": hmacSha256Hex(uzumSecret, uzumRaw) }, rawBody: uzumRaw, secret: uzumSecret }).valid, true);
-assert.equal(verifyWebhook("uzum", { headers: { "X-Uzum-Signature": "deadbeef" }, rawBody: uzumRaw, secret: uzumSecret }).valid, false);
+const uzumRaw = JSON.stringify({ transId: "uz-1", status: "COMPLETED", timestamp: nowSec });
+assert.equal(verifyWebhook("uzum", { headers: { "X-Uzum-Signature": hmacSha256Hex(uzumSecret, uzumRaw) }, rawBody: uzumRaw, secret: uzumSecret, nowSec }).valid, true);
+assert.equal(verifyWebhook("uzum", { headers: { "X-Uzum-Signature": "deadbeef" }, rawBody: uzumRaw, secret: uzumSecret, nowSec }).valid, false);
 
 // Kaspi HMAC-SHA256
 const kaspiSecret = "kaspi-sec";
-const kaspiRaw = JSON.stringify({ transaction_id: "kp-1", status: "PAID" });
-assert.equal(verifyWebhook("kaspi", { headers: { "X-Kaspi-Signature": hmacSha256Hex(kaspiSecret, kaspiRaw) }, rawBody: kaspiRaw, secret: kaspiSecret }).valid, true);
+const kaspiRaw = JSON.stringify({ transaction_id: "kp-1", status: "PAID", timestamp: nowSec });
+assert.equal(verifyWebhook("kaspi", { headers: { "X-Kaspi-Signature": hmacSha256Hex(kaspiSecret, kaspiRaw) }, rawBody: kaspiRaw, secret: kaspiSecret, nowSec }).valid, true);
 
 // Stripe HMAC-SHA256 (t=...,v1=...)
 const stripeSecret = "whsec_test_123";
 const stripeRaw = JSON.stringify({ id: "evt_1", type: "invoice.paid" });
-const nowSec = 1798460000;
 const stripeSig = `t=${nowSec},v1=${hmacSha256Hex(stripeSecret, `${nowSec}.${stripeRaw}`)}`;
 assert.equal(verifyWebhook("stripe", { headers: { "Stripe-Signature": stripeSig }, rawBody: stripeRaw, secret: stripeSecret, nowSec }).valid, true);
 assert.equal(verifyWebhook("stripe", { headers: { "Stripe-Signature": stripeSig }, rawBody: stripeRaw, secret: stripeSecret, nowSec: nowSec + 999 }).valid, false);

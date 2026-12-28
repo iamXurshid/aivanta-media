@@ -1350,6 +1350,612 @@
     updateSwitcher();
   }
 
+  // Wave 4.4 Creative Studio & Plans complete UZ/RU/EN coverage
+  [
+  [
+    "AIVANTA · PLANS",
+    "AIVANTA · TARIFLAR",
+    "AIVANTA · ТАРИФЫ"
+  ],
+  [
+    "Billing navigation",
+    "To‘lov bo‘limlari",
+    "Навигация по оплате"
+  ],
+  [
+    "Preliminary reference tariff schedule. Paid billing activates once merchant payment provider keys are connected; checkout always displays the confirmed final invoice before payment.",
+    "Dastlabki ma’lumotnoma tarif jadvali. Pullik to‘lovlar savdogar to‘lov provayderi kalitlari ulangach faollashadi; to‘lov sahifasida to‘lovdan oldin yakuniy tasdiqlangan hisob-faktura ko‘rsatiladi.",
+    "Предварительная справочная сетка тарифов. Платный биллинг активируется после подключения ключей платёжных провайдеров; на странице оплаты всегда отображается итоговый подтверждённый счёт."
+  ],
+  [
+    "Indicative USD reference pricing (subject to merchant checkout confirmation). Activation applies to the first paid invoice once billing is enabled; local currency totals are converted at checkout.",
+    "Taxminiy USD ma’lumotnoma narxlari (to‘lov sahifasida tasdiqlanadi). Faollashtirish to‘lovi pullik billing yoqilgach birinchi hisob-fakturaga qo‘shiladi; mahalliy valyuta summasi to‘lov paytida hisoblanadi.",
+    "Ориентировочные справочные цены в USD (подтверждаются при оплате). Активация включается в первый оплачиваемый счёт после запуска биллинга; сумма в местной валюте рассчитывается на этапе оплаты."
+  ],
+  [
+    "AIVANTA · Create",
+    "AIVANTA · Yaratish",
+    "AIVANTA · Создание"
+  ],
+  [
+    "MARKETING OS · CREATIVE PRODUCTION",
+    "AIVANTA · KREATIV STUDIYA",
+    "AIVANTA · КРЕАТИВНАЯ СТУДИЯ"
+  ],
+  [
+    "Make every idea",
+    "Har bir g‘oyani",
+    "Превратите каждую идею"
+  ],
+  [
+    "production-ready.",
+    "tayyor kontentga aylantiring.",
+    "в готовый продакшн."
+  ],
+  [
+    "Generate branded images, campaign creatives and structured video plans. Review every asset before it enters your publishing workflow.",
+    "Brend uslubidagi rasmlar, kampaniya kreativlari va tuzilgan video rejalar yarating. Har bir materialni nashr jarayoniga qo‘shishdan oldin tekshiring.",
+    "Создавайте брендированные изображения, рекламные креативы и структурированные видеопланы. Проверяйте каждый материал перед публикацией."
+  ],
+  [
+    "IMAGE GENERATOR",
+    "RASM GENERATORI",
+    "ГЕНЕРАТОР ИЗОБРАЖЕНИЙ"
+  ],
+  [
+    "Create an image",
+    "Rasm yaratish",
+    "Создать изображение"
+  ],
+  [
+    "Asset title",
+    "Material nomi",
+    "Название материала"
+  ],
+  [
+    "Summer campaign hero",
+    "Yozgi kampaniya bosh tasviri",
+    "Главный баннер летней кампании"
+  ],
+  [
+    "Asset type",
+    "Material turi",
+    "Тип материала"
+  ],
+  [
+    "Ad creative",
+    "Reklama kreativi",
+    "Рекламный креатив"
+  ],
+  [
+    "Social template",
+    "Ijtimoiy tarmoq shabloni",
+    "Шаблон для соцсетей"
+  ],
+  [
+    "Banner",
+    "Banner",
+    "Баннер"
+  ],
+  [
+    "Product photography",
+    "Mahsulot fotosurati",
+    "Предметная фотография"
+  ],
+  [
+    "Logo concept",
+    "Logotip konsepsiyasi",
+    "Концепция логотипа"
+  ],
+  [
+    "Other",
+    "Boshqa",
+    "Другое"
+  ],
+  [
+    "Format / Aspect ratio",
+    "Format / Tomonlar nisbati",
+    "Формат / Соотношение сторон"
+  ],
+  [
+    "1:1 · Square (Feed)",
+    "1:1 · Kvadrat (Lenta)",
+    "1:1 · Квадрат (Лента)"
+  ],
+  [
+    "4:5 · Portrait (Instagram / FB)",
+    "4:5 · Portret (Instagram / FB)",
+    "4:5 · Портрет (Instagram / FB)"
+  ],
+  [
+    "9:16 · Vertical (Reels / Shorts)",
+    "9:16 · Vertikal (Reels / Shorts)",
+    "9:16 · Вертикальный (Reels / Shorts)"
+  ],
+  [
+    "16:9 · Landscape (YouTube / Banner)",
+    "16:9 · Gorizontal (YouTube / Banner)",
+    "16:9 · Горизонтальный (YouTube / Баннер)"
+  ],
+  [
+    "Creative brief / image prompt",
+    "Kreativ topshiriq / rasm prompti",
+    "Креативный бриф / промпт изображения"
+  ],
+  [
+    "Describe the subject, composition, lighting, visual style, aspect ratio and brand colors…",
+    "Obyekt, kompozitsiya, yoritish, vizual uslub, format va brend ranglarini tasvirlang…",
+    "Опишите объект, композицию, освещение, визуальный стиль, формат и цвета бренда…"
+  ],
+  [
+    "Generate image ↗",
+    "Rasm yaratish ↗",
+    "Сгенерировать изображение ↗"
+  ],
+  [
+    "Images are saved in private storage and require review before use. Provider availability depends on your Gemini account and configured model.",
+    "Rasmlar yopiq omborda saqlanadi va foydalanishdan oldin tekshiruvdan o‘tadi. Provayder ishlashi Gemini hisobingiz va sozlangan modelga bog‘liq.",
+    "Изображения сохраняются в приватном хранилище и требуют проверки перед публикацией. Доступность зависит от вашего аккаунта Gemini и выбранной модели."
+  ],
+  [
+    "VIDEO PLANNER",
+    "VIDEO REJALOVCHI",
+    "ПЛАНИРОВЩИК ВИДЕО"
+  ],
+  [
+    "Plan a video",
+    "Video rejalashtirish",
+    "Спланировать видео"
+  ],
+  [
+    "Video title",
+    "Video nomi",
+    "Название видео"
+  ],
+  [
+    "A 50-minute brand documentary",
+    "50 daqiqalik brend hujjatli filmi",
+    "50-минутный документальный фильм о бренде"
+  ],
+  [
+    "Target runtime (minutes)",
+    "Maqsadli davomiylik (daqiqa)",
+    "Целевая длительность (минуты)"
+  ],
+  [
+    "Format",
+    "Format",
+    "Формат"
+  ],
+  [
+    "YouTube long-form",
+    "YouTube uzun video",
+    "YouTube длинное видео"
+  ],
+  [
+    "YouTube Shorts",
+    "YouTube Shorts",
+    "YouTube Shorts"
+  ],
+  [
+    "Instagram Reels",
+    "Instagram Reels",
+    "Instagram Reels"
+  ],
+  [
+    "TikTok",
+    "TikTok",
+    "TikTok"
+  ],
+  [
+    "Explainer",
+    "Tushuntiruvchi video",
+    "Объясняющее видео"
+  ],
+  [
+    "Product story",
+    "Mahsulot hikoyasi",
+    "История продукта"
+  ],
+  [
+    "Documentary",
+    "Hujjatli film",
+    "Документальный фильм"
+  ],
+  [
+    "Optional background music",
+    "Ixtiyoriy fon musiqasi",
+    "Фоновая музыка (необязательно)"
+  ],
+  [
+    "No background music",
+    "Fon musiqasisiz",
+    "Без фоновой музыки"
+  ],
+  [
+    "Select an approved MP3/WAV asset already stored for this client.",
+    "Ushbu mijoz uchun saqlangan tasdiqlangan MP3/WAV audioni tanlang.",
+    "Выберите одобренный MP3/WAV файл из библиотеки этого клиента."
+  ],
+  [
+    "Brief",
+    "Topshiriq (brif)",
+    "Бриф"
+  ],
+  [
+    "Audience, message, story, tone, CTA and key information…",
+    "Auditoriya, asosiy xabar, syujet, ohang, chaqiriq (CTA) va muhim ma’lumotlar…",
+    "Аудитория, ключевое сообщение, сюжет, тон, CTA и важная информация…"
+  ],
+  [
+    "Create storyboard ↗",
+    "Storyboard yaratish ↗",
+    "Создать раскадровку ↗"
+  ],
+  [
+    "Generate a timed storyboard, then queue batches of up to 10 eight-second clips. AIVANTA submits one clip every two minutes and stops at the selected cap; each batch requires one explicit cost confirmation. Actual credit use depends on the model and settings. Approve every clip before assembling the final MP4. Final assembly can generate AI narration, burn timed subtitles and mix an approved background music track. Configure ElevenLabs voice secrets in GitHub Actions.",
+    "Vaqtga bog‘langan storyboard yarating, so‘ngra 10 tagacha 8 soniyalik kliplar partiyasini navbatga qo‘ying. Har bir partiya xarajatni aniq tasdiqlashni talab qiladi. Yakuniy MP4 yig‘ishdan oldin har bir klipni tasdiqlang; yig‘ish paytida AI ovoz, subtitr va tasdiqlangan fon musiqasini qo‘shish mumkin.",
+    "Создайте раскадровку с таймингом, затем поставьте в очередь партии до 10 клипов по 8 секунд. Каждая партия требует явного подтверждения стоимости. Одобрите каждый клип перед сборкой финального MP4 с AI-озвучкой, субтитрами и фоновой музыкой."
+  ],
+  [
+    "ASSET LIBRARY",
+    "MATERIALLAR KUTUBXONASI",
+    "БИБЛИОТЕКА МАТЕРИАЛОВ"
+  ],
+  [
+    "Creative assets",
+    "Kreativ materiallar",
+    "Креативные материалы"
+  ],
+  [
+    "Refresh",
+    "Yangilash",
+    "Обновить"
+  ],
+  [
+    "YOUR MEDIA",
+    "SIZNING MEDIANGIZ",
+    "ВАШИ МЕДИАФАЙЛЫ"
+  ],
+  [
+    "Upload from your device",
+    "Qurilmadan yuklash",
+    "Загрузить с устройства"
+  ],
+  [
+    "Choose an image or MP4 video from your phone or computer. Files stay private in this client’s library until approved.",
+    "Telefon yoki kompyuterdan rasm yoki MP4 video tanlang. Fayllar tasdiqlanmaguncha mijoz kutubxonasida yopiq holda saqlanadi.",
+    "Выберите изображение или MP4-видео с телефона или компьютера. Файлы остаются приватными в библиотеке клиента до одобрения."
+  ],
+  [
+    "Image or video (PNG, JPG, WebP, MP4 · max 100 MB)",
+    "Rasm yoki video (PNG, JPG, WebP, MP4 · maks. 100 MB)",
+    "Изображение или видео (PNG, JPG, WebP, MP4 · макс. 100 МБ)"
+  ],
+  [
+    "Asset title (optional)",
+    "Material nomi (ixtiyoriy)",
+    "Название материала (необязательно)"
+  ],
+  [
+    "Campaign video / product photo",
+    "Kampaniya videosi / mahsulot rasmi",
+    "Видео кампании / фото продукта"
+  ],
+  [
+    "Upload image or video",
+    "Rasm yoki video yuklash",
+    "Загрузить изображение или видео"
+  ],
+  [
+    "Upload background music (MP3/WAV, max 3 MB)",
+    "Fon musiqasini yuklash (MP3/WAV, maks. 3 MB)",
+    "Загрузить фоновую музыку (MP3/WAV, макс. 3 МБ)"
+  ],
+  [
+    "Track title",
+    "Trek nomi",
+    "Название трека"
+  ],
+  [
+    "Brand ambient soundtrack",
+    "Brend fon musiqasi",
+    "Фирменный фоновый саундтрек"
+  ],
+  [
+    "Upload music",
+    "Musiqa yuklash",
+    "Загрузить музыку"
+  ],
+  [
+    "Select a client to load assets.",
+    "Materiallarni yuklash uchun mijozni tanlang.",
+    "Выберите клиента, чтобы загрузить материалы."
+  ],
+  [
+    "No creative assets yet.",
+    "Hozircha kreativ materiallar yo‘q.",
+    "Креативных материалов пока нет."
+  ],
+  [
+    "Choose a client.",
+    "Mijozni tanlang.",
+    "Выберите клиента."
+  ],
+  [
+    "Video Editing Workspace",
+    "Video tahrirlash maydoni",
+    "Студия видеомонтажа"
+  ],
+  [
+    "VIDEO EDITING WORKSPACE",
+    "VIDEO TAHRIRLASH MAYDONI",
+    "СТУДИЯ ВИДЕОМОНТАЖА"
+  ],
+  [
+    "Reels, Shorts & Video Timeline Studio",
+    "Reels, Shorts va Video Timeline Studiyasi",
+    "Студия Reels, Shorts и видеотаймлайна"
+  ],
+  [
+    "Prepare your video project with aspect ratio (9:16 / 1:1 / 16:9), trim range, and UZ/RU/EN subtitles.",
+    "Tomonlar nisbati (9:16 / 1:1 / 16:9), kesish oralig‘i va UZ/RU/EN subtitrlar bilan video loyihasini tayyorlang.",
+    "Подготовьте видеопроект с соотношением сторон (9:16 / 1:1 / 16:9), обрезкой и субтитрами на UZ/RU/EN."
+  ],
+  [
+    "Aspect Ratio",
+    "Tomonlar nisbati",
+    "Соотношение сторон"
+  ],
+  [
+    "9:16 — Reels / TikTok / Shorts",
+    "9:16 — Reels / TikTok / Shorts",
+    "9:16 — Reels / TikTok / Shorts"
+  ],
+  [
+    "1:1 — Square Feed",
+    "1:1 — Kvadrat lenta",
+    "1:1 — Квадратная лента"
+  ],
+  [
+    "16:9 — YouTube Landscape",
+    "16:9 — YouTube gorizontal",
+    "16:9 — YouTube горизонтальный"
+  ],
+  [
+    "Trim In (sec)",
+    "Boshlanishi (soniya)",
+    "Начало обрезки (сек)"
+  ],
+  [
+    "Trim Out (sec)",
+    "Tugashi (soniya)",
+    "Конец обрезки (сек)"
+  ],
+  [
+    "Subtitle Language",
+    "Subtitr tili",
+    "Язык субтитров"
+  ],
+  [
+    "Subtitle Overlay Text",
+    "Subtitr matni",
+    "Текст субтитров"
+  ],
+  [
+    "Enter video subtitle text…",
+    "Video subtitr matnini kiriting…",
+    "Введите текст субтитров…"
+  ],
+  [
+    "Accelerate your content 10x with AIVANTA",
+    "AIVANTA bilan kontentingizni 10x tezlashtiring",
+    "Ускорьте создание контента в 10 раз с AIVANTA"
+  ],
+  [
+    "AIVANTA Video Subtitle Preview",
+    "AIVANTA video subtitr ko‘rinishi",
+    "Предпросмотр субтитров AIVANTA"
+  ],
+  [
+    "Add to Video Render Queue",
+    "Video render navbatiga qo‘shish",
+    "Добавить в очередь рендера"
+  ],
+  [
+    "Queue this timeline for server video rendering",
+    "Ushbu taymlaynni server video render navbatiga qo‘shish",
+    "Отправить таймлайн в очередь серверного рендеринга"
+  ],
+  [
+    "Render project queued ({ratio}, {dur}s)",
+    "Render loyihasi navbatga qo‘shildi ({ratio}, {dur}s)",
+    "Проект рендера добавлен в очередь ({ratio}, {dur}с)"
+  ],
+  [
+    "Timeline and subtitles saved. Real MP4 export runs on the AIVANTA video render worker once connected.",
+    "Taymlayn va subtitrlar saqlandi. Haqiqiy MP4 eksport AIVANTA video render worker ulanganda bajariladi.",
+    "Таймлайн и субтитры сохранены. Реальный экспорт MP4 выполняется воркером AIVANTA после подключения."
+  ],
+  [
+    "sec_short",
+    "s",
+    "с"
+  ],
+  [
+    "Generating image and saving to private storage…",
+    "Rasm yaratilmoqda va yopiq omborga saqlanmoqda…",
+    "Генерация изображения и сохранение в приватное хранилище…"
+  ],
+  [
+    "Uploading to this client’s private media library…",
+    "Mijozning yopiq media kutubxonasiga yuklanmoqda…",
+    "Загрузка в приватную медиабиблиотеку клиента…"
+  ],
+  [
+    "Uploading private audio asset…",
+    "Yopiq audio fayl yuklanmoqda…",
+    "Загрузка приватного аудиофайла…"
+  ],
+  [
+    "Choose a PNG, JPG, WebP image or MP4 video.",
+    "PNG, JPG, WebP rasm yoki MP4 video tanlang.",
+    "Выберите изображение PNG, JPG, WebP или видео MP4."
+  ],
+  [
+    "File must be smaller than 100 MB.",
+    "Fayl hajmi 100 MB dan kichik bo‘lishi kerak.",
+    "Размер файла должен быть меньше 100 МБ."
+  ],
+  [
+    "Audio file must be 3 MB or smaller.",
+    "Audio fayl 3 MB yoki undan kichik bo‘lishi kerak.",
+    "Размер аудиофайла не должен превышать 3 МБ."
+  ],
+  [
+    "Media upload failed.",
+    "Media yuklashda xatolik yuz berdi.",
+    "Ошибка загрузки медиафайла."
+  ],
+  [
+    "Could not load clients.",
+    "Mijozlarni yuklab bo‘lmadi.",
+    "Не удалось загрузить список клиентов."
+  ],
+  [
+    "Drag to reorder",
+    "Tartibni o‘zgartirish uchun sudrang",
+    "Перетащите для изменения порядка"
+  ],
+  [
+    "Approve",
+    "Tasdiqlash",
+    "Одобрить"
+  ],
+  [
+    "Reject",
+    "Rad etish",
+    "Отклонить"
+  ],
+  [
+    "Download ⤓",
+    "Yuklab olish ⤓",
+    "Скачать ⤓"
+  ],
+  [
+    "Retry final render",
+    "Yakuniy renderni qayta urinish",
+    "Повторить финальный рендер"
+  ],
+  [
+    "Final MP4 render queued",
+    "Yakuniy MP4 render navbatda",
+    "Финальный рендер MP4 в очереди"
+  ],
+  [
+    "Final MP4 ready for review",
+    "Yakuniy MP4 tekshiruvga tayyor",
+    "Финальный MP4 готов к проверке"
+  ],
+  [
+    "Sending password reset email…",
+    "Parolni tiklash xati yuborilmoqda…",
+    "Отправка письма для сброса пароля…"
+  ],
+  [
+    "Password reset link sent. Check your email inbox.",
+    "Parolni tiklash havolasi yuborildi. Emailingizni tekshiring.",
+    "Ссылка для сброса пароля отправлена. Проверьте почту."
+  ],
+  [
+    "Creating your account…",
+    "Hisobingiz yaratilmoqda…",
+    "Создание аккаунта…"
+  ],
+  [
+    "Account created. Check your email to confirm it, then sign in here.",
+    "Hisob yaratildi. Tasdiqlash uchun emailingizni tekshiring, so‘ngra shu yerda kiring.",
+    "Аккаунт создан. Проверьте почту для подтверждения, затем войдите здесь."
+  ],
+  [
+    "Signing in…",
+    "Kirilmoqda…",
+    "Вход в систему…"
+  ],
+  [
+    "New here? Create an account",
+    "Yangimisiz? Hisob yaratish",
+    "Впервые здесь? Создать аккаунт"
+  ],
+  [
+    "Already have an account? Sign in",
+    "Hisobingiz bormi? Kirish",
+    "Уже есть аккаунт? Войти"
+  ],
+  [
+    "Forgot password?",
+    "Parolni unutdingizmi?",
+    "Забыли пароль?"
+  ],
+  [
+    "Create your account",
+    "Hisobingizni yarating",
+    "Создайте аккаунт"
+  ],
+  [
+    "Create account",
+    "Hisob yaratish",
+    "Создать аккаунт"
+  ],
+  [
+    "Sign in",
+    "Kirish",
+    "Войти"
+  ],
+  [
+    "Sign out",
+    "Chiqish",
+    "Выйти"
+  ],
+  [
+    "Workspace",
+    "Ish maydoni",
+    "Рабочее пространство"
+  ],
+  [
+    "Client / brand",
+    "Mijoz / brend",
+    "Клиент / бренд"
+  ],
+  [
+    "Email",
+    "Email",
+    "Email"
+  ],
+  [
+    "Password",
+    "Parol",
+    "Пароль"
+  ],
+  [
+    "By creating an account, you agree to the",
+    "Hisob yaratish orqali siz quyidagilarga rozilik bildirasiz:",
+    "Создавая аккаунт, вы соглашаетесь с"
+  ],
+  [
+    "Terms of Service",
+    "Foydalanish shartlari",
+    "Условия использования"
+  ],
+  [
+    "Privacy Policy",
+    "Maxfiylik siyosati",
+    "Политика конфиденциальности"
+  ]
+].forEach(row => {
+    DICTIONARY[normalize(row[0])] = { en: row[0], uz: row[1], ru: row[2] };
+  });
+
   window.AIVANTA_I18N = {
     supportedLanguages: SUPPORTED.slice(),
     labels: { ...LABELS },

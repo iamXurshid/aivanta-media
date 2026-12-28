@@ -1,5 +1,5 @@
 "use strict";
-const { json, rest, authenticate } = require("./_shared/aivanta");
+const { json, rest, authenticate, handleCorsPreflight } = require("./_shared/aivanta");
 const { checkRateLimit, sha256Hex } = require("./_shared/rate-limiter");
 const {
   getProviderStatuses,
@@ -105,13 +105,13 @@ async function processBillingWebhook({
 }
 
 exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
+  if (event.httpMethod === "OPTIONS") return handleCorsPreflight(event);
   const ipLimit = checkRateLimit({ endpoint: "billing-payment-gateway", event, limit: 60, windowMs: 60_000 });
   if (!ipLimit.allowed) return ipLimit.response;
 
   try {
     if (event.httpMethod === "GET") {
-      return json(200, { ok: true, providers: getProviderStatuses(process.env) });
+      return json(200, { ok: true, providers: getProviderStatuses(process.env) }, event);
     }
 
     if (event.httpMethod === "POST") {

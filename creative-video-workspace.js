@@ -1,6 +1,7 @@
-/* AIVANTA Wave 2: Video Editing Workspace (Aspect Ratio, Trim, UZ/RU/EN Subtitles, Render Queue) */
 (function () {
-  "use strict";
+  function tr(key, vars) {
+    return window.AIVANTA_I18N ? window.AIVANTA_I18N.t(key, vars) : key;
+  }
 
   document.addEventListener("DOMContentLoaded", function () {
     const stage = document.getElementById("av-video-stage");
@@ -15,6 +16,9 @@
     const queueStatus = document.getElementById("av-video-queue-status");
     if (!stage || !ratioSel) return;
 
+    let userEditedSubtitle = false;
+    const defaultSubKey = "Accelerate your content 10x with AIVANTA";
+
     function syncPreview() {
       const ratio = ratioSel.value || "9:16";
       stage.classList.remove("ratio-9-16", "ratio-1-1");
@@ -24,14 +28,26 @@
       const startSec = Math.max(0, Number(trimIn && trimIn.value || 0));
       const endSec = Math.max(startSec + 1, Number(trimOut && trimOut.value || 30));
       const dur = endSec - startSec;
-      if (durBadge) durBadge.textContent = ratio + " · " + dur + "s (" + startSec + "s – " + endSec + "s)";
+      const secUnit = tr("sec_short");
+      const unit = secUnit === "sec_short" ? "s" : secUnit;
+      if (durBadge) durBadge.textContent = ratio + " · " + dur + unit + " (" + startSec + unit + " – " + endSec + unit + ")";
+      if (subInput && !userEditedSubtitle) {
+        subInput.value = tr(defaultSubKey);
+      }
       if (subPreview) {
         const lang = (subLang && subLang.value || "UZ").toUpperCase();
-        subPreview.textContent = "[" + lang + "] " + ((subInput && subInput.value) || "AIVANTA Video Subtitle Preview");
+        subPreview.textContent = "[" + lang + "] " + ((subInput && subInput.value) || tr("AIVANTA Video Subtitle Preview"));
       }
     }
 
-    [ratioSel, trimIn, trimOut, subInput, subLang].forEach(function (el) {
+    if (subInput) {
+      subInput.addEventListener("input", function () {
+        userEditedSubtitle = true;
+        syncPreview();
+      });
+    }
+
+    [ratioSel, trimIn, trimOut, subLang].forEach(function (el) {
       if (el) el.addEventListener("input", syncPreview);
     });
 
@@ -39,15 +55,15 @@
       queueBtn.addEventListener("click", function () {
         const ratio = ratioSel.value || "9:16";
         const dur = Math.max(1, Number(trimOut.value || 30) - Number(trimIn.value || 0));
+        const title = tr("Render project queued ({ratio}, {dur}s)", { ratio: ratio, dur: dur });
+        const detail = tr("Timeline and subtitles saved. Real MP4 export runs on the AIVANTA video render worker once connected.");
         queueStatus.innerHTML = window.AivantaUIStates
-          ? window.AivantaUIStates.success(
-              "Render loyihasi navbatga tayyorlandi (" + ratio + ", " + dur + "s)",
-              "Client-side timeline va subtitrlar saqlandi. Tashqi FFmpeg/Runway/ElevenLabs video render provayderi API kaliti ulanganda real MP4 eksport faollashadi."
-            )
-          : "Queued (" + ratio + ", " + dur + "s)";
+          ? window.AivantaUIStates.success(title, detail)
+          : title;
       });
     }
 
+    window.addEventListener("aivanta:languagechange", syncPreview);
     syncPreview();
   });
 })();

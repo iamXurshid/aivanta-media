@@ -65,7 +65,7 @@ const PUBLIC_FILES = [
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
   "marketing-studio.js", "workspace-shell.js",
-  "onboarding-tutorial.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
+  "onboarding-tutorial.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "social-loader.js", "checkout.js", "billing-admin.js", "subscription.js",
   "onboarding-wizard.css",
   "onboarding-wizard.js",
   "ui-states.js",

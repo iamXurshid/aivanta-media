@@ -157,7 +157,7 @@ function checkReplayWindow(tsSec, nowSec, replayWindowSec, requireTimestamp) {
   return { ok: true, eventTimestampSec: tsSec };
 }
 
-function verifyClickWebhook(payload, secretKey, { headers = {}, nowSec, replayWindowSec, requireTimestamp } = {}) {
+function verifyClickWebhook(payload, secretKey, { headers = {}, nowSec, replayWindowSec, requireTimestamp = true } = {}) {
   if (!secretKey) return { valid: false, reason: "missing_click_secret_key" };
   const p = payload || {};
   const base = [
@@ -176,8 +176,13 @@ function verifyClickWebhook(payload, secretKey, { headers = {}, nowSec, replayWi
     return { valid: false, reason: "invalid_click_sign_string" };
   }
   const lower = lowerHeaders(headers);
-  const explicitTs = lower["x-webhook-timestamp"] || p.event_timestamp || (requireTimestamp ? p.sign_time : null);
-  const replay = checkReplayWindow(parseTimestampSec(explicitTs), nowSec, replayWindowSec, requireTimestamp);
+  const bodyTs = parseTimestampSec(p.sign_time || p.event_timestamp);
+  const headerTs = parseTimestampSec(lower["x-webhook-timestamp"]);
+  if (bodyTs !== null && headerTs !== null && Math.abs(bodyTs - headerTs) > 5) {
+    return { valid: false, replayRejected: true, reason: "timestamp_header_mismatch" };
+  }
+  const resolvedTs = bodyTs !== null ? bodyTs : headerTs;
+  const replay = checkReplayWindow(resolvedTs, nowSec, replayWindowSec, requireTimestamp);
   if (!replay.ok) {
     return { valid: false, replayRejected: true, reason: replay.reason };
   }
@@ -203,8 +208,13 @@ function verifyPaymeWebhook(headers, payload, merchantKey, { nowSec, replayWindo
   if (!validSig) {
     return { valid: false, reason: "invalid_payme_basic_auth", rpcError: { code: -32504, message: "Unauthorized" } };
   }
-  const explicitTs = lower["x-webhook-timestamp"] || payload?.event_timestamp || payload?.params?.time || null;
-  const replay = checkReplayWindow(parseTimestampSec(explicitTs), nowSec, replayWindowSec, requireTimestamp);
+  const bodyTs = parseTimestampSec(payload?.params?.time ?? payload?.event_timestamp);
+  const headerTs = parseTimestampSec(lower["x-webhook-timestamp"]);
+  if (bodyTs !== null && headerTs !== null && Math.abs(bodyTs - headerTs) > 5) {
+    return { valid: false, replayRejected: true, reason: "timestamp_header_mismatch", rpcError: { code: -32504, message: "Timestamp mismatch" } };
+  }
+  const resolvedTs = bodyTs !== null ? bodyTs : headerTs;
+  const replay = checkReplayWindow(resolvedTs, nowSec, replayWindowSec, requireTimestamp);
   if (!replay.ok) {
     return { valid: false, replayRejected: true, reason: replay.reason, rpcError: { code: -32504, message: "Stale webhook timestamp" } };
   }
@@ -225,13 +235,22 @@ function verifyHmacProviderWebhook(provider, headerName, headers, rawBody, secre
   const lower = lowerHeaders(headers);
   const received = lower[headerName] || "";
   if (!received) return { valid: false, reason: `missing_header:${headerName}` };
-  const expected = hmacSha256Hex(secret, rawBody || "");
-  const validSig = timingSafeEqualHex(received.replace(/^sha256=/i, ""), expected);
+  const rawHeaderTs = lower["x-webhook-timestamp"] || lower[`x-${provider}-timestamp`] || "";
+  const cleanSig = received.replace(/^sha256=/i, "");
+  const expectedBodySig = hmacSha256Hex(secret, rawBody || "");
+  const expectedTsBodySig = rawHeaderTs ? hmacSha256Hex(secret, `${rawHeaderTs}.${rawBody || ""}`) : "";
+  const validSig = timingSafeEqualHex(cleanSig, expectedBodySig) || (expectedTsBodySig ? timingSafeEqualHex(cleanSig, expectedTsBodySig) : false);
   if (!validSig) {
     return { valid: false, reason: `invalid_${provider}_hmac` };
   }
-  const explicitTs = lower["x-webhook-timestamp"] || lower[`x-${provider}-timestamp`] || payload?.event_timestamp || payload?.timestamp || null;
-  const replay = checkReplayWindow(parseTimestampSec(explicitTs), nowSec, replayWindowSec, requireTimestamp);
+  const bodyTs = parseTimestampSec(payload?.event_timestamp ?? payload?.timestamp);
+  const headerTs = parseTimestampSec(rawHeaderTs);
+  if (bodyTs !== null && headerTs !== null && Math.abs(bodyTs - headerTs) > 5) {
+    return { valid: false, replayRejected: true, reason: "timestamp_header_mismatch" };
+  }
+  // Prefer signed payload timestamp (or signed header timestamp) over unsigned header
+  const resolvedTs = bodyTs !== null ? bodyTs : headerTs;
+  const replay = checkReplayWindow(resolvedTs, nowSec, replayWindowSec, requireTimestamp);
   if (!replay.ok) {
     return { valid: false, replayRejected: true, reason: replay.reason };
   }
@@ -254,8 +273,9 @@ function verifyStripeWebhook(headers, rawBody, secret, nowSec = Math.floor(Date.
     const [k, v] = kv.split("=");
     if (k && v) parts[k.trim()] = v.trim();
   }
-  const t = Number(parts.t);
-  if (!t || !parts.v1) return { valid: false, reason: "malformed_stripe_signature" };
+  if (!parts.v1) return { valid: false, reason: "malformed_stripe_signature" };
+  const t = parseTimestampSec(parts.t);
+  if (t === null || t <= 0) return { valid: false, replayRejected: true, reason: "missing_webhook_timestamp" };
   if (Math.abs(nowSec - t) > replayWindowSec) return { valid: false, replayRejected: true, reason: "stripe_timestamp_out_of_tolerance" };
   const expected = hmacSha256Hex(secret, `${t}.${rawBody || ""}`);
   const valid = timingSafeEqualHex(parts.v1, expected);
@@ -279,7 +299,7 @@ function verifyWebhook(
     secret = null,
     nowSec = Math.floor(Date.now() / 1000),
     replayWindowSec = 300,
-    requireTimestamp = false
+    requireTimestamp = true
   } = {},
   env = process.env
 ) {

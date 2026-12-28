@@ -1,5 +1,5 @@
 "use strict";
-const { json, rest, authorize } = require("./_shared/aivanta");
+const { json, rest, authorize, handleCorsPreflight } = require("./_shared/aivanta");
 const { PLANS } = require("./_shared/billing-plans");
 const { checkRateLimit } = require("./_shared/rate-limiter");
 const { getAllPlatformSpecs, evaluateAccountHealth } = require("./_shared/social-connectors-registry");
@@ -341,7 +341,7 @@ async function loadRealSuperadminReport(restFn = rest, opts = {}) {
 }
 
 exports.handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
+  if (event.httpMethod === "OPTIONS") return handleCorsPreflight(event);
   const ipLimit = checkRateLimit({ endpoint: "superadmin-control-center", event, limit: 30, windowMs: 60_000 });
   if (!ipLimit.allowed) return ipLimit.response;
 
