@@ -1,218 +1,329 @@
 "use strict";
 const crypto = require("node:crypto");
-const { timingSafeEqualHex, hmacSha256Hex, sha256Hex } = require("./rate-limiter");
+const { hmacSha256Hex, timingSafeEqualHex, sha256Hex } = require("./rate-limiter");
+
+const FX_TO_USD = Object.freeze({
+  USD: 1,
+  UZS: 1 / 12800,
+  KZT: 1 / 500
+});
 
 const PAYMENT_PROVIDERS = Object.freeze({
   click: {
     id: "click",
-    name: "Click",
-    region: "Uzbekistan",
-    currencies: ["UZS"],
-    requiredEnvVars: ["CLICK_MERCHANT_ID", "CLICK_SERVICE_ID", "CLICK_SECRET_KEY"],
-    authMechanism: "MD5 sign_string (Click Merchant API Prepare/Complete)",
-    docsUrl: "https://docs.click.uz/en/click-api-request/"
+    name: "Click (Uzbekistan)",
+    region: "UZ",
+    currency: "UZS",
+    protocol: "MD5 sign_string (Prepare action=0 / Complete action=1)",
+    requiredEnv: ["CLICK_MERCHANT_ID", "CLICK_SERVICE_ID", "CLICK_SECRET_KEY"],
+    docs: "https://docs.click.uz/"
   },
   payme: {
     id: "payme",
-    name: "Payme",
-    region: "Uzbekistan",
-    currencies: ["UZS"],
-    requiredEnvVars: ["PAYME_MERCHANT_ID", "PAYME_MERCHANT_KEY"],
-    authMechanism: "JSON-RPC 2.0 HTTP Basic Auth (Paycom:<merchant_key>)",
-    docsUrl: "https://developer.help.paycom.uz/"
+    name: "Payme (Uzbekistan)",
+    region: "UZ",
+    currency: "UZS",
+    protocol: "JSON-RPC 2.0 Merchant API with HTTP Basic Auth (Paycom:<key>)",
+    requiredEnv: ["PAYME_MERCHANT_ID", "PAYME_MERCHANT_KEY"],
+    docs: "https://developer.help.paycom.uz/"
   },
   uzum: {
     id: "uzum",
-    name: "Uzum Bank",
-    region: "Uzbekistan",
-    currencies: ["UZS"],
-    requiredEnvVars: ["UZUM_SERVICE_ID", "UZUM_WEBHOOK_SECRET"],
-    authMechanism: "HMAC-SHA256 X-Uzum-Signature header",
-    docsUrl: "https://uzumbank.uz/"
+    name: "Uzum Bank / Uzum Nasiya (Uzbekistan)",
+    region: "UZ",
+    currency: "UZS",
+    protocol: "REST Merchant API with HMAC-SHA256 webhook signature",
+    requiredEnv: ["UZUM_MERCHANT_ID", "UZUM_WEBHOOK_SECRET"],
+    docs: "https://uzumbank.uz/"
   },
   kaspi: {
     id: "kaspi",
-    name: "Kaspi Pay",
-    region: "Kazakhstan",
-    currencies: ["KZT"],
-    requiredEnvVars: ["KASPI_MERCHANT_ID", "KASPI_WEBHOOK_SECRET"],
-    authMechanism: "HMAC-SHA256 X-Kaspi-Signature header",
-    docsUrl: "https://kaspi.kz/merchantcabinet/"
+    name: "Kaspi Pay (Kazakhstan)",
+    region: "KZ",
+    currency: "KZT",
+    protocol: "Kaspi Pay QR/Merchant API with HMAC-SHA256 webhook signature",
+    requiredEnv: ["KASPI_MERCHANT_ID", "KASPI_WEBHOOK_SECRET"],
+    docs: "https://guide.kaspi.kz/"
   },
   stripe: {
     id: "stripe",
-    name: "Stripe",
-    region: "International",
-    currencies: ["USD", "EUR", "GBP"],
-    requiredEnvVars: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
-    authMechanism: "HMAC-SHA256 Stripe-Signature (t=timestamp,v1=signature)",
-    docsUrl: "https://docs.stripe.com/webhooks/signatures"
+    name: "Stripe (International)",
+    region: "INTL",
+    currency: "USD",
+    protocol: "Stripe-Signature HMAC-SHA256 (t=<ts>,v1=<sig>) with 5-minute replay tolerance",
+    requiredEnv: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
+    docs: "https://docs.stripe.com/webhooks"
   }
 });
 
-function md5Hex(str) {
-  return crypto.createHash("md5").update(String(str || ""), "utf8").digest("hex");
-}
-
 function getProviderStatuses(env = process.env) {
   return Object.values(PAYMENT_PROVIDERS).map((p) => {
-    const missing = p.requiredEnvVars.filter((k) => !env[k]);
+    const missing = p.requiredEnv.filter((k) => !env[k]);
     return {
       ...p,
       configured: missing.length === 0,
       live_mode: false,
-      missing_env_vars: missing,
-      note: missing.length === 0
-        ? "Merchant credentials detected; requires authorized sandbox/live verification before enabling live_mode."
-        : `Missing merchant credentials: ${missing.join(", ")}`
+      missing_env: missing
     };
   });
 }
 
-function buildCheckoutSession(provider, { orderId, amountMinor, currency, returnUrl = "https://aivanta.uz/subscription.html" }, env = process.env) {
-  const spec = PAYMENT_PROVIDERS[String(provider || "").toLowerCase()];
-  if (!spec) throw new Error(`Unsupported payment provider: ${provider}`);
-  const amt = Number(amountMinor);
-  if (!Number.isFinite(amt) || amt <= 0) throw new Error("amountMinor must be > 0.");
-  const cur = String(currency || spec.currencies[0]).toUpperCase();
-  if (!spec.currencies.includes(cur)) {
-    throw new Error(`${spec.name} does not support currency ${cur} (supported: ${spec.currencies.join(", ")})`);
+function buildCheckoutSession(providerId, { orderId, amountMinor, currency, returnUrl } = {}, env = process.env) {
+  const id = String(providerId || "").toLowerCase();
+  const spec = PAYMENT_PROVIDERS[id];
+  if (!spec) {
+    const err = new Error(`Unsupported payment provider: ${providerId}`);
+    err.status = 400;
+    throw err;
   }
-  const missing = spec.requiredEnvVars.filter((k) => !env[k]);
+  const amount = Math.max(0, Math.round(Number(amountMinor || 0)));
+  if (!orderId || amount <= 0) {
+    const err = new Error("order_id and positive amount_minor are required.");
+    err.status = 400;
+    throw err;
+  }
+  const cur = String(currency || spec.currency).toUpperCase();
+  const missing = spec.requiredEnv.filter((k) => !env[k]);
   const configured = missing.length === 0;
 
   let checkoutUrl = null;
-  if (spec.id === "click" && configured) {
-    const amountMajor = (amt / 100).toFixed(2);
-    checkoutUrl = `https://my.click.uz/services/pay?service_id=${encodeURIComponent(env.CLICK_SERVICE_ID)}&merchant_id=${encodeURIComponent(env.CLICK_MERCHANT_ID)}&amount=${encodeURIComponent(amountMajor)}&transaction_param=${encodeURIComponent(orderId)}&return_url=${encodeURIComponent(returnUrl)}`;
-  } else if (spec.id === "payme" && configured) {
-    const params = `m=${env.PAYME_MERCHANT_ID};ac.order_id=${orderId};a=${Math.round(amt)};c=${returnUrl}`;
-    checkoutUrl = `https://checkout.paycom.uz/${Buffer.from(params, "utf8").toString("base64")}`;
-  } else if (spec.id === "uzum" && configured) {
-    checkoutUrl = `https://www.uzumbank.uz/open-service?serviceId=${encodeURIComponent(env.UZUM_SERVICE_ID)}&orderId=${encodeURIComponent(orderId)}&amount=${Math.round(amt)}`;
-  } else if (spec.id === "kaspi" && configured) {
-    checkoutUrl = `https://kaspi.kz/pay/${encodeURIComponent(env.KASPI_MERCHANT_ID)}?orderId=${encodeURIComponent(orderId)}&amount=${(amt / 100).toFixed(2)}`;
+  if (id === "click") {
+    const params = new URLSearchParams({
+      service_id: env.CLICK_SERVICE_ID || "UNCONFIGURED",
+      merchant_id: env.CLICK_MERCHANT_ID || "UNCONFIGURED",
+      amount: String((amount / 100).toFixed(2)),
+      transaction_param: String(orderId),
+      return_url: returnUrl || "https://aivanta-news.netlify.app/billing.html"
+    });
+    checkoutUrl = `https://my.click.uz/services/pay?${params.toString()}`;
+  } else if (id === "payme") {
+    const encoded = Buffer.from(`m=${env.PAYME_MERCHANT_ID || "UNCONFIGURED"};ac.order_id=${orderId};a=${amount}`).toString("base64");
+    checkoutUrl = `https://checkout.paycom.uz/${encoded}`;
+  } else if (id === "uzum") {
+    checkoutUrl = `https://checkout.uzumbank.uz/pay?merchant=${encodeURIComponent(env.UZUM_MERCHANT_ID || "UNCONFIGURED")}&order=${encodeURIComponent(orderId)}&amount=${amount}`;
+  } else if (id === "kaspi") {
+    checkoutUrl = `https://pay.kaspi.kz/pay?merchant=${encodeURIComponent(env.KASPI_MERCHANT_ID || "UNCONFIGURED")}&order=${encodeURIComponent(orderId)}&amount=${amount}`;
+  } else if (id === "stripe") {
+    checkoutUrl = null;
   }
 
   return {
-    provider: spec.id,
+    provider: id,
     order_id: String(orderId),
-    amount_minor: Math.round(amt),
+    amount_minor: amount,
     currency: cur,
     configured,
     live_mode: false,
-    missing_env_vars: missing,
-    checkout_url: checkoutUrl,
-    status: configured ? "ready_for_redirect" : "credentials_required"
+    missing_env: missing,
+    checkout_url: configured ? checkoutUrl : null,
+    note: configured
+      ? "Provider credentials present; verify in merchant sandbox before enabling live billing."
+      : `Missing merchant credentials (${missing.join(", ")}). Live payment processing is NOT active.`
   };
 }
 
-function verifyClickWebhook(payload, secretKey) {
-  if (!secretKey) return { valid: false, reason: "missing_click_secret" };
+function parseTimestampSec(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw > 1e12 ? Math.floor(raw / 1000) : Math.floor(raw);
+  }
+  const s = String(raw).trim();
+  if (/^\d{10,13}$/.test(s)) {
+    const n = Number(s);
+    return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
+  }
+  // Support "YYYY-MM-DD HH:mm:ss" as UTC
+  const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(" ", "T") + "Z" : s;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+}
+
+function lowerHeaders(headers) {
+  const lower = {};
+  for (const [k, v] of Object.entries(headers || {})) lower[k.toLowerCase()] = String(v || "");
+  return lower;
+}
+
+function checkReplayWindow(tsSec, nowSec, replayWindowSec, requireTimestamp) {
+  if (tsSec === null) {
+    if (requireTimestamp) {
+      return { ok: false, reason: "missing_webhook_timestamp" };
+    }
+    return { ok: true, eventTimestampSec: nowSec };
+  }
+  if (Math.abs(nowSec - tsSec) > replayWindowSec) {
+    return { ok: false, reason: "webhook_replay_window_exceeded", eventTimestampSec: tsSec };
+  }
+  return { ok: true, eventTimestampSec: tsSec };
+}
+
+function verifyClickWebhook(payload, secretKey, { headers = {}, nowSec, replayWindowSec, requireTimestamp } = {}) {
+  if (!secretKey) return { valid: false, reason: "missing_click_secret_key" };
   const p = payload || {};
-  const action = String(p.action ?? "");
-  const base = action === "1"
-    ? `${p.click_trans_id}${p.service_id}${secretKey}${p.merchant_trans_id}${p.merchant_prepare_id ?? ""}${p.amount}${action}${p.sign_time}`
-    : `${p.click_trans_id}${p.service_id}${secretKey}${p.merchant_trans_id}${p.amount}${action}${p.sign_time}`;
-  const expected = md5Hex(base);
-  const valid = timingSafeEqualHex(String(p.sign_string || ""), expected);
+  const base = [
+    p.click_trans_id,
+    p.service_id,
+    secretKey,
+    p.merchant_trans_id,
+    String(p.action) === "1" ? (p.merchant_prepare_id ?? "") : "",
+    p.amount,
+    p.action,
+    p.sign_time
+  ].join("");
+  const expected = crypto.createHash("md5").update(base).digest("hex");
+  const validSig = timingSafeEqualHex(String(p.sign_string || "").toLowerCase(), expected.toLowerCase());
+  if (!validSig) {
+    return { valid: false, reason: "invalid_click_sign_string" };
+  }
+  const lower = lowerHeaders(headers);
+  const explicitTs = lower["x-webhook-timestamp"] || p.event_timestamp || (requireTimestamp ? p.sign_time : null);
+  const replay = checkReplayWindow(parseTimestampSec(explicitTs), nowSec, replayWindowSec, requireTimestamp);
+  if (!replay.ok) {
+    return { valid: false, replayRejected: true, reason: replay.reason };
+  }
+  const eventType = String(p.event_type || (String(p.action) === "1" ? "payment.completed" : "payment.prepare"));
   return {
-    valid,
-    idempotencyKey: `click:${p.click_trans_id}:${action}`,
-    eventType: action === "1" ? "payment.completed" : "payment.prepare",
-    reason: valid ? null : "invalid_click_md5_signature"
+    valid: true,
+    idempotencyKey: `click:${p.click_trans_id || "0"}:${p.action ?? "x"}`,
+    eventType,
+    eventTimestampSec: replay.eventTimestampSec,
+    reason: null
   };
 }
 
-function verifyPaymeWebhook(headers, payload, merchantKey) {
-  if (!merchantKey) return { valid: false, reason: "missing_payme_key", rpcError: { code: -32504, message: "Unauthorized" } };
-  const auth = headers?.authorization || headers?.Authorization || "";
-  const match = /^Basic\s+(.+)$/i.exec(String(auth).trim());
+function verifyPaymeWebhook(headers, payload, merchantKey, { nowSec, replayWindowSec, requireTimestamp } = {}) {
+  if (!merchantKey) return { valid: false, reason: "missing_payme_merchant_key" };
+  const lower = lowerHeaders(headers);
+  const auth = lower.authorization || "";
+  const match = /^Basic\s+(.+)$/i.exec(auth);
   if (!match) return { valid: false, reason: "missing_basic_auth", rpcError: { code: -32504, message: "Unauthorized" } };
   const decoded = Buffer.from(match[1], "base64").toString("utf8");
   const expected = `Paycom:${merchantKey}`;
-  const valid = timingSafeEqualHex(sha256Hex(decoded), sha256Hex(expected));
+  const validSig = timingSafeEqualHex(sha256Hex(decoded), sha256Hex(expected));
+  if (!validSig) {
+    return { valid: false, reason: "invalid_payme_basic_auth", rpcError: { code: -32504, message: "Unauthorized" } };
+  }
+  const explicitTs = lower["x-webhook-timestamp"] || payload?.event_timestamp || payload?.params?.time || null;
+  const replay = checkReplayWindow(parseTimestampSec(explicitTs), nowSec, replayWindowSec, requireTimestamp);
+  if (!replay.ok) {
+    return { valid: false, replayRejected: true, reason: replay.reason, rpcError: { code: -32504, message: "Stale webhook timestamp" } };
+  }
   const method = String(payload?.method || "unknown");
   const txId = payload?.params?.id || payload?.id || "0";
   return {
-    valid,
+    valid: true,
     idempotencyKey: `payme:${method}:${txId}`,
     eventType: method,
-    reason: valid ? null : "invalid_payme_basic_auth",
-    rpcError: valid ? null : { code: -32504, message: "Unauthorized" }
+    eventTimestampSec: replay.eventTimestampSec,
+    reason: null,
+    rpcError: null
   };
 }
 
-function verifyHmacProviderWebhook(provider, headerName, headers, rawBody, secret, payload) {
+function verifyHmacProviderWebhook(provider, headerName, headers, rawBody, secret, payload, { nowSec, replayWindowSec, requireTimestamp } = {}) {
   if (!secret) return { valid: false, reason: `missing_${provider}_secret` };
-  const lower = {};
-  for (const [k, v] of Object.entries(headers || {})) lower[k.toLowerCase()] = String(v || "");
+  const lower = lowerHeaders(headers);
   const received = lower[headerName] || "";
   if (!received) return { valid: false, reason: `missing_header:${headerName}` };
   const expected = hmacSha256Hex(secret, rawBody || "");
-  const valid = timingSafeEqualHex(received.replace(/^sha256=/i, ""), expected);
+  const validSig = timingSafeEqualHex(received.replace(/^sha256=/i, ""), expected);
+  if (!validSig) {
+    return { valid: false, reason: `invalid_${provider}_hmac` };
+  }
+  const explicitTs = lower["x-webhook-timestamp"] || lower[`x-${provider}-timestamp`] || payload?.event_timestamp || payload?.timestamp || null;
+  const replay = checkReplayWindow(parseTimestampSec(explicitTs), nowSec, replayWindowSec, requireTimestamp);
+  if (!replay.ok) {
+    return { valid: false, replayRejected: true, reason: replay.reason };
+  }
   const eventId = payload?.transId || payload?.transaction_id || payload?.id || sha256Hex(rawBody).slice(0, 24);
   return {
-    valid,
+    valid: true,
     idempotencyKey: `${provider}:${eventId}`,
     eventType: String(payload?.event || payload?.status || "payment.webhook"),
-    reason: valid ? null : `invalid_${provider}_hmac`
+    eventTimestampSec: replay.eventTimestampSec,
+    reason: null
   };
 }
 
-function verifyStripeWebhook(headers, rawBody, secret, nowSec = Math.floor(Date.now() / 1000)) {
+function verifyStripeWebhook(headers, rawBody, secret, nowSec = Math.floor(Date.now() / 1000), replayWindowSec = 300) {
   if (!secret) return { valid: false, reason: "missing_stripe_webhook_secret" };
-  const lower = {};
-  for (const [k, v] of Object.entries(headers || {})) lower[k.toLowerCase()] = String(v || "");
+  const lower = lowerHeaders(headers);
   const sigHeader = lower["stripe-signature"] || "";
   const parts = {};
   for (const kv of sigHeader.split(",")) {
     const [k, v] = kv.split("=");
     if (k && v) parts[k.trim()] = v.trim();
   }
-  if (!parts.t || !parts.v1) return { valid: false, reason: "malformed_stripe_signature_header" };
-  const ts = Number(parts.t);
-  if (!Number.isFinite(ts) || Math.abs(nowSec - ts) > 300) {
-    return { valid: false, reason: "stripe_timestamp_out_of_tolerance" };
-  }
-  const expected = hmacSha256Hex(secret, `${parts.t}.${rawBody || ""}`);
+  const t = Number(parts.t);
+  if (!t || !parts.v1) return { valid: false, reason: "malformed_stripe_signature" };
+  if (Math.abs(nowSec - t) > replayWindowSec) return { valid: false, replayRejected: true, reason: "stripe_timestamp_out_of_tolerance" };
+  const expected = hmacSha256Hex(secret, `${t}.${rawBody || ""}`);
   const valid = timingSafeEqualHex(parts.v1, expected);
   let parsed = {};
   try { parsed = JSON.parse(rawBody || "{}"); } catch {}
   return {
     valid,
     idempotencyKey: `stripe:${parsed.id || sha256Hex(rawBody).slice(0, 24)}`,
-    eventType: String(parsed.type || "stripe.event"),
-    reason: valid ? null : "invalid_stripe_v1_signature"
+    eventType: String(parsed.type || "stripe.webhook"),
+    eventTimestampSec: t,
+    reason: valid ? null : "invalid_stripe_signature"
   };
 }
 
-function verifyWebhook(provider, { headers = {}, rawBody = "", payload = null, secret = null, nowSec = Math.floor(Date.now() / 1000) } = {}, env = process.env) {
+function verifyWebhook(
+  provider,
+  {
+    headers = {},
+    rawBody = "",
+    payload = null,
+    secret = null,
+    nowSec = Math.floor(Date.now() / 1000),
+    replayWindowSec = 300,
+    requireTimestamp = false
+  } = {},
+  env = process.env
+) {
   const id = String(provider || "").toLowerCase();
   const parsed = payload || (() => { try { return JSON.parse(rawBody || "{}"); } catch { return {}; } })();
-  if (id === "click") return verifyClickWebhook(parsed, secret || env.CLICK_SECRET_KEY);
-  if (id === "payme") return verifyPaymeWebhook(headers, parsed, secret || env.PAYME_MERCHANT_KEY);
-  if (id === "uzum") return verifyHmacProviderWebhook("uzum", "x-uzum-signature", headers, rawBody, secret || env.UZUM_WEBHOOK_SECRET, parsed);
-  if (id === "kaspi") return verifyHmacProviderWebhook("kaspi", "x-kaspi-signature", headers, rawBody, secret || env.KASPI_WEBHOOK_SECRET, parsed);
-  if (id === "stripe") return verifyStripeWebhook(headers, rawBody, secret || env.STRIPE_WEBHOOK_SECRET, nowSec);
+  const opts = { headers, nowSec, replayWindowSec, requireTimestamp };
+  if (id === "click") return verifyClickWebhook(parsed, secret || env.CLICK_SECRET_KEY, opts);
+  if (id === "payme") return verifyPaymeWebhook(headers, parsed, secret || env.PAYME_MERCHANT_KEY, opts);
+  if (id === "uzum") return verifyHmacProviderWebhook("uzum", "x-uzum-signature", headers, rawBody, secret || env.UZUM_WEBHOOK_SECRET, parsed, opts);
+  if (id === "kaspi") return verifyHmacProviderWebhook("kaspi", "x-kaspi-signature", headers, rawBody, secret || env.KASPI_WEBHOOK_SECRET, parsed, opts);
+  if (id === "stripe") return verifyStripeWebhook(headers, rawBody, secret || env.STRIPE_WEBHOOK_SECRET, nowSec, replayWindowSec);
   return { valid: false, reason: `unknown_provider:${id}` };
 }
 
-function applySubscriptionTransition(currentStatus, eventType) {
+function applySubscriptionTransition(currentStatus, eventType, { isPartialRefund = false } = {}) {
   const ev = String(eventType || "").toLowerCase();
-  if (ev.includes("completed") || ev.includes("paid") || ev.includes("performtransaction") || ev === "invoice.paid") {
-    return { nextStatus: "active", action: "activate_or_renew" };
+  if (isPartialRefund || ev.includes("partial_refund") || ev === "charge.refunded.partial") {
+    return { nextStatus: currentStatus || "active", action: "record_partial_refund", isPartialRefund: true };
   }
   if (ev.includes("refund") || ev.includes("canceltransaction") || ev === "charge.refunded") {
-    return { nextStatus: "refunded", action: "record_refund_and_revoke" };
+    return { nextStatus: "refunded", action: "record_refund_and_revoke", isPartialRefund: false };
   }
   if (ev.includes("failed") || ev === "invoice.payment_failed") {
-    return { nextStatus: "past_due", action: "enter_grace_period" };
+    return { nextStatus: "past_due", action: "enter_grace_period", isPartialRefund: false };
   }
-  if (ev.includes("canceled") || ev.includes("deleted")) {
-    return { nextStatus: "canceled", action: "cancel_subscription" };
+  if (ev.includes("canceled") || ev.includes("cancelled") || ev.includes("deleted")) {
+    return { nextStatus: "canceled", action: "cancel_subscription", isPartialRefund: false };
   }
-  return { nextStatus: currentStatus || "pending", action: "noop" };
+  if (ev.includes("completed") || ev.includes("paid") || ev.includes("performtransaction") || ev === "invoice.paid") {
+    return { nextStatus: "active", action: "activate_or_renew", isPartialRefund: false };
+  }
+  if (ev.includes("pending") || ev.includes("prepare") || ev.includes("createtransaction") || ev.includes("checkperformtransaction")) {
+    return { nextStatus: "pending", action: "record_pending", isPartialRefund: false };
+  }
+  return { nextStatus: currentStatus || "pending", action: "noop", isPartialRefund: false };
+}
+
+function normalizeAmountUsd(amountMinor, currency, explicitUsd) {
+  if (explicitUsd !== undefined && explicitUsd !== null && Number.isFinite(Number(explicitUsd)) && Number(explicitUsd) >= 0) {
+    return Number(Number(explicitUsd).toFixed(4));
+  }
+  const minor = Math.max(0, Number(amountMinor || 0));
+  const rate = FX_TO_USD[String(currency || "USD").toUpperCase()] || 1;
+  return Number(((minor / 100) * rate).toFixed(4));
 }
 
 module.exports = {
@@ -220,5 +331,6 @@ module.exports = {
   getProviderStatuses,
   buildCheckoutSession,
   verifyWebhook,
-  applySubscriptionTransition
+  applySubscriptionTransition,
+  normalizeAmountUsd
 };
