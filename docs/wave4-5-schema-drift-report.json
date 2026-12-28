@@ -1,0 +1,2282 @@
+{
+  "audit": "AIVANTA Wave 4.5 — Production vs Staging Schema Drift Report",
+  "generated_at_utc": "2026-12-28T13:02:11.041Z",
+  "read_only_confirmed": true,
+  "environments": {
+    "production": {
+      "project_ref": "jmeiqyktdzbrcbbrbdtl",
+      "name": "aivanta-media",
+      "region": "ap-southeast-2",
+      "postgres_version": "17.12.0.000",
+      "plan": "free"
+    },
+    "staging": {
+      "project_ref": "avzwtwbwzbzsbaknpoxm",
+      "name": "aivanta-media-test",
+      "region": "ap-southeast-2",
+      "postgres_version": "17.12.0.010",
+      "plan": "free"
+    }
+  },
+  "counts": {
+    "production": {
+      "public_tables": 57,
+      "rls_enabled_tables": 57,
+      "rls_forced_tables": 0,
+      "public_columns": 590,
+      "public_constraints": 315,
+      "public_indexes": 151,
+      "rls_policies_public_and_storage": 52,
+      "public_functions": 31,
+      "public_triggers": 11,
+      "extensions": 5,
+      "storage_buckets": 3,
+      "schema_migrations_rows": 28
+    },
+    "staging": {
+      "public_tables": 66,
+      "rls_enabled_tables": 66,
+      "rls_forced_tables": 0,
+      "public_columns": 734,
+      "public_constraints": 383,
+      "public_indexes": 174,
+      "rls_policies_public_and_storage": 71,
+      "public_functions": 44,
+      "public_triggers": 19,
+      "extensions": 6,
+      "storage_buckets": 3,
+      "schema_migrations_rows": 27
+    }
+  },
+  "migration_inventory": {
+    "repo_total_files": 83,
+    "repo_unique_versions": 81,
+    "duplicate_prefixes": {
+      "202612150003": [
+        "202612150003_social_publish_idempotency.sql",
+        "202612150003_youtube_oauth.sql"
+      ],
+      "202612160001": [
+        "202612160001_image_intelligence.sql",
+        "202612160001_social_platform_expansion.sql"
+      ]
+    },
+    "wave_4_3_baseline_diff": {
+      "baselineCount": 83,
+      "currentCount": 83,
+      "changed": [],
+      "missing": [],
+      "added": []
+    }
+  },
+  "tables": {
+    "shared_count": 51,
+    "production_only_count": 6,
+    "production_only": [
+      "aivanta_billing_events",
+      "aivanta_payment_orders",
+      "aivanta_payment_provider_transactions",
+      "aivanta_payment_reconciliation_incidents",
+      "aivanta_payment_statement_lines",
+      "workspace_subscription_admin_events"
+    ],
+    "staging_only_count": 15,
+    "staging_only": [
+      "ai_agent_audit_logs",
+      "ai_agent_runs",
+      "ai_agent_tasks",
+      "ai_provider_model_rates",
+      "community_inbox_items",
+      "elevenlabs_tts_cost_rates",
+      "elevenlabs_video_cost_rates",
+      "infrastructure_expense_ledger",
+      "payment_webhook_events",
+      "video_render_cost_rates",
+      "video_render_job_events",
+      "video_render_jobs",
+      "video_worker_heartbeats",
+      "workspace_ai_cost_budgets",
+      "workspace_ai_cost_events"
+    ]
+  },
+  "column_drifts_on_shared_tables": [
+    {
+      "table": "workspace_subscriptions",
+      "column": "last_webhook_event_at",
+      "kind": "staging_only",
+      "staging": {
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES",
+        "default": null
+      }
+    },
+    {
+      "table": "workspace_subscriptions",
+      "column": "last_webhook_idempotency_key",
+      "kind": "staging_only",
+      "staging": {
+        "data_type": "text",
+        "is_nullable": "YES",
+        "default": null
+      }
+    },
+    {
+      "table": "workspace_subscriptions",
+      "column": "refunded_at",
+      "kind": "staging_only",
+      "staging": {
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES",
+        "default": null
+      }
+    },
+    {
+      "table": "workspace_subscriptions",
+      "column": "total_refunded_minor",
+      "kind": "staging_only",
+      "staging": {
+        "data_type": "bigint",
+        "is_nullable": "NO",
+        "default": "0"
+      }
+    }
+  ],
+  "constraint_drifts_on_shared_tables": [
+    {
+      "key": "workspace_subscriptions.workspace_subscriptions_status_check",
+      "kind": "definition_diff",
+      "production": "CHECK ((status = ANY (ARRAY['inactive'::text, 'trialing'::text, 'active'::text, 'past_due'::text, 'cancelled'::text, 'grandfathered'::text])))",
+      "staging": "CHECK ((status = ANY (ARRAY['inactive'::text, 'pending'::text, 'trialing'::text, 'active'::text, 'past_due'::text, 'cancelled'::text, 'canceled'::text, 'refunded'::text, 'grandfathered'::text])))"
+    }
+  ],
+  "index_drifts_on_shared_tables": [],
+  "policy_drifts": {
+    "public": [
+      {
+        "key": "public.admin_users::admin can read own access",
+        "schemaname": "public",
+        "table": "admin_users",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.ai_agent_audit_logs::ai_agent_audit_logs_insert_member",
+        "schemaname": "public",
+        "table": "ai_agent_audit_logs",
+        "kind": "staging_only",
+        "cmd": "INSERT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_audit_logs::ai_agent_audit_logs_select_member",
+        "schemaname": "public",
+        "table": "ai_agent_audit_logs",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_runs::ai_agent_runs_insert_member",
+        "schemaname": "public",
+        "table": "ai_agent_runs",
+        "kind": "staging_only",
+        "cmd": "INSERT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_runs::ai_agent_runs_select_member",
+        "schemaname": "public",
+        "table": "ai_agent_runs",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_runs::ai_agent_runs_update_member",
+        "schemaname": "public",
+        "table": "ai_agent_runs",
+        "kind": "staging_only",
+        "cmd": "UPDATE",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_tasks::ai_agent_tasks_insert_member",
+        "schemaname": "public",
+        "table": "ai_agent_tasks",
+        "kind": "staging_only",
+        "cmd": "INSERT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_tasks::ai_agent_tasks_select_member",
+        "schemaname": "public",
+        "table": "ai_agent_tasks",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.ai_agent_tasks::ai_agent_tasks_update_member",
+        "schemaname": "public",
+        "table": "ai_agent_tasks",
+        "kind": "staging_only",
+        "cmd": "UPDATE",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.aivanta_user_preferences::users manage their own AIVANTA preferences",
+        "schemaname": "public",
+        "table": "aivanta_user_preferences",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = auth.uid())",
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.community_inbox_items::community_inbox_items_insert_member",
+        "schemaname": "public",
+        "table": "community_inbox_items",
+        "kind": "staging_only",
+        "cmd": "INSERT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.community_inbox_items::community_inbox_items_select_member",
+        "schemaname": "public",
+        "table": "community_inbox_items",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.community_inbox_items::community_inbox_items_update_member",
+        "schemaname": "public",
+        "table": "community_inbox_items",
+        "kind": "staging_only",
+        "cmd": "UPDATE",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.reward_ledger::users can read their reward ledger",
+        "schemaname": "public",
+        "table": "reward_ledger",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "((user_id = auth.uid()) AND aivanta_is_workspace_member(workspace_id))",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "((user_id = ( SELECT auth.uid() AS uid)) AND aivanta_is_workspace_member(workspace_id))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_bookmarks::users can read their own bookmarks",
+        "schemaname": "public",
+        "table": "social_bookmarks",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_bookmarks::users can remove their own bookmarks",
+        "schemaname": "public",
+        "table": "social_bookmarks",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_bookmarks::users can save their own bookmarks",
+        "schemaname": "public",
+        "table": "social_bookmarks",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_comments::authors can remove their own comments",
+        "schemaname": "public",
+        "table": "social_comments",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_comments::published comments are readable",
+        "schemaname": "public",
+        "table": "social_comments",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE (p.id = social_comments.post_id)))) OR (author_id = auth.uid()))",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE (p.id = social_comments.post_id)))) OR (author_id = ( SELECT auth.uid() AS uid)))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_comments::users can create their own comments",
+        "schemaname": "public",
+        "table": "social_comments",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((author_id = auth.uid()) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_comments.post_id) AND (p.status = 'published'::text)))))"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((author_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_comments.post_id) AND (p.status = 'published'::text)))))"
+        }
+      },
+      {
+        "key": "public.social_creator_preferences::creators manage own preferences",
+        "schemaname": "public",
+        "table": "social_creator_preferences",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = auth.uid())",
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_follows::users can follow as themselves",
+        "schemaname": "public",
+        "table": "social_follows",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((follower_id = auth.uid()) AND (follower_id <> following_id))"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((follower_id = ( SELECT auth.uid() AS uid)) AND (follower_id <> following_id))"
+        }
+      },
+      {
+        "key": "public.social_follows::users can unfollow as themselves",
+        "schemaname": "public",
+        "table": "social_follows",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(follower_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(follower_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_likes::users can like as themselves",
+        "schemaname": "public",
+        "table": "social_likes",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_likes::users can unlike as themselves",
+        "schemaname": "public",
+        "table": "social_likes",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_notifications::users can mark their own notifications read",
+        "schemaname": "public",
+        "table": "social_notifications",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(recipient_id = auth.uid())",
+          "with_check": "(recipient_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(recipient_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(recipient_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_notifications::users can read their own notifications",
+        "schemaname": "public",
+        "table": "social_notifications",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(recipient_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(recipient_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_posts::authenticated users can create their own posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(author_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(author_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_posts::authors can delete their own posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_posts::authors can update their own posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(author_id = auth.uid())",
+          "with_check": "(author_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(author_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(author_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_posts::public can read public published posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (visibility = 'public'::text)) OR (author_id = auth.uid()) OR ((status = 'published'::text) AND (visibility = 'followers'::text) AND (EXISTS ( SELECT 1\n   FROM social_follows f\n  WHERE ((f.follower_id = auth.uid()) AND (f.following_id = social_posts.author_id))))))",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (visibility = 'public'::text)) OR (author_id = ( SELECT auth.uid() AS uid)) OR ((status = 'published'::text) AND (visibility = 'followers'::text) AND (EXISTS ( SELECT 1\n   FROM social_follows f\n  WHERE ((f.follower_id = ( SELECT auth.uid() AS uid)) AND (f.following_id = social_posts.author_id))))))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_profiles::users can create their own social profile",
+        "schemaname": "public",
+        "table": "social_profiles",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_profiles::users can update their own social profile",
+        "schemaname": "public",
+        "table": "social_profiles",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(user_id = auth.uid())",
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_recommendation_events::users read their own recommendation events",
+        "schemaname": "public",
+        "table": "social_recommendation_events",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_recommendation_events::users write their own recommendation events",
+        "schemaname": "public",
+        "table": "social_recommendation_events",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((user_id = auth.uid()) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_recommendation_events.post_id) AND (p.status = 'published'::text)))))"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_recommendation_events.post_id) AND (p.status = 'published'::text)))))"
+        }
+      },
+      {
+        "key": "public.video_render_job_events::video_render_job_events_select_member",
+        "schemaname": "public",
+        "table": "video_render_job_events",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.video_render_jobs::video_render_jobs_insert_member",
+        "schemaname": "public",
+        "table": "video_render_jobs",
+        "kind": "staging_only",
+        "cmd": "INSERT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.video_render_jobs::video_render_jobs_select_member",
+        "schemaname": "public",
+        "table": "video_render_jobs",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.video_render_jobs::video_render_jobs_update_member",
+        "schemaname": "public",
+        "table": "video_render_jobs",
+        "kind": "staging_only",
+        "cmd": "UPDATE",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "public.workspace_members::users can read their memberships",
+        "schemaname": "public",
+        "table": "workspace_members",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      }
+    ],
+    "storage": [
+      {
+        "key": "storage.objects::social media follows post visibility",
+        "schemaname": "storage",
+        "table": "objects",
+        "kind": "production_only",
+        "cmd": "SELECT",
+        "roles": [
+          "anon",
+          "authenticated"
+        ]
+      },
+      {
+        "key": "storage.objects::social media is publicly readable",
+        "schemaname": "storage",
+        "table": "objects",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "anon",
+          "authenticated"
+        ]
+      },
+      {
+        "key": "storage.objects::video_renders_delete_member",
+        "schemaname": "storage",
+        "table": "objects",
+        "kind": "staging_only",
+        "cmd": "DELETE",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "storage.objects::video_renders_insert_member",
+        "schemaname": "storage",
+        "table": "objects",
+        "kind": "staging_only",
+        "cmd": "INSERT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "storage.objects::video_renders_select_member",
+        "schemaname": "storage",
+        "table": "objects",
+        "kind": "staging_only",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ]
+      },
+      {
+        "key": "storage.objects::video_renders_update_member",
+        "schemaname": "storage",
+        "table": "objects",
+        "kind": "staging_only",
+        "cmd": "UPDATE",
+        "roles": [
+          "authenticated"
+        ]
+      }
+    ],
+    "public_on_shared_tables": [
+      {
+        "key": "public.admin_users::admin can read own access",
+        "schemaname": "public",
+        "table": "admin_users",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.aivanta_user_preferences::users manage their own AIVANTA preferences",
+        "schemaname": "public",
+        "table": "aivanta_user_preferences",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = auth.uid())",
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.reward_ledger::users can read their reward ledger",
+        "schemaname": "public",
+        "table": "reward_ledger",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "((user_id = auth.uid()) AND aivanta_is_workspace_member(workspace_id))",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "((user_id = ( SELECT auth.uid() AS uid)) AND aivanta_is_workspace_member(workspace_id))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_bookmarks::users can read their own bookmarks",
+        "schemaname": "public",
+        "table": "social_bookmarks",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_bookmarks::users can remove their own bookmarks",
+        "schemaname": "public",
+        "table": "social_bookmarks",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_bookmarks::users can save their own bookmarks",
+        "schemaname": "public",
+        "table": "social_bookmarks",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_comments::authors can remove their own comments",
+        "schemaname": "public",
+        "table": "social_comments",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_comments::published comments are readable",
+        "schemaname": "public",
+        "table": "social_comments",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE (p.id = social_comments.post_id)))) OR (author_id = auth.uid()))",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE (p.id = social_comments.post_id)))) OR (author_id = ( SELECT auth.uid() AS uid)))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_comments::users can create their own comments",
+        "schemaname": "public",
+        "table": "social_comments",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((author_id = auth.uid()) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_comments.post_id) AND (p.status = 'published'::text)))))"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((author_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_comments.post_id) AND (p.status = 'published'::text)))))"
+        }
+      },
+      {
+        "key": "public.social_creator_preferences::creators manage own preferences",
+        "schemaname": "public",
+        "table": "social_creator_preferences",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = auth.uid())",
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "ALL",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_follows::users can follow as themselves",
+        "schemaname": "public",
+        "table": "social_follows",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((follower_id = auth.uid()) AND (follower_id <> following_id))"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((follower_id = ( SELECT auth.uid() AS uid)) AND (follower_id <> following_id))"
+        }
+      },
+      {
+        "key": "public.social_follows::users can unfollow as themselves",
+        "schemaname": "public",
+        "table": "social_follows",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(follower_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(follower_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_likes::users can like as themselves",
+        "schemaname": "public",
+        "table": "social_likes",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_likes::users can unlike as themselves",
+        "schemaname": "public",
+        "table": "social_likes",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_notifications::users can mark their own notifications read",
+        "schemaname": "public",
+        "table": "social_notifications",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(recipient_id = auth.uid())",
+          "with_check": "(recipient_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(recipient_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(recipient_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_notifications::users can read their own notifications",
+        "schemaname": "public",
+        "table": "social_notifications",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(recipient_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(recipient_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_posts::authenticated users can create their own posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(author_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(author_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_posts::authors can delete their own posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "DELETE",
+          "qual": "(author_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_posts::authors can update their own posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(author_id = auth.uid())",
+          "with_check": "(author_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(author_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(author_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_posts::public can read public published posts",
+        "schemaname": "public",
+        "table": "social_posts",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (visibility = 'public'::text)) OR (author_id = auth.uid()) OR ((status = 'published'::text) AND (visibility = 'followers'::text) AND (EXISTS ( SELECT 1\n   FROM social_follows f\n  WHERE ((f.follower_id = auth.uid()) AND (f.following_id = social_posts.author_id))))))",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "anon",
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(((status = 'published'::text) AND (visibility = 'public'::text)) OR (author_id = ( SELECT auth.uid() AS uid)) OR ((status = 'published'::text) AND (visibility = 'followers'::text) AND (EXISTS ( SELECT 1\n   FROM social_follows f\n  WHERE ((f.follower_id = ( SELECT auth.uid() AS uid)) AND (f.following_id = social_posts.author_id))))))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_profiles::users can create their own social profile",
+        "schemaname": "public",
+        "table": "social_profiles",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_profiles::users can update their own social profile",
+        "schemaname": "public",
+        "table": "social_profiles",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(user_id = auth.uid())",
+          "with_check": "(user_id = auth.uid())"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "UPDATE",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": "(user_id = ( SELECT auth.uid() AS uid))"
+        }
+      },
+      {
+        "key": "public.social_recommendation_events::users read their own recommendation events",
+        "schemaname": "public",
+        "table": "social_recommendation_events",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      },
+      {
+        "key": "public.social_recommendation_events::users write their own recommendation events",
+        "schemaname": "public",
+        "table": "social_recommendation_events",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((user_id = auth.uid()) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_recommendation_events.post_id) AND (p.status = 'published'::text)))))"
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "INSERT",
+          "qual": null,
+          "with_check": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM social_posts p\n  WHERE ((p.id = social_recommendation_events.post_id) AND (p.status = 'published'::text)))))"
+        }
+      },
+      {
+        "key": "public.workspace_members::users can read their memberships",
+        "schemaname": "public",
+        "table": "workspace_members",
+        "kind": "definition_diff",
+        "production": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = auth.uid())",
+          "with_check": null
+        },
+        "staging": {
+          "roles": [
+            "authenticated"
+          ],
+          "cmd": "SELECT",
+          "qual": "(user_id = ( SELECT auth.uid() AS uid))",
+          "with_check": null
+        }
+      }
+    ],
+    "public_on_non_shared_tables_count": 15
+  },
+  "grant_drifts_on_shared_tables": {
+    "production_only": [],
+    "staging_only": []
+  },
+  "functions": {
+    "production_only_count": 7,
+    "production_only": [
+      "aivanta_admin_activate_subscription(p_workspace_id uuid, p_plan_id text, p_payment_reference text, p_period_end timestamp with time zone, p_actor_user_id uuid)",
+      "aivanta_click_cancel_transaction(p_click_transaction_id text, p_order_code text, p_prepare_id bigint, p_reason integer)",
+      "aivanta_click_prepare_transaction(p_click_transaction_id text, p_order_code text, p_amount_minor bigint, p_provider_created_at bigint)",
+      "aivanta_complete_payment_order(p_order_code text, p_provider text, p_provider_transaction_id text, p_amount_minor bigint, p_currency text)",
+      "aivanta_payme_cancel_transaction(p_provider_transaction_id text, p_reason integer)",
+      "aivanta_payme_create_transaction(p_provider_transaction_id text, p_order_code text, p_amount_minor bigint, p_provider_created_at bigint)",
+      "aivanta_payme_perform_transaction(p_provider_transaction_id text)"
+    ],
+    "staging_only_count": 20,
+    "staging_only": [
+      "aivanta_apply_billing_webhook(p_provider text, p_idempotency_key text, p_event_type text, p_workspace_id uuid, p_plan_id text, p_amount_minor bigint, p_amount_usd numeric, p_currency text, p_payload_hash text, p_event_timestamp timestamp with time zone, p_target_status text, p_is_partial_refund boolean)",
+      "aivanta_claim_video_render_job(p_worker_id text, p_lease_seconds integer)",
+      "aivanta_get_ai_provider_rate(p_provider text, p_model text)",
+      "aivanta_get_elevenlabs_tts_rate(p_model text, p_output_format text)",
+      "aivanta_get_elevenlabs_video_rate(p_model text, p_resolution text, p_duration_secs integer, p_generate_audio boolean)",
+      "aivanta_get_video_render_rate(p_runner_label text, p_render_mode text)",
+      "aivanta_guard_rate_history_immutable()",
+      "aivanta_heartbeat_video_render_job(p_job_id uuid, p_worker_id text, p_lease_seconds integer, p_progress_pct integer, p_stage text)",
+      "aivanta_mark_ai_cost_uncertain(p_workspace_id uuid, p_reference_key text, p_error_code text)",
+      "aivanta_reap_stuck_video_render_jobs(p_limit integer, p_base_backoff_sec integer)",
+      "aivanta_release_ai_cost(p_workspace_id uuid, p_reference_key text, p_error_code text)",
+      "aivanta_release_confirmed_elevenlabs_video_cost(p_workspace_id uuid, p_reference_key text)",
+      "aivanta_reserve_ai_cost(p_workspace_id uuid, p_reference_key text, p_provider text, p_model text, p_estimated_usd numeric, p_rate_catalog text, p_rate_version_id uuid)",
+      "aivanta_save_ai_provider_rate(p_provider text, p_model text, p_input numeric, p_output numeric, p_max_output integer, p_enabled boolean, p_effective_from timestamp with time zone)",
+      "aivanta_save_elevenlabs_tts_rate(p_model text, p_format text, p_rate numeric, p_basis text, p_source text, p_enabled boolean, p_effective_from timestamp with time zone)",
+      "aivanta_save_elevenlabs_video_rate(p_model text, p_resolution text, p_duration integer, p_audio boolean, p_estimated_usd numeric, p_basis text, p_source text, p_enabled boolean, p_effective_from timestamp with time zone)",
+      "aivanta_save_video_render_rate(p_runner text, p_mode text, p_usd numeric, p_factor numeric, p_basis text, p_source text, p_enabled boolean, p_effective_from timestamp with time zone)",
+      "aivanta_settle_ai_cost(p_workspace_id uuid, p_reference_key text, p_actual_usd numeric, p_input_tokens bigint, p_output_tokens bigint)",
+      "aivanta_touch_ai_agent_updated_at()",
+      "aivanta_wave3_set_updated_at()"
+    ],
+    "definition_or_acl_drifts": []
+  },
+  "triggers": {
+    "production_only": [],
+    "staging_only": [
+      "ai_agent_runs.trg_ai_agent_runs_updated_at",
+      "ai_agent_tasks.trg_ai_agent_tasks_updated_at",
+      "ai_provider_model_rates.ai_provider_model_rates_immutable",
+      "community_inbox_items.trg_community_inbox_items_updated_at",
+      "elevenlabs_tts_cost_rates.elevenlabs_tts_cost_rates_immutable",
+      "elevenlabs_video_cost_rates.elevenlabs_video_cost_rates_immutable",
+      "video_render_cost_rates.video_render_cost_rates_immutable",
+      "video_render_jobs.trg_video_render_jobs_updated_at"
+    ],
+    "definition_diff": []
+  },
+  "extensions": {
+    "production": [
+      {
+        "extname": "pg_stat_statements",
+        "extversion": "1.11",
+        "schema_name": "extensions"
+      },
+      {
+        "extname": "pgcrypto",
+        "extversion": "1.3",
+        "schema_name": "extensions"
+      },
+      {
+        "extname": "plpgsql",
+        "extversion": "1.0",
+        "schema_name": "pg_catalog"
+      },
+      {
+        "extname": "supabase_vault",
+        "extversion": "0.3.2",
+        "schema_name": "vault"
+      },
+      {
+        "extname": "uuid-ossp",
+        "extversion": "1.1",
+        "schema_name": "extensions"
+      }
+    ],
+    "staging": [
+      {
+        "extname": "btree_gist",
+        "extversion": "1.7",
+        "schema_name": "extensions"
+      },
+      {
+        "extname": "pg_stat_statements",
+        "extversion": "1.11",
+        "schema_name": "extensions"
+      },
+      {
+        "extname": "pgcrypto",
+        "extversion": "1.3",
+        "schema_name": "extensions"
+      },
+      {
+        "extname": "plpgsql",
+        "extversion": "1.0",
+        "schema_name": "pg_catalog"
+      },
+      {
+        "extname": "supabase_vault",
+        "extversion": "0.3.2",
+        "schema_name": "vault"
+      },
+      {
+        "extname": "uuid-ossp",
+        "extversion": "1.1",
+        "schema_name": "extensions"
+      }
+    ],
+    "staging_only": [
+      "btree_gist"
+    ]
+  },
+  "storage_buckets": {
+    "production": [
+      {
+        "id": "aivanta-creative-assets",
+        "name": "aivanta-creative-assets",
+        "public": false,
+        "created_at": "2026-12-19T05:39:04.644553+00:00",
+        "file_size_limit": 1073741824,
+        "allowed_mime_types": [
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+          "video/mp4",
+          "audio/mpeg",
+          "audio/wav",
+          "audio/x-wav"
+        ]
+      },
+      {
+        "id": "aivanta-social",
+        "name": "aivanta-social",
+        "public": false,
+        "created_at": "2026-12-16T08:13:26.840044+00:00",
+        "file_size_limit": 104857600,
+        "allowed_mime_types": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "image/gif",
+          "video/mp4",
+          "video/webm",
+          "video/quicktime"
+        ]
+      },
+      {
+        "id": "aivanta-videos",
+        "name": "aivanta-videos",
+        "public": true,
+        "created_at": "2026-12-15T05:32:49.64502+00:00",
+        "file_size_limit": null,
+        "allowed_mime_types": [
+          "video/mp4"
+        ]
+      }
+    ],
+    "staging": [
+      {
+        "id": "aivanta-creative-assets",
+        "name": "aivanta-creative-assets",
+        "public": false,
+        "created_at": "2026-12-21T04:17:04.528422+00:00",
+        "file_size_limit": 1073741824,
+        "allowed_mime_types": [
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+          "video/mp4",
+          "audio/mpeg",
+          "audio/wav",
+          "audio/x-wav"
+        ]
+      },
+      {
+        "id": "aivanta-social",
+        "name": "aivanta-social",
+        "public": true,
+        "created_at": "2026-12-21T04:17:04.528422+00:00",
+        "file_size_limit": 104857600,
+        "allowed_mime_types": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "image/gif",
+          "video/mp4",
+          "video/webm",
+          "video/quicktime"
+        ]
+      },
+      {
+        "id": "video-renders",
+        "name": "video-renders",
+        "public": false,
+        "created_at": "2026-12-28T10:16:42.810872+00:00",
+        "file_size_limit": 524288000,
+        "allowed_mime_types": [
+          "video/mp4",
+          "video/webm",
+          "video/quicktime"
+        ]
+      }
+    ],
+    "critical_discrepancies": [
+      {
+        "bucket": "aivanta-social",
+        "production_public": false,
+        "staging_public": true,
+        "severity": "HIGH",
+        "root_cause": "20261226050829_social_private_media_visibility.sql was applied to Production but never applied to Staging."
+      },
+      {
+        "bucket": "video-renders",
+        "production_exists": false,
+        "staging_exists": true,
+        "staging_public": false,
+        "severity": "CRITICAL",
+        "root_cause": "Wave 4.2 migration 20261228070000_wave4_video_worker_production_readiness.sql applied only to Staging."
+      },
+      {
+        "bucket": "aivanta-videos",
+        "production_exists": true,
+        "production_public": true,
+        "staging_exists": false,
+        "severity": "MEDIUM",
+        "root_cause": "Legacy Production bucket created 2026-12-15 not provisioned on Staging."
+      }
+    ]
+  },
+  "migration_history": {
+    "production": [
+      {
+        "name": "atomic_draft_submission",
+        "version": "20261220152644",
+        "statement_count": 1
+      },
+      {
+        "name": "meta_oauth_states",
+        "version": "20261220152812",
+        "statement_count": 1
+      },
+      {
+        "name": "restrict_workspace_table_grants",
+        "version": "20261220153400",
+        "statement_count": 1
+      },
+      {
+        "name": "202612220001_grant_social_posts_media_thumbnail_url",
+        "version": "20261222072143",
+        "statement_count": 1
+      },
+      {
+        "name": "202612220002_revoke_truncate_anon_authenticated",
+        "version": "20261222072148",
+        "statement_count": 1
+      },
+      {
+        "name": "202612220003_restrict_aivanta_client_workspace_execute",
+        "version": "20261222072153",
+        "statement_count": 1
+      },
+      {
+        "name": "harden_server_only_access_and_definer_grants",
+        "version": "20261222092738",
+        "statement_count": 1
+      },
+      {
+        "name": "harden_security_definer_search_path",
+        "version": "20261222092920",
+        "statement_count": 1
+      },
+      {
+        "name": "workspace_plan_usage_enforcement",
+        "version": "20261223020452",
+        "statement_count": 1
+      },
+      {
+        "name": "atomic_brand_quota",
+        "version": "20261223020458",
+        "statement_count": 1
+      },
+      {
+        "name": "release_confirmed_failed_usage",
+        "version": "20261223020504",
+        "statement_count": 1
+      },
+      {
+        "name": "admin_subscription_activation",
+        "version": "20261223020513",
+        "statement_count": 1
+      },
+      {
+        "name": "multi_provider_payments",
+        "version": "20261223020519",
+        "statement_count": 1
+      },
+      {
+        "name": "click_prepare_idempotency",
+        "version": "20261223020524",
+        "statement_count": 1
+      },
+      {
+        "name": "one_pending_payment_per_workspace",
+        "version": "20261223020530",
+        "statement_count": 1
+      },
+      {
+        "name": "payment_reconciliation_incidents",
+        "version": "20261223020535",
+        "statement_count": 1
+      },
+      {
+        "name": "payment_statement_imports",
+        "version": "20261223020540",
+        "statement_count": 1
+      },
+      {
+        "name": "click_cancel_transaction_safety",
+        "version": "20261223020546",
+        "statement_count": 1
+      },
+      {
+        "name": "subscription_expiry_and_renewal",
+        "version": "20261223020553",
+        "statement_count": 1
+      },
+      {
+        "name": "subscription_cancellation_retention",
+        "version": "20261223020559",
+        "statement_count": 1
+      },
+      {
+        "name": "backup_social_tokens_before_encryption_recovery_20261223",
+        "version": "20261223092654",
+        "statement_count": 1
+      },
+      {
+        "name": "creative_user_media_uploads",
+        "version": "20261224071221",
+        "statement_count": 1
+      },
+      {
+        "name": "monthly_ai_request_quota_preserve_subscription_lifecycle",
+        "version": "20261225042744",
+        "statement_count": 1
+      },
+      {
+        "name": "free_plan_brand_onboarding",
+        "version": "20261225054352",
+        "statement_count": 1
+      },
+      {
+        "name": "free_plan_lifecycle_guard",
+        "version": "20261225054357",
+        "statement_count": 1
+      },
+      {
+        "name": "free_brand_logo_asset",
+        "version": "20261225054403",
+        "statement_count": 1
+      },
+      {
+        "name": "restrict_existing_public_client_grants",
+        "version": "20261226050807",
+        "statement_count": 1
+      },
+      {
+        "name": "social_private_media_visibility",
+        "version": "20261226050829",
+        "statement_count": 1
+      }
+    ],
+    "staging": [
+      {
+        "name": "workspace_plan_usage_enforcement",
+        "version": "20261222075840",
+        "statement_count": 1
+      },
+      {
+        "name": "atomic_brand_quota",
+        "version": "20261222080424",
+        "statement_count": 1
+      },
+      {
+        "name": "monthly_ai_request_quota",
+        "version": "20261222083536",
+        "statement_count": 1
+      },
+      {
+        "name": "202612220006_release_confirmed_failed_usage",
+        "version": "20261222085817",
+        "statement_count": 1
+      },
+      {
+        "name": "harden_server_only_access_and_definer_grants",
+        "version": "20261222092710",
+        "statement_count": 1
+      },
+      {
+        "name": "harden_security_definer_search_path",
+        "version": "20261222092914",
+        "statement_count": 1
+      },
+      {
+        "name": "workspace_ai_cost_guard",
+        "version": "20261222115757",
+        "statement_count": 1
+      },
+      {
+        "name": "workspace_ai_cost_guard_period_fix",
+        "version": "20261222115908",
+        "statement_count": 1
+      },
+      {
+        "name": "ai_cost_settlement_serialization_test",
+        "version": "20261224050717",
+        "statement_count": 1
+      },
+      {
+        "name": "creative_user_media_uploads",
+        "version": "20261224070257",
+        "statement_count": 1
+      },
+      {
+        "name": "creative_user_media_uploads_policy_fix",
+        "version": "20261224070320",
+        "statement_count": 1
+      },
+      {
+        "name": "20261224150100_workspace_ai_cost_guard",
+        "version": "20261224160119",
+        "statement_count": 1
+      },
+      {
+        "name": "20261224150101_ai_cost_settlement_serialization",
+        "version": "20261224160125",
+        "statement_count": 1
+      },
+      {
+        "name": "20261224150102_elevenlabs_video_cost_rates",
+        "version": "20261224160131",
+        "statement_count": 1
+      },
+      {
+        "name": "20261224150103_video_render_cost_rates",
+        "version": "20261224160138",
+        "statement_count": 1
+      },
+      {
+        "name": "free_plan_brand_onboarding",
+        "version": "20261225053901",
+        "statement_count": 1
+      },
+      {
+        "name": "subscription_expiry_and_renewal",
+        "version": "20261225054049",
+        "statement_count": 1
+      },
+      {
+        "name": "subscription_cancellation_retention",
+        "version": "20261225054054",
+        "statement_count": 1
+      },
+      {
+        "name": "free_plan_lifecycle_guard",
+        "version": "20261225054101",
+        "statement_count": 1
+      },
+      {
+        "name": "free_brand_logo_asset",
+        "version": "20261225054228",
+        "statement_count": 1
+      },
+      {
+        "name": "effective_dated_ai_cost_rates",
+        "version": "20261225085723",
+        "statement_count": 1
+      },
+      {
+        "name": "move_btree_gist_to_extensions",
+        "version": "20261225085803",
+        "statement_count": 1
+      },
+      {
+        "name": "enforce_immutable_rate_history",
+        "version": "20261225085901",
+        "statement_count": 1
+      },
+      {
+        "name": "link_cost_events_to_rate_versions",
+        "version": "20261225090627",
+        "statement_count": 1
+      },
+      {
+        "name": "optimize_rls_auth_function_initplans",
+        "version": "20261227135020",
+        "statement_count": 1
+      },
+      {
+        "name": "wave3_real_product_engine",
+        "version": "20261228050000",
+        "statement_count": 0
+      },
+      {
+        "name": "20261228070000_wave4_video_worker_production_readiness",
+        "version": "20261228101642",
+        "statement_count": 1
+      }
+    ]
+  },
+  "focus_objects": {
+    "workspace_subscriptions": {
+      "production_exists": true,
+      "staging_exists": true,
+      "production_rls_enabled": true,
+      "staging_rls_enabled": true,
+      "production_columns": [
+        "workspace_id",
+        "plan_id",
+        "status",
+        "current_period_start",
+        "current_period_end",
+        "provider",
+        "provider_customer_id",
+        "provider_subscription_id",
+        "activated_at",
+        "updated_at",
+        "cancel_at_period_end",
+        "cancellation_requested_at",
+        "cancellation_reason",
+        "past_due_since",
+        "grace_period_end"
+      ],
+      "staging_columns": [
+        "workspace_id",
+        "plan_id",
+        "status",
+        "current_period_start",
+        "current_period_end",
+        "provider",
+        "provider_customer_id",
+        "provider_subscription_id",
+        "activated_at",
+        "updated_at",
+        "cancel_at_period_end",
+        "cancellation_requested_at",
+        "cancellation_reason",
+        "past_due_since",
+        "grace_period_end",
+        "last_webhook_event_at",
+        "last_webhook_idempotency_key",
+        "refunded_at",
+        "total_refunded_minor"
+      ],
+      "column_drifts": [
+        {
+          "table": "workspace_subscriptions",
+          "column": "last_webhook_event_at",
+          "kind": "staging_only",
+          "staging": {
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES",
+            "default": null
+          }
+        },
+        {
+          "table": "workspace_subscriptions",
+          "column": "last_webhook_idempotency_key",
+          "kind": "staging_only",
+          "staging": {
+            "data_type": "text",
+            "is_nullable": "YES",
+            "default": null
+          }
+        },
+        {
+          "table": "workspace_subscriptions",
+          "column": "refunded_at",
+          "kind": "staging_only",
+          "staging": {
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES",
+            "default": null
+          }
+        },
+        {
+          "table": "workspace_subscriptions",
+          "column": "total_refunded_minor",
+          "kind": "staging_only",
+          "staging": {
+            "data_type": "bigint",
+            "is_nullable": "NO",
+            "default": "0"
+          }
+        }
+      ]
+    },
+    "payment_webhook_events": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "id",
+        "provider",
+        "idempotency_key",
+        "event_type",
+        "workspace_id",
+        "amount_minor",
+        "currency",
+        "signature_valid",
+        "status",
+        "payload_hash",
+        "processed_at",
+        "error_message",
+        "created_at",
+        "event_timestamp",
+        "amount_usd",
+        "refunded_amount_minor",
+        "is_partial_refund",
+        "plan_id",
+        "subscription_prev_status",
+        "subscription_next_status"
+      ],
+      "column_drifts": []
+    },
+    "workspace_ai_cost_budgets": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "workspace_id",
+        "monthly_budget_usd",
+        "currency",
+        "enabled",
+        "updated_at"
+      ],
+      "column_drifts": []
+    },
+    "workspace_ai_cost_events": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "id",
+        "workspace_id",
+        "reference_key",
+        "provider",
+        "model",
+        "period_start",
+        "reserved_usd",
+        "actual_usd",
+        "input_tokens",
+        "output_tokens",
+        "status",
+        "error_code",
+        "created_at",
+        "updated_at",
+        "rate_catalog",
+        "rate_version_id"
+      ],
+      "column_drifts": []
+    },
+    "video_render_jobs": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "id",
+        "workspace_id",
+        "created_by",
+        "source_url",
+        "output_storage_path",
+        "preset",
+        "aspect_ratio",
+        "trim_start_sec",
+        "trim_end_sec",
+        "subtitle_lang",
+        "subtitles_srt",
+        "background_music_url",
+        "voiceover_url",
+        "normalize_audio",
+        "status",
+        "progress_pct",
+        "retry_count",
+        "max_retries",
+        "next_retry_at",
+        "scene_timestamps_json",
+        "output_metadata_json",
+        "estimated_cost_usd",
+        "actual_cost_usd",
+        "error_message",
+        "created_at",
+        "updated_at",
+        "worker_id",
+        "lease_expires_at",
+        "heartbeat_at",
+        "stage",
+        "started_at",
+        "completed_at",
+        "canceled_at",
+        "idempotency_key",
+        "cost_reservation_id",
+        "cost_reference_key",
+        "cost_reconciled",
+        "error_category",
+        "output_mime_type",
+        "output_size_bytes",
+        "render_duration_ms"
+      ],
+      "column_drifts": []
+    },
+    "video_render_job_events": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "id",
+        "job_id",
+        "workspace_id",
+        "from_status",
+        "to_status",
+        "stage",
+        "worker_id",
+        "details_json",
+        "created_at"
+      ],
+      "column_drifts": []
+    },
+    "video_worker_heartbeats": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "worker_id",
+        "hostname",
+        "pid",
+        "status",
+        "concurrency_limit",
+        "active_jobs",
+        "processed_count",
+        "failed_count",
+        "last_heartbeat_at",
+        "started_at",
+        "updated_at"
+      ],
+      "column_drifts": []
+    },
+    "infrastructure_expense_ledger": {
+      "production_exists": false,
+      "staging_exists": true,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": true,
+      "production_columns": [],
+      "staging_columns": [
+        "id",
+        "month_key",
+        "provider",
+        "category",
+        "amount_usd",
+        "notes",
+        "recorded_by",
+        "created_at"
+      ],
+      "column_drifts": []
+    },
+    "rate_limit_buckets": {
+      "production_exists": false,
+      "staging_exists": false,
+      "production_rls_enabled": null,
+      "staging_rls_enabled": null,
+      "production_columns": [],
+      "staging_columns": [],
+      "column_drifts": []
+    },
+    "aivanta_consume_rate_limit": {
+      "kind": "rpc_function",
+      "production_exists": false,
+      "staging_exists": false,
+      "repo_migration_exists": false,
+      "status": "PROPOSED_IN_WAVE_4_4_NOT_PROVISIONED"
+    }
+  }
+}
