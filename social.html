@@ -55,7 +55,7 @@
           <label>Password<input type="password" id="authPassword" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
           <label id="displayNameWrap" hidden>Name<input type="text" id="authName" maxlength="60" placeholder="Your display name"></label>
           <button class="primary-button" type="submit" id="authSubmit">Log in</button>
-          <p class="form-message"><button type="button" id="forgotPasswordBtn" class="ghost-button" style="padding:4px 8px;font-size:12px">Forgot password?</button> · <a href="/reset-password.html" style="font-size:12px;text-decoration:underline">Reset password page</a></p>
+          <p class="form-message"><button type="button" id="forgotPasswordBtn" class="text-button" style="padding:4px 6px;font-size:12px">Forgot password?</button> · <a href="/reset-password.html" style="font-size:12px;text-decoration:underline">Reset password page</a></p>
           <p class="form-message" id="authMessage" role="status"></p>
         </form>
       </section>
@@ -112,7 +112,7 @@
       <label>Your story<textarea id="postBody" rows="5" maxlength="20000" placeholder="What's on your mind?"></textarea></label>
       <label id="mediaField" hidden>Media file<input id="postMedia" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"><span class="field-hint" id="mediaHint">Images and videos up to 100 MB.</span></label>
       <section id="mediaStudio" class="media-studio" hidden aria-live="polite">
-        <div class="media-studio-preview"><img id="mediaImagePreview" alt="Selected image preview" hidden><video id="mediaVideoPreview" playsinline muted preload="metadata" hidden></video><div id="mediaPreviewEmpty">Your media preview appears here</div></div>
+        <div class="media-studio-preview"><img id="mediaImagePreview" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Selected image preview" hidden><video id="mediaVideoPreview" playsinline muted preload="metadata" hidden></video><div id="mediaPreviewEmpty">Your media preview appears here</div></div>
         <div class="media-studio-details"><strong id="mediaFileName">No media selected</strong><span id="mediaFileMeta">Choose a file to inspect its format and dimensions.</span><span id="mediaFormatHint"></span></div>
         <div id="coverTools" class="cover-tools" hidden><label>Choose cover frame<input id="coverFrame" type="range" min="0" max="100" value="0" step="1"></label><button type="button" id="captureCover" class="secondary-button">Use this frame as cover</button><div id="coverStatus" class="field-hint">Move the slider to choose a frame.</div></div>
       </section>
