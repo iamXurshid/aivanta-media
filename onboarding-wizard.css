@@ -1,0 +1,74 @@
+/* AIVANTA Wave 2: Interactive 10-Step Onboarding & Brand Setup Wizard (Black & Purple Premium) */
+.av-wiz-backdrop{
+  position:fixed;inset:0;z-index:9990;
+  background:rgba(5,5,12,.84);backdrop-filter:blur(10px);
+  display:flex;align-items:center;justify-content:center;padding:16px;
+}
+.av-wiz-backdrop[hidden]{display:none!important}
+.av-wiz-modal{
+  width:min(760px,100%);max-height:92vh;overflow-y:auto;
+  background:linear-gradient(160deg,#101022 0%,#090915 100%);
+  border:1px solid rgba(167,139,250,.28);border-radius:20px;
+  box-shadow:0 24px 80px rgba(0,0,0,.72),0 0 0 1px rgba(139,92,246,.14);
+  color:#f4f3ff;padding:24px;
+}
+.av-wiz-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}
+.av-wiz-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a78bfa;font-weight:700}
+.av-wiz-title{margin:6px 0 4px;font-size:22px;line-height:1.25;letter-spacing:-.02em}
+.av-wiz-sub{margin:0;color:#b4b4cc;font-size:14px;line-height:1.5}
+.av-wiz-close{
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+  color:#e4e4f4;border-radius:10px;padding:7px 12px;cursor:pointer;font-size:13px;
+}
+.av-wiz-close:hover{background:rgba(139,92,246,.22);border-color:#a78bfa}
+.av-wiz-progress-wrap{margin:12px 0 20px}
+.av-wiz-progress-meta{display:flex;justify-content:space-between;font-size:12px;color:#b4b4cc;margin-bottom:6px}
+.av-wiz-progress-track{height:7px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.av-wiz-progress-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#7c3aed,#a78bfa,#c4b5fd);transition:width .25s ease}
+.av-wiz-body{display:grid;gap:14px;margin:16px 0}
+.av-wiz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.av-wiz-field{display:flex;flex-direction:column;gap:6px}
+.av-wiz-field label{font-size:13px;color:#d6d4ec;font-weight:600}
+.av-wiz-field input,.av-wiz-field select,.av-wiz-field textarea{
+  background:#0a0b16;border:1px solid rgba(167,139,250,.26);border-radius:12px;
+  color:#fff;padding:11px 13px;font-size:16px;min-height:44px;
+}
+.av-wiz-chips{display:flex;flex-wrap:wrap;gap:8px}
+.av-wiz-chip{
+  background:#121326;border:1px solid rgba(255,255,255,.14);color:#e6e4fa;
+  border-radius:999px;padding:8px 14px;font-size:13px;cursor:pointer;transition:.16s ease;
+}
+.av-wiz-chip[aria-pressed="true"],.av-wiz-chip.active{
+  background:rgba(139,92,246,.28);border-color:#a78bfa;color:#fff;
+  box-shadow:0 0 0 2px rgba(139,92,246,.22);
+}
+.av-wiz-swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.av-wiz-swatch{
+  width:34px;height:34px;border-radius:10px;border:2px solid rgba(255,255,255,.24);cursor:pointer;
+}
+.av-wiz-logo-preview{
+  display:flex;align-items:center;gap:14px;padding:12px;border:1px dashed rgba(167,139,250,.35);
+  border-radius:14px;background:rgba(139,92,246,.06);
+}
+.av-wiz-logo-preview img{width:56px;height:56px;object-fit:contain;border-radius:10px;background:#070710;border:1px solid rgba(255,255,255,.1)}
+.av-wiz-strategy-card{
+  background:linear-gradient(145deg,rgba(124,58,237,.16),rgba(10,11,22,.92));
+  border:1px solid rgba(167,139,250,.34);border-radius:14px;padding:16px;
+}
+.av-wiz-strategy-card h4{margin:0 0 8px;color:#e9d5ff}
+.av-wiz-strategy-card ul{margin:8px 0 0 18px;padding:0;color:#d6d4ec;line-height:1.55;font-size:13px}
+.av-wiz-msg{font-size:13px;padding:10px 12px;border-radius:10px;margin:4px 0}
+.av-wiz-msg.error{background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.38);color:#fecdd3}
+.av-wiz-msg.success{background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.38);color:#bbf7d0}
+.av-wiz-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.1)}
+.av-wiz-btn{
+  border-radius:12px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.16);background:#15162b;color:#f4f3ff;min-height:44px;
+}
+.av-wiz-btn.primary{background:linear-gradient(135deg,#7c3aed,#9333ea);border-color:#a78bfa;color:#fff}
+.av-wiz-btn.primary:hover{filter:brightness(1.08)}
+.av-wiz-btn.ghost{background:transparent;color:#b4b4cc}
+@media (max-width:640px){
+  .av-wiz-modal{padding:18px;border-radius:16px}
+  .av-wiz-grid{grid-template-columns:1fr}
+}
