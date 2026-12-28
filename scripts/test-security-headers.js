@@ -17,10 +17,12 @@ assert.match(toml, /Referrer-Policy\s*=\s*"strict-origin-when-cross-origin"/,
   "Referrer-Policy must be strict-origin-when-cross-origin");
 assert.match(toml, /Permissions-Policy\s*=\s*"[^"]*camera=\(\)[^"]*microphone=\(\)[^"]*geolocation=\(\)/,
   "Permissions-Policy must disable unused sensitive browser sensors");
+assert.match(toml, /Content-Security-Policy\s*=\s*"[^"]*default-src 'self'[^"]*frame-ancestors 'none'[^"]*object-src 'none'/,
+  "Content-Security-Policy must enforce default-src 'self', frame-ancestors 'none', and object-src 'none'");
 
 // Ensure defense-in-depth 404 rules for internal paths remain intact
 for (const internalPath of ["/docs/*", "/supabase/*", "/scripts/*", "/netlify/*", "/.github/*", "/*.sql"]) {
   assert.ok(toml.includes('from = "' + internalPath + '"'), "Internal path must remain blocked: " + internalPath);
 }
 
-console.log("Netlify security headers contract tests passed.");
+console.log("Netlify security headers + CSP contract tests passed.");
