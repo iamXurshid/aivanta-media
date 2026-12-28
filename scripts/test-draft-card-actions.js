@@ -64,10 +64,10 @@ const supabase = {
 };
 
 let confirmAnswer = true;
-const window = { supabase, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon" };
-const document = { getElementById: $, querySelectorAll: () => [] };
+const window = { supabase, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon", addEventListener() {} };
+const document = { getElementById: $, querySelectorAll: () => [], documentElement: { classList: { add() {}, remove() {} } }, body: { classList: { add() {}, remove() {} } } };
 const context = vm.createContext({
-  window, document, fetch: fetchStub, console, URL, Response,
+  window, document, fetch: fetchStub, console, URL, URLSearchParams, Response,
   confirm: () => confirmAnswer,
   location: { reload() {} },
   setTimeout, clearTimeout
@@ -116,7 +116,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   assert.equal($("content").value, "Saved draft body");
   assert.equal($("content-type").value, "reel");
   assert.equal($("campaign").value, "campaign-1");
-  assert.equal($("publish-button").textContent, "Submit draft to channels");
+  assert.equal($("publish-button").textContent, "Submit to channels");
 
   // 4. Delete asks for confirmation, sends delete_draft, and refreshes the list.
   const before = requests.length;

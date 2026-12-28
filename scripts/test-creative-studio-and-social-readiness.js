@@ -38,7 +38,7 @@ async function main() {
       }
       const tinyPng = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
       return jsonRes({
-        candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPng } }] } }]
+        candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPng } }] } }], usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 80 }
       });
     }
     if (url.includes("/storage/v1/object/sign/")) {
@@ -48,6 +48,22 @@ async function main() {
       return jsonRes({ Key: "aivanta-creative-assets/mock.png" }, 200);
     }
     const p = url.replace(process.env.SUPABASE_URL + "/rest/v1/", "");
+    if (p === "rpc/aivanta_reserve_usage" && method === "POST") {
+      return jsonRes([{ ok: true, used: 1, limit: 100, remaining: 99, plan_id: "growth" }]);
+    }
+    if ((p === "rpc/aivanta_confirm_usage" || p === "rpc/aivanta_release_usage") && method === "POST") {
+      return jsonRes([{ ok: true }]);
+    }
+    if (p.startsWith("workspace_subscriptions?")) {
+      return jsonRes([{ plan_id: "growth", status: "active", grace_period_end: null }]);
+    }
+    if (p === "rpc/aivanta_get_ai_provider_rate" && method === "POST") {
+      const b = JSON.parse(init.body || "{}");
+      return jsonRes({ provider: b.p_provider || "gemini", model: b.p_model || "gemini-2.5-flash", input_cost_per_1m_usd: 0.15, output_cost_per_1m_usd: 0.6, max_output_tokens: 2048, rate_id: "00000000-0000-4000-8000-000000000099", rate_version_id: "00000000-0000-4000-8000-000000000099", rate_catalog: "ai_provider_model_rates" });
+    }
+    if ((p === "rpc/aivanta_reserve_ai_cost" || p === "rpc/aivanta_settle_ai_cost" || p === "rpc/aivanta_release_ai_cost" || p === "rpc/aivanta_mark_ai_cost_uncertain") && method === "POST") {
+      return jsonRes({ ok: true, budget_usd: 50, spent_usd: 0.01, reserved_usd: 0.01 });
+    }
     if (p.startsWith("workspace_clients?")) {
       return jsonRes([{ id: "00000000-0000-4000-8000-000000000011", workspace_id: "ws-1", name: "Demo Client", status: "active", brand_profile: {} }]);
     }

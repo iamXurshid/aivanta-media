@@ -181,7 +181,7 @@ global.fetch = async (input, options = {}) => {
     } else {
       payload = { title: "Niners Weekend Club", caption: "Practice speaking English with confidence.", cta: "DM us today!", hashtags: ["Niners", "Tashkent", "English"] };
     }
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }], usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 80 } }), { status: 200 });
   }
 
   // Supabase Storage
@@ -197,6 +197,25 @@ global.fetch = async (input, options = {}) => {
       storageDeletes.push(url);
       return new Response(JSON.stringify({ message: "Deleted" }), { status: 200 });
     }
+  }
+
+  // Supabase REST: usage quota & subscriptions
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_usage")) {
+    return new Response(JSON.stringify([{ ok: true, used: 1, limit: 100, remaining: 99, plan_id: "growth" }]), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_confirm_usage") || url.includes("/rest/v1/rpc/aivanta_release_usage")) {
+    return new Response(JSON.stringify([{ ok: true }]), { status: 200 });
+  }
+  if (url.includes("/rest/v1/workspace_subscriptions")) {
+    return new Response(JSON.stringify([{ plan_id: "growth", status: "active", grace_period_end: null }]), { status: 200 });
+  }
+
+    if (url.includes("/rest/v1/rpc/aivanta_get_ai_provider_rate")) {
+    const b = JSON.parse(options.body || "{}");
+    return new Response(JSON.stringify({ provider: b.p_provider || "gemini", model: b.p_model || "gemini-2.5-flash", input_cost_per_1m_usd: 0.15, output_cost_per_1m_usd: 0.6, max_output_tokens: 2048, rate_id: "00000000-0000-4000-8000-000000000099", rate_version_id: "00000000-0000-4000-8000-000000000099", rate_catalog: "ai_provider_model_rates" }), { status: 200 });
+  }
+  if (url.includes("/rest/v1/rpc/aivanta_reserve_ai_cost") || url.includes("/rest/v1/rpc/aivanta_settle_ai_cost") || url.includes("/rest/v1/rpc/aivanta_release_ai_cost") || url.includes("/rest/v1/rpc/aivanta_mark_ai_cost_uncertain")) {
+    return new Response(JSON.stringify({ ok: true, budget_usd: 50, spent_usd: 0.01, reserved_usd: 0.01 }), { status: 200 });
   }
 
   // Supabase REST: audit logs
@@ -496,7 +515,7 @@ async function run() {
 
   // 3. User & AI Media CRUD with Tenant Isolation & Approval Gate
   await test("User Media CRUD: upload base64 PNG, attach to draft, list, update, delete & tenant isolate", async () => {
-    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]).toString("base64");
     const created = await mediaManager(req("POST", "token-user-a", {
       client_id: CLIENT_EDU,
       social_account_id: ACC_YT,
@@ -574,7 +593,7 @@ async function run() {
 
   await test("Constraint: social media create stores allowed asset_type and keeps image/video in metadata", async () => {
     resetState();
-    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]).toString("base64");
     const img = await mediaManager(req("POST", "token-user-a", { client_id: CLIENT_EDU, title: "Img", mime_type: "image/png", file_base64: pngBase64 }));
     assert.equal(img.statusCode, 201);
     const vid = await mediaManager(req("POST", "token-user-a", { client_id: CLIENT_EDU, title: "Vid", media_url: "https://cdn.example.com/clip.mp4", media_type: "video" }));

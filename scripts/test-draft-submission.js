@@ -43,6 +43,15 @@ async function runDraftSubmissionBehaviorTests() {
       calls.push({ url: target, method, body });
 
       if (target.endsWith("/auth/v1/user")) return makeResponse({ id: "user-1" });
+      if (target.includes("/rest/v1/workspace_subscriptions?")) {
+        return makeResponse([{ plan_id: "growth", status: "active", grace_period_end: null }]);
+      }
+      if (target.includes("/rest/v1/rpc/aivanta_reserve_usage")) {
+        return makeResponse([{ ok: true, used: 1, limit: 100, remaining: 99, plan_id: "growth" }]);
+      }
+      if (target.includes("/rest/v1/rpc/aivanta_confirm_usage") || target.includes("/rest/v1/rpc/aivanta_release_usage")) {
+        return makeResponse([{ ok: true }]);
+      }
       if (target.includes("/rest/v1/marketing_posts?id=eq.post-1&select=id,client_id,status,approval_status")) {
         return makeResponse([{ id: "post-1", client_id: "client-1", status: "draft", approval_status: "pending" }]);
       }

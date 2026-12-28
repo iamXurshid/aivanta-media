@@ -45,6 +45,12 @@ async function main() {
     if (p.startsWith("admin_users?")) return jsonRes([]); // non-admin!
     if (p.startsWith("workspace_members?")) return jsonRes(memberships);
     if (p.startsWith("workspace_clients?") && method === "GET") return jsonRes(clients);
+    if (p === "rpc/aivanta_create_workspace_client" && method === "POST") {
+      const b = JSON.parse(init.body);
+      const row = { id: "client-" + (clients.length + 1), workspace_id: b.p_workspace_id, name: b.p_name, slug: b.p_slug, timezone: b.p_timezone || "UTC", status: "active", brand_profile: b.p_brand_profile || {} };
+      clients.push(row);
+      return jsonRes([{ ok: true, client: row }]);
+    }
     if (p === "workspace_clients" && method === "POST") {
       const b = JSON.parse(init.body);
       const row = { id: "client-" + (clients.length + 1), status: "active", ...b };

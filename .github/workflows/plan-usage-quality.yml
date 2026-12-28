@@ -76,6 +76,8 @@ jobs:
           node --check subscription.js
           node --check site-menu.js
           node --check scripts/payment-env-preflight.js
+          node --check netlify/functions/payment-reconciliation-scheduled.js
+          node --check netlify/functions/_shared/payment-reconciliation.js
       - name: Run pricing and quota unit tests
         run: node scripts/test-billing-calculations.js
       - name: Run monthly AI request quota checks
@@ -97,3 +99,11 @@ jobs:
         run: node scripts/test-plan-usage-pagination.js
       - name: Run billing demo page checks
         run: node scripts/test-billing-demo-pages.js
+      - name: Run payment reconciliation automation checks
+        run: node scripts/test-admin-billing-reconciliation.js
+      - name: Run payment callback safety checks
+        run: node scripts/test-payment-callback-safety.js
+      - name: Run payment handler integration tests
+        run: node scripts/test-payment-handler-integration.js
+      - name: Run payment statement import contract checks
+        run: node scripts/test-payment-statement-import.js

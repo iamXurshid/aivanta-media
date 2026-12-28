@@ -110,10 +110,10 @@ function loadPage(pageScript, state, token, extra = {}) {
   };
   const redirects = [];
   const window = { supabase: { createClient: () => db }, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon",
-    location: undefined };
+    location: undefined, addEventListener() {} };
   const location = { reload() {}, assign(url) { redirects.push(url); }, search: "" };
   window.location = location;
-  const document = { getElementById: $, querySelectorAll: () => [] };
+  const document = { getElementById: $, querySelectorAll: () => [], documentElement: { classList: { add() {}, remove() {} } }, body: { classList: { add() {}, remove() {} } } };
   const context = vm.createContext({
     window, document, fetch: browserFetch(state, token), console, URL, URLSearchParams, Response, Intl,
     confirm: () => true, location, setTimeout, clearTimeout
@@ -269,6 +269,10 @@ function loadPage(pageScript, state, token, extra = {}) {
         const wid = decodeURIComponent((url.match(/workspace_id=eq\.([^&]*)/) || [])[1] || "");
         const uid = decodeURIComponent((url.match(/user_id=eq\.([^&]*)/) || [])[1] || "");
         return ok(wid === "ws-b" && uid === "user-b" ? [{ role: "owner" }] : []);
+      }
+      if (url.includes("/rest/v1/rpc/aivanta_create_workspace_client") && (options.method || "GET") === "POST") {
+        const body = JSON.parse(options.body);
+        return ok([{ ok: true, client: { id: "client-new", workspace_id: body.p_workspace_id, name: body.p_name, slug: body.p_slug } }]);
       }
       if (url.includes("/rest/v1/workspace_clients") && (options.method || "GET") === "POST") {
         const body = JSON.parse(options.body);
