@@ -798,3 +798,152 @@ class VideoRenderWorkerDaemon {
           hostname: this.config.hostname,
           pid: this.config.pid,
           status,
+          concurrency_limit: this.config.concurrencyLimit,
+          active_jobs: this.activeJobs.size,
+          processed_count: this.processedCount,
+          failed_count: this.failedCount,
+          last_heartbeat_at: nowIso,
+          started_at: this.startedAt,
+          updated_at: nowIso
+        })
+      });
+    } catch {
+      // Heartbeat failure should not crash an in-flight worker loop
+    }
+  }
+
+  async claimOneJob() {
+    if (this.deps.claimJob) {
+      return this.deps.claimJob(this.config.workerId, this.config.leaseSeconds);
+    }
+    const rows = await this.restFn("rpc/aivanta_claim_video_render_job", {
+      method: "POST",
+      body: JSON.stringify({
+        p_worker_id: this.config.workerId,
+        p_lease_seconds: this.config.leaseSeconds
+      })
+    });
+    return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  }
+
+  async reapOnce() {
+    const reaped = this.deps.reapJobs
+      ? await this.deps.reapJobs(50, this.config.baseBackoffSec)
+      : await this.restFn("rpc/aivanta_reap_stuck_video_render_jobs", {
+          method: "POST",
+          body: JSON.stringify({ p_limit: 50, p_base_backoff_sec: this.config.baseBackoffSec })
+        });
+    const payload = Array.isArray(reaped) ? reaped[0] : reaped;
+    const reconciledIds = await reconcileReapedJobs(payload, { ...this.deps, rest: this.restFn });
+    return { reaped: payload || { ok: true, reaped_count: 0, jobs: [] }, reconciledIds };
+  }
+
+  async pollOnce() {
+    if (this.draining) return 0;
+    let launched = 0;
+    while (!this.draining && this.activeJobs.size < this.config.concurrencyLimit) {
+      const job = await this.claimOneJob();
+      if (!job) break;
+      launched++;
+      const promise = executeClaimedJob(job, {
+        ...this.deps,
+        rest: this.restFn,
+        config: this.config,
+        workerId: this.config.workerId
+      })
+        .then((res) => {
+          this.lastResults.push(res);
+          if (res.ok) this.processedCount++;
+          else this.failedCount++;
+          return res;
+        })
+        .catch((err) => {
+          this.failedCount++;
+          return { ok: false, status: "failed", jobId: job.id, error: String(err?.message || err) };
+        })
+        .finally(() => {
+          this.activeJobs.delete(job.id);
+        });
+      this.activeJobs.set(job.id, promise);
+    }
+    return launched;
+  }
+
+  async start() {
+    if (this.running) return;
+    this.running = true;
+    this.draining = false;
+    await this.upsertHeartbeat("running");
+    await this.reapOnce().catch(() => {});
+    await this.pollOnce().catch(() => {});
+
+    this.pollTimer = setInterval(() => {
+      if (!this.draining) this.pollOnce().catch(() => {});
+    }, this.config.pollIntervalMs);
+    this.heartbeatTimer = setInterval(() => {
+      this.upsertHeartbeat(this.draining ? "draining" : "running").catch(() => {});
+    }, this.config.heartbeatIntervalMs);
+    this.reaperTimer = setInterval(() => {
+      if (!this.draining) this.reapOnce().catch(() => {});
+    }, this.config.reaperIntervalMs);
+
+    if (typeof this.pollTimer.unref === "function") this.pollTimer.unref();
+    if (typeof this.heartbeatTimer.unref === "function") this.heartbeatTimer.unref();
+    if (typeof this.reaperTimer.unref === "function") this.reaperTimer.unref();
+  }
+
+  async shutdown(reason = "SIGTERM") {
+    if (!this.running && this.draining) {
+      return { ok: true, reason, inFlightDrained: 0, timedOut: false };
+    }
+    this.draining = true;
+    if (this.pollTimer) { clearInterval(this.pollTimer); this.pollTimer = null; }
+    if (this.reaperTimer) { clearInterval(this.reaperTimer); this.reaperTimer = null; }
+    await this.upsertHeartbeat("draining");
+
+    const inFlightCount = this.activeJobs.size;
+    let timedOut = false;
+    if (inFlightCount > 0) {
+      const waitAll = Promise.allSettled(Array.from(this.activeJobs.values()));
+      const grace = new Promise((resolve) => {
+        const t = setTimeout(() => { timedOut = true; resolve("timeout"); }, this.config.shutdownGraceMs);
+        if (typeof t.unref === "function") t.unref();
+      });
+      await Promise.race([waitAll, grace]);
+    }
+
+    if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
+    this.running = false;
+    await this.upsertHeartbeat("stopped");
+
+    return {
+      ok: true,
+      reason,
+      workerId: this.config.workerId,
+      inFlightDrained: inFlightCount,
+      remainingActive: this.activeJobs.size,
+      processedCount: this.processedCount,
+      failedCount: this.failedCount,
+      timedOut
+    };
+  }
+}
+
+module.exports = {
+  VIDEO_RENDERS_BUCKET,
+  MAX_UPLOAD_BYTES,
+  ALLOWED_MIME_TYPES,
+  DEFAULT_SIGNED_URL_TTL_SEC,
+  MAX_SIGNED_URL_TTL_SEC,
+  getWorkerConfig,
+  buildWorkspaceVideoStoragePath,
+  assertWorkspaceStoragePath,
+  validateRenderedFile,
+  uploadRenderedVideoToPrivateStorage,
+  createWorkspaceSignedVideoUrl,
+  classifyRenderError,
+  computeExponentialBackoff,
+  executeClaimedJob,
+  reconcileReapedJobs,
+  VideoRenderWorkerDaemon
+};
