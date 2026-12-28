@@ -82,6 +82,30 @@
     registerReconciliationTranslations();
   }
   const tr = key => window.AIVANTA_I18N?.t(key) || key;
+  const DEFAULT_TIMEZONE = "Asia/Tashkent";
+  const activeTimeZone = () => ($("schedule-timezone")?.value || DEFAULT_TIMEZONE);
+  const activeLocaleTag = () => {
+    const code = window.AIVANTA_I18N?.getLanguage?.() || document.documentElement.lang || "uz";
+    return code === "ru" ? "ru-RU" : code === "en" ? "en-GB" : "uz-UZ";
+  };
+  const formatDateTime = (value, opts = {}) => {
+    if (!value) return tr("Not recorded");
+    const d = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    try {
+      return new Intl.DateTimeFormat(activeLocaleTag(), Object.assign({ timeZone: activeTimeZone(), dateStyle: "medium", timeStyle: "short", hour12: false }, opts)).format(d);
+    } catch (_) {
+      return d.toLocaleString();
+    }
+  };
+  const syncScheduleMin = () => {
+    const el = $("scheduled-at");
+    if (!el) return;
+    const now = new Date(Date.now() + 60000);
+    const pad = n => String(n).padStart(2, "0");
+    el.min = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + "T" + pad(now.getHours()) + ":" + pad(now.getMinutes());
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncScheduleMin, { once: true }); else syncScheduleMin();
   let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [], reconciliationSnapshot = null;
 
   function message(id, value, error = false) {
@@ -279,7 +303,7 @@
     $("posts").innerHTML = posts.map(post => {
       const destinations = publications.filter(item => item.post_id === post.id);
       const cards = destinations.map(item => '<div class="account"><div><b>' + esc(item.platform.toUpperCase()) + '</b><small>' +
-        esc(item.status) + (item.scheduled_at ? ' · ' + esc(new Date(item.scheduled_at).toLocaleString()) : '') +
+        esc(item.status) + (item.scheduled_at ? ' · ' + esc(formatDateTime(item.scheduled_at)) : '') +
         (item.last_error_message ? '<br>' + esc(item.last_error_message) : '') +
         (item.permalink ? '<br><a href="' + esc(item.permalink) + '" target="_blank" rel="noopener">Open published post ↗</a>' : '') +
         (item.status === "failed" ? '<br><button class="secondary" data-action="retry" data-id="' + esc(item.id) + '">Retry delivery</button>' : '') +
@@ -287,7 +311,7 @@
       const draftActions = post.status === "draft" ? '<button data-draft-edit="' + esc(post.id) + '">Edit draft</button><button class="danger" data-draft-delete="' + esc(post.id) + '">Delete</button>' : "";
       const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
-      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
+      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(formatDateTime(post.created_at)) + '</span></div>' +
         '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
     }).join("");
   }
@@ -444,7 +468,7 @@
       const days = $("analytics-days").value;
       const data = await call("marketing-analytics", "GET", null, "?client_id=" + encodeURIComponent(clientId) + "&days=" + encodeURIComponent(days));
       renderAnalytics(data);
-      message("analytics-message", "Updated " + new Date(data.generated_at).toLocaleString() + " · " + days + "-day window.");
+      message("analytics-message", "Updated " + formatDateTime(data.generated_at) + " · " + days + "-day window.");
     } finally { button.disabled = false; }
   }
 
@@ -498,7 +522,7 @@
       root.innerHTML = '<p class="analytics-empty">' + esc(tr("No failed or uncertain deliveries need attention.")) + '</p>';
       return;
     }
-    const date = value => value ? new Date(value).toLocaleString() : "Not recorded";
+    const date = value => formatDateTime(value);
     const safeHref = value => {
       try { const url = new URL(String(value || "")); return url.protocol === "https:" ? url.href : ""; }
       catch { return ""; }
@@ -538,7 +562,7 @@
       const data = await call("marketing-reconciliation", "GET", null, "?client_id=" + encodeURIComponent(clientId));
       if ($("client").value !== clientId) return;
       renderReconciliation(data);
-      message("reconciliation-message", tr("Updated {time} · read-only review.").replace("{time}", new Date(data.generated_at).toLocaleString()));
+      message("reconciliation-message", tr("Updated {time} · read-only review.").replace("{time}", formatDateTime(data.generated_at)));
     } finally { button.disabled = false; }
   }
   window.addEventListener("aivanta:languagechange", () => {
@@ -550,7 +574,7 @@
     const health = ["healthy", "attention", "blocked"].includes(analysis.health) ? analysis.health : "attention";
     const priorities = analysis.priorities || [];
     $("copilot-result").innerHTML =
-      '<div class="copilot-meta">' + esc(health.toUpperCase()) + ' · ' + esc(data.model || "AI") + ' · ' + esc(new Date(data.generated_at || Date.now()).toLocaleString()) + '</div>' +
+      '<div class="copilot-meta">' + esc(health.toUpperCase()) + ' · ' + esc(data.model || "AI") + ' · ' + esc(formatDateTime(data.generated_at || Date.now())) + '</div>' +
       '<p class="copilot-summary">' + esc(analysis.executive_summary || "") + '</p>' +
       '<div class="copilot-priorities">' + priorities.map((item, index) =>
         '<article class="copilot-priority"><div class="copilot-meta">PRIORITY ' + (index + 1) + ' · ' + esc(item.impact) + ' IMPACT</div>' +
@@ -745,7 +769,7 @@
         media: composerMedia() };
       if (editingDraftId) await call("marketing-publisher", "PATCH", { ...payload, action: "update_draft", post_id: editingDraftId });
       else await call("marketing-publisher", "POST", { ...payload, intent: "draft" });
-      editingDraftId = null; $("publish-button").textContent = "Add to publishing queue";
+      editingDraftId = null; $("publish-button").textContent = tr("Add to publishing queue");
       $("title").value = ""; $("content").value = ""; resetComposerMedia();
       message("compose-msg", "Draft saved. No channel delivery was created."); await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
@@ -781,14 +805,21 @@
       const accountIds = [...document.querySelectorAll('input[name="account"]:checked')].map(input => input.value);
       if (!accountIds.length) throw new Error("Select at least one connected account.");
       const localSchedule = $("scheduled-at").value;
+      let scheduledIso = null;
+      if (localSchedule) {
+        const parsed = new Date(localSchedule);
+        if (Number.isNaN(parsed.getTime())) throw new Error(tr("Invalid schedule date."));
+        if (parsed.getTime() <= Date.now()) throw new Error(tr("Schedule time must be in the future."));
+        scheduledIso = parsed.toISOString();
+      }
       const client = selectedClient();
       const payload = editingDraftId
         ? await call("marketing-publisher", "PATCH", { action: "submit_draft", post_id: editingDraftId, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, campaign_id: $("campaign").value || null, account_ids: accountIds,
-            media: composerMedia(), scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null })
+            media: composerMedia(), scheduled_at: scheduledIso })
         : await call("marketing-publisher", "POST", { client_id: client.id, campaign_id: $("campaign").value || null, title: $("title").value.trim(), content: $("content").value.trim(), content_type: $("content-type").value, account_ids: accountIds,
-            media: composerMedia(), scheduled_at: localSchedule ? new Date(localSchedule).toISOString() : null });
+            media: composerMedia(), scheduled_at: scheduledIso });
       message("compose-msg", payload.message || "Post created.");
-      editingDraftId = null; $("publish-button").textContent = "Add to publishing queue"; $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; resetComposerMedia();
+      editingDraftId = null; $("publish-button").textContent = tr("Add to publishing queue"); $("title").value = ""; $("content").value = ""; $("scheduled-at").value = ""; resetComposerMedia();
       document.querySelectorAll('input[name="account"]').forEach(input => input.checked = false);
       await loadPosts();
     } catch (error) { message("compose-msg", error.message, true); }
