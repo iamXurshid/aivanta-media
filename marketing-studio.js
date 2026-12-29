@@ -709,7 +709,13 @@
           method: "GET",
           headers: { Authorization: "Bearer " + token }
         });
-        if (saRes.ok) {
+        if (saRes.status === 403) {
+          const pending = await saRes.json().catch(() => null);
+          if (pending?.code === "MFA_REQUIRED") {
+            window.location.replace("/superadmin.html");
+            return;
+          }
+        } else if (saRes.ok) {
           const saData = await saRes.json().catch(() => null);
           if (saData?.authorized && saData?.redirect_to) {
             window.location.replace(saData.redirect_to);

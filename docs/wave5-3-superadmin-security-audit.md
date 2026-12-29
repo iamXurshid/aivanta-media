@@ -1,0 +1,124 @@
+# Wave 5.3 — Super Admin Control Center xavfsizlik auditi
+
+- PR: #324, `feat/super-admin-control-center`. Boshlang‘ich head: `7a83fd172c8ab425ebf0f7a0efc8d5b4defba980`.
+- PR **draft** holatida qolishi kerak. Merge yoki production deploy qilinmagan.
+- SQL faqat alohida, vaqtinchalik lokal PostgreSQL 17.12 klasterida bajarildi. Production va Staging bazalariga yozilmadi.
+- Hech qanday haqiqiy MFA ulanmadi.
+
+## Xulosa
+
+PR hozircha merge qilishga tayyor emas. Yangi commitdagi CI va Deploy Preview alohida tekshirilishi, egasi tasdiqlashi, Supabase’da TOTP yoqilgani va migratsiya alohida tasdiqdan keyin qo‘llanishi kerak.
+
+## Topilmalar
+
+| # | Daraja | Topilma | Holat |
+|---|---|---|---|
+| 1 | High | Superadmin faqat parol bilan ochilardi. Parol o‘g‘irlansa, butun platforma boshqaruviga kirish mumkin edi. | Tuzatildi: server `aal2` TOTP talab qiladi. |
+| 2 | High | `super-admin-api`, `super-admin-auth` va `user-presence` eksport qilingan handlerlari `withRuntimeGuard` bilan o‘ralmagan edi. Preview va production umumiy env’dan foydalansa, preview so‘rovi production Supabase’ga murojaat qilishi mumkin edi. | Tuzatildi. |
+| 3 | Medium | Privileged o‘zgarish audit’dan oldin bajarilardi; audit yozilmasa ham muvaffaqiyat qaytardi. Muvaffaqiyatli o‘qishlar va muvaffaqiyatsiz o‘zgarishlar qayd etilmasdi. | Tuzatildi. |
+| 4 | Medium | `user_presence` uchun authenticated rolidan avvalgi default huquqlar olinmagan. `20261226100000` qo‘llanmagan bazada authenticated TRUNCATE ham qila olardi; TRUNCATE RLS’ni chetlab o‘tadi. To‘liq lokal zanjirda bu huquqlar yo‘q edi. | Tuzatildi. |
+| 5 | Medium | Foydalanuvchi o‘z presence yozuviga a’zo bo‘lmagan workspace ID’sini yozishi mumkin edi. | Endpoint va RLS’da tuzatildi. |
+| 6 | Medium | "Immutable" deb yozilgan audit jadvalini service_role o‘zgartirishi va o‘chirishi mumkin edi. | service_role uchun faqat SELECT va INSERT qoldirildi. |
+| 7 | Low | 8 soatlik sessiya token yangilanganda o‘zgaradigan `iat` bo‘yicha hisoblanardi. | `amr` dagi dastlabki autentifikatsiya vaqti ham hisobga olinadi. |
+| 8 | Medium | Login cheklovi atomar emas va anonim so‘rovlar audit yozuvlarini ko‘paytirishi mumkin. Email bo‘yicha 5 ta xato egasini 15 daqiqaga vaqtincha to‘sadi. | Qoldiq xavf. |
+| 9 | Low | Birinchi ulash xavfi: administrator TOTP ulamaguncha, faqat parolni bilgan odam o‘z autentifikatorini ulashi mumkin. | Relizdan oldin egasi TOTP’ni o‘zi ulashi tavsiya etiladi. |
+| 10 | Medium (funksional) | 3 ta o‘qish so‘rovi lokal sxemada mavjud bo‘lmagan ustunlarni tanlaydi. | Tuzatilmagan; quyida. |
+
+## 1. Autentifikatsiya
+
+- `super-admin-api` OPTIONS’dan tashqari har bir so‘rovda birinchi bo‘lib `requireSuperAdmin` ni chaqiradi.
+- `super-admin-auth` GET mavjud sessiyani shu funksiya bilan tekshiradi. POST login parolni Supabase Auth’ga yuboradi va foydalanuvchini yana tekshiradi. Logout va yangi MFA amallari ham serverda tekshiriladi.
+- Server Bearer tokenni Supabase `GET /auth/v1/user` orqali tekshiradi. JWT faqat muddatni rad etish uchun oldindan o‘qiladi; `aal` va `amr` faqat shu token Supabase tomonidan tasdiqlangach ishlatiladi.
+- Egasi `SUPER_ADMIN_EMAIL` dagi email bilan aniqlanadi; u bo‘lmasa koddagi standart egasi emaili ishlatiladi. Email tasdiqlangan bo‘lishi kerak, bloklangan akkaunt rad etiladi. `SUPER_ADMIN_REQUIRE_APP_METADATA=true` bo‘lsa, server boshqaradigan `app_metadata.super_admin` ham talab qilinadi; bu qo‘shimcha tekshiruv default holatda o‘chiq.
+- `user_metadata`, so‘rov tanasi yoki UI’dagi bayroq superadmin huquqini bermaydi. Workspace owner yoki legacy `admin_users` a’zosi ham bu tekshiruvdan o‘tmaydi.
+- `/superadmin.html` statik sahifa bo‘lib, unda himoyalangan ma’lumot yo‘q. Ma’lumot faqat himoyalangan API’dan olinadi.
+
+## 2. MFA
+
+- Default: MFA hamma muhitda majburiy.
+- `SUPER_ADMIN_REQUIRE_MFA=false` faqat `AIVANTA_RUNTIME_CONTEXT` qiymati `deploy-preview` yoki `branch-deploy` bo‘lsa MFA’ni o‘chiradi. Production yoki noma’lum kontekstda bu qiymat e’tiborsiz qoladi. O‘zgaruvchi Netlify Functions scope’ida bo‘lishi kerak.
+- Shartlar: Supabase tasdiqlagan token, `aal=aal2`, token `sub` foydalanuvchi ID’siga teng, `role=authenticated`, muddati tugamagan, AMR’da TOTP bor va akkauntda tasdiqlangan TOTP faktori bor.
+- Paroldan keyingi aal1 token faqat TOTP ulash, tasdiqlash yoki chiqish uchun ishlaydi. Brauzer uni faqat xotirada saqlaydi.
+- MFA amallari `super-admin-auth` orqali Supabase Auth’ga foydalanuvchining o‘z tokeni bilan uzatiladi. Shuning uchun browser Supabase sozlamasiga bog‘liq emas.
+- Akkauntda tasdiqlangan faktor bo‘lsa, yangi faktor qo‘shib bo‘lmaydi.
+- MFA urinishlari 15 daqiqada 5 ta xato bilan cheklanadi; database limiter ishlamasa MFA amali rad etiladi.
+- UI UZ, RU va EN tillarida QR kod, qo‘lda kiritish kaliti, kodni tekshirish va chiqishni ko‘rsatadi. QR SVG sifatida `<img>` ichida ko‘rsatiladi.
+- Marketing Studio’dan kirgan egasi ham MFA uchun `/superadmin.html` ga yo‘naltiriladi.
+
+## 3. Rollar izolyatsiyasi
+
+- Priviligiyali uchta jadval: `super_admin_audit_logs`, `super_admin_auth_attempts`, `platform_operational_expenses`. Uchchalasida RLS yoqilgan, client policy yo‘q, PUBLIC, anon va authenticated huquqlari olib tashlangan.
+- `user_presence`: anon o‘qiy olmaydi. Authenticated faqat o‘z yozuvini o‘qiydi va yozadi. Bu jadvalda authenticated huquqi ataylab qoldirilgan.
+- Migratsiya yangi SECURITY DEFINER funksiya yaratmaydi. Lokal to‘liq zanjirdagi 48 ta public SECURITY DEFINER funksiyaning barchasida `search_path` belgilangan.
+- `SUPABASE_SERVICE_ROLE_KEY` serverdagi Netlify funksiyalarida ishlatiladi. Superadmin frontend fayllarida service key topilmadi.
+- Login: 15 daqiqada 5 ta muvaffaqiyatsiz urinishdan keyin IP yoki identifikator bo‘yicha 429. Database ishlamasa, login limiter faqat joriy instance xotirasiga tayanadi. Haqiqiy Supabase login endpointi to‘g‘ridan-to‘g‘ri ham chaqirilishi mumkin; u yerda Supabase Auth’ning o‘z limitlari ishlaydi.
+- Audit: login, logout, rad etilgan kirish, MFA ulash va tasdiqlash, barcha admin o‘qishlari, uchta o‘zgarish va ularning xatolari. O‘zgarishdan oldin `admin.mutation_requested` yoziladi; yozilmasa o‘zgarish bajarilmaydi. Ikki audit ombori ham ishlamasa, o‘qish natijasi qaytarilmaydi.
+- O‘zgarish va uning audit yozuvi bitta database tranzaksiyasida emas. Agar o‘zgarishdan keyin yakuniy audit yozilmasa, oldingi intent yozuvi qoladi va API 503 qaytaradi.
+
+## 4. Migratsiya
+
+PR bitta migratsiya qo‘shadi: `supabase/migrations/20261228010000_super_admin_control_center.sql`. U hali qo‘llanmagani uchun xavfsizlik tuzatishlari shu faylning o‘ziga kiritildi. Agar biror muhitda bu faylning eski nusxasi qo‘llangan bo‘lsa, uni qayta ishga tushirishdan oldin katalogni tekshirish kerak.
+
+**Bog‘liqliklar:**
+- Migratsiyaning o‘zi: `auth.users`, `auth.uid()`, `public.workspaces` (`202612150001_aivanta_core.sql`) va yangi RLS sharti uchun `public.workspace_members` (o‘sha migratsiya).
+- API ma’lumotlari: core, marketing, video va billing migratsiyalari, jumladan `workspace_subscriptions` (`202612220004`), `workspace_subscription_admin_events` (`202612220011`), `aivanta_payment_orders` (`202612220012`) va AI cost jadvallari (`20261225131000`).
+- Staging Phase B M1–M3 superadmin migratsiyasi uchun **shart emas**. M2 Staging’dagi legacy billing jadvallarini to‘ldiradi, shuning uchun Staging’da billing ma’lumotlarini to‘liq ko‘rsatish M2’ga bog‘liq bo‘lishi mumkin.
+- AI kvota (`20261229090000_release_monthly_ai_requests.sql`) va Storage (`20261229100000_social_media_private_storage.sql`) bilan umumiy jadvallar yoki nomlar topilmadi.
+
+**Lokal PostgreSQL 17.12:**
+- 6 ta legacy sxema + legacy `admin_setup.sql` + main’dagi 78 ta migratsiya: 85/85 PASS.
+- Keyin yangilangan superadmin migratsiyasi bitta tranzaksiyada PASS; qayta qo‘llash ham PASS.
+- Legacy sxemalsiz faqat `supabase/migrations` ishga tushirilganda 78 tadan 12 tasi FAIL bo‘ldi, sababi mavjud bo‘lmagan eski jadvallar (`video_jobs`, `articles`, `admin_users`). Bu avvaldan bor asosiy sxema bog‘liqligi.
+- Superadmin’dan keyin Phase B M1, M2, M3, AI kvota va yangi Storage migratsiyalari lokal bazada PASS. Staging’ning Wave 4.10 dagi `auth` ruxsati muammosi ushbu lokal superuser sinovida qayta yaratilmadi.
+- 19 ta RLS/huquq tekshiruvi PASS: anon va authenticated yopiq jadvallarga kira olmadi, foydalanuvchi boshqa foydalanuvchi yoki begona workspace presence yozuvini yoza olmadi, service_role audit yozuvini o‘zgartira olmadi.
+- Keng default huquqli alohida lokal bazada ham client huquqlari ko‘zlangan chegarada qoldi.
+- API’dagi 48 xil statik SELECT so‘rovi: 45 PASS, 3 FAIL.
+  - `marketing_publications`: `scheduled_for` va `error_message` yo‘q; haqiqiy ustunlar `scheduled_at`, `last_error_message`.
+  - `workspace_subscription_admin_events`: `action` yo‘q.
+  - `video_generation_batches`: `workspace_id` yo‘q; `client_id` bor.
+  - `safeRest` bu xatolarni bo‘sh ro‘yxatga aylantiradi, natijada ba’zi ma’lumotlar ko‘rinmasligi mumkin. Merge’dan oldin alohida tuzatish tavsiya etiladi.
+
+**Xavfsiz qo‘llash tartibi** (har bir bosqich faqat alohida egasi tasdig‘i bilan):
+1. Backup oling va Staging’dagi haqiqiy migratsiya tarixi hamda default huquqlarni faqat o‘qish rejimida tekshiring. Migratsiyalarni ko‘r-ko‘rona qayta ishlatmang va `supabase db push` qilmang.
+2. Staging’da Phase B kerak bo‘lsa, uni o‘z tartibida bajaring: M1 → M2 → M3, har biridan keyin postcheck. M1 Wave 4.10 muammosi sababli hozircha bloklangan.
+3. Staging’da `20261228010000` ni `psql --single-transaction -v ON_ERROR_STOP=1` bilan qo‘llang; RLS va huquqlarni tekshiring.
+4. AI kvota va Storage migratsiyalari superadmin’dan mustaqil; xronologik tartib uchun ularni superadmin’dan keyin qo‘llash mumkin, lekin biri boshqasini kutishi shart emas.
+5. Supabase Auth’da TOTP enrollment va verification yoqilganini tekshiring. Egasi uchun MFA’ni yoqing.
+6. Staging’da haqiqiy MFA bilan QA qiling. Production uchun alohida tasdiq bilan backup → superadmin migratsiyasi → kodni chiqarish.
+
+Rollback fayli bu PR’da yo‘q. Jadvallarni o‘chirish audit va moliyaviy ma’lumotlarni yo‘qotadi, shuning uchun faqat backup va alohida ruxsat bilan qilinishi kerak.
+
+## 5. Testlar
+
+| Tekshiruv | Natija |
+|---|---|
+| Build va publish output tekshiruvi | PASS |
+| `scripts/test-super-admin-security-and-finance.js` | 15/15 PASS; owner fixture endi aal2 |
+| `scripts/test-super-admin-mfa.js` | 13/13 PASS |
+| `scripts/test-superadmin-i18n.js` | 2680 tekshiruv PASS, har bir tilda 388 kalit |
+| Yangi MFA UI, lokal Chrome, mock API | 12/12 PASS: PC 1536 va mobil 360, UZ/RU/EN, ulash va tasdiqlash |
+| To‘liq lokal to‘plam | 93 tadan 83 PASS, 10 FAIL |
+| Real Supabase MFA, yangi commit CI va Deploy Preview | Bu hujjat yozilayotganda NOT TESTED |
+
+To‘liq to‘plamdagi 9 ta FAIL avval `main` da ham bo‘lgan: admin billing reconciliation, creative studio, draft card actions, draft submission, marketing self-signup, onboarding non-admin, payment callback safety, payment statement import, social media brand assets constraint. 10-tasi `test-reset-password-page.js`: lokal 8842 portni parallel jarayon egallagan (EADDRINUSE); qayta tekshiruv ham shu sababdan FAIL. Bu test o‘zgartirilmagan.
+
+Xavfsizlik testi va yangi MFA testi `site-quality.yml` ga qo‘shildi.
+
+### Avvalgi brauzer natijalari
+
+`/workspace/aivanta-wave5-2-qa/superadmin/` dagi 132 ta screenshot va `results.json` saqlab qolindi. Bu natijalar `7a83fd17` dagi til tekshiruviga tegishli; qayta bajarilmadi.
+- 9 ta asosiy sinov: PC, mobil 390 va mobil 360 × UZ, RU, EN. Har birida 11 bo‘lim va 4 dialog.
+- Hech bir bo‘limda gorizontal toshish, xom kalit yoki `undefined` yo‘q; barcha `issues` ro‘yxatlari bo‘sh.
+- Tanlangan til qayta yuklanganda saqlangan va darhol almashgan. Mobil til tugmalari bir qatorda.
+- Har bir asosiy sinovda noto‘g‘ri login paytidagi kutilgan 401 konsol yozuvi bor.
+- UZ matnlardagi "Audit" so‘zi avtomatik inglizcha filtrga tushgan; bu o‘zbekcha matn.
+- Qo‘shimcha 3 ta mobil sinovda to‘liq bo‘lmagan moliyaviy ma’lumotlar `undefined` siz ko‘rsatildi.
+
+## Qoldiq xavflar va tavsiyalar
+
+- Netlify’da `SUPER_ADMIN_EMAIL` ni aniq belgilang va `SUPER_ADMIN_REQUIRE_APP_METADATA=true` qiling.
+- Default CORS `*`, lekin API cookie emas, Bearer token ishlatadi. `AIVANTA_ALLOWED_ORIGIN` ni aniq domenlarga cheklash tavsiya etiladi.
+- Login limiter parallel so‘rovlarda limitdan biroz oshishi mumkin. Bloklangan har bir so‘rov ham audit yozuvi qo‘shadi. M3 dagi `rate_limit_buckets` asosida atomar limiter va audit retention qo‘shish mumkin.
+- IP aniqlashda Netlify’ning `x-nf-client-connection-ip` sarlavhasi birinchi olinadi; u bo‘lmasa `x-forwarded-for` ishlatiladi.
+- Database egasi audit yozuvlarini o‘zgartira oladi; bu database administratori uchun odatiy holat.
+- Public Storage bucket muammosi alohida ochiq qolmoqda; ushbu PR uni yopmaydi. Preview Staging’ga hali ulanmasligi kerak.

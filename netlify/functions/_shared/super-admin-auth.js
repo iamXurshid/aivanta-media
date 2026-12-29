@@ -20,6 +20,29 @@ function getAuthorizedSuperAdminEmail() {
   return configured || DEFAULT_AUTHORIZED_EMAIL;
 }
 
+// MFA is required by default. Only an explicit opt-out in a non-production
+// runtime context disables it; production and unknown contexts always require it.
+function isSuperAdminMfaRequired() {
+  const flag = String(process.env.SUPER_ADMIN_REQUIRE_MFA || "").trim().toLowerCase();
+  const context = String(process.env.AIVANTA_RUNTIME_CONTEXT || "").trim().toLowerCase();
+  if (flag === "false" && (context === "deploy-preview" || context === "branch-deploy")) return false;
+  return true;
+}
+
+function getTotpFactors(user) {
+  return Array.isArray(user?.factors)
+    ? user.factors.filter(f => f && f.factor_type === "totp" && typeof f.id === "string")
+    : [];
+}
+
+function hasVerifiedSuperAdminMfa(user, payload, nowSeconds) {
+  if (!user || !payload || payload.sub !== user.id || payload.aal !== "aal2") return false;
+  if (payload.role !== "authenticated") return false;
+  if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp) || payload.exp <= nowSeconds) return false;
+  const usedTotp = Array.isArray(payload.amr) && payload.amr.some(a => a && (a.method === "totp" || a === "totp"));
+  return usedTotp && getTotpFactors(user).some(f => f.status === "verified");
+}
+
 function getSessionMaxAgeSeconds() {
   const parsed = Number(process.env.SUPER_ADMIN_SESSION_MAX_AGE_SECONDS);
   if (Number.isFinite(parsed) && parsed >= 300 && parsed <= 86400) return parsed;
@@ -196,6 +219,7 @@ async function checkBruteForce(ipHash, identifierHash, deps = {}) {
     }
   } catch {
     // Migration may not be applied yet; in-memory guard still protects this instance
+    if (deps.failClosed) return { blocked: true, unavailable: true, retryAfterSeconds: 60 };
   }
   return { blocked: false, retryAfterSeconds: 0 };
 }
@@ -240,7 +264,7 @@ async function defaultFetchSupabaseUser(token) {
   return await response.json();
 }
 
-async function requireSuperAdmin(event, deps = {}) {
+async function requireSuperAdmin(event, deps = {}, options = {}) {
   const isEnvReady = deps.envReady ? deps.envReady() : envReady();
   if (!isEnvReady) {
     return { error: noStoreJson(503, { error: "Server database configuration is missing." }) };
@@ -294,8 +318,41 @@ async function requireSuperAdmin(event, deps = {}) {
     return { error: noStoreJson(403, { error: "Access denied." }) };
   }
 
+  // AMR records the original authentication times and is not renewed by token refresh.
+  const authTimes = Array.isArray(jwtPayload?.amr)
+    ? jwtPayload.amr.map(a => a && typeof a === "object" ? a.timestamp : null).filter(v => typeof v === "number" && Number.isFinite(v))
+    : [];
+  const startedAt = authTimes.length ? Math.min(...authTimes) : (jwtPayload?.iat || nowSeconds);
+  if (authTimes.length && nowSeconds - startedAt > maxAge) {
+    return { error: noStoreJson(401, { error: "Super Admin session lifetime exceeded. Please sign in again." }) };
+  }
+
+  if (isSuperAdminMfaRequired() && !hasVerifiedSuperAdminMfa(user, jwtPayload, nowSeconds)) {
+    const verified = Array.isArray(user.factors) && user.factors.some(f => f && f.status === "verified");
+    const totp = getTotpFactors(user).find(f => f.status === "verified");
+    const pending = { mfa_required: true, mfa_enrolled: verified, factor_id: totp ? totp.id : null };
+    if (options.allowPendingMfa !== true) {
+      await writeSuperAdminAudit({
+        actor_user_id: user.id,
+        actor_email: user.email || "unknown",
+        action: "access.mfa_required",
+        target_type: "super_admin_api",
+        target_id: event?.path || null,
+        outcome: "denied",
+        ip_hash: ipHash,
+        user_agent: userAgent,
+        metadata: { method: event?.httpMethod || "GET" }
+      }, deps);
+      return { error: noStoreJson(403, {
+        error: "Two-factor authentication required.",
+        code: "MFA_REQUIRED",
+        ...pending
+      }) };
+    }
+  }
+
   const sessionExpiresAt = jwtPayload?.exp
-    ? new Date(Math.min(jwtPayload.exp, (jwtPayload.iat || nowSeconds) + maxAge) * 1000).toISOString()
+    ? new Date(Math.min(jwtPayload.exp, startedAt + maxAge) * 1000).toISOString()
     : new Date((nowSeconds + maxAge) * 1000).toISOString();
 
   return {
@@ -336,5 +393,8 @@ module.exports = {
   recordAuthAttempt,
   resetMemoryBruteForceForTests,
   requireSuperAdmin,
+  isSuperAdminMfaRequired,
+  getTotpFactors,
+  hasVerifiedSuperAdminMfa,
   classifyPresence
 };

@@ -25,7 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_user_presence_workspace_last_seen
 
 ALTER TABLE public.user_presence ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON TABLE public.user_presence FROM PUBLIC, anon;
+REVOKE ALL ON TABLE public.user_presence FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.user_presence TO authenticated;
 
 DROP POLICY IF EXISTS user_presence_select_own ON public.user_presence;
@@ -40,7 +40,14 @@ CREATE POLICY user_presence_insert_own
   ON public.user_presence
   FOR INSERT
   TO authenticated
-  WITH CHECK ((select auth.uid()) = user_id);
+  WITH CHECK (
+  (select auth.uid()) = user_id
+  AND (workspace_id IS NULL OR EXISTS (
+    SELECT 1 FROM public.workspace_members wm
+    WHERE wm.workspace_id = user_presence.workspace_id
+      AND wm.user_id = (select auth.uid())
+  ))
+  );
 
 DROP POLICY IF EXISTS user_presence_update_own ON public.user_presence;
 CREATE POLICY user_presence_update_own
@@ -48,7 +55,14 @@ CREATE POLICY user_presence_update_own
   FOR UPDATE
   TO authenticated
   USING ((select auth.uid()) = user_id)
-  WITH CHECK ((select auth.uid()) = user_id);
+  WITH CHECK (
+  (select auth.uid()) = user_id
+  AND (workspace_id IS NULL OR EXISTS (
+    SELECT 1 FROM public.workspace_members wm
+    WHERE wm.workspace_id = user_presence.workspace_id
+      AND wm.user_id = (select auth.uid())
+  ))
+  );
 
 -- 2. Super Admin immutable audit log (service_role only; zero client/workspace access)
 CREATE TABLE IF NOT EXISTS public.super_admin_audit_logs (
@@ -125,3 +139,13 @@ CREATE INDEX IF NOT EXISTS idx_platform_operational_expenses_category_date
 ALTER TABLE public.platform_operational_expenses ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.platform_operational_expenses FROM PUBLIC, anon, authenticated;
+
+-- Explicit backend privileges: do not depend on project default privileges.
+GRANT SELECT, INSERT, UPDATE ON TABLE public.user_presence TO service_role;
+GRANT SELECT, INSERT ON TABLE public.super_admin_audit_logs TO service_role;
+GRANT SELECT, INSERT ON TABLE public.super_admin_auth_attempts TO service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.platform_operational_expenses TO service_role;
+
+-- Audit history is append-only for the application role.
+REVOKE ALL ON TABLE public.super_admin_audit_logs FROM service_role;
+GRANT SELECT, INSERT ON TABLE public.super_admin_audit_logs TO service_role;

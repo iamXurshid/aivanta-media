@@ -1,6 +1,7 @@
 "use strict";
 
 const { authenticate, rest, json } = require("./_shared/aivanta");
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 async function handleUserPresence(event, deps = {}) {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -16,6 +17,7 @@ async function handleUserPresence(event, deps = {}) {
   } catch {
     body = {};
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) body = {};
 
   const workspaceId = typeof body.workspace_id === "string" && /^[0-9a-f-]{36}$/i.test(body.workspace_id)
     ? body.workspace_id
@@ -25,6 +27,20 @@ async function handleUserPresence(event, deps = {}) {
   const nowIso = new Date().toISOString();
 
   const restFn = deps.rest || rest;
+  if (workspaceId) {
+    try {
+      const membership = await restFn(
+        "workspace_members?select=workspace_id&workspace_id=eq." + encodeURIComponent(workspaceId)
+        + "&user_id=eq." + encodeURIComponent(auth.user.id) + "&limit=1"
+      );
+      if (!Array.isArray(membership) || membership.length === 0) {
+        return json(403, { error: "Access denied." });
+      }
+    } catch {
+      return json(503, { error: "Workspace membership could not be verified." });
+    }
+  }
+
   try {
     await restFn("user_presence?on_conflict=user_id", {
       method: "POST",
@@ -45,5 +61,5 @@ async function handleUserPresence(event, deps = {}) {
   }
 }
 
-exports.handler = async (event) => handleUserPresence(event);
+exports.handler = withRuntimeGuard(async (event) => handleUserPresence(event));
 exports.handleUserPresence = handleUserPresence;

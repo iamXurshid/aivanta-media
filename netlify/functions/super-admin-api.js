@@ -1,6 +1,7 @@
 "use strict";
 
 const { rest } = require("./_shared/aivanta");
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { PLANS, PLAN_ORDER, LIVE_PAYMENTS_ENABLED, getPlan } = require("./_shared/billing-plans");
 const {
   noStoreJson,
@@ -8,7 +9,8 @@ const {
   writeSuperAdminAudit,
   classifyPresence,
   getAuthorizedSuperAdminEmail,
-  getSessionMaxAgeSeconds
+  getSessionMaxAgeSeconds,
+  isSuperAdminMfaRequired
 } = require("./_shared/super-admin-auth");
 const { computeFinancialReport, minorToMajor, round2, round6 } = require("./_shared/super-admin-finance");
 
@@ -108,12 +110,13 @@ function isUserSuspended(u, nowMs = Date.now()) {
   return Number.isFinite(ts) && ts > nowMs;
 }
 
-async function handleSuperAdminApi(event, deps = {}) {
+async function dispatchSuperAdminApi(event, deps, trace) {
   if (event.httpMethod === "OPTIONS") return noStoreJson(200, { ok: true });
 
   // CRITICAL: Every single request MUST pass server-side Super Admin verification FIRST.
   const auth = await requireSuperAdmin(event, deps);
   if (auth.error) return auth.error;
+  trace.auth = auth;
 
   const restFn = deps.rest || rest;
   const fetchAuthUsersFn = deps.fetchAuthUsers || defaultFetchAuthUsers;
@@ -918,6 +921,7 @@ async function handleSuperAdminApi(event, deps = {}) {
           brute_force_max_failures: 5,
           brute_force_window_minutes: 15,
           require_app_metadata_flag: process.env.SUPER_ADMIN_REQUIRE_APP_METADATA === "true",
+          require_mfa: isSuperAdminMfaRequired(),
           live_payments_enabled: LIVE_PAYMENTS_ENABLED
         },
         provisioning_checklist: [
@@ -941,7 +945,31 @@ async function handleSuperAdminApi(event, deps = {}) {
       return noStoreJson(400, { error: "Invalid JSON payload." });
     }
 
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return noStoreJson(400, { error: "Invalid JSON payload." });
+    }
     const action = String(body.action || "").trim().toLowerCase();
+    trace.action = action;
+
+    // Persist an intent record before any privileged change. If neither audit
+    // store is writable, do not execute the mutation.
+    async function beginAuditedMutation(targetType, targetId) {
+      const entry = await writeSuperAdminAudit({
+        actor_user_id: auth.user.id,
+        actor_email: auth.user.email,
+        action: "admin.mutation_requested",
+        target_type: targetType,
+        target_id: targetId,
+        outcome: "success",
+        ip_hash: auth.ipHash,
+        user_agent: auth.userAgent,
+        metadata: { requested_action: action }
+      }, deps);
+      if (!entry.written) {
+        trace.auditBlocked = true;
+        throw new Error("Audit log is unavailable.");
+      }
+    }
 
     if (action === "change_subscription") {
       const workspaceId = String(body.workspace_id || "").trim();
@@ -963,6 +991,7 @@ async function handleSuperAdminApi(event, deps = {}) {
       const nowIso = nowDate.toISOString();
       const periodEndIso = new Date(nowMs + 30 * 24 * 60 * 60 * 1000).toISOString();
 
+      await beginAuditedMutation("workspace", workspaceId);
       await restFn("workspace_subscriptions?on_conflict=workspace_id", {
         method: "POST",
         prefer: "resolution=merge-duplicates,return=representation",
@@ -977,7 +1006,7 @@ async function handleSuperAdminApi(event, deps = {}) {
         })
       });
 
-      await writeSuperAdminAudit({
+      trace.resultAudit = await writeSuperAdminAudit({
         actor_user_id: auth.user.id,
         actor_email: auth.user.email,
         action: "subscription.changed",
@@ -1012,9 +1041,10 @@ async function handleSuperAdminApi(event, deps = {}) {
         ? { ban_duration: "876000h" }
         : { ban_duration: "none" };
 
+      await beginAuditedMutation("user", targetUserId);
       await updateAuthUserFn(targetUserId, patch);
 
-      await writeSuperAdminAudit({
+      trace.resultAudit = await writeSuperAdminAudit({
         actor_user_id: auth.user.id,
         actor_email: auth.user.email,
         action: nextStatus === "suspended" ? "user.suspended" : "user.reactivated",
@@ -1044,6 +1074,7 @@ async function handleSuperAdminApi(event, deps = {}) {
       if (!Number.isFinite(amountUsd) || amountUsd < 0) return noStoreJson(400, { error: "Valid non-negative amount_usd is required." });
       if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) return noStoreJson(400, { error: "occurred_on must be YYYY-MM-DD." });
 
+      await beginAuditedMutation("platform_operational_expenses", null);
       const inserted = await restFn("platform_operational_expenses", {
         method: "POST",
         body: JSON.stringify({
@@ -1059,7 +1090,7 @@ async function handleSuperAdminApi(event, deps = {}) {
         })
       });
 
-      await writeSuperAdminAudit({
+      trace.resultAudit = await writeSuperAdminAudit({
         actor_user_id: auth.user.id,
         actor_email: auth.user.email,
         action: "finance.expense_recorded",
@@ -1080,5 +1111,60 @@ async function handleSuperAdminApi(event, deps = {}) {
   return noStoreJson(405, { error: "Method not allowed." });
 }
 
-exports.handler = async (event) => handleSuperAdminApi(event);
+const READ_SECTIONS = new Set(["overview", "users", "user-detail", "workspaces", "subscriptions", "finance", "ai-costs", "social-accounts", "content-publishing", "system-health", "audit-logs", "settings"]);
+const WRITE_ACTIONS = new Set(["change_subscription", "set_account_status", "record_expense"]);
+
+async function handleSuperAdminApi(event, deps = {}) {
+  const trace = {};
+  let response;
+  try {
+    response = await dispatchSuperAdminApi(event, deps, trace);
+  } catch {
+    response = trace.auditBlocked
+      ? noStoreJson(503, { error: "Audit log is unavailable." })
+      : noStoreJson(500, { error: "Super Admin request failed." });
+  }
+  const auth = trace.auth;
+  if (!auth) return response;
+
+  const writeAudit = (action, targetType, outcome, metadata = {}) => writeSuperAdminAudit({
+    actor_user_id: auth.user.id,
+    actor_email: auth.user.email,
+    action,
+    target_type: targetType,
+    target_id: targetType === "user" ? String(event.queryStringParameters?.user_id || "") || null : null,
+    outcome,
+    ip_hash: auth.ipHash,
+    user_agent: auth.userAgent,
+    metadata
+  }, deps);
+
+  if (event.httpMethod === "GET") {
+    const section = String(event.queryStringParameters?.section || "overview").trim().toLowerCase();
+    const logged = await writeAudit(
+      "admin.read",
+      section === "user-detail" ? "user" : "super_admin_api",
+      response.statusCode < 400 ? "success" : "error",
+      { section: READ_SECTIONS.has(section) ? section : "unknown", status: response.statusCode }
+    );
+    if (!logged.written) return noStoreJson(503, { error: "Audit log is unavailable." });
+  } else if (event.httpMethod === "POST") {
+    if (trace.resultAudit && !trace.resultAudit.written) {
+      return noStoreJson(503, {
+        error: "The change was applied, but its audit record is incomplete.",
+        code: "AUDIT_INCOMPLETE",
+        applied: true
+      });
+    }
+    if (response.statusCode >= 400 && !trace.auditBlocked) {
+      await writeAudit("admin.mutation_failed", "super_admin_api", "error", {
+        requested_action: WRITE_ACTIONS.has(trace.action) ? trace.action : "unknown",
+        status: response.statusCode
+      });
+    }
+  }
+  return response;
+}
+
+exports.handler = withRuntimeGuard(async (event) => handleSuperAdminApi(event));
 exports.handleSuperAdminApi = handleSuperAdminApi;

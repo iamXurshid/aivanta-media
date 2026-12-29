@@ -296,3 +296,8 @@ html, body { margin: 0; padding: 0; background: var(--sa-bg); color: var(--sa-te
   .sa-auth-top .sa-brand-mark { gap: 8px; }
   .sa-lang-btn { min-width: 44px; padding: 0 8px; }
 }
+
+/* Two-factor authentication */
+.sa-mfa-setup { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sa-mfa-qr { display: block; width: 176px; max-width: 100%; height: auto; margin: 0 auto; padding: 8px; background: #fff; border-radius: 10px; box-sizing: border-box; }
+.sa-mfa-secret { user-select: all; overflow-wrap: anywhere; color: var(--sa-text); font-size: 0.9rem; letter-spacing: 0.04em; }

@@ -17,6 +17,23 @@
   };
   const DICT = {
     en: {
+      "mfa.heading": "Two-factor authentication",
+      "mfa.enrollDesc": "To open Super Admin, connect an authenticator app such as Google Authenticator or Microsoft Authenticator.",
+      "mfa.enroll": "Connect authenticator app",
+      "mfa.scan": "Scan the QR code with your authenticator app, or enter the setup key manually. Then enter the six-digit code.",
+      "mfa.secret": "Setup key",
+      "mfa.qr": "Authenticator QR code",
+      "mfa.code": "Six-digit code",
+      "mfa.verify": "Verify code",
+      "mfa.verifyDesc": "Enter the six-digit code from your authenticator app to continue.",
+      "mfa.unsupported": "Your account uses another verification method. Use a TOTP authenticator for Super Admin.",
+      "mfa.cancel": "Sign out and return",
+      "mfa.invalid": "The verification code is incorrect or has expired. Try again.",
+      "mfa.unavailable": "Two-factor authentication is currently unavailable. Try again later.",
+      "mfa.required": "Two-factor authentication is required.",
+      "err.auditUnavailable": "The audit log is unavailable. The request was stopped.",
+      "err.auditIncomplete": "The change was applied, but the audit record could not be completed. Refresh the page before trying again.",
+      "err.serverFailed": "The request could not be completed. Try again.",
       "gate.subtitle": "Super Admin Control Center", "gate.heading": "Owner Authentication",
       "gate.desc": "Private platform-wide command center. Access is restricted and verified server-side on every request.",
       "gate.email": "Email address", "gate.password": "Password", "gate.submit": "Sign in to Control Center",
@@ -206,6 +223,23 @@
       "settings.check4": "Apply the Super Admin database migration only after explicit owner review and a backup."
     },
     uz: {
+      "mfa.heading": "Ikki bosqichli autentifikatsiya",
+      "mfa.enrollDesc": "Super Admin panelini ochish uchun Google Authenticator yoki Microsoft Authenticator kabi ilovani ulang.",
+      "mfa.enroll": "Autentifikator ilovasini ulash",
+      "mfa.scan": "QR kodni autentifikator ilovasida skanerlang yoki sozlash kalitini qo‘lda kiriting. So‘ng olti xonali kodni yozing.",
+      "mfa.secret": "Sozlash kaliti",
+      "mfa.qr": "Autentifikator QR kodi",
+      "mfa.code": "Olti xonali kod",
+      "mfa.verify": "Kodni tasdiqlash",
+      "mfa.verifyDesc": "Davom etish uchun autentifikator ilovasidagi olti xonali kodni kiriting.",
+      "mfa.unsupported": "Hisobingizda boshqa tasdiqlash usuli ishlatilmoqda. Super Admin uchun TOTP autentifikatoridan foydalaning.",
+      "mfa.cancel": "Chiqish va orqaga qaytish",
+      "mfa.invalid": "Tasdiqlash kodi noto‘g‘ri yoki muddati tugagan. Qaytadan urinib ko‘ring.",
+      "mfa.unavailable": "Ikki bosqichli autentifikatsiya hozircha ishlamayapti. Keyinroq urinib ko‘ring.",
+      "mfa.required": "Ikki bosqichli autentifikatsiya talab qilinadi.",
+      "err.auditUnavailable": "Audit jurnali ishlamayapti. So‘rov to‘xtatildi.",
+      "err.auditIncomplete": "O‘zgarish kiritildi, lekin audit yozuvini yakunlab bo‘lmadi. Qayta urinishdan oldin sahifani yangilang.",
+      "err.serverFailed": "So‘rovni bajarib bo‘lmadi. Qaytadan urinib ko‘ring.",
       "gate.subtitle": "Super Admin Boshqaruv Markazi", "gate.heading": "Egasi autentifikatsiyasi",
       "gate.desc": "Platforma miqyosidagi yopiq boshqaruv markazi. Kirish har bir so‘rovda server tomonidan tekshiriladi.",
       "gate.email": "Elektron pochta", "gate.password": "Parol", "gate.submit": "Boshqaruv markaziga kirish",
@@ -395,6 +429,23 @@
       "settings.check4": "Super Admin baza migratsiyasini faqat egasining aniq ko‘rib chiqishi va zaxira nusxadan keyin qo‘llang."
     },
     ru: {
+      "mfa.heading": "Двухфакторная аутентификация",
+      "mfa.enrollDesc": "Чтобы открыть Super Admin, подключите приложение-аутентификатор, например Google Authenticator или Microsoft Authenticator.",
+      "mfa.enroll": "Подключить аутентификатор",
+      "mfa.scan": "Отсканируйте QR-код в приложении-аутентификаторе или введите ключ настройки вручную. Затем введите шестизначный код.",
+      "mfa.secret": "Ключ настройки",
+      "mfa.qr": "QR-код аутентификатора",
+      "mfa.code": "Шестизначный код",
+      "mfa.verify": "Подтвердить код",
+      "mfa.verifyDesc": "Чтобы продолжить, введите шестизначный код из приложения-аутентификатора.",
+      "mfa.unsupported": "В вашей учётной записи используется другой способ подтверждения. Для Super Admin нужен TOTP-аутентификатор.",
+      "mfa.cancel": "Выйти и вернуться",
+      "mfa.invalid": "Код подтверждения неверен или истёк. Попробуйте ещё раз.",
+      "mfa.unavailable": "Двухфакторная аутентификация сейчас недоступна. Попробуйте позже.",
+      "mfa.required": "Требуется двухфакторная аутентификация.",
+      "err.auditUnavailable": "Журнал аудита недоступен. Запрос остановлен.",
+      "err.auditIncomplete": "Изменение применено, но завершить запись аудита не удалось. Обновите страницу перед повторной попыткой.",
+      "err.serverFailed": "Не удалось выполнить запрос. Попробуйте ещё раз.",
       "gate.subtitle": "Центр управления Super Admin", "gate.heading": "Вход владельца",
       "gate.desc": "Закрытый центр управления платформой. Доступ проверяется на сервере при каждом запросе.",
       "gate.email": "Электронная почта", "gate.password": "Пароль", "gate.submit": "Войти в панель",
@@ -653,6 +704,12 @@
   // Server errors arrive in English; map the known ones to the selected language.
   const SERVER_ERRORS = {
     "Invalid credentials.": "err.invalidCredentials",
+    "Two-factor authentication required.": "mfa.required",
+    "Invalid verification code.": "mfa.invalid",
+    "Two-factor authentication is unavailable.": "mfa.unavailable",
+    "Audit log is unavailable.": "err.auditUnavailable",
+    "The change was applied, but its audit record is incomplete.": "err.auditIncomplete",
+    "Super Admin request failed.": "err.serverFailed",
     "Session expired or unauthorized.": "err.sessionExpired",
     "Unauthorized": "err.unauthorized",
     "Too many failed attempts. Please try again later.": "err.tooManyAttempts",
@@ -732,6 +789,10 @@
     const res = await fetch(url, Object.assign({}, options, { headers }));
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || res.status === 403) {
+      if (res.status === 403 && data.code === "MFA_REQUIRED" && state.token) {
+        showMfa(data, state.token);
+        const mfaErr = new Error(t("mfa.required")); mfaErr.status = res.status; mfaErr.mfaHandled = true; throw mfaErr;
+      }
       if (url.includes("super-admin-api")) { saveToken(null); showAuthGate(data.error || "Session expired or unauthorized."); }
       const err = new Error(data.error || "Unauthorized"); err.status = res.status; throw err;
     }
@@ -756,6 +817,7 @@
       rerenderModal();
     } else {
       renderGateError();
+      renderMfa();
     }
   }
   function renderSessionExpiry() {
@@ -770,14 +832,124 @@
   }
   function renderGateError() {
     const errEl = $("sa-auth-error");
-    if (state.gateError) { errEl.textContent = errText(state.gateError, "err.invalidCredentials"); errEl.hidden = false; } else { errEl.hidden = true; }
+    if (state.gateError) { errEl.textContent = state.gateError.startsWith("@") ? t(state.gateError.slice(1)) : errText(state.gateError, "err.invalidCredentials"); errEl.hidden = false; } else { errEl.hidden = true; }
   }
+  let mfa = null;
+  function clearMfa() {
+    mfa = null;
+    const box = $("sa-mfa");
+    if (!box) return;
+    box.hidden = true;
+    $("sa-mfa-qr").removeAttribute("src");
+    $("sa-mfa-secret").textContent = "";
+    $("sa-mfa-code").value = "";
+    $("sa-login-form").hidden = false;
+    document.querySelectorAll("#sa-auth-gate .sa-login-copy").forEach(el => { el.hidden = false; });
+  }
+  function renderMfa() {
+    if (!mfa) return;
+    const unsupported = mfa.enrolled && !mfa.factorId;
+    $("sa-mfa-desc").textContent = unsupported ? t("mfa.unsupported")
+      : mfa.enrolled ? t("mfa.verifyDesc")
+      : mfa.secret ? t("mfa.scan") : t("mfa.enrollDesc");
+    $("sa-mfa-enroll").hidden = mfa.enrolled || Boolean(mfa.secret);
+    $("sa-mfa-setup").hidden = !mfa.secret;
+    $("sa-mfa-form").hidden = !mfa.factorId;
+    $("sa-mfa-qr").hidden = !mfa.qr;
+    $("sa-mfa-qr").alt = t("mfa.qr");
+    if (mfa.qr) $("sa-mfa-qr").src = mfa.qr; else $("sa-mfa-qr").removeAttribute("src");
+    $("sa-mfa-secret").textContent = mfa.secret || "";
+    const err = $("sa-mfa-error");
+    err.hidden = !mfa.error;
+    err.textContent = mfa.error ? t(mfa.error) : "";
+    for (const id of ["sa-mfa-enroll", "sa-mfa-verify", "sa-mfa-cancel"]) $(id).disabled = Boolean(mfa.busy);
+  }
+  function showMfa(data, token) {
+    // Keep the first-factor token only in memory.
+    saveToken(null);
+    showAuthGate("");
+    mfa = { token, enrolled: Boolean(data.mfa_enrolled), factorId: data.mfa_enrolled ? (data.factor_id || null) : null,
+      secret: "", qr: "", error: "", busy: false };
+    $("sa-login-form").hidden = true;
+    document.querySelectorAll("#sa-auth-gate .sa-login-copy").forEach(el => { el.hidden = true; });
+    $("sa-mfa").hidden = false;
+    renderMfa();
+  }
+  async function mfaRequest(payload, token) {
+    const res = await fetch("/.netlify/functions/super-admin-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify(payload),
+      cache: "no-store"
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+  async function submitMfa(action) {
+    if (!mfa || mfa.busy) return;
+    const current = mfa;
+    const code = $("sa-mfa-code").value.trim();
+    if (action === "mfa_verify" && !/^[0-9]{6}$/.test(code)) {
+      current.error = "mfa.invalid"; renderMfa(); return;
+    }
+    current.busy = true; current.error = ""; renderMfa();
+    try {
+      const payload = action === "mfa_enroll" ? { action } : { action, code, factor_id: current.factorId };
+      const result = await mfaRequest(payload, current.token);
+      if (mfa !== current) return;
+      if (result.status === 401) {
+        showAuthGate(""); state.gateError = "@err.sessionExpired"; renderGateError(); return;
+      }
+      if (!result.ok) {
+        if (result.data.code === "MFA_ALREADY_ENROLLED") {
+          showAuthGate(""); return;
+        }
+        current.error = result.data.code === "MFA_INVALID" ? "mfa.invalid"
+          : result.status === 429 ? "err.tooManyAttempts"
+          : SERVER_ERRORS[result.data.error] === "err.auditUnavailable" ? "err.auditUnavailable"
+          : "mfa.unavailable";
+        return;
+      }
+      if (action === "mfa_enroll") {
+        current.factorId = result.data.factor_id;
+        current.secret = result.data.secret;
+        const qr = result.data.qr_code;
+        current.qr = typeof qr === "string" && /^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(qr.trim())
+          ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr) : "";
+      } else if (result.data.authorized && result.data.access_token) {
+        saveToken(result.data.access_token);
+        state.actor = result.data.user;
+        state.sessionExpiresAt = result.data.expires_at || null;
+        showAppShell();
+      } else {
+        current.error = "mfa.unavailable";
+      }
+    } catch {
+      if (mfa === current) current.error = "mfa.unavailable";
+    } finally {
+      if (mfa === current) {
+        current.busy = false;
+        if (action === "mfa_verify") $("sa-mfa-code").value = "";
+        renderMfa();
+      }
+    }
+  }
+  $("sa-mfa-enroll").onclick = () => submitMfa("mfa_enroll");
+  $("sa-mfa-form").onsubmit = (e) => { e.preventDefault(); submitMfa("mfa_verify"); };
+  $("sa-mfa-cancel").onclick = async () => {
+    const token = mfa && mfa.token;
+    showAuthGate("");
+    if (token) { try { await mfaRequest({ action: "logout" }, token); } catch {} }
+  };
+
   function showAuthGate(errorMsg) {
+    clearMfa();
     $("sa-app").hidden = true; $("sa-auth-gate").hidden = false; state.actor = null;
     state.gateError = errorMsg || ""; state.modal = null;
     renderGateError();
   }
   function showAppShell() {
+    clearMfa();
     $("sa-auth-gate").hidden = true; $("sa-app").hidden = false;
     $("sa-actor-email").textContent = (state.actor && state.actor.email) || DASH;
     renderSessionExpiry();
@@ -1199,6 +1371,7 @@
     errEl.hidden = true; btn.disabled = true;
     try {
       const data = await apiFetch("/.netlify/functions/super-admin-auth", { method: "POST", body: JSON.stringify({ action: "login", email: $("sa-email").value.trim(), password: $("sa-password").value }) });
+      if (data.mfa_required && data.access_token) { $("sa-password").value = ""; showMfa(data, data.access_token); return; }
       if (!data.authorized || !data.access_token) throw new Error("Invalid credentials.");
       saveToken(data.access_token); state.actor = data.user; state.sessionExpiresAt = data.expires_at; $("sa-password").value = ""; showAppShell();
     } catch (err) { state.gateError = err.message || "Invalid credentials."; renderGateError(); }
@@ -1213,7 +1386,7 @@
       const session = await apiFetch("/.netlify/functions/super-admin-auth", { method: "GET" });
       if (session && session.authorized && session.user) { state.actor = session.user; state.sessionExpiresAt = session.session_expires_at || null; showAppShell(); }
       else { saveToken(null); showAuthGate(""); }
-    } catch { saveToken(null); showAuthGate(""); }
+    } catch (err) { if (err && err.mfaHandled) return; saveToken(null); showAuthGate(""); }
   }
   init();
 })();

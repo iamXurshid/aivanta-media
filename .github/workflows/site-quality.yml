@@ -62,6 +62,12 @@ on:
       - "scripts/test-auth-first-paint.js"
       - "*.html"
       - "scripts/test-site-i18n-coverage.mjs"
+      - "superadmin.js"
+      - "netlify/functions/super-admin-*.js"
+      - "netlify/functions/user-presence.js"
+      - "netlify/functions/_shared/super-admin-*.js"
+      - "supabase/migrations/20261228010000_super_admin_control_center.sql"
+      - "scripts/test-super-admin-*.js"
       - "brand-strategy.html"
       - "brand-strategy.js"
       - "scripts/test-free-brand-onboarding-ux.js"
@@ -135,6 +141,12 @@ on:
       - "i18n.js"
       - "*.html"
       - "scripts/test-site-i18n-coverage.mjs"
+      - "superadmin.js"
+      - "netlify/functions/super-admin-*.js"
+      - "netlify/functions/user-presence.js"
+      - "netlify/functions/_shared/super-admin-*.js"
+      - "supabase/migrations/20261228010000_super_admin_control_center.sql"
+      - "scripts/test-super-admin-*.js"
       - "brand-strategy.html"
       - "brand-strategy.js"
       - "scripts/test-free-brand-onboarding-ux.js"
@@ -245,6 +257,8 @@ jobs:
           node --check netlify/functions/_shared/runtime-supabase-guard.js
           node --check netlify/functions/status.js
           node scripts/test-preview-runtime-isolation.js
+          node scripts/test-super-admin-security-and-finance.js
+          node scripts/test-super-admin-mfa.js
           node scripts/test-function-runtime-positive.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
