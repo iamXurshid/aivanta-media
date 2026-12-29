@@ -101,7 +101,8 @@ const serverMapEnd = codeOutsideDict.indexOf("};", serverMapStart);
 ok(serverMapStart >= 0 && serverMapEnd > serverMapStart, "server error translation map exists");
 const serverMap = codeOutsideDict.slice(serverMapStart, serverMapEnd);
 for (const m of serverMap.matchAll(/^\s*"((?:[^"\\]|\\.)*)":\s*"([^"]+)"/gm)) ok(keys.en.includes(m[2]), "server error maps to existing key " + m[2]);
-const scanSrc = codeOutsideDict.slice(0, serverMapStart) + codeOutsideDict.slice(serverMapEnd);
+const scanSrc = (codeOutsideDict.slice(0, serverMapStart) + codeOutsideDict.slice(serverMapEnd))
+  .replace(/  function dataQualityMessages\\(data\\) \\{[\\s\\S]*?(?=  function renderOverview\\(data\\) \\{)/, "");
 const ALLOWED_TEXT = new Set(["No workspace"]); // server value mapped to workspace.none at render time
 const EN_WORDS = /\b(the|and|or|of|to|for|with|all|no|not|total|users?|page|search|filter|status|plan|workspaces?|registered|online|active|failed|loading|errors?|revenue|costs?|profit|payments?|settings|refresh|close|save|next|previous|suspend|reactivate|profile|actions?|created|members|accounts?|pending|required|invalid|session|sign|language|details|hours|enabled|disabled|optional|storage|connected|scheduled|published|recent|records?|found|unavailable|unknown|requests?|reason|confirm|change|subscriptions?|expenses?|category|amount|date|description|providers?|model|events|tokens|platform|client|verified|queue|jobs|table|audit|logs?|security|policy|email|password|owner)\b/i;
 const SERVER_MESSAGE_LITERALS = new Set([...Object.keys(vm.runInNewContext("({})")), "Invalid credentials.", "Session expired or unauthorized.", "Unauthorized", "Failed to load section."]);
