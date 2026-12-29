@@ -21,6 +21,13 @@ async function main() {
   const geminiRequests = [];
   let geminiMode = "ok";
   let assetSeq = 1;
+  const workspaceId = "00000000-0000-4000-8000-000000000099";
+  const rateId = "11111111-1111-4111-8111-111111111111";
+  const usage = new Map();
+  const costs = new Map();
+  const reservations = [];
+  const releases = [];
+  let usageMode = "ok";
 
   globalThis.fetch = async (url, init = {}) => {
     url = String(url);
@@ -31,6 +38,8 @@ async function main() {
       return jsonRes({ id: "user-1", email: "creator@aivanta.test", role: "authenticated" });
     }
     if (url.includes("generativelanguage.googleapis.com")) {
+      assert.ok([...costs.values()].includes("reserved"), "provider cost must be reserved before calling Gemini");
+      assert.ok(usage.size > 0, "image usage must be reserved before calling Gemini");
       const parsed = JSON.parse(init.body || "{}");
       geminiRequests.push(parsed);
       if (geminiMode === "quota") {
@@ -38,6 +47,7 @@ async function main() {
       }
       const tinyPng = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64");
       return jsonRes({
+        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1120, thoughtsTokenCount: 0, totalTokenCount: 1220 },
         candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPng } }] } }]
       });
     }
@@ -48,8 +58,76 @@ async function main() {
       return jsonRes({ Key: "aivanta-creative-assets/mock.png" }, 200);
     }
     const p = url.replace(process.env.SUPABASE_URL + "/rest/v1/", "");
+    // Plan usage and AI cost guards: contracts from supabase/migrations.
+    if (p.startsWith("rpc/")) {
+      assert.equal(method, "POST");
+      assert.equal(init.headers.Authorization, "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY);
+      const b = JSON.parse(init.body);
+      const keys = (...expected) => assert.deepEqual(Object.keys(b).sort(), expected.sort());
+      const workspaceKeys = (...expected) => { keys("p_workspace_id", ...expected); assert.equal(b.p_workspace_id, workspaceId); };
+      if (p === "rpc/aivanta_reserve_usage") {
+        workspaceKeys("p_metric", "p_units", "p_reference_key");
+        assert.equal(b.p_metric, "monthly_images");
+        assert.equal(b.p_units, 1);
+        assert.match(b.p_reference_key, /^image:[0-9a-f-]{36}$/);
+        assert.ok(!reservations.includes(b.p_reference_key), "each generation uses a new reservation");
+        reservations.push(b.p_reference_key);
+        if (usageMode === "inactive") return jsonRes({ ok: false, reason: "subscription_inactive" });
+        if (usageMode === "limit") return jsonRes({ ok: false, reason: "limit_exceeded", metric: b.p_metric, used: 50, requested: 1, limit: 50, remaining: 0 });
+        usage.set(b.p_reference_key, b.p_units);
+        return jsonRes({ ok: true, plan: "starter", used: usage.size, limit: 50, status: "active", grace_period_end: null });
+      }
+      if (p === "rpc/aivanta_release_usage") {
+        workspaceKeys("p_metric", "p_reference_key");
+        assert.equal(b.p_metric, "monthly_images");
+        assert.ok(usage.has(b.p_reference_key));
+        const units = usage.get(b.p_reference_key);
+        usage.delete(b.p_reference_key);
+        releases.push(b.p_reference_key);
+        return jsonRes({ ok: true, released: true, units });
+      }
+      if (p === "rpc/aivanta_get_ai_provider_rate") {
+        keys("p_provider", "p_model");
+        assert.deepEqual(b, { p_provider: "gemini", p_model: "gemini-3.1-flash-image" });
+        return jsonRes({ provider: b.p_provider, model: b.p_model, input_cost_per_1m_usd: 0.5, output_cost_per_1m_usd: 60, max_output_tokens: 2520, rate_id: rateId, effective_from: "2026-01-01T00:00:00Z", effective_until: null });
+      }
+      if (p === "rpc/aivanta_reserve_ai_cost") {
+        workspaceKeys("p_reference_key", "p_provider", "p_model", "p_estimated_usd", "p_rate_catalog", "p_rate_version_id");
+        assert.match(b.p_reference_key, /^creative-image:job-\d+$/);
+        assert.equal(b.p_provider, "gemini");
+        assert.equal(b.p_model, "gemini-3.1-flash-image");
+        assert.equal(b.p_rate_catalog, "ai_provider_model_rates");
+        assert.equal(b.p_rate_version_id, rateId);
+        assert.ok(b.p_estimated_usd > 0 && b.p_estimated_usd <= 100);
+        assert.ok(!costs.has(b.p_reference_key));
+        costs.set(b.p_reference_key, "reserved");
+        return jsonRes({ ok: true, event_id: "cost-" + costs.size, reserved_usd: b.p_estimated_usd, budget_usd: 10, committed_usd: b.p_estimated_usd, rate_catalog: b.p_rate_catalog, rate_version_id: rateId });
+      }
+      if (p === "rpc/aivanta_settle_ai_cost") {
+        workspaceKeys("p_reference_key", "p_actual_usd", "p_input_tokens", "p_output_tokens");
+        assert.equal(costs.get(b.p_reference_key), "reserved");
+        assert.equal(b.p_input_tokens, 100);
+        assert.equal(b.p_output_tokens, 1120);
+        const expectedCost = (100 * 0.5 + 1120 * 60) / 1000000;
+        assert.ok(Math.abs(b.p_actual_usd - expectedCost) < 0.000001, "unexpected settled cost: " + b.p_actual_usd);
+        costs.set(b.p_reference_key, "settled");
+        return jsonRes({ ok: true, actual_usd: b.p_actual_usd, committed_usd: b.p_actual_usd, budget_usd: 10, budget_exceeded_after_settlement: false });
+      }
+      if (p === "rpc/aivanta_release_ai_cost") {
+        workspaceKeys("p_reference_key", "p_error_code");
+        assert.equal(costs.get(b.p_reference_key), "reserved");
+        assert.equal(b.p_error_code, "GEMINI_REJECTED_429");
+        costs.set(b.p_reference_key, "released");
+        return jsonRes({ ok: true, released: true });
+      }
+    }
+    if (p.startsWith("workspace_subscriptions?")) {
+      assert.equal(method, "GET");
+      assert.equal(new URL(url).searchParams.get("workspace_id"), "eq." + workspaceId);
+      return jsonRes([{ plan_id: "starter", status: usageMode === "inactive" ? "cancelled" : "active" }]);
+    }
     if (p.startsWith("workspace_clients?")) {
-      return jsonRes([{ id: "00000000-0000-4000-8000-000000000011", workspace_id: "ws-1", name: "Demo Client", status: "active", brand_profile: {} }]);
+      return jsonRes([{ id: "00000000-0000-4000-8000-000000000011", workspace_id: workspaceId, name: "Demo Client", status: "active", brand_profile: {} }]);
     }
     if (p.startsWith("workspace_members?")) {
       return jsonRes([{ role: "owner" }]);
@@ -134,6 +212,31 @@ async function main() {
   assert.equal(rQuota.statusCode, 429);
   const quotaBody = JSON.parse(rQuota.body);
   assert.match(quotaBody.error, /quota/i);
+  assert.equal(reservations.length, 3, "invalid aspect ratio must not reserve usage");
+  assert.deepEqual(releases, [reservations[2]], "only the rejected provider request releases usage");
+  assert.deepEqual([...usage.keys()], reservations.slice(0, 2));
+  assert.deepEqual([...costs.values()], ["settled", "settled", "released"]);
+
+  // Plan enforcement blocks generation before any provider call.
+  for (const [mode, status, code] of [["limit", 429, "PLAN_LIMIT_REACHED"], ["inactive", 402, "subscription_inactive"]]) {
+    usageMode = mode;
+    const before = geminiRequests.length;
+    const denied = await creativeStudio.handler({
+      httpMethod: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        client_id: "client-1",
+        action: "generate_image",
+        title: "Blocked image",
+        aspect_ratio: "1:1",
+        prompt: "A prompt long enough to test plan usage enforcement"
+      })
+    }, {});
+    assert.equal(denied.statusCode, status, denied.body);
+    assert.equal(JSON.parse(denied.body).code, code);
+    assert.equal(geminiRequests.length, before);
+  }
+  usageMode = "ok";
 
   // 5. UI HTML & JS checks: 1:1, 4:5, Download link, Edit & regenerate button
   const html = fs.readFileSync(path.join(ROOT, "creative-studio.html"), "utf8");

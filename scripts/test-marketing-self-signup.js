@@ -111,16 +111,31 @@ function loadPage(pageScript, state, token, extra = {}) {
   const redirects = [];
   const window = { supabase: { createClient: () => db }, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon",
     location: undefined };
-  const location = { reload() {}, assign(url) { redirects.push(url); }, search: "" };
+  const location = { reload() {}, assign(url) { redirects.push(url); }, replace(url) { redirects.push(url); }, search: "", pathname: "/" + pageScript.replace(/\.js$/, ".html"), hash: "" };
   window.location = location;
-  const document = { getElementById: $, querySelectorAll: () => [] };
+  const windowEvents = new EventTarget();
+  window.addEventListener = windowEvents.addEventListener.bind(windowEvents);
+  window.removeEventListener = windowEvents.removeEventListener.bind(windowEvents);
+  window.dispatchEvent = windowEvents.dispatchEvent.bind(windowEvents);
+  const classes = () => {
+    const values = new Set();
+    return { add: name => values.add(name), remove: name => values.delete(name), contains: name => values.has(name),
+      toggle(name, force) { const enabled = force === undefined ? !values.has(name) : Boolean(force); if (enabled) values.add(name); else values.delete(name); return enabled; } };
+  };
+  const documentEvents = new EventTarget();
+  const document = {
+    getElementById: $, querySelectorAll: () => [],
+    addEventListener: documentEvents.addEventListener.bind(documentEvents),
+    removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
+    documentElement: { classList: classes() }, body: { classList: classes() }
+  };
   const context = vm.createContext({
     window, document, fetch: browserFetch(state, token), console, URL, URLSearchParams, Response, Intl,
     confirm: () => true, location, setTimeout, clearTimeout
   });
   vm.runInContext(read("marketing-onboarding.js"), context, { filename: "marketing-onboarding.js" });
   vm.runInContext(read(pageScript), context, { filename: pageScript });
-  return { $, authCalls, redirects, context, onboarding: window.AIVANTA_MARKETING_ONBOARDING, db, session };
+  return { $, authCalls, redirects, context, document, window, onboarding: window.AIVANTA_MARKETING_ONBOARDING, db, session };
 }
 
 (async () => {
@@ -160,6 +175,9 @@ function loadPage(pageScript, state, token, extra = {}) {
     assert.equal(page.authCalls[0].creds.email, "new@example.test");
     assert.match(page.$("login-msg").textContent, /Check your email/, "Unconfirmed sign-up asks the user to confirm by email");
     assert.equal(page.$("login-submit").textContent, "Sign in");
+    assert.equal(page.document.documentElement.classList.contains("aivanta-auth-ready"), true);
+    assert.equal(page.document.body.classList.contains("aivanta-workspace-active"), false);
+    assert.equal(page.$("app").hidden, true);
   }
 
   // ---------- 2. Signed-in user with no workspace sees onboarding, creates workspace + first client ----------
@@ -271,8 +289,20 @@ function loadPage(pageScript, state, token, extra = {}) {
         return ok(wid === "ws-b" && uid === "user-b" ? [{ role: "owner" }] : []);
       }
       if (url.includes("/rest/v1/workspace_clients") && (options.method || "GET") === "POST") {
+        throw new Error("Client creation must use the atomic brand quota RPC");
+      }
+      if (url.endsWith("/rest/v1/rpc/aivanta_create_workspace_client")) {
+        assert.equal(options.method, "POST");
         const body = JSON.parse(options.body);
-        return ok([{ id: "client-new", ...body }]);
+        assert.deepEqual(body, {
+          p_workspace_id: "ws-b", p_name: "B Second", p_slug: "b-second", p_timezone: "UTC",
+          p_brand_profile: {}, p_approval_required: true, p_created_by: "user-b"
+        });
+        return ok({ ok: true, used: 2, limit: 3, client: {
+          id: "client-new", workspace_id: body.p_workspace_id, name: body.p_name,
+          slug: body.p_slug, timezone: body.p_timezone, brand_profile: body.p_brand_profile,
+          approval_required: body.p_approval_required, created_by: body.p_created_by
+        } });
       }
       if (url.includes("/rest/v1/workspace_clients")) return ok([{ id: "client-b", workspace_id: "ws-b", name: "B Brand" }]);
       return ok([]);
@@ -282,9 +312,11 @@ function loadPage(pageScript, state, token, extra = {}) {
       const post = (token, body) => handler({ httpMethod: "POST", headers: token ? { authorization: "Bearer " + token } : {}, body: JSON.stringify(body) });
       const get = (token, query) => handler({ httpMethod: "GET", headers: token ? { authorization: "Bearer " + token } : {}, queryStringParameters: query });
 
+      const clientWrites = () => restCalls.filter(c => c.method !== "GET" &&
+        (c.url.endsWith("/rest/v1/workspace_clients") || c.url.endsWith("/rest/v1/rpc/aivanta_create_workspace_client")));
       let res = await post("token-a", { action: "create_client", workspace_id: "ws-b", name: "Intruder", slug: "intruder" });
       assert.equal(res.statusCode, 403, "User A must not create a client in B's workspace");
-      assert.equal(restCalls.filter(c => c.url.endsWith("/rest/v1/workspace_clients") && c.method === "POST").length, 0, "Denied request must not insert");
+      assert.equal(clientWrites().length, 0, "Denied request must not insert");
 
       res = await get("token-a", { workspace_id: "ws-b" });
       assert.equal(res.statusCode, 403, "User A must not list B's clients");
@@ -296,8 +328,11 @@ function loadPage(pageScript, state, token, extra = {}) {
       res = await post("token-a", { action: "create_client", workspace_id: "ws-user-a", name: "A Brand", slug: "a-brand" });
       assert.equal(res.statusCode, 403, "A workspace where the user has no membership is denied");
 
+      assert.equal(clientWrites().length, 0, "Anonymous and cross-tenant requests must never call the creation RPC");
       res = await post("token-b", { action: "create_client", workspace_id: "ws-b", name: "B Second", slug: "b-second" });
       assert.equal(res.statusCode, 201, "The owner can still create clients in their own workspace");
+      assert.equal(clientWrites().length, 1);
+      assert.equal(JSON.parse(res.body).client.workspace_id, "ws-b");
     } finally {
       global.fetch = originalFetch;
     }
