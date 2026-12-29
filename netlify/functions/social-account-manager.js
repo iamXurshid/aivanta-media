@@ -150,6 +150,22 @@ async function markReauthRequired(accountId, errorCode, expectedUpdatedAt) {
   return changed?.length === 1;
 }
 
+function credentialFailureResponse(error) {
+  if (["TOKEN_ENCRYPTION_KEY_NOT_CONFIGURED", "TOKEN_ENCRYPTION_KEY_INVALID"].includes(error?.code)) {
+    return json(503, {
+      error: "Server credential encryption configuration is unavailable. Contact an administrator; reconnecting the account will not fix this.",
+      code: "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"
+    });
+  }
+  if (["TOKEN_CREDENTIAL_DECRYPTION_FAILED", "TOKEN_CREDENTIAL_ENVELOPE_INVALID"].includes(error?.code)) {
+    return json(422, {
+      error: "Stored credentials could not be decrypted. Reconnect this social account.",
+      code: "SOCIAL_CREDENTIALS_DECRYPTION_FAILED"
+    });
+  }
+  return null;
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
   if (!["GET", "POST", "PATCH", "DELETE"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
@@ -334,6 +350,8 @@ exports.handler = async (event) => {
           message: "OAuth access token refreshed."
         });
       } catch (error) {
+        const credentialFailure = credentialFailureResponse(error);
+        if (credentialFailure) return credentialFailure;
         if (isPermanentRefreshError(error)) {
           const changed = await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED", account.updated_at).catch(() => false);
           if (!changed) return json(409, { error: "This account changed during token refresh. Refresh the account list and try again." });
@@ -346,7 +364,7 @@ exports.handler = async (event) => {
     if (event.httpMethod === "POST" && body.action === "verify_account") {
       const accountId = String(body.account_id || "");
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
-        "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1");
+        "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,scopes,auth_method,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,refresh_expires_at,updated_at&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
       let credentials = decryptCredentialBundle(account.access_token_ciphertext);
@@ -358,6 +376,8 @@ exports.handler = async (event) => {
           credentials = refreshed.credentials;
           refreshedBeforeVerify = true;
         } catch (refreshError) {
+          const credentialFailure = credentialFailureResponse(refreshError);
+          if (credentialFailure) return credentialFailure;
           if (isPermanentRefreshError(refreshError)) {
             const changed = await markReauthRequired(accountId, "OAUTH_REAUTH_REQUIRED", account.updated_at).catch(() => false);
             if (!changed) return json(409, { error: "This account changed during token refresh. Refresh the account list and try again." });
@@ -442,19 +462,29 @@ exports.handler = async (event) => {
       } else if (account.platform === "tiktok") {
         const token = credentials.access_token || credentials.token;
         if (!token) return json(422, { error: "TikTok connection needs a valid access token." });
-        const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url", { headers: { Authorization: "Bearer " + token } });
+        // username requires user.info.profile; OAuth normally grants only user.info.basic.
+        const granted = Array.isArray(account.scopes) && account.scopes.length
+          ? account.scopes
+          : String(credentials.scope || "").split(/[ ,]+/);
+        const fields = ["open_id", "display_name"];
+        if (granted.includes("user.info.profile")) fields.push("username");
+        fields.push("avatar_url");
+        const response = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=" + fields.join(","), { headers: { Authorization: "Bearer " + token } });
         const data = await response.json().catch(() => ({}));
         const profile = data.data?.user;
         if (!response.ok || !profile?.open_id) {
+          if (["scope_not_authorized", "scope_permission_missed"].includes(data.error?.code)) {
+            return json(422, { error: "TikTok did not grant a permission required to verify this account. Check the app permissions and reconnect.", code: "TIKTOK_SCOPE_NOT_AUTHORIZED" });
+          }
           if (response.status === 401) await markReauthRequired(accountId, "TIKTOK_TOKEN_INVALID", account.updated_at);
           return json(response.status === 401 ? 401 : 422, { error: "TikTok account could not be verified." });
         }
         verified = {
           external_account_id: profile.open_id,
           account_name: profile.display_name || profile.username || account.account_name,
-          account_handle: profile.username ? "@" + profile.username : null,
-          account_url: profile.username ? "https://www.tiktok.com/@" + profile.username : null,
-          avatar_url: profile.avatar_url || account.avatar_url
+          account_handle: profile.username ? "@" + profile.username : account.account_handle || null,
+          account_url: profile.username ? "https://www.tiktok.com/@" + profile.username : account.account_url || null,
+          avatar_url: profile.avatar_url || account.avatar_url || null
         };
       } else if (account.platform === "threads") {
         const token = credentials.access_token || credentials.token;
@@ -615,6 +645,8 @@ exports.handler = async (event) => {
 
     return json(400, { error: "Unsupported action." });
   } catch (error) {
+    const credentialFailure = credentialFailureResponse(error);
+    if (credentialFailure) return credentialFailure;
     console.error("Social account manager failed:", error.message);
     const status = error.status && error.status < 500 ? error.status : 500;
     return json(status, { error: status < 500 ? error.message : "Could not manage connected accounts. Check server encryption configuration.", code: error.code || undefined, upgrade: error.upgrade || undefined });
