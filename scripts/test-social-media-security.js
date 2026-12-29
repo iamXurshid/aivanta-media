@@ -14,7 +14,7 @@ assert.match(migration, /p\.visibility = 'public'/i);
 assert.match(migration, /p\.visibility = 'followers'[\s\S]*?social_follows/i);
 assert.match(migration, /p\.author_id = \(select auth\.uid\(\)\)/i);
 assert.match(client, /createSignedUrl\(path,3600\)/);
-assert.match(client, /media_path\?mediaUrl:null/);
+assert.match(client, /media_url:mediaPath\?mediaUrl:null/);
 assert.match(client, /thumbnailPathFromUrl/);
 assert.match(client, /coverUrl='storage:\/\/aivanta-social\/'\+coverPath/);
 assert.match(client, /state\.coverUrl=null/);

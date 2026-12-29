@@ -89,16 +89,35 @@ async function reserveUsage(workspaceId, metric, units = 1, referenceKey) {
  * Unknown/pending provider outcomes must never be released.
  */
 async function releaseUsage(workspaceId, metric, referenceKey) {
-  if (!workspaceId || !referenceKey) return { ok: false, reason: "invalid_request" };
-  const result = await rest("rpc/aivanta_release_usage", {
-    method: "POST",
-    body: JSON.stringify({
-      p_workspace_id: workspaceId,
-      p_metric: metric,
-      p_reference_key: String(referenceKey).slice(0, 200)
-    })
-  });
-  return Array.isArray(result) ? result[0] : result;
+  if (!workspaceId || !referenceKey) {
+    console.error("Usage reservation release skipped:", { metric, reason: "invalid_request" });
+    return { ok: false, released: false, reason: "invalid_request" };
+  }
+  let release;
+  try {
+    const result = await rest("rpc/aivanta_release_usage", {
+      method: "POST",
+      body: JSON.stringify({
+        p_workspace_id: workspaceId,
+        p_metric: metric,
+        p_reference_key: String(referenceKey).slice(0, 200)
+      })
+    });
+    release = Array.isArray(result) ? result[0] : result;
+  } catch (error) {
+    // A failed release must never replace the caller's own response.
+    console.error("Usage reservation release request failed:", { metric, message: error?.message || String(error) });
+    return { ok: false, released: false, reason: "release_request_failed" };
+  }
+  if (!release || release.ok !== true) {
+    // Previously an ok:false answer (for example invalid_request for monthly_ai_requests)
+    // was returned silently and the quota stayed consumed.
+    console.error("Usage reservation release was rejected:", { metric, reason: release?.reason || "empty_response" });
+    return release && typeof release === "object"
+      ? { ...release, ok: false, released: false }
+      : { ok: false, released: false, reason: "empty_response" };
+  }
+  return release;
 }
 
 /** One metered AI operation, independent from media-generation quotas. */

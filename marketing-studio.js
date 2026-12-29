@@ -681,7 +681,9 @@
     syncWorkspaceShell();
   }
   async function boot() {
-    window.AIVANTA_WORKSPACE_SHELL?.show("overview");
+    if (!location.hash || !window.AIVANTA_WORKSPACE_SHELL?.showFromHash?.(location.hash)) {
+      window.AIVANTA_WORKSPACE_SHELL?.show("overview");
+    }
     const { data, error } = await db.auth.getSession();
     if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; if ($("onboarding")) $("onboarding").hidden = true; document.documentElement.classList.add("aivanta-auth-ready"); return; }
     session = data.session;
@@ -691,6 +693,7 @@
     if (!workspaces.length) { showOnboarding(); return; }
     if ($("onboarding")) $("onboarding").hidden = true;
     $("login").hidden = true; $("app").hidden = false;
+    if (location.hash) window.AIVANTA_WORKSPACE_SHELL?.showFromHash?.(location.hash, { scroll: true });
     document.documentElement.classList.add("aivanta-auth-ready");
     document.body.classList.add("aivanta-workspace-active");
     $("user-label").textContent = session.user.email || "Marketing workspace";

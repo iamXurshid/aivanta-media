@@ -44,25 +44,60 @@ async function hydratePosts(posts){
     const {data,error}=await socialClient.storage.from('aivanta-social').createSignedUrl(path,3600);
     return error?null:data?.signedUrl||null;
   };
-  const thumbnailPathFromUrl=value=>{
+  // Wave 5.3 compatibility: accept a bare path, storage://aivanta-social/<path>, or an old
+  // full Storage URL (/object/public/, /object/sign/, /object/authenticated/). Never returns
+  // a public URL; the path is always exchanged for a signed URL. Mirrors
+  // netlify/functions/_shared/social-media-privacy.js (checked by scripts/test-wave5-3-social-media-privacy.js).
+  const socialMediaPathFromValue=value=>{
     if(typeof value!=='string')return null;
-    const storagePrefix='storage://aivanta-social/';
-    if(value.startsWith(storagePrefix))return value.slice(storagePrefix.length);
+    let v=value.trim();
+    if(!v)return null;
+    const ref='storage://aivanta-social/';
+    let path=null;
+    if(v.startsWith(ref))path=v.slice(ref.length);
+    else if(/^https?:\/\//i.test(v)){
+      let url;try{url=new URL(v)}catch{return null}
+      const m=url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign|authenticated)\/aivanta-social\/(.+)$/);
+      if(!m)return null;
+      path=m[1];
+    }else if(v.includes('://'))return null;
+    else path=v.replace(/^\/+/,'');
+    try{path=decodeURIComponent(path)}catch{return null}
+    path=path.split('?')[0];
+    if(!path||path.length>1024||path.includes('\\')||path.includes('\0'))return null;
+    if(path.split('/').some(p=>p===''||p==='.'||p==='..'))return null;
+    return path;
+  };
+  const thumbnailPathFromUrl=socialMediaPathFromValue;
+  // Optional server signing (visibility checked server-side). Off unless explicitly enabled,
+  // so the default stays the existing client-side signed URL flow.
+  const serverSignedMedia=async(post,kind)=>{
+    if(window.AIVANTA_SOCIAL_MEDIA_SERVER_SIGNING!==true||!post.id)return undefined;
     try{
-      const url=new URL(value);
-      const marker='/storage/v1/object/public/aivanta-social/';
-      const index=url.pathname.indexOf(marker);
-      return index<0?null:decodeURIComponent(url.pathname.slice(index+marker.length));
+      const{data:{session}}=await socialClient.auth.getSession();
+      const headers={'Content-Type':'application/json'};
+      if(session?.access_token)headers.Authorization='Bearer '+session.access_token;
+      const response=await fetch('/.netlify/functions/social-media-url',{method:'POST',headers,body:JSON.stringify({post_id:post.id,kind})});
+      if(!response.ok)return null;
+      const result=await response.json();
+      return typeof result?.url==='string'?result.url:null;
     }catch{return null}
   };
+  const resolveMedia=async(post,kind,path)=>{
+    if(!path)return null;
+    const served=await serverSignedMedia(post,kind);
+    if(typeof served==='string')return served;
+    return signMedia(path);
+  };
   return Promise.all(posts.map(async post=>{
+    const mediaPath=socialMediaPathFromValue(post.media_path)||socialMediaPathFromValue(post.media_url);
     const [mediaUrl,thumbnailUrl]=await Promise.all([
-      post.media_path?signMedia(post.media_path):Promise.resolve(null),
-      signMedia(thumbnailPathFromUrl(post.media_thumbnail_url))
+      resolveMedia(post,'media',mediaPath),
+      resolveMedia(post,'thumbnail',thumbnailPathFromUrl(post.media_thumbnail_url))
     ]);
     return {
       ...post,
-      media_url:post.media_path?mediaUrl:null,
+      media_url:mediaPath?mediaUrl:null,
       media_thumbnail_url:thumbnailUrl,
       social_profiles:byId.get(post.author_id)||null
     };
@@ -102,14 +137,14 @@ $('onboardingForm').addEventListener('submit',async e=>{
 
 function renderMiniProfile(){if(!state.profile)return;$('profileMini').innerHTML='<div class="mini-profile"><div class="post-avatar">'+esc(initials(state.profile.display_name))+'</div><div><strong>'+esc(state.profile.display_name)+'</strong><small>@'+esc(state.profile.username)+'</small></div></div><button class="text-button" data-view="profile">View your profile ↗</button>';bindViewButtons()}
 function bindViewButtons(){document.querySelectorAll('[data-view]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',()=>navigate(b.dataset.view))})}
-function navigate(view){state.view=view;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('socialContent').hidden=view!=='home';$('profileView').hidden=view!=='profile';$('momentsView').hidden=view!=='reels';$('exploreView').hidden=view!=='explore';$('savedView').hidden=view!=='saved';$('notificationsView').hidden=view!=='notifications';$('studioView').hidden=view!=='studio';$('messagesView').hidden=view!=='messages';$('viewTitle').textContent=({home:'Signal',reels:'Moments',profile:'Your profile',explore:'Discover',saved:'Your library',notifications:'Notifications',studio:'Creator Studio',messages:'Messages'})[view]||'AIVANTA';if(view==='home'){state.feed=state.feed==='reels'?'for-you':state.feed;document.querySelectorAll('[data-feed]').forEach(b=>b.classList.toggle('active',b.dataset.feed===state.feed));if(!state.feedLoaded||state.feedLoadedFor!==state.feed)loadFeed(true)}if(view==='reels'&&!state.momentsLoaded)loadMoments();if(view==='profile'){const u=state.profile&&state.profile.username?state.profile.username:'';if($('profileView').dataset.username!==u)openProfile(u);}if(view==='explore'&&!state.exploreLoaded)loadCreators();if(view==='saved')loadSaved();if(view==='studio'&&!state.studioLoaded)loadStudio();if(view==='messages')loadConversations()}
+function navigate(view){if(!state.user||!state.profile){if($('authGate'))$('authGate').hidden=false;if($('authEmail'))$('authEmail').focus();return;}state.view=view;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('socialContent').hidden=view!=='home';$('profileView').hidden=view!=='profile';$('momentsView').hidden=view!=='reels';$('exploreView').hidden=view!=='explore';$('savedView').hidden=view!=='saved';$('notificationsView').hidden=view!=='notifications';$('studioView').hidden=view!=='studio';$('messagesView').hidden=view!=='messages';$('viewTitle').textContent=({home:'Signal',reels:'Moments',profile:'Your profile',explore:'Discover',saved:'Your library',notifications:'Notifications',studio:'Creator Studio',messages:'Messages'})[view]||'AIVANTA';if(view==='home'){state.feed=state.feed==='reels'?'for-you':state.feed;document.querySelectorAll('[data-feed]').forEach(b=>b.classList.toggle('active',b.dataset.feed===state.feed));if(!state.feedLoaded||state.feedLoadedFor!==state.feed)loadFeed(true)}if(view==='reels'&&!state.momentsLoaded)loadMoments();if(view==='profile'){const u=state.profile&&state.profile.username?state.profile.username:'';if($('profileView').dataset.username!==u)openProfile(u);}if(view==='explore'&&!state.exploreLoaded)loadCreators();if(view==='saved')loadSaved();if(view==='studio'&&!state.studioLoaded)loadStudio();if(view==='messages')loadConversations()}
 bindViewButtons();
 document.querySelectorAll('[data-feed]').forEach(b=>b.addEventListener('click',()=>{state.feed=b.dataset.feed;document.querySelectorAll('[data-feed]').forEach(x=>x.classList.toggle('active',x===b));state.view='home';loadFeed(true,true)}));
 $('feedTabs').addEventListener('click',e=>{if(e.target.closest('[data-feed]'))state.view='home'});
-function openComposer(type){$('postForm').reset();$('postType').value=type||'text';syncComposerFields();message('postMessage','');$('composerDialog').showModal()}
+function openComposer(type){if(!state.user||!state.profile){if($('authGate'))$('authGate').hidden=false;message('authMessage','Please sign in to create a post.');if($('authEmail'))$('authEmail').focus();return;}$('postForm').reset();$('postType').value=type||'text';syncComposerFields();message('postMessage','');$('composerDialog').showModal()}
 $('openComposer').addEventListener('click',()=>openComposer());$('composerPrompt').addEventListener('click',()=>openComposer());$('mobileCreate').addEventListener('click',()=>openComposer());$('quickPhoto').addEventListener('click',()=>openComposer('photo'));$('quickVideo').addEventListener('click',()=>openComposer('reel'));document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $('postType').addEventListener('change',syncComposerFields);
-function clearMediaStudio(){if(state.mediaPreviewUrl)URL.revokeObjectURL(state.mediaPreviewUrl);state.mediaPreviewUrl=null;state.coverBlob=null;state.coverUrl=null;$('mediaStudio').hidden=true;$('mediaImagePreview').hidden=true;$('mediaVideoPreview').hidden=true;$('mediaVideoPreview').removeAttribute('src');$('mediaImagePreview').removeAttribute('src');$('mediaPreviewEmpty').hidden=false;$('coverTools').hidden=true;$('coverStatus').textContent='Move the slider to choose a frame.'}
+function clearMediaStudio(){if(state.mediaPreviewUrl)URL.revokeObjectURL(state.mediaPreviewUrl);state.mediaPreviewUrl=null;state.coverBlob=null;state.coverUrl=null;$('mediaStudio').hidden=true;$('mediaImagePreview').hidden=true;$('mediaVideoPreview').hidden=true;$('mediaVideoPreview').removeAttribute('src');$('mediaImagePreview').src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';$('mediaPreviewEmpty').hidden=false;$('coverTools').hidden=true;$('coverStatus').textContent='Move the slider to choose a frame.'}
 function syncComposerFields(){const t=$('postType').value;$('mediaField').hidden=!['photo','reel','video'].includes(t);$('mediaStudio').hidden=true;$('postTitleWrap').hidden=!['article','video'].includes(t);$('sourceField').hidden=t!=='article';$('postMedia').accept=t==='photo'?'image/jpeg,image/png,image/webp,image/gif':'video/mp4,video/webm,video/quicktime';$('mediaHint').textContent=t==='photo'?'JPG, PNG, WebP or GIF · up to 100 MB.':t==='reel'?'MP4, WebM or MOV · vertical 9:16 recommended · up to 100 MB.':'MP4, WebM or MOV · up to 100 MB.'}
 function formatBytes(bytes){if(!bytes)return '0 B';const units=['B','KB','MB','GB'];const i=Math.min(units.length-1,Math.floor(Math.log(bytes)/Math.log(1024)));return (bytes/Math.pow(1024,i)).toFixed(i?1:0)+' '+units[i]}
 function updateVideoMeta(){const video=$('mediaVideoPreview');if(!video.videoWidth||!video.videoHeight)return;const w=video.videoWidth,h=video.videoHeight,ratio=w/h,orientation=ratio<.8?'Portrait':ratio>1.2?'Landscape':'Square';$('mediaFileMeta').textContent=w+' × '+h+' px · '+orientation+' · '+(Number.isFinite(video.duration)?Math.floor(video.duration/60)+':'+String(Math.floor(video.duration%60)).padStart(2,'0'):'Duration unavailable');$('mediaFormatHint').textContent=$('postType').value==='reel'&&ratio>=1?'For Reels, a portrait 9:16 video usually fills the screen best.':'Video preview is ready.';$('coverTools').hidden=false;$('coverFrame').max=String(Math.max(1,Math.floor(video.duration*100)));$('coverFrame').value='0'}
@@ -474,6 +509,7 @@ async function openProfile(username){
 }
 
 async function loadStudio(){
+ if(!state.user)return;
  const root=$('studioContent');root.innerHTML='<div class="loading-card">Updating your creator analytics…</div>';
  const [{data:posts,error:pe},{count:followers,error:fe},{count:following,error:ge},{data:analytics,error:ae}]=await Promise.all([
   socialClient.from('social_posts').select('id,post_type,title,body,like_count,comment_count,visibility,status,published_at').eq('author_id',state.user.id).order('published_at',{ascending:false}).limit(100),
@@ -560,9 +596,9 @@ $('profileForm').addEventListener('submit',async e=>{
   }catch(error){message('profileMessage',error.message||'Could not save your profile.');}
   finally{btn.disabled=false;}
 });
-async function loadCreators(){const{data,error}=await socialClient.from('social_profiles').select('*').neq('user_id',state.user.id).order('created_at',{ascending:false}).limit(40);$('creatorGrid').innerHTML=error?'<div class="empty-card">Could not load creators.</div>':(data||[]).map(p=>'<article class="creator-card"><div class="creator-avatar">'+esc(initials(p.display_name))+'</div><strong>'+esc(p.display_name)+'</strong><small>@'+esc(p.username)+'</small><button class="text-button" data-profile="'+esc(p.username)+'">View profile ↗</button></article>').join('')||'<div class="empty-card">No creators to show yet.</div>';$('creatorGrid').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}
-async function loadSaved(){const{data,error}=await socialClient.from('social_bookmarks').select('post_id').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(40);const ids=(data||[]).map(x=>x.post_id);const{data:raw}=ids.length?await socialClient.from('social_posts').select('*').in('id',ids):{data:[]};const posts=await hydratePosts(raw||[]);const ordered=ids.map(id=>posts.find(p=>p.id===id)).filter(Boolean);$('savedFeed').innerHTML=error?'<div class="empty-card">Could not load saved posts.</div>':ordered.map(p=>postCard(p,false)).join('')||'<div class="empty-card">Your saved posts will appear here.</div>';bindPostActions()}
-async function loadNotifications(){const{data,error}=await socialClient.from('social_notifications').select('*').eq('recipient_id',state.user.id).order('created_at',{ascending:false}).limit(30);if(error)return;const rows=data||[];const ids=[...new Set(rows.map(n=>n.actor_id).filter(Boolean))];const{data:actors}=ids.length?await socialClient.from('social_profiles').select('user_id,display_name').in('user_id',ids):{data:[]};const byId=new Map((actors||[]).map(a=>[a.user_id,a]));const unread=rows.filter(n=>!n.is_read).length;$('notificationDot').hidden=!unread;$('notificationList').innerHTML=rows.map(n=>'<div class="notification-item '+(!n.is_read?'unread':'')+'">'+esc(byId.get(n.actor_id)?.display_name||'Someone')+' '+({like:'liked your post',comment:'commented on your post',reply:'replied to a comment',follow:'followed you'}[n.notification_type]||'interacted with you')+' · '+timeAgo(n.created_at)+'</div>').join('')||'<div class="empty-card">You are all caught up.</div>'}
+async function loadCreators(){if(!state.user)return;const{data,error}=await socialClient.from('social_profiles').select('*').neq('user_id',state.user.id).order('created_at',{ascending:false}).limit(40);$('creatorGrid').innerHTML=error?'<div class="empty-card">Could not load creators.</div>':(data||[]).map(p=>'<article class="creator-card"><div class="creator-avatar">'+esc(initials(p.display_name))+'</div><strong>'+esc(p.display_name)+'</strong><small>@'+esc(p.username)+'</small><button class="text-button" data-profile="'+esc(p.username)+'">View profile ↗</button></article>').join('')||'<div class="empty-card">No creators to show yet.</div>';$('creatorGrid').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}
+async function loadSaved(){if(!state.user)return;const{data,error}=await socialClient.from('social_bookmarks').select('post_id').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(40);const ids=(data||[]).map(x=>x.post_id);const{data:raw}=ids.length?await socialClient.from('social_posts').select('*').in('id',ids):{data:[]};const posts=await hydratePosts(raw||[]);const ordered=ids.map(id=>posts.find(p=>p.id===id)).filter(Boolean);$('savedFeed').innerHTML=error?'<div class="empty-card">Could not load saved posts.</div>':ordered.map(p=>postCard(p,false)).join('')||'<div class="empty-card">Your saved posts will appear here.</div>';bindPostActions()}
+async function loadNotifications(){if(!state.user)return;const{data,error}=await socialClient.from('social_notifications').select('*').eq('recipient_id',state.user.id).order('created_at',{ascending:false}).limit(30);if(error)return;const rows=data||[];const ids=[...new Set(rows.map(n=>n.actor_id).filter(Boolean))];const{data:actors}=ids.length?await socialClient.from('social_profiles').select('user_id,display_name').in('user_id',ids):{data:[]};const byId=new Map((actors||[]).map(a=>[a.user_id,a]));const unread=rows.filter(n=>!n.is_read).length;$('notificationDot').hidden=!unread;$('notificationList').innerHTML=rows.map(n=>'<div class="notification-item '+(!n.is_read?'unread':'')+'">'+esc(byId.get(n.actor_id)?.display_name||'Someone')+' '+({like:'liked your post',comment:'commented on your post',reply:'replied to a comment',follow:'followed you'}[n.notification_type]||'interacted with you')+' · '+timeAgo(n.created_at)+'</div>').join('')||'<div class="empty-card">You are all caught up.</div>'}
 $('notificationsButton').addEventListener('click',()=>navigate('notifications'));$('markNotificationsRead').addEventListener('click',async()=>{await socialClient.from('social_notifications').update({is_read:true}).eq('recipient_id',state.user.id);await loadNotifications()});
 $('globalSearch').addEventListener('input',()=>{clearTimeout(state.searchTimer);state.searchTimer=setTimeout(()=>searchEverywhere($('globalSearch').value.trim()),300)});
 async function searchEverywhere(q){if(!q)return;const safeQ=q.replace(/[%,()]/g,' ').trim();if(!safeQ)return;const[{data:names},{data:handles}]=await Promise.all([socialClient.from('social_profiles').select('username,display_name').ilike('display_name','%'+safeQ+'%').limit(10),socialClient.from('social_profiles').select('username,display_name').ilike('username','%'+safeQ+'%').limit(10)]);const people=[...(names||[]),...(handles||[])].filter((p,i,a)=>a.findIndex(x=>x.username===p.username)===i).slice(0,15);if(people.length){$('creatorGrid').innerHTML=people.map(p=>'<article class="creator-card"><div class="creator-avatar">'+esc(initials(p.display_name))+'</div><strong>'+esc(p.display_name)+'</strong><small>@'+esc(p.username)+'</small><button class="text-button" data-profile="'+esc(p.username)+'">View profile ↗</button></article>').join('');state.view='explore';$('socialContent').hidden=true;$('profileView').hidden=true;$('exploreView').hidden=false;$('savedView').hidden=true;$('notificationsView').hidden=true;$('viewTitle').textContent='Explore';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view==='explore'));$('creatorGrid').querySelectorAll('[data-profile]').forEach(b=>b.addEventListener('click',()=>openProfile(b.dataset.profile)))}else{const{data:raw}=await socialClient.from('social_posts').select('*').eq('status','published').ilike('body','%'+safeQ+'%').limit(20);const posts=await hydratePosts(raw||[]);$('feed').innerHTML=posts.map(p=>postCard(p,false)).join('')||'<div class="empty-card">No results found.</div>';state.view='home';$('socialContent').hidden=false;$('profileView').hidden=true;$('exploreView').hidden=true;$('savedView').hidden=true;$('notificationsView').hidden=true;bindPostActions()}}
@@ -574,6 +610,7 @@ async function messagingRequest(method,payload){
 }
 function otherMember(conversation){return (conversation.members||[]).find(m=>m.user_id!==state.user.id)?.profile||{display_name:'AIVANTA Creator',username:'creator'};}
 async function loadConversations(){
+ if(!state.user)return;
  $('conversationList').innerHTML='<div class="loading-card">Loading conversations…</div>';
  try{const result=await messagingRequest('GET');const rows=result.conversations||[];
  $('conversationList').innerHTML=rows.map(c=>{const p=otherMember(c);return '<button class="conversation-item '+(state.activeConversation===c.id?'active':'')+'" data-conversation="'+c.id+'"><span class="post-avatar">'+esc(initials(p.display_name))+'</span><span><strong>'+esc(p.display_name)+'</strong><small>'+esc(c.last_message?.body||'Start a conversation')+'</small></span></button>'}).join('')||'<div class="conversation-empty">No conversations yet. Open a creator profile and start a conversation.</div>';
