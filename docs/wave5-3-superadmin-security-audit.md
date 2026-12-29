@@ -2,6 +2,18 @@
 
 - PR: #324, `feat/super-admin-control-center`. Boshlang‘ich head: `7a83fd172c8ab425ebf0f7a0efc8d5b4defba980`.
 - PR **draft** holatida qolishi kerak. Merge yoki production deploy qilinmagan.
+
+## 2026-12-29 release-gate qayta tekshiruvi
+
+- Tekshirilgan PR head: `fff27e02266bdfac1c1b220c0ad020d89b00f994`.
+- GitHub Actions: PR head uchun 6/6 workflow muvaffaqiyatli (shared navigation, plan usage enforcement, Newsroom Integration Quality, Marketing OS Quality, product quality, publish worker lease regression).
+- Netlify Deploy Preview: `feat/super-admin-control-center` branch uchun deploy `6b3392971b08b9f5ca0b2989` `ready` holatida; bu Production deploy emas.
+- PR hali Draft va merge qilinmagan. CI/Preview muvaffaqiyati authenticated browser QA yoki real Supabase Auth/MFA testining o‘rnini bosmaydi.
+- Production Auth’da `xurshid@aivanta.com` mavjud va email tasdiqlangan, ammo `app_metadata.super_admin` hali o‘rnatilmagan. Staging’da shu email uchun owner akkaunti topilmadi.
+- Netlify env nomlari tekshiruvida `SUPER_ADMIN_EMAIL` mavjud; `SUPER_ADMIN_PASSWORD` va `SUPER_ADMIN_REQUIRE_APP_METADATA` yo‘q. Env qiymatlari log yoki hujjatga chiqarilmadi.
+- Qolgan release gate: Production owner metadata’ni Supabase Dashboard orqali belgilash; Staging test owner’ni yaratish; owner TOTP enrollment/verification; Deploy Preview’da autentifikatsiyalangan PC/mobil QA. Bular bajarilmaguncha PR Draft qoladi.
+- Supabase connector’da Auth Admin user/factor boshqarish amali mavjud emas. `auth.users` yoki `raw_app_meta_data` ni SQL orqali o‘zgartirish taqiqlangan; service-role sirlarini chatga yubormaslik kerak.
+
 - SQL faqat alohida, vaqtinchalik lokal PostgreSQL 17.12 klasterida bajarildi. Production va Staging bazalariga yozilmadi.
 - Hech qanday haqiqiy MFA ulanmadi.
 
