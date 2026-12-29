@@ -45,7 +45,7 @@
       "common.refresh": "Refresh", "common.unavailable": "Unavailable", "common.noData": "No records found.",
       "quality.title": "Data quality warning",
       "quality.authIncomplete": "The Auth user directory is incomplete; user totals and lookup results may be partial.",
-      "quality.queryErrors": "{count} data source query(s) failed. Some totals or lists may be incomplete."
+      "quality.queryErrors": "{count} data source query(s) failed. Some totals or lists may be incomplete.",
       "common.loading": "Loading platform data…", "common.prev": "Previous", "common.next": "Next", "common.close": "Close", "common.save": "Save",
       "doc.title": "AIVANTA — Super Admin Control Center",
       "brand.role": "Super Admin",
@@ -254,7 +254,7 @@
       "common.refresh": "Yangilash", "common.unavailable": "Mavjud emas", "common.noData": "Ma’lumot topilmadi.",
       "quality.title": "Ma’lumotlar sifati bo‘yicha ogohlantirish",
       "quality.authIncomplete": "Auth foydalanuvchilari ro‘yxati to‘liq emas; foydalanuvchilar soni va qidiruv natijalari qisman bo‘lishi mumkin.",
-      "quality.queryErrors": "{count} ta ma’lumot manbasi so‘rovi bajarilmadi. Ayrim raqamlar yoki ro‘yxatlar to‘liq bo‘lmasligi mumkin."
+      "quality.queryErrors": "{count} ta ma’lumot manbasi so‘rovi bajarilmadi. Ayrim raqamlar yoki ro‘yxatlar to‘liq bo‘lmasligi mumkin.",
       "common.loading": "Platforma ma’lumotlari yuklanmoqda…", "common.prev": "Oldingi", "common.next": "Keyingi", "common.close": "Yopish", "common.save": "Saqlash",
       "doc.title": "AIVANTA — Super Admin Boshqaruv Markazi",
       "brand.role": "Super Admin",
@@ -463,7 +463,7 @@
       "common.refresh": "Обновить", "common.unavailable": "Недоступно", "common.noData": "Записи не найдены.",
       "quality.title": "Предупреждение о качестве данных",
       "quality.authIncomplete": "Список пользователей Auth загружен не полностью; количество пользователей и результаты поиска могут быть неполными.",
-      "quality.queryErrors": "Не выполнено запросов к источникам данных: {count}. Некоторые показатели или списки могут быть неполными."
+      "quality.queryErrors": "Не выполнено запросов к источникам данных: {count}. Некоторые показатели или списки могут быть неполными.",
       "common.loading": "Загрузка данных платформы…", "common.prev": "Назад", "common.next": "Далее", "common.close": "Закрыть", "common.save": "Сохранить",
       "doc.title": "AIVANTA — Центр управления Super Admin",
       "brand.role": "Super Admin",
