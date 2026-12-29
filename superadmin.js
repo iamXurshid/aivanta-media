@@ -43,6 +43,9 @@
       "nav.content-publishing": "Content & Publishing", "nav.system-health": "System Health", "nav.audit-logs": "Audit Logs",
       "nav.settings": "Settings", "nav.logout": "Sign out",
       "common.refresh": "Refresh", "common.unavailable": "Unavailable", "common.noData": "No records found.",
+      "quality.title": "Data quality warning",
+      "quality.authIncomplete": "The Auth user directory is incomplete; user totals and lookup results may be partial.",
+      "quality.queryErrors": "{count} data source query(s) failed. Some totals or lists may be incomplete."
       "common.loading": "Loading platform data…", "common.prev": "Previous", "common.next": "Next", "common.close": "Close", "common.save": "Save",
       "doc.title": "AIVANTA — Super Admin Control Center",
       "brand.role": "Super Admin",
@@ -249,6 +252,9 @@
       "nav.content-publishing": "Kontent va Nashrlar", "nav.system-health": "Tizim holati", "nav.audit-logs": "Audit jurnali",
       "nav.settings": "Sozlamalar", "nav.logout": "Chiqish",
       "common.refresh": "Yangilash", "common.unavailable": "Mavjud emas", "common.noData": "Ma’lumot topilmadi.",
+      "quality.title": "Ma’lumotlar sifati bo‘yicha ogohlantirish",
+      "quality.authIncomplete": "Auth foydalanuvchilari ro‘yxati to‘liq emas; foydalanuvchilar soni va qidiruv natijalari qisman bo‘lishi mumkin.",
+      "quality.queryErrors": "{count} ta ma’lumot manbasi so‘rovi bajarilmadi. Ayrim raqamlar yoki ro‘yxatlar to‘liq bo‘lmasligi mumkin."
       "common.loading": "Platforma ma’lumotlari yuklanmoqda…", "common.prev": "Oldingi", "common.next": "Keyingi", "common.close": "Yopish", "common.save": "Saqlash",
       "doc.title": "AIVANTA — Super Admin Boshqaruv Markazi",
       "brand.role": "Super Admin",
@@ -455,6 +461,9 @@
       "nav.content-publishing": "Контент и Публикации", "nav.system-health": "Состояние системы", "nav.audit-logs": "Журнал аудита",
       "nav.settings": "Настройки", "nav.logout": "Выйти",
       "common.refresh": "Обновить", "common.unavailable": "Недоступно", "common.noData": "Записи не найдены.",
+      "quality.title": "Предупреждение о качестве данных",
+      "quality.authIncomplete": "Список пользователей Auth загружен не полностью; количество пользователей и результаты поиска могут быть неполными.",
+      "quality.queryErrors": "Не выполнено запросов к источникам данных: {count}. Некоторые показатели или списки могут быть неполными."
       "common.loading": "Загрузка данных платформы…", "common.prev": "Назад", "common.next": "Далее", "common.close": "Закрыть", "common.save": "Сохранить",
       "doc.title": "AIVANTA — Центр управления Super Admin",
       "brand.role": "Super Admin",
@@ -1003,11 +1012,26 @@
       bars + '<polyline fill="none" stroke="#22c55e" stroke-width="2.2" points="' + pts + '"/></svg>' +
       '<div class="sa-chart-legend"><span><span class="sa-legend-dot" style="background:#8b5cf6"></span>' + esc(t("chart.legendRevenue")) + '</span><span><span class="sa-legend-dot" style="background:#f59e0b"></span>' + esc(t("chart.legendCosts")) + '</span><span><span class="sa-legend-dot" style="background:#22c55e"></span>' + esc(t("chart.legendProfit")) + "</span></div></div>";
   }
+  function dataQualityMessages(data) {
+    const quality = obj(obj(data).data_quality);
+    const errors = arr(quality.query_errors);
+    const messages = [];
+    if (quality.auth_users_complete === false) messages.push(t("quality.authIncomplete"));
+    if (errors.length) messages.push(t("quality.queryErrors", { count: fmtNum(errors.length) }));
+    return messages;
+  }
+  function dataQualityAlert(data) {
+    const messages = dataQualityMessages(data);
+    if (!messages.length) return "";
+    return '<div class="sa-alert sa-alert-warn" role="alert"><strong>' + esc(t("quality.title")) +
+      '</strong><ul>' + messages.map(message => '<li>' + esc(message) + '</li>').join("") + '</ul></div>';
+  }
   function renderOverview(data) {
     const d = obj(data), k = obj(d.kpis), act = obj(d.live_activity);
     const planPills = Object.entries(obj(k.users_by_plan)).map(([p, c]) => '<span class="sa-badge sa-badge-accent">' + esc(upper(p)) + ": " + esc(fmtNum(c)) + "</span>").join(" ");
     $("sa-content").innerHTML =
       (d.presence_tracking_ready === false ? '<div class="sa-alert sa-alert-warn">' + esc(t("overview.presencePending")) + "</div>" : "") +
+      dataQualityAlert(d) +
       '<div class="sa-kpi-grid">' +
         kpiCard(t("overview.totalUsers"), fmtNum(k.total_registered_users), t("overview.newUsers", { today: fmtNum(k.new_registrations_today), week: fmtNum(k.new_registrations_week) })) +
         kpiCard(t("overview.online"), fmtNum(k.currently_online_users), t("overview.recentlyActive", { count: fmtNum(k.recently_active_users) }), statusBadge("online")) +
@@ -1041,7 +1065,8 @@
     const d = obj(data), q = state.usersQuery, p = Object.assign({ page: 1, total_pages: 1, total: 0 }, obj(d.pagination));
     const users = arr(d.users);
     $("sa-content").innerHTML =
-      '<div class="sa-card"><div class="sa-toolbar">' +
+      dataQualityAlert(d) +
+      '<div class="sa-card"><div class="sa-toolbar">
         '<input id="sa-u-search" class="sa-input" type="search" value="' + esc(q.q) + '" placeholder="' + esc(t("users.searchPlaceholder")) + '" aria-label="' + esc(t("users.searchPlaceholder")) + '">' +
         '<select id="sa-u-plan" class="sa-select" aria-label="' + esc(t("users.allPlans")) + '">' + opt("all", t("users.allPlans"), q.plan) + arr(d.available_plans).map(pl => opt(pl, upper(pl), q.plan)).join("") + "</select>" +
         '<select id="sa-u-status" class="sa-select" aria-label="' + esc(t("users.allStatuses")) + '">' + opt("all", t("users.allStatuses"), q.status) + opt("active", t("users.active"), q.status) + opt("suspended", t("users.suspended"), q.status) + opt("unconfirmed", t("users.unconfirmed"), q.status) + "</select>" +
@@ -1074,6 +1099,7 @@
   function renderUserDetail(data) {
     const d = obj(data), u = obj(d.user);
     showModal(
+      dataQualityAlert(d) +
       '<div class="sa-card-header"><div><h2 class="sa-card-title">' + esc(u.name || DASH) + '</h2><p class="sa-card-sub">' + esc(u.email) + " · " + esc(u.user_id) + '</p></div><button type="button" class="sa-btn sa-btn-ghost sa-btn-sm" data-sa-close-modal>' + esc(t("common.close")) + "</button></div>" +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">' + statusBadge(u.account_status) + statusBadge(u.online_status) + '<span class="sa-badge sa-badge-muted">' + esc(t("detail.registered", { date: fmtDate(u.registered_at) })) + "</span></div>" +
       '<h3 class="sa-card-title" style="margin:14px 0 8px">' + esc(t("detail.workspaces", { count: fmtNum(arr(d.workspaces).length) })) + '</h3><div class="sa-list">' + (arr(d.workspaces).map(w => '<div class="sa-list-row"><strong>' + esc(w.name) + '</strong><span class="sa-badge sa-badge-accent">' + esc(roleLabel(w.role)) + "</span></div>").join("") || '<div class="sa-empty">' + esc(t("detail.noWorkspaces")) + "</div>") + "</div>" +
