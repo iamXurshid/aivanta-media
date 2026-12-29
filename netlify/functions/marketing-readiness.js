@@ -19,6 +19,19 @@ const TABLES = [
   ["video_generation_batches", "Video generation batches", "creative"]
 ];
 
+const CREDENTIAL_ERROR = /DECRYPT|401|UNAUTHORIZED|REAUTH|INVALID_GRANT|TOKEN_EXPIRED|TOKEN_REVOKED/i;
+function accountIsExpired(account) {
+  if (String(account.status || "").toLowerCase() === "expired") return true;
+  if (!account.token_expires_at) return false;
+  const time = new Date(account.token_expires_at).getTime();
+  return Number.isFinite(time) && time <= Date.now();
+}
+function accountIsHealthy(account) {
+  return String(account.status || "connected").toLowerCase() === "connected" &&
+    !accountIsExpired(account) &&
+    !CREDENTIAL_ERROR.test(String(account.last_error_code || ""));
+}
+
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
@@ -66,22 +79,45 @@ exports.handler = async event => {
     const publishingStorageReady = encryptionReady && has("workspaces", "workspace_clients", "workspace_members", "social_accounts", "marketing_posts", "marketing_publications", "marketing_publication_attempts");
     const creativeStorageReady = geminiReady && has("brand_identity_versions", "brand_assets", "creative_generation_jobs");
     const videoReady = has("video_generation_batches", "brand_assets", "creative_generation_jobs");
-    let connectedAccountsCount = 0, supportedConnectedAccountsCount = 0;
+    let connectedAccountsCount = 0, supportedConnectedAccountsCount = 0, unhealthyAccountsCount = 0;
     if (tableStatus.social_accounts) {
       try {
-        const accounts = await rest("social_accounts?status=eq.connected&select=id,platform&limit=100");
-        connectedAccountsCount = (accounts || []).length;
-        supportedConnectedAccountsCount = (accounts || []).filter(account => ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"].includes(account.platform)).length;
+        const accounts = await rest("social_accounts?status=eq.connected&select=id,platform,status,token_expires_at,last_error_code&limit=100");
+        // Accounts whose credentials are expired or flagged with a credential
+        // error are not usable connections, even if their status says connected.
+        const healthy = (accounts || []).filter(account => accountIsHealthy(account));
+        connectedAccountsCount = healthy.length;
+        supportedConnectedAccountsCount = healthy.filter(account => ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"].includes(account.platform)).length;
         add("connected-accounts", "Supported connected social accounts", supportedConnectedAccountsCount ? "ok" : "warning",
           supportedConnectedAccountsCount
             ? supportedConnectedAccountsCount + " account(s) found for an implemented publishing adapter; provider tokens, scopes and live delivery have not been tested."
             : "No connected account for an implemented publishing adapter. Connect a supported platform before attempting a live post.",
           "publishing");
+        // Report stored connection failures (for example PROVIDER_HTTP_401 or
+        // credentials that could not be decrypted) instead of reporting success.
+        try {
+          const allAccounts = await rest("social_accounts?select=id,platform,status,token_expires_at,last_error_code&limit=200");
+          const unhealthy = (allAccounts || []).filter(account => !accountIsHealthy(account) && String(account.status || "").toLowerCase() !== "disconnected");
+          unhealthyAccountsCount = unhealthy.length;
+          if (unhealthy.length) {
+            const summary = unhealthy.slice(0, 10).map(account =>
+              String(account.platform || "social") + " (" + (account.last_error_code || (accountIsExpired(account) ? "token expired" : String(account.status || "not connected"))) + ")"
+            ).join(", ");
+            add("account-credentials", "Social account credential health", "error",
+              unhealthy.length + " account(s) need to be reconnected: " + summary + ". Stored status alone does not confirm working credentials.",
+              "publishing");
+          } else {
+            add("account-credentials", "Social account credential health", "ok", "No stored credential errors or expired tokens were found.", "publishing");
+          }
+        } catch (error) {
+          add("account-credentials", "Social account credential health", "warning", "Could not check account credential health: " + String(error.message || "").slice(0, 120), "publishing");
+        }
       } catch (error) {
         add("connected-accounts", "Supported connected social accounts", "warning", "Could not count connected accounts: " + String(error.message || "").slice(0, 120), "publishing");
       }
     }
-    const overallReady = aiDraftsConfigured && publishingStorageReady && creativeStorageReady && videoReady && supportedConnectedAccountsCount > 0;
+    const failingChecks = checks.filter(item => item.status !== "ok" && item.status !== "warning");
+    const overallReady = aiDraftsConfigured && publishingStorageReady && creativeStorageReady && videoReady && supportedConnectedAccountsCount > 0 && failingChecks.length === 0;
 
     return json(200, {
       ok: overallReady,
@@ -91,6 +127,7 @@ exports.handler = async event => {
       creative_storage_ready: creativeStorageReady,
       video_pipeline_tables_ready: videoReady,
       connected_accounts_count: connectedAccountsCount,
+      unhealthy_accounts_count: unhealthyAccountsCount,
       supported_connected_accounts_count: supportedConnectedAccountsCount,
       live_publication_verified: false,
       checks,
