@@ -48,7 +48,7 @@ exports.handler=async event=>{
    const client=await getClient(clientId,user.id);if(!client)return json(403,{error:"Client access denied."});
    const [identities,assets]=await Promise.all([
     rest("brand_identity_versions?client_id=eq."+encodeURIComponent(clientId)+"&select=id,version,identity,status,created_at&order=version.desc&limit=10"),
-    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,asset_type,title,status,prompt,public_url,storage_path,provider,metadata,created_at&order=created_at.desc&limit=50")
+    rest("brand_assets?client_id=eq."+encodeURIComponent(clientId)+"&select=id,identity_version_id,asset_type,title,status,prompt,public_url,storage_path,provider,metadata,created_at&order=created_at.desc&limit=50")
    ]);
    const visibleAssets=await Promise.all((assets||[]).map(async asset=>({
     ...asset,
