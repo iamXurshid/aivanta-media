@@ -11,9 +11,10 @@
   --mkt-accent-strong:#9672f2;
   --mkt-danger:#ff9daa;
 }
-html{scroll-behavior:smooth;scroll-padding-top:96px}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--av-header-height, 96px) + 18px)}
 body{background:radial-gradient(ellipse at 16% -10%,rgba(130,88,220,.2),transparent 38rem),var(--mkt-bg);color:var(--mkt-text)}
-header,.bar{position:sticky;top:0;z-index:30;min-height:68px;background:rgba(9,7,17,.88);border-bottom:1px solid var(--mkt-line);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%)}
+header,.bar{position:sticky;top:0;z-index:30;height:auto;min-height:68px;background:rgba(9,7,17,.88);border-bottom:1px solid var(--mkt-line);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%)}
 header .brand,.bar .brand{font-weight:850;letter-spacing:-.045em}
 header nav a,.bar-right a{transition:color .18s ease}
 header nav a:hover,.bar-right a:hover{color:#fff}
@@ -139,3 +140,14 @@ body.aivanta-workspace-active>main>.intro{display:none}
   .account-actions button{flex:1 1 auto}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}button,.button,.btn,.marketing-quick-actions a{transition:none}}
+
+/* Wave 5.0: Toolbar layout, Brand OS action spacing, and touch targets */
+.toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.toolbar label{flex:1 1 200px;min-width:0}
+.toolbar>a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid var(--mkt-line);border-radius:12px;background:rgba(146,114,255,.1);color:#e4d9ff;font-weight:650;font-size:13px;text-decoration:none;transition:border-color .18s,background .18s}
+.toolbar>a:hover{border-color:rgba(169,138,252,.6);background:rgba(146,114,255,.2)}
+.account-pick{min-height:48px;cursor:pointer}
+.account-pick input[type="checkbox"],.check input[type="checkbox"]{width:22px;height:22px;min-width:22px;min-height:22px;flex:0 0 22px;accent-color:#9272ff;cursor:pointer}
+@media(max-width:1024px){
+  .social-connect-card a,.hint a,footer a,.legal-nav a,.legal-links a{display:inline-flex;align-items:center;min-height:44px;padding:6px 8px}
+}

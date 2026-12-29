@@ -55,3 +55,7 @@
 @media(prefers-reduced-motion:reduce){
   .avo-backdrop,.avo-spotlight,.avo-card,.avo-progress-fill{transition:none!important}
 }
+
+/* Wave 5.0: Ensure centered step 1 backdrop covers full viewport cleanly without hidden spotlight bleed */
+.avo-backdrop{width:100%;height:100%}
+.avo-spotlight:not(.is-visible){box-shadow:none;border-color:transparent;top:-9999px;left:-9999px;width:0;height:0}
