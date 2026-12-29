@@ -56,3 +56,9 @@
 | E3. Production DB hardening apply (OWNER APPROVAL REQUIRED) | **BLOCKED** | Apply `20261226100000`, `20261226120000`, and `20261226150000` to Prod ONLY after PITR/backup checkpoint and explicit owner approval. |
 | E4. Production deploy & post-deploy smoke test | **NOT TESTED** | Execute after E1 + E3 complete. |
 | E5. Monitoring, logging & alerting check | **NOT TESTED** | Verify Netlify function logs & Supabase Advisors post-deploy (0 `auth_rls_initplan` warnings, 0 `anon`/`authenticated` default ACL leaks). |
+
+## PR #323 translation regression fix — 2026-12-29
+
+- Restored nine Uzbek and Russian translation entries from PR #321 that were lost when syncing PR #323 with `main`. The affected text is still used on social, registration, plans, and pricing pages.
+- Local `node scripts/test-site-i18n-coverage.mjs`: **PASS** (9 phrases in Uzbek, Russian, and English). This test runs in CI.
+- CI for this fix, Deploy Preview browser QA, and production: **NOT TESTED**. No merge, production deployment, or database change.

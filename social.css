@@ -446,3 +446,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .search-box{max-width:none}
   .mobile-nav button{padding:4px 2px;font-size:9px;min-width:0;flex:1 1 0;overflow-wrap:anywhere}
 }
+
+.text-button{min-height:36px;display:inline-flex;align-items:center;padding:6px 4px;}
