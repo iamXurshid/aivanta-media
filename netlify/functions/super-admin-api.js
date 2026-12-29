@@ -797,7 +797,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       const [postsRes, pubsRes, videoBatchesRes] = await Promise.all([
         safeRest(restFn, "marketing_posts?select=id,client_id,title,content_type,status,created_at,updated_at&order=created_at.desc&limit=500"),
         safeRest(restFn, "marketing_publications?select=id,post_id,status,scheduled_for:scheduled_at,published_at,error_message:last_error_message,created_at&order=created_at.desc&limit=500"),
-        safeRest(restFn, "video_generation_batches?select=id,workspace_id:client_id,status,created_at,updated_at&order=created_at.desc&limit=100")
+        safeRest(restFn, "video_generation_batches?select=id,client_id,status,created_at,updated_at&order=created_at.desc&limit=100")
       ]);
 
       let pubs = pubsRes.data;
