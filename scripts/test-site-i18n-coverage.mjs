@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -38,6 +39,9 @@ if (htmlFiles.includes("superadmin.html")) {
   }
   assert.deepEqual(dictKeys.uz, dictKeys.en, "superadmin.js uz dictionary must cover the same keys as en");
   assert.deepEqual(dictKeys.ru, dictKeys.en, "superadmin.js ru dictionary must cover the same keys as en");
+  // Full superadmin translation contract: identical key sets, no empty values, referenced keys exist,
+  // and no hardcoded English UI text left in superadmin.html / superadmin.js templates.
+  execFileSync(process.execPath, [join(root, "scripts", "test-superadmin-i18n.js")], { stdio: "inherit" });
 }
 
 const required = [

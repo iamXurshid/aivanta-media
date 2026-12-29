@@ -60,10 +60,11 @@ html, body { margin: 0; padding: 0; background: var(--sa-bg); color: var(--sa-te
 .sa-brand-sub { font-size: 0.78rem; color: var(--sa-accent-hi); font-weight: 500; }
 
 /* LANG SWITCH */
-.sa-lang-switch { display: inline-flex; background: var(--sa-surface-2); border: 1px solid var(--sa-border); border-radius: 9px; padding: 2px; gap: 2px; }
+.sa-lang-switch { display: inline-flex; flex-wrap: nowrap; flex: 0 0 auto; white-space: nowrap; background: var(--sa-surface-2); border: 1px solid var(--sa-border); border-radius: 9px; padding: 2px; gap: 2px; }
 .sa-lang-btn {
   border: 0; background: transparent; color: var(--sa-muted);
   font-size: 0.75rem; font-weight: 600; padding: 6px 9px; border-radius: 7px; cursor: pointer;
+  flex: 0 0 auto; white-space: nowrap; word-break: keep-all; line-height: 1; min-width: 36px;
 }
 .sa-lang-btn.is-active { background: var(--sa-accent); color: #fff; }
 
@@ -275,4 +276,23 @@ html, body { margin: 0; padding: 0; background: var(--sa-bg); color: var(--sa-te
   .sa-auth-card { padding: 20px; }
   .sa-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sa-toolbar .sa-input, .sa-toolbar .sa-select { max-width: 100%; width: 100%; }
+}
+
+/* Language switch: keep UZ / EN / RU on one row with unwrapped labels on phones. */
+@media (max-width: 640px) {
+  .sa-auth-top { flex-wrap: nowrap; gap: 8px; }
+  .sa-auth-top .sa-brand-mark { min-width: 0; flex: 1 1 auto; }
+  .sa-auth-top .sa-brand-mark > div { min-width: 0; }
+  .sa-lang-switch { flex-wrap: nowrap; flex-shrink: 0; }
+  .sa-lang-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 0.8rem;
+    white-space: nowrap;
+  }
+  .sa-topbar-right .sa-lang-btn { min-width: 44px; }
+}
+@media (max-width: 360px) {
+  .sa-auth-card { padding: 16px; }
+  .sa-auth-top .sa-brand-mark { gap: 8px; }
+  .sa-lang-btn { min-width: 44px; padding: 0 8px; }
 }

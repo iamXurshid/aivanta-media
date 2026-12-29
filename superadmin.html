@@ -10,7 +10,7 @@
 </head>
 <body class="sa-body">
   <!-- LOCKED AUTH GATE (shown until server-side Super Admin session is verified) -->
-  <main id="sa-auth-gate" class="sa-auth-gate" aria-label="Super Admin Authentication">
+  <main id="sa-auth-gate" class="sa-auth-gate" aria-label="Super Admin Authentication" data-sa-i18n-aria="aria.authGate">
     <div class="sa-auth-card">
       <div class="sa-auth-top">
         <div class="sa-brand-mark">
@@ -22,7 +22,7 @@
             <div class="sa-brand-sub" data-sa-i18n="gate.subtitle">Super Admin Control Center</div>
           </div>
         </div>
-        <div class="sa-lang-switch" role="group" aria-label="Language">
+        <div class="sa-lang-switch" role="group" aria-label="Language" data-sa-i18n-aria="aria.language">
           <button type="button" class="sa-lang-btn" data-sa-lang="uz">UZ</button>
           <button type="button" class="sa-lang-btn" data-sa-lang="en">EN</button>
           <button type="button" class="sa-lang-btn" data-sa-lang="ru">RU</button>
@@ -55,7 +55,7 @@
   <div id="sa-app" class="sa-shell" hidden>
     <div id="sa-drawer-backdrop" class="sa-backdrop" hidden></div>
 
-    <aside id="sa-sidebar" class="sa-sidebar" aria-label="Super Admin Navigation">
+    <aside id="sa-sidebar" class="sa-sidebar" aria-label="Super Admin Navigation" data-sa-i18n-aria="aria.nav">
       <div class="sa-sidebar-header">
         <div class="sa-brand-mark">
           <span class="sa-brand-icon" aria-hidden="true">
@@ -63,10 +63,10 @@
           </span>
           <div>
             <div class="sa-brand-title">AIVANTA</div>
-            <div class="sa-brand-sub">Super Admin</div>
+            <div class="sa-brand-sub" data-sa-i18n="brand.role">Super Admin</div>
           </div>
         </div>
-        <button id="sa-close-drawer" type="button" class="sa-icon-btn sa-mobile-only" aria-label="Close navigation">
+        <button id="sa-close-drawer" type="button" class="sa-icon-btn sa-mobile-only" aria-label="Close navigation" data-sa-i18n-aria="aria.closeNav">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
@@ -88,16 +88,16 @@
     <div class="sa-main-wrap">
       <header class="sa-topbar">
         <div class="sa-topbar-left">
-          <button id="sa-open-drawer" type="button" class="sa-icon-btn sa-mobile-only" aria-label="Open navigation">
+          <button id="sa-open-drawer" type="button" class="sa-icon-btn sa-mobile-only" aria-label="Open navigation" data-sa-i18n-aria="aria.openNav">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
           </button>
           <div>
-            <h1 id="sa-page-title" class="sa-page-title">Overview</h1>
-            <p id="sa-page-subtitle" class="sa-page-subtitle">Platform-wide live telemetry</p>
+            <h1 id="sa-page-title" class="sa-page-title" data-sa-i18n="nav.overview">Overview</h1>
+            <p id="sa-page-subtitle" class="sa-page-subtitle" data-sa-i18n="top.subtitle">Platform-wide live telemetry</p>
           </div>
         </div>
         <div class="sa-topbar-right">
-          <div class="sa-lang-switch" role="group" aria-label="Language">
+          <div class="sa-lang-switch" role="group" aria-label="Language" data-sa-i18n-aria="aria.language">
             <button type="button" class="sa-lang-btn" data-sa-lang="uz">UZ</button>
             <button type="button" class="sa-lang-btn" data-sa-lang="en">EN</button>
             <button type="button" class="sa-lang-btn" data-sa-lang="ru">RU</button>
@@ -116,7 +116,7 @@
   <!-- MODAL / DETAIL DRAWER HOST -->
   <div id="sa-modal-host" class="sa-modal-host" hidden>
     <div class="sa-modal-backdrop" id="sa-modal-backdrop"></div>
-    <div class="sa-modal-panel" role="dialog" aria-modal="true" id="sa-modal-panel"></div>
+    <div class="sa-modal-panel" role="dialog" aria-modal="true" id="sa-modal-panel" aria-label="Details" data-sa-i18n-aria="aria.dialog"></div>
   </div>
 
   <script src="/supabase-config.js"></script>
