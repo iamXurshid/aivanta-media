@@ -246,7 +246,7 @@ async function run() {
   const qualityEnd = superAdminUi.indexOf("  function renderOverview(data) {", qualityStart);
   assert.ok(qualityStart >= 0 && qualityEnd > qualityStart, "Super Admin UI must define data-quality warning logic");
   const qualityHelpers = superAdminUi.slice(qualityStart, qualityEnd);
-  const dataQualityMessages = new Function("obj", "arr", "t", "fmtNum", qualityHelpers + "\\nreturn dataQualityMessages;");
+  const dataQualityMessages = new Function("obj", "arr", "t", "fmtNum", qualityHelpers + "\nreturn dataQualityMessages;");
   const translate = (key, values = {}) => key + (values.count ? ":" + values.count : "");
   const qualityWarnings = dataQualityMessages(
     (value) => value && typeof value === "object" ? value : {},
@@ -265,7 +265,7 @@ async function run() {
   for (const key of ["quality.title", "quality.authIncomplete", "quality.queryErrors"]) {
     assert.ok(superAdminUi.includes('"' + key + '"'), "Super Admin UI must translate " + key + " in UZ/EN/RU dictionaries");
   }
-  assert.ok((superAdminUi.match(/dataQualityAlert\\(d\\)/g) || []).length >= 3,
+  assert.ok((superAdminUi.match(/dataQualityAlert\(d\)/g) || []).length >= 3,
     "Overview, users, and user detail must render data-quality warnings");
 
   // TEST 10: Audited mutations & self-suspension guard
