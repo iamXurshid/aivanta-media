@@ -240,6 +240,34 @@ async function run() {
   assert.ok(paginationSource.includes("query_errors:"), "Dashboard responses must expose failed source queries");
   assert.ok(paginationSource.includes("auth_users_complete:"), "Dashboard responses must expose auth directory completeness");
 
+  // TEST 9D: Frontend must visibly warn when Auth pagination or source queries are incomplete.
+  const superAdminUi = fs.readFileSync(path.join(ROOT, "superadmin.js"), "utf8");
+  const qualityStart = superAdminUi.indexOf("  function dataQualityMessages(data) {");
+  const qualityEnd = superAdminUi.indexOf("  function renderOverview(data) {", qualityStart);
+  assert.ok(qualityStart >= 0 && qualityEnd > qualityStart, "Super Admin UI must define data-quality warning logic");
+  const qualityHelpers = superAdminUi.slice(qualityStart, qualityEnd);
+  const dataQualityMessages = new Function("obj", "arr", "t", "fmtNum", qualityHelpers + "\\nreturn dataQualityMessages;");
+  const translate = (key, values = {}) => key + (values.count ? ":" + values.count : "");
+  const qualityWarnings = dataQualityMessages(
+    (value) => value && typeof value === "object" ? value : {},
+    (value) => Array.isArray(value) ? value : [],
+    translate,
+    String
+  );
+  assert.deepEqual(qualityWarnings({ data_quality: { auth_users_complete: false, query_errors: ["failed"] } }), [
+    "quality.authIncomplete", "quality.queryErrors:1"
+  ], "Incomplete Auth directory and failed queries must both produce warnings");
+  assert.deepEqual(qualityWarnings({ data_quality: { auth_users_complete: true, query_errors: [] } }), [],
+    "Complete data sources must not show a warning");
+  assert.deepEqual(qualityWarnings({ data_quality: { auth_users_complete: true, query_errors: ["failed"] } }), [
+    "quality.queryErrors:1"
+  ], "Failed source queries must show a warning even when Auth pagination is complete");
+  for (const key of ["quality.title", "quality.authIncomplete", "quality.queryErrors"]) {
+    assert.ok(superAdminUi.includes('"' + key + '"'), "Super Admin UI must translate " + key + " in UZ/EN/RU dictionaries");
+  }
+  assert.ok((superAdminUi.match(/dataQualityAlert\\(d\\)/g) || []).length >= 3,
+    "Overview, users, and user detail must render data-quality warnings");
+
   // TEST 10: Audited mutations & self-suspension guard
   const selfSuspend = await handleSuperAdminApi({
     httpMethod: "POST",
