@@ -476,6 +476,8 @@
 ["Time zone","Vaqt zonasi","Часовой пояс"],
 ["Schedule time must be in the future.","Rejalashtirish vaqti kelajakda bo‘lishi kerak.","Время публикации должно быть в будущем."],
 ["Invalid schedule date.","Rejalashtirish sanasi noto‘g‘ri.","Некорректная дата публикации."],
+["This local time does not exist in the selected time zone because of a daylight-saving transition.","Tanlangan vaqt zonasida yozgi vaqt o‘zgarishi sababli bu mahalliy vaqt mavjud emas.","Это местное время не существует в выбранном часовом поясе из-за перехода на летнее время."],
+["This local time occurs twice in the selected time zone because of a daylight-saving transition. Choose another time.","Tanlangan vaqt zonasida yozgi vaqt o‘zgarishi sababli bu vaqt ikki marta uchraydi. Boshqa vaqtni tanlang.","Это местное время встречается дважды в выбранном часовом поясе из-за перехода на летнее время. Выберите другое время."],
 ["Add to publishing queue","Nashr navbatiga qo‘shish","Добавить в очередь публикаций"],
 ["Not recorded","Qayd etilmagan","Не записано"],
     ["Overview","Umumiy ko‘rinish","Обзор"],
