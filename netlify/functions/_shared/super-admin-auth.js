@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const { rest, envReady } = require("./aivanta");
 
-const DEFAULT_AUTHORIZED_EMAIL = "xurshid@lenthe.org";
+// No hardcoded owner email: SUPER_ADMIN_EMAIL must be set, otherwise nobody is authorized (fail closed).
 const DEFAULT_SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 hours
 const BRUTE_FORCE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const BRUTE_FORCE_MAX_FAILURES = 5;
@@ -17,7 +17,7 @@ const SECRET_KEY_PATTERN = /(password|passwd|secret|token|apikey|api_key|service
 
 function getAuthorizedSuperAdminEmail() {
   const configured = String(process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
-  return configured || DEFAULT_AUTHORIZED_EMAIL;
+  return configured;
 }
 
 // MFA is required by default. Only an explicit opt-out in a non-production
@@ -375,7 +375,6 @@ function classifyPresence(lastSeenIso, nowMs = Date.now()) {
 }
 
 module.exports = {
-  DEFAULT_AUTHORIZED_EMAIL,
   ONLINE_THRESHOLD_MS,
   RECENTLY_ACTIVE_THRESHOLD_MS,
   getAuthorizedSuperAdminEmail,

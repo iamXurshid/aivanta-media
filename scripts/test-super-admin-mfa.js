@@ -9,7 +9,8 @@ let originalFetch;
 beforeEach(() => {
   saved = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]));
   delete process.env.SUPER_ADMIN_REQUIRE_MFA;
-  delete process.env.SUPER_ADMIN_EMAIL;
+  // Wave 5.4: owner email is no longer hardcoded; tests configure SUPER_ADMIN_EMAIL explicitly.
+  process.env.SUPER_ADMIN_EMAIL = "xurshid@lenthe.org";
   delete process.env.SUPER_ADMIN_REQUIRE_APP_METADATA;
   process.env.AIVANTA_RUNTIME_CONTEXT = "production";
   originalFetch = global.fetch;
@@ -349,4 +350,20 @@ test("exported handlers block preview requests from reaching production", async 
     assert.equal(r.statusCode, 503);
     assert.equal(json(r).error, "preview_points_to_production_supabase");
   }
+});
+
+test("unset SUPER_ADMIN_EMAIL fails closed: no hardcoded owner email", async () => {
+  const configured = process.env.SUPER_ADMIN_EMAIL;
+  const owner = { id: OWNER, email: configured, email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {} };
+  assert.equal(auth.isAuthorizedSuperAdminUser(owner), true);
+  delete process.env.SUPER_ADMIN_EMAIL;
+  assert.equal(auth.getAuthorizedSuperAdminEmail(), "");
+  assert.equal(auth.isAuthorizedSuperAdminUser(owner), false);
+  assert.equal(auth.isAuthorizedSuperAdminUser({ ...owner, email: "" }), false);
+  process.env.SUPER_ADMIN_EMAIL = "   ";
+  assert.equal(auth.isAuthorizedSuperAdminUser(owner), false);
+  process.env.SUPER_ADMIN_EMAIL = configured;
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../netlify/functions/_shared/super-admin-auth.js"), "utf8");
+  assert.equal(/DEFAULT_AUTHORIZED_EMAIL/.test(src), false);
+  assert.equal(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(src), false);
 });

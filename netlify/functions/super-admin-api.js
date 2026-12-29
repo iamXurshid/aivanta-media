@@ -150,11 +150,11 @@ async function dispatchSuperAdminApi(event, deps, trace) {
         safeRest(restFn, "workspace_subscriptions?select=workspace_id,plan_id,status,updated_at&limit=1000"),
         safeRest(restFn, "social_accounts?select=id,client_id,platform,status,created_at&limit=1000"),
         safeRest(restFn, "marketing_posts?select=id,client_id,title,status,created_at&order=created_at.desc&limit=1000"),
-        safeRest(restFn, "marketing_publications?select=id,post_id,status,scheduled_for,published_at,error_message,created_at&order=created_at.desc&limit=1000"),
+        safeRest(restFn, "marketing_publications?select=id,post_id,status,scheduled_for:scheduled_at,published_at,error_message:last_error_message,created_at&order=created_at.desc&limit=1000"),
         safeRest(restFn, "ai_agents?select=id,workspace_id,name,status&limit=500"),
         safeRest(restFn, "agent_runs?select=id,workspace_id,status,provider,model,error_code,error_message,created_at&order=created_at.desc&limit=100"),
         safeRest(restFn, "aivanta_payment_orders?select=id,order_code,workspace_id,plan_id,provider,amount_minor,currency,status,paid_at,created_at&order=created_at.desc&limit=50"),
-        safeRest(restFn, "workspace_subscription_admin_events?select=id,workspace_id,plan_id,action,created_at&order=created_at.desc&limit=20"),
+        safeRest(restFn, "workspace_subscription_admin_events?select=id,workspace_id,plan_id,actor_user_id,payment_reference,period_start,period_end,created_at&order=created_at.desc&limit=20"),
         safeRest(restFn, "super_admin_audit_logs?select=id,actor_email,action,outcome,created_at,metadata&order=created_at.desc&limit=30")
       ]);
 
@@ -247,7 +247,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
         ...publicationsRes.data.filter(p => p.status === "failed").slice(0, 8).map(p => ({
           source: "publication",
           id: p.id,
-          error: p.error_message || "Publication failed",
+          error: p.error_message || p.last_error_message || "Publication failed",
           created_at: p.created_at
         }))
       ].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)).slice(0, 10);
@@ -796,8 +796,8 @@ async function dispatchSuperAdminApi(event, deps, trace) {
 
       const [postsRes, pubsRes, videoBatchesRes] = await Promise.all([
         safeRest(restFn, "marketing_posts?select=id,client_id,title,content_type,status,created_at,updated_at&order=created_at.desc&limit=500"),
-        safeRest(restFn, "marketing_publications?select=id,post_id,status,scheduled_for,published_at,error_message,created_at&order=created_at.desc&limit=500"),
-        safeRest(restFn, "video_generation_batches?select=id,workspace_id,status,created_at,updated_at&order=created_at.desc&limit=100")
+        safeRest(restFn, "marketing_publications?select=id,post_id,status,scheduled_for:scheduled_at,published_at,error_message:last_error_message,created_at&order=created_at.desc&limit=500"),
+        safeRest(restFn, "video_generation_batches?select=id,workspace_id:client_id,status,created_at,updated_at&order=created_at.desc&limit=100")
       ]);
 
       let pubs = pubsRes.data;
