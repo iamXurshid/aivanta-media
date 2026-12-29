@@ -44,25 +44,60 @@ async function hydratePosts(posts){
     const {data,error}=await socialClient.storage.from('aivanta-social').createSignedUrl(path,3600);
     return error?null:data?.signedUrl||null;
   };
-  const thumbnailPathFromUrl=value=>{
+  // Wave 5.3 compatibility: accept a bare path, storage://aivanta-social/<path>, or an old
+  // full Storage URL (/object/public/, /object/sign/, /object/authenticated/). Never returns
+  // a public URL; the path is always exchanged for a signed URL. Mirrors
+  // netlify/functions/_shared/social-media-privacy.js (checked by scripts/test-wave5-3-social-media-privacy.js).
+  const socialMediaPathFromValue=value=>{
     if(typeof value!=='string')return null;
-    const storagePrefix='storage://aivanta-social/';
-    if(value.startsWith(storagePrefix))return value.slice(storagePrefix.length);
+    let v=value.trim();
+    if(!v)return null;
+    const ref='storage://aivanta-social/';
+    let path=null;
+    if(v.startsWith(ref))path=v.slice(ref.length);
+    else if(/^https?:\/\//i.test(v)){
+      let url;try{url=new URL(v)}catch{return null}
+      const m=url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign|authenticated)\/aivanta-social\/(.+)$/);
+      if(!m)return null;
+      path=m[1];
+    }else if(v.includes('://'))return null;
+    else path=v.replace(/^\/+/,'');
+    try{path=decodeURIComponent(path)}catch{return null}
+    path=path.split('?')[0];
+    if(!path||path.length>1024||path.includes('\\')||path.includes('\0'))return null;
+    if(path.split('/').some(p=>p===''||p==='.'||p==='..'))return null;
+    return path;
+  };
+  const thumbnailPathFromUrl=socialMediaPathFromValue;
+  // Optional server signing (visibility checked server-side). Off unless explicitly enabled,
+  // so the default stays the existing client-side signed URL flow.
+  const serverSignedMedia=async(post,kind)=>{
+    if(window.AIVANTA_SOCIAL_MEDIA_SERVER_SIGNING!==true||!post.id)return undefined;
     try{
-      const url=new URL(value);
-      const marker='/storage/v1/object/public/aivanta-social/';
-      const index=url.pathname.indexOf(marker);
-      return index<0?null:decodeURIComponent(url.pathname.slice(index+marker.length));
+      const{data:{session}}=await socialClient.auth.getSession();
+      const headers={'Content-Type':'application/json'};
+      if(session?.access_token)headers.Authorization='Bearer '+session.access_token;
+      const response=await fetch('/.netlify/functions/social-media-url',{method:'POST',headers,body:JSON.stringify({post_id:post.id,kind})});
+      if(!response.ok)return null;
+      const result=await response.json();
+      return typeof result?.url==='string'?result.url:null;
     }catch{return null}
   };
+  const resolveMedia=async(post,kind,path)=>{
+    if(!path)return null;
+    const served=await serverSignedMedia(post,kind);
+    if(typeof served==='string')return served;
+    return signMedia(path);
+  };
   return Promise.all(posts.map(async post=>{
+    const mediaPath=socialMediaPathFromValue(post.media_path)||socialMediaPathFromValue(post.media_url);
     const [mediaUrl,thumbnailUrl]=await Promise.all([
-      post.media_path?signMedia(post.media_path):Promise.resolve(null),
-      signMedia(thumbnailPathFromUrl(post.media_thumbnail_url))
+      resolveMedia(post,'media',mediaPath),
+      resolveMedia(post,'thumbnail',thumbnailPathFromUrl(post.media_thumbnail_url))
     ]);
     return {
       ...post,
-      media_url:post.media_path?mediaUrl:null,
+      media_url:mediaPath?mediaUrl:null,
       media_thumbnail_url:thumbnailUrl,
       social_profiles:byId.get(post.author_id)||null
     };
