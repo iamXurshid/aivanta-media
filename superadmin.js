@@ -1066,7 +1066,7 @@
     const users = arr(d.users);
     $("sa-content").innerHTML =
       dataQualityAlert(d) +
-      '<div class="sa-card"><div class="sa-toolbar">
+      '<div class="sa-card"><div class="sa-toolbar">' +
         '<input id="sa-u-search" class="sa-input" type="search" value="' + esc(q.q) + '" placeholder="' + esc(t("users.searchPlaceholder")) + '" aria-label="' + esc(t("users.searchPlaceholder")) + '">' +
         '<select id="sa-u-plan" class="sa-select" aria-label="' + esc(t("users.allPlans")) + '">' + opt("all", t("users.allPlans"), q.plan) + arr(d.available_plans).map(pl => opt(pl, upper(pl), q.plan)).join("") + "</select>" +
         '<select id="sa-u-status" class="sa-select" aria-label="' + esc(t("users.allStatuses")) + '">' + opt("all", t("users.allStatuses"), q.status) + opt("active", t("users.active"), q.status) + opt("suspended", t("users.suspended"), q.status) + opt("unconfirmed", t("users.unconfirmed"), q.status) + "</select>" +
