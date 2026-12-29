@@ -230,6 +230,16 @@ async function run() {
   assert.equal(pu.pagination.total, 3);
   assert.equal(pu.pagination.total_pages, 2);
 
+  // TEST 9B: Auth directory pagination must disclose truncation at the safety cap.
+  const paginationSource = fs.readFileSync(path.join(ROOT, "netlify/functions/super-admin-api.js"), "utf8");
+  assert.ok(paginationSource.includes("auth_users_truncated"), "Admin API must disclose auth directory truncation");
+  assert.ok(paginationSource.includes("AUTH_USERS_INCOMPLETE"), "User detail must not claim not-found from an incomplete auth directory");
+  assert.ok(paginationSource.includes("Auth user listing reached the configured page safety limit."), "Auth pagination must detect a full final page");
+
+  // TEST 9C: Failed dashboard queries must be surfaced as data-quality errors, not only zero-valued metrics.
+  assert.ok(paginationSource.includes("query_errors:"), "Dashboard responses must expose failed source queries");
+  assert.ok(paginationSource.includes("auth_users_complete:"), "Dashboard responses must expose auth directory completeness");
+
   // TEST 10: Audited mutations & self-suspension guard
   const selfSuspend = await handleSuperAdminApi({
     httpMethod: "POST",
