@@ -140,6 +140,16 @@
   .av-gs-action{grid-column:2;justify-self:start;min-height:40px}
 }
 
+.av-live-metric.is-skeleton .av-skeleton{display:block;border-radius:6px;background:linear-gradient(90deg,#1d1830 0%,#33275a 50%,#1d1830 100%);background-size:200% 100%;animation:av-skeleton-pulse 1.2s ease-in-out infinite}
+.av-live-metric.is-skeleton small.av-skeleton{height:10px;width:55%}
+.av-live-metric.is-skeleton b.av-skeleton{height:28px;width:38%;margin:10px 0 6px}
+.av-live-metric.is-skeleton span.av-skeleton{height:10px;width:75%}
+@keyframes av-skeleton-pulse{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media(prefers-reduced-motion:reduce){.av-live-metric.is-skeleton .av-skeleton{animation:none}}
+.av-dashboard-error{border:1px solid #fb718566;border-radius:14px;padding:16px 18px;background:linear-gradient(145deg,#221327,#14101c);color:#fecdd3}
+.av-dashboard-error b{display:block;margin-bottom:6px}
+.av-dashboard-error p{margin:0;color:#e9c6d2;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+
 
 /* Wave 5.0: Panel tabbing, breadcrumb bar, calendar schedule cards/filters, and single mobile menu */
 .av-workspace-nav{top:calc(var(--av-header-height, 84px) + 14px)}
