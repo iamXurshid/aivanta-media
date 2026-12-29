@@ -1,5 +1,6 @@
 name: AIVANTA Newsroom Integration Quality
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "netlify/functions/newsroom-integration.js"
@@ -29,5 +30,5 @@ jobs:
         run: node --check netlify/functions/newsroom-integration.js
       - name: Check Marketing Studio syntax
         run: node --check marketing-studio.js
-      - name: Verify import safety contract
+      - name: Verify import safety and UI-removal contract
         run: node automation/newsroom-integration.test.mjs
