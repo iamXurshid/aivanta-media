@@ -110,7 +110,7 @@
   // datetime-local is a wall-clock value, not a timestamp. Resolve it in the
   // selected IANA zone and reject DST gaps/folds instead of silently shifting it.
   const wallTimeInZoneToIso = (value, timeZone) => {
-    const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(String(value || ""));
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value || ""));
     if (!match) throw new Error(tr("Invalid schedule date."));
     const wall = { year: +match[1], month: +match[2], day: +match[3], hour: +match[4], minute: +match[5], second: 0 };
     const naive = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
