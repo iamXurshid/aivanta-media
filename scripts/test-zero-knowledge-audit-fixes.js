@@ -50,12 +50,17 @@ test("5. marketing-studio.html provides #schedule-timezone defaulting to Asia/Ta
   assert.ok(html.includes('<option value="Asia/Tashkent" selected>'), "Asia/Tashkent must be the selected default");
 });
 
-test("6. marketing-studio.js validates future schedule timestamp and formats dates with active locale + Asia/Tashkent 24h", () => {
+test("6. marketing-studio.js resolves datetime-local wall time in the selected IANA zone", () => {
   const js = read("marketing-studio.js");
   assert.ok(js.includes('const DEFAULT_TIMEZONE = "Asia/Tashkent"'), "DEFAULT_TIMEZONE must be Asia/Tashkent");
-  assert.ok(js.includes('parsed.getTime() <= Date.now()'), "Frontend must block scheduling posts in the past");
+  assert.ok(js.includes("wallTimeInZoneToIso(localSchedule, activeTimeZone())"), "Schedule input must be converted using the selected IANA timezone");
+  assert.ok(js.includes("sameWallMinute(zonedParts(epoch, timeZone), wall)"), "Conversion must validate the requested wall-clock time");
+  assert.ok(js.includes("matches.length > 1"), "Ambiguous DST fold times must be rejected");
+  assert.ok(js.includes("!matches.length"), "Nonexistent DST gap times must be rejected");
+  assert.ok(!js.includes("new Date(localSchedule)"), "Browser-local Date parsing must not be used for selected-zone input");
   assert.ok(js.includes('tr("Schedule time must be in the future.")'), "Past-date error must be localized");
   assert.ok(js.includes('hour12: false'), "Date formatter must use 24-hour clock");
+  assert.ok(js.includes("zonedParts(Date.now() + 60000, activeTimeZone())"), "Minimum schedule time must use the selected timezone");
   assert.ok(js.includes('el.min ='), "datetime-local input must set dynamic min attribute");
   assert.ok(!js.includes('$("publish-button").textContent = "Add to publishing queue"'), "Publish button reset must use tr()");
 });
