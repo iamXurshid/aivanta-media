@@ -59,15 +59,24 @@ async function defaultUpdateAuthUser(userId, patch) {
   return await response.json();
 }
 
-async function fetchAllAuthUsers(fetchAuthUsersFn, maxPages = 10) {
+async function fetchAllAuthUsers(fetchAuthUsersFn, maxPages = 50) {
   const all = [];
   for (let p = 1; p <= maxPages; p++) {
     const res = await fetchAuthUsersFn(p, 200);
-    if (!res.ok) return { ok: false, users: all, error: res.error };
-    all.push(...res.users);
-    if (res.users.length < 200) break;
+    if (!res?.ok) return { ok: false, users: all, truncated: false, error: res?.error || "Auth users query unavailable" };
+    const pageUsers = Array.isArray(res.users) ? res.users : [];
+    all.push(...pageUsers);
+    if (pageUsers.length < 200) return { ok: true, users: all, truncated: false, error: null };
+    if (p === maxPages) {
+      return {
+        ok: true,
+        users: all,
+        truncated: true,
+        error: "Auth user listing reached the configured page safety limit."
+      };
+    }
   }
-  return { ok: true, users: all, error: null };
+  return { ok: true, users: all, truncated: false, error: null };
 }
 
 function clampPage(val, fallback = 1) {
@@ -259,6 +268,16 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       return noStoreJson(200, {
         section: "overview",
         generated_at: nowDate.toISOString(),
+        data_quality: {
+          auth_users_complete: authUsersRes.ok && !authUsersRes.truncated,
+          auth_users_truncated: Boolean(authUsersRes.truncated),
+          auth_users_error: authUsersRes.error || null,
+          query_errors: [
+            presenceRes, workspacesRes, subscriptionsRes, socialAccountsRes,
+            postsRes, publicationsRes, agentsRes, agentRunsRes, paymentsRes,
+            subEventsRes, auditRes
+          ].filter(result => !result.ok).map(result => result.error || "Query unavailable")
+        },
         presence_tracking_ready: presenceRes.ok,
         kpis: {
           total_registered_users: users.length,
@@ -433,6 +452,15 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       const paged = paginate(rows, page, pageSize);
       return noStoreJson(200, {
         section: "users",
+        data_quality: {
+          auth_users_complete: authUsersRes.ok && !authUsersRes.truncated,
+          auth_users_truncated: Boolean(authUsersRes.truncated),
+          auth_users_error: authUsersRes.error || null,
+          query_errors: [
+            presenceRes, membersRes, workspacesRes, clientsRes, subscriptionsRes,
+            socialAccountsRes, postsRes, aiCostsRes, paymentsRes
+          ].filter(result => !result.ok).map(result => result.error || "Query unavailable")
+        },
         available_plans: PLAN_ORDER,
         users: paged.items,
         pagination: paged.pagination
@@ -445,7 +473,11 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       if (!targetUserId) return noStoreJson(400, { error: "user_id is required." });
 
       const authUsersRes = await fetchAllAuthUsers(fetchAuthUsersFn);
+      if (!authUsersRes.ok) return noStoreJson(503, { error: "Auth user directory is unavailable.", code: "AUTH_USERS_UNAVAILABLE" });
       const user = (authUsersRes.users || []).find(u => u.id === targetUserId);
+      if (!user && authUsersRes.truncated) {
+        return noStoreJson(503, { error: "Auth user directory is incomplete; cannot confirm that this user does not exist.", code: "AUTH_USERS_INCOMPLETE" });
+      }
       if (!user) return noStoreJson(404, { error: "User not found." });
 
       const [presenceRes, membersRes, paymentsRes] = await Promise.all([
@@ -484,6 +516,14 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       const presence = presenceRes.data[0] || null;
       return noStoreJson(200, {
         section: "user-detail",
+        data_quality: {
+          auth_users_complete: !authUsersRes.truncated,
+          auth_users_truncated: Boolean(authUsersRes.truncated),
+          auth_users_error: authUsersRes.error || null,
+          query_errors: [
+            presenceRes, membersRes, paymentsRes
+          ].filter(result => !result.ok).map(result => result.error || "Query unavailable")
+        },
         user: {
           user_id: user.id,
           name: userDisplayName(user),
