@@ -93,35 +93,21 @@ if($("forgot-password"))$("forgot-password").addEventListener("click",async()=>{
  $("login-form").addEventListener("submit",async e=>{e.preventDefault();if(authMode==="signup"){$("login-msg").textContent="Creating your account…";try{const result=await onboarding.signUp(db,$("email").value,$("password").value);if(result.needsConfirmation){setAuthMode("signin");$("login-msg").textContent="Account created. Check your email to confirm it, then sign in here.";return;}}catch(x){$("login-msg").textContent=x.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}return;}$("login-msg").textContent="Signing in…";const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){$("login-msg").textContent=error.message;return;}try{await boot()}catch(x){$("login-msg").textContent=x.message}});
  async function exportBrandbook(){
   const identity=window.__brandOsIdentity;
-  if(!identity)throw new Error("Generate and save a brand identity first.");
-  const selected=window.__brandOsSelectedVersion;const assets=(window.__brandOsAssets||[]).filter(a=>["logo","logo_variant"].includes(a.asset_type)&&(a.preview_url||freeLogoCache.has(a.id))&&(!selected||a.identity_version_id===selected.id)).map(a=>freeLogoCache.has(a.id)?{...a,preview_url:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(freeLogoCache.get(a.id).svg),is_local_svg:true}:a);
-  const list=(items)=>Array.isArray(items)&&items.length?'<ul>'+items.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul>':'<p>—</p>';
-  const para=(value)=>value?'<p>'+esc(value)+'</p>':'';
-  const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(c=>'<div class="book-swatch"><i style="background:'+esc(c.hex)+'"></i><span><b>'+esc(c.name)+'</b><br>'+esc(c.hex)+' · '+esc(c.role)+'<br>'+esc(c.usage)+'</span></div>').join(""):'';
-  const logos=assets.map((a,i)=>'<div class="book-logo-card"><div class="book-logo-heading"><h3>'+esc(a.title||("Logo concept "+(i+1)))+'</h3><span>'+esc(a.status||"generated")+'</span></div><img class="book-logo" '+(a.is_local_svg?'':'crossorigin="anonymous"')+' src="'+esc(a.preview_url)+'" alt="'+esc(a.title||"Generated brand logo")+'"><p>'+esc(a.prompt||"Generated logo concept") + '</p></div>').join("");
-  const html='<article class="brandbook-export"><section class="book-cover"><div><div class="mark">AIVANTA · BRAND SYSTEM</div><h1>'+esc(identity.brand_name||"Brand identity")+'</h1><p style="font-size:20px">'+esc(identity.brand_essence||"")+'</p></div><div><p>Brand identity guidelines</p><p>Version '+esc(identity.version||"1")+' · '+new Date().toLocaleDateString()+'</p></div></section>'+
-   '<section class="book-section"><h2>01 · Brand foundation</h2><h3>Positioning</h3>'+para(identity.positioning_statement)+'<h3>Mission</h3>'+para(identity.mission)+'<h3>Vision</h3>'+para(identity.vision)+'<h3>Values</h3>'+list(identity.values)+'<h3>Personality</h3>'+list(identity.personality)+'</section>'+
-   '<section class="book-section"><h2>02 · Color system</h2><div class="book-palette">'+palette+'</div></section>'+
-   '<section class="book-section"><h2>03 · Typography</h2><h3>Headings</h3>'+para(identity.typography?.heading_style)+'<h3>Body</h3>'+para(identity.typography?.body_style)+'<h3>Accent</h3>'+para(identity.typography?.accent_style)+para(identity.typography?.font_pairing_rationale)+'</section>'+
-   '<section class="book-section"><h2>04 · Logo system</h2>'+para(identity.logo_system?.concept)+'<h3>Symbol</h3>'+para(identity.logo_system?.symbol_direction)+'<h3>Wordmark</h3>'+para(identity.logo_system?.wordmark_direction)+'<h3>Lockups</h3>'+list(identity.logo_system?.lockups)+'<h3>Clear space</h3>'+para(identity.logo_system?.clear_space)+'<h3>Do not</h3>'+list(identity.logo_system?.avoid)+'</section>'+
-   '<section class="book-section"><h2>05 · Voice & personality</h2>'+para(identity.tone_of_voice?.description)+'<h3>Use</h3>'+list(identity.tone_of_voice?.do)+'<h3>Avoid</h3>'+list(identity.tone_of_voice?.avoid)+'</section>'+
-   '<section class="book-section"><h2>06 · Visual language</h2><h3>Photography</h3>'+para(identity.visual_language?.photography)+'<h3>Illustration</h3>'+para(identity.visual_language?.illustration)+'<h3>Layout</h3>'+para(identity.visual_language?.layout)+'<h3>Iconography</h3>'+para(identity.visual_language?.iconography)+'<h3>Motion</h3>'+para(identity.visual_language?.motion)+'</section>'+
-   (logos?'<section class="book-section"><h2>07 · Generated logo concepts</h2>'+logos+'</section>':'')+
-   '<section class="book-section"><h2>Brand applications</h2>'+list((identity.brand_applications||[]).map(x=>x.asset+": "+x.direction))+'<h2>Rebrand migration plan</h2>'+list(identity.rebrand_migration)+'<h2>Assumptions</h2>'+list(identity.assumptions)+'</section></article>';
-  const wrap=document.createElement("div");wrap.innerHTML=html;
-  // iOS Safari html2canvas cannot reliably rasterize content positioned far outside the viewport.
-  // Keep the export surface in the visible layout while the PDF is being built.
-  Object.assign(wrap.style,{position:"fixed",inset:"0",zIndex:"2147483647",overflow:"auto",background:"#fff",padding:"12px",boxSizing:"border-box"});
-  const exportNode=wrap.firstElementChild;
-  Object.assign(exportNode.style,{position:"relative",left:"auto",top:"auto",zIndex:"auto",width:"794px",maxWidth:"none",margin:"0 auto",boxSizing:"border-box"});
-  document.body.appendChild(wrap);
-  try{
-   if(!window.html2pdf){await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";script.onload=resolve;script.onerror=()=>reject(new Error("PDF library could not be loaded."));document.head.appendChild(script);});}
-   await Promise.all(Array.from(wrap.querySelectorAll("img")).map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;})));
-   if(document.fonts?.ready)await document.fonts.ready;
-   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-   await window.html2pdf().set({margin:[8,8,10,8],filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf",image:{type:"jpeg",quality:0.94},html2canvas:{scale:1.5,useCORS:true,allowTaint:false,backgroundColor:"#ffffff",windowWidth:794,scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4",orientation:"portrait",compress:true},pagebreak:{mode:["css","legacy"],avoid:[".book-swatch"]}}).from(exportNode).save();
-  }finally{wrap.remove();}
+  const lang=window.AIVANTA_I18N?.getLanguage?.()||document.documentElement.lang||"uz";
+  if(!window.AIVANTA_BRAND_PDF){
+   await new Promise((resolve,reject)=>{
+    const script=document.createElement("script");script.src="/brand-pdf.js";
+    script.onload=()=>window.AIVANTA_BRAND_PDF?resolve():reject(new Error("PDF module unavailable"));
+    script.onerror=()=>{script.remove();reject(new Error("PDF module unavailable"));};
+    document.head.appendChild(script);
+   }).catch(()=>{throw new Error(({en:"Could not create the PDF. Please try again.",uz:"PDF yaratib bo‘lmadi. Qayta urinib ko‘ring.",ru:"Не удалось создать PDF. Попробуйте ещё раз."})[lang]||"Could not create the PDF. Please try again.");});
+  }
+  const pdf=window.AIVANTA_BRAND_PDF,t=k=>pdf.tr(k,{},lang);
+  if(!identity)throw new Error(t("Generate and save a brand identity first."));
+  const selected=window.__brandOsSelectedVersion;
+  const assets=(window.__brandOsAssets||[]).filter(a=>["logo","logo_variant"].includes(a.asset_type)&&(a.preview_url||freeLogoCache.has(a.id))&&(!selected||a.identity_version_id===selected.id)).map(a=>freeLogoCache.has(a.id)?{...a,preview_url:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(freeLogoCache.get(a.id).svg),is_local_svg:true}:a);
+  await pdf.download({identity,assets,lang,title:String(identity.brand_name||"Brand identity"),subtitle:t("Brand identity guidelines"),eyebrow:t("AIVANTA · BRAND BOOK"),meta:[t("Version")+" "+String(identity.version||"1")],
+   filename:(String(identity.brand_name||"brand").replace(/[^a-z0-9-_]+/gi,"-").toLowerCase()||"brand")+"-brandbook.pdf"});
  }
  $("version-history").addEventListener("click",async e=>{
   const view=e.target.closest(".view-version");
@@ -178,7 +164,7 @@ if($("forgot-password"))$("forgot-password").addEventListener("click",async()=>{
   if(!response.ok)throw new Error(payload.error||"Logo generation failed (HTTP "+response.status+").");
   return payload;
  }
- document.addEventListener("click",async e=>{if(e.target?.id!=="export-brandbook")return;const button=e.target;button.disabled=true;button.textContent="Preparing PDF…";$("status").textContent="Building your brandbook…";try{await exportBrandbook();$("status").textContent="Brandbook PDF downloaded.";}catch(error){$("status").textContent=error.message;}finally{button.disabled=false;button.textContent="Download brandbook PDF ↓";}});
+ document.addEventListener("click",async e=>{if(e.target?.id!=="export-brandbook")return;const button=e.target;if(button.disabled)return;const lang=window.AIVANTA_I18N?.getLanguage?.()||document.documentElement.lang||"uz";const msg=({en:{preparing:"Preparing PDF…",building:"Building your brandbook…",done:"Brandbook PDF downloaded.",download:"Download brandbook PDF ↓",error:"Could not create the PDF. Please try again."},uz:{preparing:"PDF tayyorlanmoqda…",building:"Brandbook tayyorlanmoqda…",done:"Brandbook PDF yuklab olindi.",download:"Brandbook PDF yuklab olish ↓",error:"PDF yaratib bo‘lmadi. Qayta urinib ko‘ring."},ru:{preparing:"Подготовка PDF…",building:"Создаём брендбук…",done:"Брендбук PDF скачан.",download:"Скачать брендбук PDF ↓",error:"Не удалось создать PDF. Попробуйте ещё раз."}})[lang]||{preparing:"Preparing PDF…",building:"Building your brandbook…",done:"Brandbook PDF downloaded.",download:"Download brandbook PDF ↓",error:"Could not create the PDF. Please try again."};button.disabled=true;button.textContent=msg.preparing;$("status").textContent=msg.building;try{await exportBrandbook();$("status").textContent=msg.done;}catch(error){$("status").textContent=error.message||msg.error;}finally{button.disabled=false;button.textContent=msg.download;}});
  $("logout").addEventListener("click",async()=>{await db.auth.signOut();location.reload()});
  $("workspace").addEventListener("change",async()=>{window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);try{await loadWorkspaceClients($("workspace").value);await load()}catch(e){$("status").textContent=e.message}});
  $("client").addEventListener("change",()=>{window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);load().catch(e=>$("status").textContent=e.message)});
