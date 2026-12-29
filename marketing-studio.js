@@ -98,14 +98,49 @@
       return d.toLocaleString();
     }
   };
+  const zonedParts = (epochMs, timeZone) => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(epochMs));
+    const values = Object.fromEntries(parts.filter(part => part.type !== "literal").map(part => [part.type, Number(part.value)]));
+    return { year: values.year, month: values.month, day: values.day, hour: values.hour, minute: values.minute, second: values.second };
+  };
+  const sameWallMinute = (a, b) => a.year === b.year && a.month === b.month && a.day === b.day && a.hour === b.hour && a.minute === b.minute;
+  // datetime-local is a wall-clock value, not a timestamp. Resolve it in the
+  // selected IANA zone and reject DST gaps/folds instead of silently shifting it.
+  const wallTimeInZoneToIso = (value, timeZone) => {
+    const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(String(value || ""));
+    if (!match) throw new Error(tr("Invalid schedule date."));
+    const wall = { year: +match[1], month: +match[2], day: +match[3], hour: +match[4], minute: +match[5], second: 0 };
+    const naive = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
+    const check = new Date(naive);
+    if (check.getUTCFullYear() !== wall.year || check.getUTCMonth() + 1 !== wall.month || check.getUTCDate() !== wall.day || wall.hour > 23 || wall.minute > 59) {
+      throw new Error(tr("Invalid schedule date."));
+    }
+    const offsets = new Set();
+    for (let delta = -36; delta <= 36; delta += 6) {
+      const sample = naive + delta * 3600000;
+      const local = zonedParts(sample, timeZone);
+      offsets.add(Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second) - Math.floor(sample / 1000) * 1000);
+    }
+    const matches = [...offsets].map(offset => naive - offset).filter(epoch => sameWallMinute(zonedParts(epoch, timeZone), wall)).sort((a, b) => a - b);
+    if (!matches.length) throw new Error(tr("This local time does not exist in the selected time zone because of a daylight-saving transition."));
+    if (matches.length > 1) throw new Error(tr("This local time occurs twice in the selected time zone because of a daylight-saving transition. Choose another time."));
+    return new Date(matches[0]).toISOString();
+  };
   const syncScheduleMin = () => {
     const el = $("scheduled-at");
     if (!el) return;
-    const now = new Date(Date.now() + 60000);
+    const wall = zonedParts(Date.now() + 60000, activeTimeZone());
     const pad = n => String(n).padStart(2, "0");
-    el.min = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + "T" + pad(now.getHours()) + ":" + pad(now.getMinutes());
+    el.min = wall.year + "-" + pad(wall.month) + "-" + pad(wall.day) + "T" + pad(wall.hour) + ":" + pad(wall.minute);
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncScheduleMin, { once: true }); else syncScheduleMin();
+  const bindScheduleTimeZone = () => {
+    $("schedule-timezone")?.addEventListener("change", syncScheduleMin);
+    syncScheduleMin();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindScheduleTimeZone, { once: true }); else bindScheduleTimeZone();
   let session = null, workspaces = [], clients = [], accounts = [], posts = [], publications = [], campaigns = [], strategyCalendar = [], editingDraftId = null, creativeAssets = [], reconciliationSnapshot = null;
 
   function message(id, value, error = false) {
@@ -807,10 +842,8 @@
       const localSchedule = $("scheduled-at").value;
       let scheduledIso = null;
       if (localSchedule) {
-        const parsed = new Date(localSchedule);
-        if (Number.isNaN(parsed.getTime())) throw new Error(tr("Invalid schedule date."));
-        if (parsed.getTime() <= Date.now()) throw new Error(tr("Schedule time must be in the future."));
-        scheduledIso = parsed.toISOString();
+        scheduledIso = wallTimeInZoneToIso(localSchedule, activeTimeZone());
+        if (new Date(scheduledIso).getTime() <= Date.now()) throw new Error(tr("Schedule time must be in the future."));
       }
       const client = selectedClient();
       const payload = editingDraftId
