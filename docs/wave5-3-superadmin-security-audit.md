@@ -72,11 +72,11 @@ PR bitta migratsiya qo‘shadi: `supabase/migrations/20261228010000_super_admin_
 - Superadmin’dan keyin Phase B M1, M2, M3, AI kvota va yangi Storage migratsiyalari lokal bazada PASS. Staging’ning Wave 4.10 dagi `auth` ruxsati muammosi ushbu lokal superuser sinovida qayta yaratilmadi.
 - 19 ta RLS/huquq tekshiruvi PASS: anon va authenticated yopiq jadvallarga kira olmadi, foydalanuvchi boshqa foydalanuvchi yoki begona workspace presence yozuvini yoza olmadi, service_role audit yozuvini o‘zgartira olmadi.
 - Keng default huquqli alohida lokal bazada ham client huquqlari ko‘zlangan chegarada qoldi.
-- API’dagi 48 xil statik SELECT so‘rovi: 45 PASS, 3 FAIL.
-  - `marketing_publications`: `scheduled_for` va `error_message` yo‘q; haqiqiy ustunlar `scheduled_at`, `last_error_message`.
-  - `workspace_subscription_admin_events`: `action` yo‘q.
-  - `video_generation_batches`: `workspace_id` yo‘q; `client_id` bor.
-  - `safeRest` bu xatolarni bo‘sh ro‘yxatga aylantiradi, natijada ba’zi ma’lumotlar ko‘rinmasligi mumkin. Merge’dan oldin alohida tuzatish tavsiya etiladi.
+- Avvalgi statik SELECT auditi 3 ta xato deb belgilagan band qayta ko‘rib chiqildi:
+  - `marketing_publications`: `scheduled_for:scheduled_at` va `error_message:last_error_message` PostgREST alias sintaksisi; bu mavjud bo‘lmagan DB ustunlarini so‘rash degani emas.
+  - `workspace_subscription_admin_events`: amaldagi API SELECT ro‘yxatida `action` ustuni so‘ralmaydi; oldingi audit noto‘g‘ri talqin qilgan.
+  - `video_generation_batches`: jadvalda `workspace_id` emas, `client_id` bor. API so‘rovi `client_id` ni to‘g‘ridan-to‘g‘ri qaytaradigan qilib `a2775e1` commitida tuzatildi; client ID endi workspace ID deb ko‘rsatilmaydi.
+- Bu qayta ko‘rib chiqish statik kod tekshiruvidir; real Staging PostgREST schema/query testi hali bajarilmagan. Shu sababli API query’lari uchun Staging QA hanuz release gate hisoblanadi.
 
 **Xavfsiz qo‘llash tartibi** (har bir bosqich faqat alohida egasi tasdig‘i bilan):
 1. Backup oling va Staging’dagi haqiqiy migratsiya tarixi hamda default huquqlarni faqat o‘qish rejimida tekshiring. Migratsiyalarni ko‘r-ko‘rona qayta ishlatmang va `supabase db push` qilmang.
