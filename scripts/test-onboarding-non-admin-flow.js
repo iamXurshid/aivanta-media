@@ -15,10 +15,13 @@ const socialAccountManager = require("../netlify/functions/social-account-manage
 const agentManager = require("../netlify/functions/agent-manager");
 
 async function main() {
-  const userId = "user-nonadmin-1";
+  const userId = "00000000-0000-4000-8000-000000000001";
   const workspaces = [];
   const memberships = [];
   const clients = [];
+  const clientRpcCalls = [];
+  const starterAssets = [];
+  let subscriptionStatus = "active";
 
   // Mock Supabase PostgREST + Auth for Netlify functions (zero network, zero production writes)
   globalThis.fetch = async (url, init = {}) => {
@@ -43,13 +46,44 @@ async function main() {
     }
     const p = url.replace(process.env.SUPABASE_URL + "/rest/v1/", "");
     if (p.startsWith("admin_users?")) return jsonRes([]); // non-admin!
-    if (p.startsWith("workspace_members?")) return jsonRes(memberships);
+    if (p.startsWith("workspace_members?")) {
+      const q = new URL(url).searchParams;
+      return jsonRes(memberships.filter(m =>
+        (!q.has("workspace_id") || q.get("workspace_id") === "eq." + m.workspace_id) &&
+        (!q.has("user_id") || q.get("user_id") === "eq." + m.user_id)));
+    }
     if (p.startsWith("workspace_clients?") && method === "GET") return jsonRes(clients);
     if (p === "workspace_clients" && method === "POST") {
+      throw new Error("Client creation must use the atomic brand quota RPC");
+    }
+    // supabase/migrations/20261225130000_free_brand_logo_asset.sql
+    if (p === "rpc/aivanta_create_workspace_client" && method === "POST") {
+      assert.equal(init.headers.Authorization, "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY);
       const b = JSON.parse(init.body);
-      const row = { id: "client-" + (clients.length + 1), status: "active", ...b };
+      clientRpcCalls.push(b);
+      assert.deepEqual(Object.keys(b).sort(), ["p_approval_required", "p_brand_profile", "p_created_by", "p_name", "p_slug", "p_timezone", "p_workspace_id"]);
+      assert.equal(b.p_workspace_id, workspaces[0].id);
+      assert.equal(b.p_created_by, userId);
+      assert.deepEqual(b.p_brand_profile, {});
+      assert.equal(b.p_approval_required, true);
+      assert.ok(typeof b.p_timezone === "string" && b.p_timezone.length > 0);
+      assert.match(b.p_slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+      if (subscriptionStatus !== "active") return jsonRes({ ok: false, reason: "subscription_inactive" });
+      const used = clients.filter(c => c.workspace_id === b.p_workspace_id).length;
+      if (used >= 1) return jsonRes({ ok: false, reason: "limit_exceeded", metric: "brands", used, limit: 1, remaining: 0 });
+      const row = {
+        id: "client-" + (clients.length + 1), status: "active",
+        workspace_id: b.p_workspace_id, name: b.p_name, slug: b.p_slug,
+        timezone: b.p_timezone, brand_profile: b.p_brand_profile,
+        approval_required: b.p_approval_required, created_by: b.p_created_by
+      };
       clients.push(row);
-      return jsonRes([row], 201);
+      starterAssets.push({ client_id: row.id, asset_type: "logo", provider: "local_svg" });
+      return jsonRes({ ok: true, client: row, used: used + 1, limit: 1 });
+    }
+    if (p.startsWith("workspace_subscriptions?") && method === "GET") {
+      assert.equal(new URL(url).searchParams.get("workspace_id"), "eq." + workspaces[0].id);
+      return jsonRes([{ plan_id: "free", status: subscriptionStatus }]);
     }
     if (p.startsWith("social_accounts?")) return jsonRes([]);
     if (p.startsWith("audit_events") && method === "POST") return jsonRes([{ id: "aud-1" }], 201);
@@ -84,7 +118,8 @@ async function main() {
     }),
     rpc: async (name, args) => {
       assert.equal(name, "aivanta_create_personal_workspace");
-      const ws = { id: "ws-personal-1", name: args.workspace_name, slug: "my-agency" };
+      assert.equal(args.workspace_name, "Test Agency");
+      const ws = { id: "00000000-0000-4000-8000-000000000002", name: args.workspace_name, slug: "my-agency" };
       workspaces.push(ws);
       memberships.push({ workspace_id: ws.id, user_id: userId, role: "owner" });
       return { data: ws.id, error: null };
@@ -109,6 +144,31 @@ async function main() {
   assert.equal(cl1.client.name, "Acme Brand");
   const cl2 = await onboarding.ensureFirstClient(signUpRes.session, ws1.workspaces[0].id, "Acme Brand");
   assert.equal(cl2.created, false);
+  assert.equal(clients.length, 1);
+
+  assert.equal(clientRpcCalls.length, 1, "repeated onboarding must not create another client");
+  assert.equal(cl1.client.workspace_id, ws1.workspaces[0].id);
+  assert.equal(cl1.client.created_by, userId);
+  assert.equal(cl2.client.id, cl1.client.id);
+  assert.equal(starterAssets.length, 1);
+
+  // The Free plan permits only one brand; other workspaces and inactive plans are denied.
+  const createClient = (workspaceId) => socialAccountManager.handler({
+    httpMethod: "POST",
+    headers: { Authorization: "Bearer nonadmin-jwt" },
+    body: JSON.stringify({ action: "create_client", workspace_id: workspaceId, name: "Second Brand" })
+  }, {});
+  const overLimit = await createClient(ws1.workspaces[0].id);
+  assert.equal(overLimit.statusCode, 429, overLimit.body);
+  assert.equal(JSON.parse(overLimit.body).code, "PLAN_LIMIT_REACHED");
+  subscriptionStatus = "cancelled";
+  const inactive = await createClient(ws1.workspaces[0].id);
+  assert.equal(inactive.statusCode, 402, inactive.body);
+  subscriptionStatus = "active";
+  const rpcCallsBefore = clientRpcCalls.length;
+  const foreign = await createClient("00000000-0000-4000-8000-000000000003");
+  assert.equal(foreign.statusCode, 403, foreign.body);
+  assert.equal(clientRpcCalls.length, rpcCallsBefore);
   assert.equal(clients.length, 1);
 
   // 4. Non-admin user is strictly denied admin-only agent-manager endpoint (403)

@@ -23,8 +23,8 @@ function encryptTest(value) {
 // In-memory multi-tenant mock state
 const USER_A = { id: "user-edu-owner", email: "edu@test.local" };
 const USER_B = { id: "user-other-tenant", email: "other@test.local" };
-const WS_A = "ws-edu";
-const WS_B = "ws-other";
+const WS_A = "00000000-0000-4000-8000-0000000000a1";
+const WS_B = "00000000-0000-4000-8000-0000000000b1";
 const CLIENT_EDU = "a0059d75-3abc-4dda-81c3-620e5fcd4394";
 const CLIENT_OTHER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const ACC_YT = "eceedde7-d551-40cc-822b-efc64167ac3c";
@@ -130,7 +130,12 @@ function resetState() {
       }
     ],
     campaigns: [],
-    assets: []
+    assets: [],
+    usage: [],
+    costs: new Map(),
+    releases: [],
+    geminiCalls: 0,
+    quotaMode: "ok"
   };
 }
 
@@ -168,6 +173,9 @@ global.fetch = async (input, options = {}) => {
 
   // Gemini mock
   if (url.includes("generativelanguage.googleapis.com")) {
+    assert.ok(state.usage.length > 0, "AI usage must be reserved before calling Gemini");
+    assert.ok([...state.costs.values()].some(c => c.status === "reserved"), "AI cost must be reserved before calling Gemini");
+    state.geminiCalls++;
     const prompt = JSON.parse(options.body).contents[0].parts[0].text;
     let payload;
     if (prompt.includes("safe display-setting updates")) {
@@ -181,7 +189,7 @@ global.fetch = async (input, options = {}) => {
     } else {
       payload = { title: "Niners Weekend Club", caption: "Practice speaking English with confidence.", cta: "DM us today!", hashtags: ["Niners", "Tashkent", "English"] };
     }
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50, thoughtsTokenCount: 0, totalTokenCount: 150 } }), { status: 200 });
   }
 
   // Supabase Storage
@@ -197,6 +205,78 @@ global.fetch = async (input, options = {}) => {
       storageDeletes.push(url);
       return new Response(JSON.stringify({ message: "Deleted" }), { status: 200 });
     }
+  }
+
+  // Supabase REST: plan usage and AI cost guards defined in supabase/migrations.
+  if (url.startsWith(process.env.SUPABASE_URL + "/rest/v1/rpc/")) {
+    assert.equal(method, "POST");
+    assert.equal(options.headers.Authorization, "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const name = url.slice((process.env.SUPABASE_URL + "/rest/v1/rpc/").length);
+    const b = JSON.parse(options.body);
+    const reply = data => new Response(JSON.stringify(data), { status: 200 });
+    const keys = (...expected) => assert.deepEqual(Object.keys(b).sort(), expected.sort());
+    const ws = (...expected) => {
+      keys("p_workspace_id", ...expected);
+      assert.equal(b.p_workspace_id, WS_A, "AI quota belongs to the requesting tenant");
+    };
+    const rateId = "11111111-1111-4111-8111-111111111111";
+    if (name === "aivanta_reserve_usage") {
+      ws("p_metric", "p_units", "p_reference_key");
+      assert.equal(b.p_metric, "monthly_ai_requests");
+      assert.equal(b.p_units, 1);
+      assert.match(b.p_reference_key, /^social-ai:ai_[a-z_]+:[0-9a-f-]{36}$/);
+      assert.ok(!state.usage.some(u => u.p_reference_key === b.p_reference_key));
+      if (state.quotaMode === "limit") return reply({ ok: false, reason: "limit_exceeded", metric: b.p_metric, used: 400, requested: 1, limit: 400, remaining: 0 });
+      if (state.quotaMode === "free") return reply({ ok: false, reason: "limit_exceeded", metric: b.p_metric, used: 0, requested: 1, limit: 0, remaining: 0 });
+      state.usage.push(b);
+      return reply({ ok: true, plan: "growth", used: state.usage.length, limit: 400, status: "active", grace_period_end: null });
+    }
+    if (name === "aivanta_release_usage") {
+      ws("p_metric", "p_reference_key");
+      state.releases.push(b);
+      // supabase/migrations/202612220006_release_confirmed_failed_usage.sql
+      if (!["monthly_videos", "monthly_images", "monthly_stories", "brands"].includes(b.p_metric)) {
+        return reply({ ok: false, reason: "invalid_request" });
+      }
+      const index = state.usage.findIndex(u => u.p_reference_key === b.p_reference_key && u.p_metric === b.p_metric);
+      if (index < 0) return reply({ ok: true, released: false, reason: "reservation_not_found" });
+      const [removed] = state.usage.splice(index, 1);
+      return reply({ ok: true, released: true, units: removed.p_units });
+    }
+    if (name === "aivanta_get_ai_provider_rate") {
+      keys("p_provider", "p_model");
+      assert.equal(b.p_provider, "gemini");
+      assert.match(b.p_model, /^gemini-/);
+      if (state.quotaMode === "no_rate") return reply(null);
+      return reply({ provider: b.p_provider, model: b.p_model, input_cost_per_1m_usd: 0.15, output_cost_per_1m_usd: 0.6, max_output_tokens: 2048, rate_id: rateId, effective_from: "2026-01-01T00:00:00Z", effective_until: null });
+    }
+    if (name === "aivanta_reserve_ai_cost") {
+      ws("p_reference_key", "p_provider", "p_model", "p_estimated_usd", "p_rate_catalog", "p_rate_version_id");
+      assert.match(b.p_reference_key, /^provider-request:[0-9a-f-]{36}$/);
+      assert.equal(b.p_provider, "gemini");
+      assert.equal(b.p_rate_catalog, "ai_provider_model_rates");
+      assert.equal(b.p_rate_version_id, rateId);
+      assert.ok(b.p_estimated_usd > 0 && b.p_estimated_usd <= 100);
+      assert.ok(!state.costs.has(b.p_reference_key));
+      state.costs.set(b.p_reference_key, { status: "reserved" });
+      return reply({ ok: true, event_id: "cost-" + state.costs.size, reserved_usd: b.p_estimated_usd, budget_usd: 10, committed_usd: b.p_estimated_usd, rate_catalog: b.p_rate_catalog, rate_version_id: rateId });
+    }
+    if (name === "aivanta_settle_ai_cost") {
+      ws("p_reference_key", "p_actual_usd", "p_input_tokens", "p_output_tokens");
+      const cost = state.costs.get(b.p_reference_key);
+      assert.equal(cost?.status, "reserved");
+      assert.equal(b.p_input_tokens, 100);
+      assert.equal(b.p_output_tokens, 50);
+      assert.equal(b.p_actual_usd, (100 * 0.15 + 50 * 0.6) / 1000000);
+      cost.status = "settled";
+      return reply({ ok: true, actual_usd: b.p_actual_usd, committed_usd: b.p_actual_usd, budget_usd: 10, budget_exceeded_after_settlement: false });
+    }
+  }
+
+  if (url.startsWith(process.env.SUPABASE_URL + "/rest/v1/workspace_subscriptions?")) {
+    assert.equal(method, "GET");
+    assert.equal(parseEq(url, "workspace_id"), WS_A);
+    return new Response(JSON.stringify([{ plan_id: state.quotaMode === "free" ? "free" : "growth", status: "active" }]), { status: 200 });
   }
 
   // Supabase REST: audit logs
@@ -337,6 +417,8 @@ async function run() {
   async function test(name, fn) {
     resetState();
     await fn();
+    assert.ok([...state.costs.values()].every(c => c.status === "settled"), "successful AI requests must settle their costs");
+    assert.equal(state.releases.length, 0, "successful AI requests retain usage");
     passed++;
     console.log("  ok - " + name);
   }
@@ -435,6 +517,29 @@ async function run() {
     assert.equal(data.published, false);
     assert.equal(data.post.status, "draft");
     assert.equal(data.post.approval_status, "pending");
+    assert.equal(state.usage.length, 1);
+    assert.equal(state.geminiCalls, 1);
+    assert.deepEqual([...state.costs.values()], [{ status: "settled" }]);
+  });
+
+  await test("AI CRUD quota and tenant checks block generation without writing drafts", async () => {
+    const before = JSON.stringify(state.posts);
+    const foreign = await aiCrud(req("POST", "token-user-b", {
+      action: "ai_create_draft", client_id: CLIENT_EDU, brief: "Promote weekend speaking club"
+    }));
+    assert.equal(foreign.statusCode, 404);
+    assert.equal(state.usage.length, 0);
+    for (const [mode, status, code] of [["limit", 429, "PLAN_LIMIT_REACHED"], ["free", 402, "PLAN_UPGRADE_REQUIRED"]]) {
+      state.quotaMode = mode;
+      const denied = await aiCrud(req("POST", "token-user-a", {
+        action: "ai_create_draft", client_id: CLIENT_EDU, brief: "Promote weekend speaking club"
+      }));
+      assert.equal(denied.statusCode, status, denied.body);
+      assert.equal(JSON.parse(denied.body).code, code);
+    }
+    assert.equal(state.geminiCalls, 0);
+    assert.equal(state.costs.size, 0);
+    assert.equal(JSON.stringify(state.posts), before);
   });
 
   await test("AI CRUD ai_update_draft updates pending draft and refuses published posts", async () => {
@@ -496,7 +601,7 @@ async function run() {
 
   // 3. User & AI Media CRUD with Tenant Isolation & Approval Gate
   await test("User Media CRUD: upload base64 PNG, attach to draft, list, update, delete & tenant isolate", async () => {
-    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG0sAAAAASUVORK5CYII=";
     const created = await mediaManager(req("POST", "token-user-a", {
       client_id: CLIENT_EDU,
       social_account_id: ACC_YT,
@@ -511,6 +616,13 @@ async function run() {
     assert.equal(storageUploads.length, 1);
     assert.ok(cData.media.storage_path.startsWith(CLIENT_EDU + "/social-media/"));
     assert.equal(state.posts[0].media.length, 1);
+
+    const mismatched = await mediaManager(req("POST", "token-user-a", {
+      client_id: CLIENT_EDU, title: "Invalid image", mime_type: "image/png",
+      file_base64: Buffer.from("this is not a PNG image").toString("base64")
+    }));
+    assert.equal(mismatched.statusCode, 400);
+    assert.equal(storageUploads.length, 1, "invalid content must not be uploaded");
 
     // Tenant B cannot read or delete Edu's media
     const deniedGet = await mediaManager(req("GET", "token-user-b", null, { client_id: CLIENT_EDU }));
@@ -574,7 +686,7 @@ async function run() {
 
   await test("Constraint: social media create stores allowed asset_type and keeps image/video in metadata", async () => {
     resetState();
-    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG0sAAAAASUVORK5CYII=";
     const img = await mediaManager(req("POST", "token-user-a", { client_id: CLIENT_EDU, title: "Img", mime_type: "image/png", file_base64: pngBase64 }));
     assert.equal(img.statusCode, 201);
     const vid = await mediaManager(req("POST", "token-user-a", { client_id: CLIENT_EDU, title: "Vid", media_url: "https://cdn.example.com/clip.mp4", media_type: "video" }));
