@@ -75,6 +75,12 @@
     ["Contact workspace administrator","Workspace administratoriga murojaat qiling","Обратитесь к администратору рабочей области"],
     ["Review provider rejection","Platforma rad javobini tekshiring","Проверьте отказ платформы"]
   ];
+  reconciliationTranslations.push(
+    ["System check found problems", "Tizim tekshiruvi muammolarni aniqladi", "Проверка системы выявила проблемы"],
+    ["Review the publishing readiness details below.", "Quyidagi nashrga tayyorlik tafsilotlarini ko‘rib chiqing.", "Просмотрите сведения о готовности к публикации ниже."],
+    ["System checks passed with warnings", "Tizim tekshiruvlari ogohlantirishlar bilan o‘tdi", "Проверка системы пройдена с предупреждениями"],
+    ["System checks passed for the core Marketing OS.", "Asosiy tizim tekshiruvlari muvaffaqiyatli o‘tdi.", "Основные проверки системы пройдены."]
+  );
   const registerReconciliationTranslations = () => window.AIVANTA_I18N?.register(reconciliationTranslations);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", registerReconciliationTranslations, { once: true });
@@ -97,9 +103,18 @@
     if (!response.ok) throw new Error(payload.error || "Request failed.");
     return payload;
   }
+  // Dashboard load state: "loading" until the selected client's data arrives,
+  // "ready" afterwards, "error" when loading failed. The shell shows a skeleton
+  // or an error instead of zero counts while the state is not "ready".
+  let dashboardLoadState = "loading", dashboardLoadError = "", analyticsSummary = null;
+  function setDashboardLoadState(state, errorText = "") {
+    dashboardLoadState = state;
+    dashboardLoadError = state === "error" ? String(errorText || "") : "";
+    syncWorkspaceShell();
+  }
   function syncWorkspaceShell(){
     if(session?.user && !window.__AIVANTA_ONBOARDING_CHECKED__){window.__AIVANTA_ONBOARDING_CHECKED__=true;window.AIVANTA_ONBOARDING?.maybeStart({user:session.user,db,accounts,posts});}
-    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",posts,publications,accounts,campaigns,strategyCalendar});
+    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",clientId:$("client")?.value||"",posts,publications,accounts,campaigns,strategyCalendar,analytics:analyticsSummary,loadState:dashboardLoadState,loadError:dashboardLoadError});
   }
   async function loadWorkspaceAgents(){
     const root=$("av-agents-live");
@@ -141,7 +156,17 @@
     try {
       const data = await call("marketing-readiness", "GET");
       renderReadiness(data);
-      message("load-msg", data.ok ? "System checks passed for the core Marketing OS." : "System check found configuration or migration gaps.", !data.ok);
+      const checks = data.checks || [];
+      const failed = checks.filter(item => item.status !== "ok" && item.status !== "warning");
+      const warnings = checks.filter(item => item.status === "warning");
+      if (!data.ok || failed.length) {
+        const names = failed.map(item => item.label).filter(Boolean).slice(0, 4).join(", ");
+        message("load-msg", tr("System check found problems") + (names ? ": " + names + "." : ". ") + (names ? " " : "") + tr("Review the publishing readiness details below."), true);
+      } else if (warnings.length) {
+        message("load-msg", tr("System checks passed with warnings") + ": " + warnings.map(item => item.label).filter(Boolean).slice(0, 4).join(", ") + ".");
+      } else {
+        message("load-msg", tr("System checks passed for the core Marketing OS."));
+      }
     } finally {
       button.disabled = false;
       button.textContent = oldLabel;
@@ -274,6 +299,12 @@
       '<span><b>' + esc(account.account_name) + '</b><small>' + esc(account.platform.toUpperCase()) + ' · ' + esc(account.external_account_id) + '</small></span></label>'
     ).join("") : '<p class="empty">No connected accounts. Add one in Connections first.</p>';
   }
+  function postStatusLabel(post) {
+    const status = String(post.status || "").trim();
+    const approval = String(post.approval_status || "").trim();
+    if (!approval || status.toLowerCase() === approval.toLowerCase()) return status || approval;
+    return status + " · " + approval;
+  }
   function renderPosts() {
     if (!posts.length) { $("posts").innerHTML = '<p class="empty">No posts yet. Create your first campaign post.</p>'; return; }
     $("posts").innerHTML = posts.map(post => {
@@ -287,7 +318,7 @@
       const draftActions = post.status === "draft" ? '<button data-draft-edit="' + esc(post.id) + '">Edit draft</button><button class="danger" data-draft-delete="' + esc(post.id) + '">Delete</button>' : "";
       const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
-      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(post.status) + ' · ' + esc(post.approval_status) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
+      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(postStatusLabel(post)) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
         '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
     }).join("");
   }
@@ -437,14 +468,24 @@
   }
   async function loadAnalytics() {
     const clientId = $("client").value;
-    if (!clientId) { $("analytics-kpis").innerHTML = '<p class="analytics-empty">Choose a client to load analytics.</p>'; return; }
+    if (!clientId) { analyticsSummary = null; $("analytics-kpis").innerHTML = '<p class="analytics-empty">Choose a client to load analytics.</p>'; return; }
     const button = $("analytics-refresh");
     button.disabled = true;
     try {
       const days = $("analytics-days").value;
       const data = await call("marketing-analytics", "GET", null, "?client_id=" + encodeURIComponent(clientId) + "&days=" + encodeURIComponent(days));
+      if ($("client").value !== clientId) return;
       renderAnalytics(data);
+      analyticsSummary = data && data.metrics ? { metrics: data.metrics, period_days: data.period_days || Number(days) } : null;
+      syncWorkspaceShell();
       message("analytics-message", "Updated " + new Date(data.generated_at).toLocaleString() + " · " + days + "-day window.");
+    } catch (error) {
+      // Without analytics the overview falls back to the loaded publication records.
+      analyticsSummary = null;
+      syncWorkspaceShell();
+      // Analytics can be unavailable (for example not included in the plan).
+      // Report it in the analytics panel without failing the whole dashboard.
+      message("analytics-message", error.message, true);
     } finally { button.disabled = false; }
   }
 
@@ -612,6 +653,17 @@
 
   async function loadWorkspace() {
     const workspaceId = $("workspace").value;
+    analyticsSummary = null;
+    setDashboardLoadState("loading");
+    try {
+      await loadWorkspaceData(workspaceId);
+      setDashboardLoadState("ready");
+    } catch (error) {
+      setDashboardLoadState("error", error.message);
+      throw error;
+    }
+  }
+  async function loadWorkspaceData(workspaceId) {
     const data = await call("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
     clients = data.clients || []; accounts = data.accounts || [];
     $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreClient($("client"),clients,session.user.id);window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session.user.id,$("workspace").value);window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session.user.id,$("workspace").value,$("client").value);
@@ -622,7 +674,9 @@
     syncWorkspaceShell();
   }
   async function boot() {
-    window.AIVANTA_WORKSPACE_SHELL?.show("overview");
+    if (!location.hash || !window.AIVANTA_WORKSPACE_SHELL?.showFromHash?.(location.hash)) {
+      window.AIVANTA_WORKSPACE_SHELL?.show("overview");
+    }
     const { data, error } = await db.auth.getSession();
     if (error || !data.session) { $("login").hidden = false; $("app").hidden = true; if ($("onboarding")) $("onboarding").hidden = true; document.documentElement.classList.add("aivanta-auth-ready"); return; }
     session = data.session;
@@ -632,6 +686,7 @@
     if (!workspaces.length) { showOnboarding(); return; }
     if ($("onboarding")) $("onboarding").hidden = true;
     $("login").hidden = true; $("app").hidden = false;
+    if (location.hash) window.AIVANTA_WORKSPACE_SHELL?.showFromHash?.(location.hash, { scroll: true });
     document.documentElement.classList.add("aivanta-auth-ready");
     document.body.classList.add("aivanta-workspace-active");
     $("user-label").textContent = session.user.email || "Marketing workspace";
@@ -752,7 +807,7 @@
   $("logout").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
   $("run-readiness").addEventListener("click", () => runReadiness().catch(error => message("load-msg", error.message, true)));
   $("workspace").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadWorkspace().catch(error => message("load-msg", error.message, true)); });
-  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; Promise.all([loadPosts(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadReconciliation(), loadCreativeAssets(), loadSocialMedia()]).catch(error => message("load-msg", error.message, true)); });
+  $("client").addEventListener("change", () => { window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);renderAccounts(); syncAiCrudAccountSelectors(); $("creative-asset").value = ""; analyticsSummary = null; setDashboardLoadState("loading"); Promise.all([loadPosts(), loadCampaigns(), loadStrategyCalendar(), loadAnalytics(), loadReconciliation(), loadCreativeAssets(), loadSocialMedia()]).then(() => setDashboardLoadState("ready")).catch(error => { setDashboardLoadState("error", error.message); message("load-msg", error.message, true); }); });
   $("refresh").addEventListener("click", () => loadPosts().catch(error => message("load-msg", error.message, true)));
   $("analytics-refresh").addEventListener("click", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));
   $("analytics-days").addEventListener("change", () => loadAnalytics().catch(error => message("analytics-message", error.message, true)));

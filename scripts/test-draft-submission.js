@@ -34,7 +34,7 @@ async function runDraftSubmissionBehaviorTests() {
     };
   }
 
-  async function invokeSubmit(mockHandler) {
+  async function invokeSubmit(mockHandler, subscription = [{ plan_id: "growth", status: "active", grace_period_end: null }]) {
     const calls = [];
     global.fetch = async (url, options = {}) => {
       const target = String(url);
@@ -54,6 +54,12 @@ async function runDraftSubmissionBehaviorTests() {
       }
       if (target.includes("/rest/v1/social_accounts?")) {
         return makeResponse([{ id: "acct-1", platform: "telegram" }]);
+      }
+      if (target.includes("/rest/v1/workspace_subscriptions?")) {
+        assert.equal(method, "GET");
+        assert.equal(target, process.env.SUPABASE_URL + "/rest/v1/workspace_subscriptions?workspace_id=eq.ws-1&select=plan_id,status,grace_period_end&limit=1");
+        if (subscription === "error") return makeResponse({ message: "Subscription lookup failed" }, 503);
+        return makeResponse(subscription);
       }
       if (target.includes("/rest/v1/audit_events")) return makeResponse([]);
       return mockHandler({ target, method, body });
@@ -88,6 +94,22 @@ async function runDraftSubmissionBehaviorTests() {
     });
     assert.equal(rpcOk.response.statusCode, 200);
     assert.equal(rpcOk.body.publications.length, 1);
+    const subscriptionIndex = rpcOk.calls.findIndex(c => c.url.includes("/rest/v1/workspace_subscriptions?"));
+    const submitIndex = rpcOk.calls.findIndex(c => c.url.endsWith("/rest/v1/rpc/aivanta_submit_marketing_draft"));
+    assert.ok(subscriptionIndex >= 0 && submitIndex > subscriptionIndex, "plan access must be checked before submitting");
+    assert.deepEqual(rpcOk.calls[submitIndex].body, {
+      p_post_id: "post-1",
+      p_client_id: "client-1",
+      p_user_id: "user-1",
+      p_title: "Launch",
+      p_content: "Hello world",
+      p_content_type: "post",
+      p_campaign_id: null,
+      p_media: rpcOk.calls[submitIndex].body.p_media,
+      p_account_ids: ["acct-1"],
+      p_scheduled_at: null,
+      p_needs_approval: true
+    });
     assert.ok(!rpcOk.calls.some(c => c.method === "PATCH" && c.url.includes("/rest/v1/marketing_posts?")), "atomic RPC must not separately PATCH marketing_posts");
 
     // 2b. Atomic RPC fails (e.g. constraint error): draft stays untouched, no separate PATCH
@@ -119,6 +141,28 @@ async function runDraftSubmissionBehaviorTests() {
     });
     assert.equal(fallbackPatchFail.response.statusCode, 500);
     assert.ok(fallbackPatchFail.calls.some(c => c.method === "DELETE" && c.url.includes("pub-rollback-1")), "failed post update must roll back created publications");
+    // 2e. Plans without social publishing, inactive subscriptions and lookup failures must not submit.
+    for (const [subscription, status] of [
+      [[], 402],
+      [[{ plan_id: "free", status: "active", grace_period_end: null }], 402],
+      [[{ plan_id: "starter", status: "active", grace_period_end: null }], 402],
+      [[{ plan_id: "growth", status: "cancelled", grace_period_end: null }], 402],
+      [[{ plan_id: "growth", status: "past_due", grace_period_end: "2020-01-01T00:00:00Z" }], 402],
+      ["error", 500]
+    ]) {
+      const denied = await invokeSubmit(({ target }) => { throw new Error("Unexpected call: " + target); }, subscription);
+      assert.equal(denied.response.statusCode, status, JSON.stringify(denied.body));
+      assert.ok(denied.calls.some(c => c.url.includes("/rest/v1/workspace_subscriptions?")), "subscription must be checked");
+      assert.ok(!denied.calls.some(c => c.method !== "GET"), "denied submission must not write or call an RPC");
+    }
+
+    const grace = await invokeSubmit(({ target }) => {
+      if (target.endsWith("/rest/v1/rpc/aivanta_submit_marketing_draft")) {
+        return makeResponse({ post_id: "post-1", status: "in_review", approval_status: "pending", publications: [] });
+      }
+      throw new Error("Unexpected call: " + target);
+    }, [{ plan_id: "growth", status: "past_due", grace_period_end: new Date(Date.now() + 3600000).toISOString() }]);
+    assert.equal(grace.response.statusCode, 200, "active grace period still permits submission");
   } finally {
     global.fetch = originalFetch;
   }

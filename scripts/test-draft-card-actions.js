@@ -64,12 +64,45 @@ const supabase = {
 };
 
 let confirmAnswer = true;
-const window = { supabase, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon" };
-const document = { getElementById: $, querySelectorAll: () => [] };
+const windowEvents = new EventTarget();
+const window = {
+  supabase, AIVANTA_SUPABASE_URL: "https://supabase.test", AIVANTA_SUPABASE_KEY: "anon",
+  addEventListener: windowEvents.addEventListener.bind(windowEvents),
+  removeEventListener: windowEvents.removeEventListener.bind(windowEvents),
+  dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents)
+};
+const authClasses = new Set();
+const bodyClasses = new Set();
+const documentEvents = new EventTarget();
+const document = {
+  getElementById: $, querySelectorAll: () => [], title: "Marketing Studio",
+  addEventListener: documentEvents.addEventListener.bind(documentEvents),
+  removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
+  documentElement: { classList: { add: name => authClasses.add(name), remove: name => authClasses.delete(name), contains: name => authClasses.has(name) } },
+  body: { classList: { add: name => bodyClasses.add(name), remove: name => bodyClasses.delete(name), contains: name => bodyClasses.has(name) } }
+};
+const loginVisits = [];
+const location = {
+  origin: "https://local.test", pathname: "/marketing-studio", search: "?youtube=connected&channel=Test%20Channel&keep=1", hash: "",
+  reload() {}, assign: url => loginVisits.push(url), replace: url => loginVisits.push(url)
+};
+const replacedUrls = [];
+const history = {
+  state: null,
+  replaceState(state, title, url) {
+    replacedUrls.push(url);
+    const parsed = new URL(url, location.origin);
+    location.search = parsed.search;
+    location.hash = parsed.hash;
+    this.state = state;
+  }
+};
+const browserErrors = [];
 const context = vm.createContext({
-  window, document, fetch: fetchStub, console, URL, Response,
+  window, document, fetch: fetchStub, console: { ...console, error: (...args) => { browserErrors.push(args); console.error(...args); } },
+  URL, URLSearchParams, Response, history,
   confirm: () => confirmAnswer,
-  location: { reload() {} },
+  location,
   setTimeout, clearTimeout
 });
 
@@ -96,6 +129,13 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   for (let i = 0; i < 20 && !$("posts").innerHTML.includes("post-card"); i++) await tick();
   const html = $("posts").innerHTML;
   assert.ok(html.includes("post-card"), "Posts should render after boot. Markup: " + html);
+  assert.deepEqual(browserErrors, [], "Browser startup should not log errors");
+  assert.ok(authClasses.has("aivanta-auth-ready"), "Authenticated page becomes visible");
+  assert.ok(bodyClasses.has("aivanta-workspace-active"), "Workspace is marked active");
+  assert.equal($("youtube-result-msg").textContent, "YouTube connected successfully: Test Channel.");
+  assert.deepEqual(replacedUrls, ["/marketing-studio?keep=1"]);
+  window.dispatchEvent(new Event("aivanta:languagechange"));
+  assert.equal($("posts").innerHTML, html, "Changing language preserves rendered draft cards");
 
   // 1. Draft cards expose Edit draft and Delete inside post-actions.
   const draftCard = html.split("<article").find(card => card.includes("Saved draft title"));
@@ -116,7 +156,22 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
   assert.equal($("content").value, "Saved draft body");
   assert.equal($("content-type").value, "reel");
   assert.equal($("campaign").value, "campaign-1");
-  assert.equal($("publish-button").textContent, "Submit draft to channels");
+  assert.equal($("publish-button").textContent, "Submit to channels");
+  assert.match($("compose-msg").textContent, /Editing saved draft/);
+
+  // Saving an edited draft updates that same draft instead of creating or publishing a post.
+  const beforeSave = requests.length;
+  $("content").value = "Edited draft body";
+  await $("save-draft").dispatch("click", {});
+  const saved = requests.slice(beforeSave).filter(r => r.method !== "GET");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].method, "PATCH");
+  assert.ok(saved[0].url.includes("marketing-publisher"));
+  assert.equal(saved[0].body.action, "update_draft");
+  assert.equal(saved[0].body.post_id, "draft-1");
+  assert.equal(saved[0].body.content, "Edited draft body");
+  assert.equal($("publish-button").textContent, "Add to publishing queue");
+  await $("posts").dispatch("click", clickOn("data-draft-edit", "draft-1"));
 
   // 4. Delete asks for confirmation, sends delete_draft, and refreshes the list.
   const before = requests.length;

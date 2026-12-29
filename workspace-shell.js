@@ -23,6 +23,64 @@
   };
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Dashboard consistency strings (UZ / RU registered for the shared translation engine).
+  const dashboardTranslations = [
+    ["Publish attempts", "Nashr urinishlari", "Попытки публикации"],
+    ["successful", "muvaffaqiyatli", "успешно"],
+    ["failed", "muvaffaqiyatsiz", "неудачно"],
+    ["Last 7 days", "Oxirgi 7 kun", "Последние 7 дней"],
+    ["Last 30 days", "Oxirgi 30 kun", "Последние 30 дней"],
+    ["Last 90 days", "Oxirgi 90 kun", "Последние 90 дней"],
+    ["All loaded records", "Barcha yuklangan yozuvlar", "Все загруженные записи"],
+    ["No publish attempts yet", "Hali nashr urinishlari yo‘q", "Попыток публикации пока нет"],
+    ["Loading dashboard data…", "Boshqaruv paneli ma’lumotlari yuklanmoqda…", "Загрузка данных панели…"],
+    ["Dashboard data could not be loaded", "Boshqaruv paneli ma’lumotlarini yuklab bo‘lmadi", "Не удалось загрузить данные панели"],
+    ["Refresh the page to try again. Counts are hidden until the data loads.", "Qayta urinish uchun sahifani yangilang. Ma’lumotlar yuklanmaguncha hisoblar ko‘rsatilmaydi.", "Обновите страницу, чтобы повторить попытку. Показатели скрыты до загрузки данных."],
+    ["Needs attention", "E’tibor talab qiladi", "Требует внимания"],
+    ["Connected", "Ulangan", "Подключено"]
+  ];
+  const registerDashboardTranslations = () => window.AIVANTA_I18N?.register(dashboardTranslations);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", registerDashboardTranslations, { once: true });
+  else registerDashboardTranslations();
+
+  // An account counts as connected only when its status is connected and its
+  // credentials are usable: not expired and not flagged with a credential error.
+  const CREDENTIAL_ERROR = /DECRYPT|401|UNAUTHORIZED|REAUTH|INVALID_GRANT|TOKEN_EXPIRED|TOKEN_REVOKED/i;
+  function accountTokenExpired(account) {
+    if (account.token_expired || String(account.status || "").toLowerCase() === "expired") return true;
+    if (!account.token_expires_at) return false;
+    const time = new Date(account.token_expires_at).getTime();
+    return Number.isFinite(time) && time <= Date.now();
+  }
+  function accountCredentialBroken(account) {
+    return CREDENTIAL_ERROR.test(String(account.last_error_code || ""));
+  }
+  function accountNeedsReconnect(account) {
+    const status = String(account.status || "").toLowerCase();
+    return status === "reauthorization_required" || accountTokenExpired(account) || accountCredentialBroken(account);
+  }
+  function accountIsConnected(account) {
+    return String(account.status || "").toLowerCase() === "connected" && !accountNeedsReconnect(account);
+  }
+  function scopedAccounts() {
+    const accounts = snapshot.accounts || [];
+    if (!snapshot.clientId) return accounts;
+    return accounts.filter(account => !account.client_id || account.client_id === snapshot.clientId);
+  }
+  function dashboardLoadState() {
+    return snapshot.loadState || "loading";
+  }
+  function skeletonMarkup() {
+    return '<div class="av-overview-kpis" aria-busy="true" role="status" aria-live="polite" data-dashboard-state="loading">' +
+      [0, 1, 2, 3].map(() => '<article class="av-live-metric is-skeleton"><small class="av-skeleton"></small><b class="av-skeleton"></b><span class="av-skeleton"></span></article>').join("") +
+      '</div><p class="av-empty">Loading dashboard data…</p>';
+  }
+  function errorMarkup() {
+    return '<div class="av-dashboard-error" role="alert" data-dashboard-state="error"><b>Dashboard data could not be loaded</b><p>' +
+      (snapshot.loadError ? escapeHtml(snapshot.loadError) + " " : "") +
+      '</p><p>Refresh the page to try again. Counts are hidden until the data loads.</p></div>';
+  }
+
   const ico = (name, size = 16) => window.AIVANTA_ICONS?.svg ? window.AIVANTA_ICONS.svg(name, { size }) : "";
 
   function resultsVisitedKey() {
@@ -38,10 +96,10 @@
   }
 
   function getChecklistState() {
-    const accounts = snapshot.accounts || [];
+    const accounts = scopedAccounts();
     const posts = snapshot.posts || [];
     const publications = snapshot.publications || [];
-    const connected = accounts.some(a => a.status === "connected") || accounts.length > 0;
+    const connected = accounts.some(accountIsConnected);
     const created = posts.length > 0;
     const scheduled = publications.some(p =>
       Boolean(p.scheduled_at) || ["queued", "awaiting_approval", "publishing", "scheduled", "published"].includes(String(p.status || "").toLowerCase())
@@ -60,6 +118,7 @@
   function renderGettingStarted() {
     const root = $("av-getting-started");
     if (!root) return;
+    if (dashboardLoadState() !== "ready") { root.innerHTML = ""; root.className = "av-getting-started"; return; }
     const { steps, doneCount, total, allDone } = getChecklistState();
     const pct = Math.round((doneCount / total) * 100);
 
@@ -108,21 +167,38 @@
       '</div>';
   }
 
+  function getStickyOffset() {
+    const header = document.querySelector("header");
+    const h = header ? Math.ceil(header.getBoundingClientRect().height) : 76;
+    return Math.max(76, h) + 16;
+  }
+
+  function scrollToElement(el) {
+    if (!el || typeof window.scrollTo !== "function") return;
+    const rect = el.getBoundingClientRect();
+    const top = Math.max(0, window.scrollY + rect.top - getStickyOffset());
+    try {
+      window.scrollTo({ top, behavior: "smooth" });
+    } catch (_) {
+      window.scrollTo(0, top);
+    }
+  }
+
   function resolveTabFromHash(hash) {
     const target = String(hash || "").replace(/^#/, "");
     if (!target) return null;
-    if (target === "overview") return { tab: "overview", target: null };
+    if (target === "overview") return { tab: "overview", target: "av-panel-overview" };
     if (target === "content" || target === "content-composer" || target === "recent-posts-panel" || target === "publishing-workflow") {
-      return { tab: "content", target: target === "content" ? null : target };
+      return { tab: "content", target: target === "content" ? "av-panel-content" : target };
     }
     if (target === "calendar" || target === "campaign-panel") {
-      return { tab: "calendar", target: target === "calendar" ? null : target };
+      return { tab: "calendar", target };
     }
     if (target === "agents" || target === "copilot-panel") {
-      return { tab: "agents", target: target === "agents" ? null : target };
+      return { tab: "agents", target: target === "agents" ? "av-panel-agents" : target };
     }
     if (target === "social" || target === "ai-social-crud-panel") {
-      return { tab: "social", target: target === "social" ? null : target };
+      return { tab: "social", target: target === "social" ? "av-panel-social" : target };
     }
     if (target === "analytics") {
       return { tab: "analytics", target: "analytics" };
@@ -153,30 +229,30 @@
         </aside>
         <div class="av-workspace-views">
           <div class="av-workspace-bar"><span class="av-breadcrumb">AIVANTA <i>/</i> <b id="av-workspace-breadcrumb">Home</b></span><div class="av-bar-actions"><button type="button" class="av-bar-cta" data-workspace-tab="content" data-focus-target="content-composer">Create post</button><span class="av-live-pill"><i></i> Live</span></div></div>
-          <section class="av-workspace-panel is-active" data-workspace-panel="overview">
+          <section class="av-workspace-panel is-active" id="av-panel-overview" data-workspace-panel="overview">
             <div class="av-view-head"><div><span class="av-view-eyebrow">HOME</span><h2>Today’s overview</h2></div><p id="av-overview-context">Select a brand to see today’s posts, accounts, and next steps.</p></div>
             <section id="av-getting-started" class="av-getting-started" aria-label="Getting started checklist"></section>
             <div id="av-overview-summary"></div>
             <div id="av-overview-content"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="content">
+          <section class="av-workspace-panel" id="av-panel-content" data-workspace-panel="content">
             <div class="av-view-head"><div><span class="av-view-eyebrow">CONTENT</span><h2>Posts, stories & drafts</h2></div><p>Create new content, review drafts, and manage your publishing queue.</p></div>
             <div id="av-content-body"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="calendar">
+          <section class="av-workspace-panel" id="calendar" data-workspace-panel="calendar">
             <div class="av-view-head"><div><span class="av-view-eyebrow">SCHEDULE</span><h2>Content schedule</h2></div><p>Plan your upcoming posts by date, status, and platform.</p></div>
             <div id="av-calendar-board"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="agents">
+          <section class="av-workspace-panel" id="av-panel-agents" data-workspace-panel="agents">
             <div class="av-view-head"><div><span class="av-view-eyebrow">AI ASSISTANT</span><h2>Your AI helper</h2></div><button type="button" class="av-outline" id="av-agents-refresh">Refresh</button></div>
             <div id="av-agents-copilot"></div>
             <div id="av-agents-board"><p class="av-empty">Loading AI assistant status…</p></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="social">
+          <section class="av-workspace-panel" id="av-panel-social" data-workspace-panel="social">
             <div class="av-view-head"><div><span class="av-view-eyebrow">SOCIAL ACCOUNTS</span><h2>Connected platforms</h2></div><a class="av-outline" href="/marketing-connections.html">Connect account</a></div>
             <div id="av-social-board"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="analytics">
+          <section class="av-workspace-panel" id="av-panel-analytics" data-workspace-panel="analytics">
             <div class="av-view-head"><div><span class="av-view-eyebrow">RESULTS</span><h2>Views & engagement</h2></div><p>Track how your published posts perform across every connected platform.</p></div>
             <div id="av-analytics-content"></div>
           </section>
@@ -213,18 +289,12 @@
       }
       const gsTab = event.target.closest("[data-gs-tab]");
       if (gsTab) {
-        show(gsTab.dataset.gsTab);
-        if (gsTab.dataset.gsFocus) {
-          document.getElementById(gsTab.dataset.gsFocus)?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        show(gsTab.dataset.gsTab, { scroll: true, targetId: gsTab.dataset.gsFocus || null });
         return;
       }
       const tab = event.target.closest("[data-workspace-tab]");
       if (tab) {
-        show(tab.dataset.workspaceTab);
-        if (tab.dataset.focusTarget) {
-          document.getElementById(tab.dataset.focusTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        show(tab.dataset.workspaceTab, { scroll: true, targetId: tab.dataset.focusTarget || null });
         return;
       }
       if (event.target.closest("#av-mobile-menu")) toggleMenu();
@@ -237,8 +307,7 @@
         const resolved = resolveTabFromHash(anchor.getAttribute("href"));
         if (resolved) {
           event.preventDefault();
-          show(resolved.tab);
-          if (resolved.target) document.getElementById(resolved.target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          show(resolved.tab, { scroll: true, targetId: resolved.target });
         }
       }
     });
@@ -247,21 +316,40 @@
       if (event.target.id === "av-calendar-search") { calendarSearch = event.target.value.trim().toLowerCase(); renderCalendar(); }
     });
 
+    document.addEventListener("click", event => {
+      const link = event.target.closest('a[href*="#"]');
+      if (!link || shell.contains(link)) return;
+      const href = link.getAttribute("href") || "";
+      const hashIdx = href.indexOf("#");
+      if (hashIdx === -1) return;
+      const pathPart = href.slice(0, hashIdx);
+      const onStudio = !pathPart || pathPart === "/marketing-studio.html" || pathPart === "/marketing-studio" || pathPart === location.pathname;
+      if (!onStudio) return;
+      const resolved = resolveTabFromHash(href.slice(hashIdx));
+      if (!resolved) return;
+      event.preventDefault();
+      try { history.replaceState(null, "", href.slice(hashIdx)); } catch (_) {}
+      show(resolved.tab, { scroll: true, targetId: resolved.target });
+    });
+
     window.addEventListener("hashchange", () => {
-      const resolved = resolveTabFromHash(location.hash);
-      if (resolved) {
-        show(resolved.tab);
-        if (resolved.target) document.getElementById(resolved.target)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      showFromHash(location.hash, { scroll: true });
     });
 
     if (window.AIVANTA_ICONS?.hydrate) window.AIVANTA_ICONS.hydrate(shell);
     const initial = resolveTabFromHash(location.hash);
-    if (initial) show(initial.tab);
+    if (initial) show(initial.tab, { scroll: false, targetId: initial.target });
     renderOverview();
   }
 
-  function show(key) {
+  function showFromHash(hash, options = {}) {
+    const resolved = resolveTabFromHash(hash);
+    if (!resolved) return false;
+    show(resolved.tab, { scroll: Boolean(options.scroll), targetId: resolved.target });
+    return true;
+  }
+
+  function show(key, options = {}) {
     if (!labels[key]) key = "overview";
     active = key;
     document.querySelectorAll("[data-workspace-tab]").forEach(btn => {
@@ -281,6 +369,10 @@
     if (key === "overview") renderOverview();
     if (key === "calendar") renderCalendar();
     if (key === "social") renderSocial();
+    if (options && options.scroll) {
+      const targetEl = (options.targetId && $(options.targetId)) || document.querySelector('[data-workspace-panel="' + key + '"]') || $("av-workspace-shell");
+      requestAnimationFrame(() => scrollToElement(targetEl));
+    }
   }
 
   function toggleMenu() {
@@ -310,12 +402,50 @@
     return '<article class="av-live-metric"><small>' + escapeHtml(label) + '</small><b>' + escapeHtml(value) + '</b><span>' + escapeHtml(detail) + '</span></article>';
   }
 
+  // Publish counts come from the analytics summary when it is loaded (same
+  // source and period as the Results view); otherwise from the loaded
+  // publication records. Attempts are never labelled as publishes.
+  function publishMetric(publications) {
+    const analytics = snapshot.analytics;
+    let attempts, successful, failed, scope;
+    if (analytics && analytics.metrics) {
+      const m = analytics.metrics;
+      attempts = Number(m.total_destinations || 0);
+      successful = Number(m.destinations_published || 0);
+      failed = Number(m.destinations_failed || 0);
+      scope = "<span>Last " + escapeHtml(Number(analytics.period_days) || 30) + " days</span>";
+    } else {
+      const status = p => String(p.status || "").toLowerCase();
+      attempts = publications.length;
+      successful = publications.filter(p => status(p) === "published").length;
+      failed = publications.filter(p => status(p) === "failed").length;
+      scope = "<span>All loaded records</span>";
+    }
+    const detail = attempts
+      ? scope + ' · <span>' + escapeHtml(successful) + '</span> <span>successful</span> · <span>' + escapeHtml(failed) + '</span> <span>failed</span>'
+      : "<span>No publish attempts yet</span>";
+    return '<article class="av-live-metric" data-metric="publish-attempts"><small>Publish attempts</small><b>' + escapeHtml(attempts) + '</b><span>' + detail + '</span></article>';
+  }
+
+  function connectedMetric(connected, needsAttention, total) {
+    const detail = needsAttention
+      ? '<span>' + escapeHtml(needsAttention) + '</span> · <span>Needs attention</span>'
+      : '<span>' + escapeHtml(total ? total + " total" : "Connect a platform") + '</span>';
+    return '<article class="av-live-metric" data-metric="connected-accounts"><small>Connected accounts</small><b>' + escapeHtml(connected) + '</b><span>' + detail + '</span></article>';
+  }
+
   function renderOverview() {
     renderGettingStarted();
     const root = $("av-overview-summary");
     if (!root) return;
-    const posts = snapshot.posts || [], accounts = snapshot.accounts || [], campaigns = snapshot.campaigns || [];
-    const connected = accounts.filter(a => a.status === "connected").length;
+    const state = dashboardLoadState();
+    if (state !== "ready") {
+      root.innerHTML = state === "error" ? errorMarkup() : skeletonMarkup();
+      return;
+    }
+    const posts = snapshot.posts || [], accounts = scopedAccounts(), campaigns = snapshot.campaigns || [];
+    const connected = accounts.filter(accountIsConnected).length;
+    const needsAttention = accounts.filter(account => !accountIsConnected(account)).length;
     const publications = snapshot.publications || [];
     const scheduled = publications.filter(p => ["queued", "awaiting_approval", "publishing"].includes(p.status)).length;
     const upcoming = publications
@@ -338,10 +468,10 @@
 
     root.innerHTML =
       '<div class="av-overview-kpis">' +
-        metric("Connected accounts", connected, accounts.length ? accounts.length + " total" : "Connect a platform") +
+        connectedMetric(connected, needsAttention, accounts.length) +
         metric("Posts & drafts", posts.length, scheduled + " scheduled") +
         metric("Active plans", campaigns.length, campaigns.length ? "In progress" : "Ready to start") +
-        metric("Total publishes", publications.length, publications.length ? "Tracked" : "No publishes yet") +
+        publishMetric(publications) +
       '</div>' +
       '<div class="av-overview-grid">' +
         '<section class="av-live-panel"><div class="av-live-panel-head"><h3>Recent activity</h3><span>' + latest.length + ' items</span></div>' + activity + '</section>' +
@@ -356,6 +486,11 @@
   function renderCalendar() {
     const root = $("av-calendar-board");
     if (!root) return;
+    const loadState = dashboardLoadState();
+    if (loadState !== "ready") {
+      root.innerHTML = loadState === "error" ? errorMarkup() : '<p class="av-empty" role="status" data-dashboard-state="loading">Loading dashboard data…</p>';
+      return;
+    }
     const posts = snapshot.posts || [], publications = snapshot.publications || [];
     const byPost = new Map();
     publications.forEach(pub => { const list = byPost.get(pub.post_id) || []; list.push(pub); byPost.set(pub.post_id, list); });
@@ -395,16 +530,23 @@
   function renderSocial() {
     const root = $("av-social-board");
     if (!root) return;
-    const accounts = snapshot.accounts || [];
-    const connected = accounts.filter(a => a.status === "connected").length;
-    const attention = accounts.filter(a => a.status !== "connected").length;
+    const state = dashboardLoadState();
+    if (state !== "ready") {
+      root.innerHTML = state === "error" ? errorMarkup() : '<p class="av-empty" role="status" data-dashboard-state="loading">Loading dashboard data…</p>';
+      return;
+    }
+    const accounts = scopedAccounts(); // snapshot.accounts for the selected client
+    const connected = accounts.filter(accountIsConnected).length;
+    const attention = accounts.length - connected;
     const cards = accounts.length
       ? accounts.map(account => {
-          const expired = account.token_expired || account.status === "expired" || (account.token_expires_at && new Date(account.token_expires_at).getTime() <= Date.now());
-          const expiring = account.token_expiring_soon || (account.token_expires_at && !expired && (new Date(account.token_expires_at).getTime() - Date.now()) < 7 * 864e5);
-          const ok = account.status === "connected" && !expired && !expiring;
+          const expired = accountTokenExpired(account);
+          const reconnect = accountNeedsReconnect(account) || String(account.status || "").toLowerCase() !== "connected";
+          const expiring = !reconnect && (account.token_expiring_soon || (account.token_expires_at && (new Date(account.token_expires_at).getTime() - Date.now()) < 7 * 864e5));
+          const ok = accountIsConnected(account) && !expiring;
+          const stateLabel = reconnect ? "Reconnect required" : expiring ? "Expiring soon" : accountIsConnected(account) ? "connected" : (account.status || "not connected");
           const platform = String(account.platform || "social").toLowerCase();
-          return '<article class="av-social-card ' + (ok ? '' : 'has-attention') + '"><span class="av-social-badge" data-av-icon="' + escapeHtml(platform) + '" aria-hidden="true"></span><div class="av-social-info"><b>' + escapeHtml(account.account_name || account.handle || platform) + '</b><small>' + escapeHtml(platform) + ' · ' + escapeHtml(expired ? "Reconnect required" : expiring ? "Expiring soon" : (account.status || "connected")) + (account.last_error_code ? ' · ' + escapeHtml(account.last_error_code) : '') + (account.last_verified_at ? ' · Verified ' + escapeHtml(new Date(account.last_verified_at).toLocaleDateString()) : '') + '</small></div><a class="av-social-action" href="/marketing-connections.html">' + (ok ? "Manage" : "Reconnect") + '</a></article>';
+          return '<article class="av-social-card ' + (ok ? '' : 'has-attention') + '"><span class="av-social-badge" data-av-icon="' + escapeHtml(platform) + '" aria-hidden="true"></span><div class="av-social-info"><b>' + escapeHtml(account.account_name || account.handle || platform) + '</b><small>' + escapeHtml(platform) + ' · ' + escapeHtml(stateLabel) + (account.last_error_code ? ' · ' + escapeHtml(account.last_error_code) : '') + (account.last_verified_at ? ' · Verified ' + escapeHtml(new Date(account.last_verified_at).toLocaleDateString()) : '') + '</small></div><a class="av-social-action" href="/marketing-connections.html">' + (ok ? "Manage" : "Reconnect") + '</a></article>';
         }).join("")
       : '<p class="av-empty">No social accounts connected yet. Connect Instagram, TikTok, Facebook, YouTube, or Telegram to start publishing.</p>';
 
@@ -445,9 +587,10 @@
   window.AIVANTA_WORKSPACE_SHELL = {
     init,
     setData,
-    show,
+    show, showFromHash,
     renderAgents,
     getChecklistState,
+    accountIsConnected,
     getActive: () => active
   };
 })();

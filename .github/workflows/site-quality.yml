@@ -114,6 +114,17 @@ on:
       - "netlify/functions/youtube-private-test-upload-background.js"
       - "scripts/test-private-video-storage.js"
       - ".github/workflows/private-video-storage.yml"
+      - "scripts/test-creative-studio-and-social-readiness.js"
+      - "scripts/test-draft-submission.js"
+      - "scripts/test-onboarding-non-admin-flow.js"
+      - "scripts/test-social-media-brand-assets-constraint.js"
+      - "scripts/test-draft-card-actions.js"
+      - "scripts/test-marketing-self-signup.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "netlify/functions/social-media-manager.js"
+      - "netlify/functions/_shared/usage-limits.js"
+      - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/_shared/billing-plans.js"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
@@ -178,6 +189,17 @@ on:
       - "netlify/functions/youtube-private-test-upload-background.js"
       - "scripts/test-private-video-storage.js"
       - ".github/workflows/private-video-storage.yml"
+      - "scripts/test-creative-studio-and-social-readiness.js"
+      - "scripts/test-draft-submission.js"
+      - "scripts/test-onboarding-non-admin-flow.js"
+      - "scripts/test-social-media-brand-assets-constraint.js"
+      - "scripts/test-draft-card-actions.js"
+      - "scripts/test-marketing-self-signup.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "netlify/functions/social-media-manager.js"
+      - "netlify/functions/_shared/usage-limits.js"
+      - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/_shared/billing-plans.js"
       - ".github/workflows/site-quality.yml"
 jobs:
   syntax-and-contract:
@@ -282,6 +304,16 @@ jobs:
           node --check netlify/functions/youtube-private-test-upload.js
           node --check netlify/functions/youtube-private-test-upload-background.js
           node scripts/test-private-video-storage.js
+      - name: Check Creative Studio, drafts, onboarding and social media
+        timeout-minutes: 3
+        run: |
+          set -e
+          node scripts/test-creative-studio-and-social-readiness.js
+          node scripts/test-draft-submission.js
+          node scripts/test-onboarding-non-admin-flow.js
+          node scripts/test-social-media-brand-assets-constraint.js
+          node scripts/test-draft-card-actions.js
+          node scripts/test-marketing-self-signup.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js

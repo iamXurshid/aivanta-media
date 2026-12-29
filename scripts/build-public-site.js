@@ -58,7 +58,7 @@ const PUBLIC_FILES = [
   // global motion behavior
   "motion.js", "icons.js",
   // browser scripts
-  "admin.js", "superadmin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js",
+  "admin.js", "superadmin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js", "brand-pdf.js", "brand-pdf-fonts.js",
   "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
   "marketing-studio.js", "workspace-shell.js",

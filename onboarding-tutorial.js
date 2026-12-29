@@ -209,7 +209,7 @@
     ['[data-workspace-tab="social"]', 'a[href="/marketing-connections.html"]'], // 3. Social accounts
     ['#marketing-quick-actions .primary-action', 'a[href="/creative-studio.html"]', '[data-workspace-tab="content"]'], // 4. Create content
     ['[data-workspace-tab="agents"]', "#copilot-panel", 'a[href="/marketing-studio.html#copilot-panel"]'], // 5. AI Assistant
-    ['[data-workspace-tab="calendar"]', 'a[href="/marketing-studio.html#calendar"]'], // 6. Schedule
+    ['[data-workspace-tab="calendar"]', '#calendar', 'a[href="/marketing-studio.html#calendar"]'], // 6. Schedule
     ["#publishing-readiness", "#publishing-workflow", '[data-workspace-tab="content"]'], // 7. Auto-publishing
     ['[data-workspace-tab="analytics"]', 'a[href="/marketing-studio.html#analytics"]'], // 8. Results
     null // 9. Finish (centered)
@@ -311,10 +311,14 @@
 
   function isVisible(el) {
     if (!el) return false;
+    if (el.closest && el.closest(".av-workspace-nav") && window.innerWidth <= 760) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
     const rect = el.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) return false;
-    const style = window.getComputedStyle(el);
-    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    if (vw > 0 && (rect.right <= 4 || rect.left >= vw - 4)) return false;
+    return true;
   }
 
   function findTarget(stepIndex) {
@@ -383,11 +387,16 @@
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
+    const topPos = Math.max(4, Math.min(vh - 12, rect.top - pad));
+    const leftPos = Math.max(4, Math.min(vw - 12, rect.left - pad));
+    const maxW = Math.max(8, vw - leftPos - 4);
+    const maxH = Math.max(8, vh - topPos - 4);
+
     backdropEl.classList.add("has-spotlight");
-    spotlightEl.style.top = Math.max(4, rect.top - pad) + "px";
-    spotlightEl.style.left = Math.max(4, rect.left - pad) + "px";
-    spotlightEl.style.width = Math.min(vw - 8, rect.width + pad * 2) + "px";
-    spotlightEl.style.height = Math.min(vh - 8, rect.height + pad * 2) + "px";
+    spotlightEl.style.top = Math.round(topPos) + "px";
+    spotlightEl.style.left = Math.round(leftPos) + "px";
+    spotlightEl.style.width = Math.round(Math.min(maxW, rect.width + pad * 2)) + "px";
+    spotlightEl.style.height = Math.round(Math.min(maxH, rect.height + pad * 2)) + "px";
     spotlightEl.classList.add("is-visible");
 
     cardEl.classList.remove("is-centered");
@@ -460,7 +469,9 @@
     const target = findTarget(currentStep);
     if (target) {
       try { target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }); } catch (_) {}
-      setTimeout(() => { if (isOpen) positionCard(target); }, 60);
+      requestAnimationFrame(() => { if (isOpen) positionCard(target); });
+      setTimeout(() => { if (isOpen) positionCard(target); }, 160);
+      setTimeout(() => { if (isOpen) positionCard(target); }, 420);
     }
     positionCard(target);
   }
