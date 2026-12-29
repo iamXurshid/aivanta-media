@@ -167,21 +167,38 @@
       '</div>';
   }
 
+  function getStickyOffset() {
+    const header = document.querySelector("header");
+    const h = header ? Math.ceil(header.getBoundingClientRect().height) : 76;
+    return Math.max(76, h) + 16;
+  }
+
+  function scrollToElement(el) {
+    if (!el || typeof window.scrollTo !== "function") return;
+    const rect = el.getBoundingClientRect();
+    const top = Math.max(0, window.scrollY + rect.top - getStickyOffset());
+    try {
+      window.scrollTo({ top, behavior: "smooth" });
+    } catch (_) {
+      window.scrollTo(0, top);
+    }
+  }
+
   function resolveTabFromHash(hash) {
     const target = String(hash || "").replace(/^#/, "");
     if (!target) return null;
-    if (target === "overview") return { tab: "overview", target: null };
+    if (target === "overview") return { tab: "overview", target: "av-panel-overview" };
     if (target === "content" || target === "content-composer" || target === "recent-posts-panel" || target === "publishing-workflow") {
-      return { tab: "content", target: target === "content" ? null : target };
+      return { tab: "content", target: target === "content" ? "av-panel-content" : target };
     }
     if (target === "calendar" || target === "campaign-panel") {
-      return { tab: "calendar", target: target === "calendar" ? null : target };
+      return { tab: "calendar", target };
     }
     if (target === "agents" || target === "copilot-panel") {
-      return { tab: "agents", target: target === "agents" ? null : target };
+      return { tab: "agents", target: target === "agents" ? "av-panel-agents" : target };
     }
     if (target === "social" || target === "ai-social-crud-panel") {
-      return { tab: "social", target: target === "social" ? null : target };
+      return { tab: "social", target: target === "social" ? "av-panel-social" : target };
     }
     if (target === "analytics") {
       return { tab: "analytics", target: "analytics" };
@@ -212,30 +229,30 @@
         </aside>
         <div class="av-workspace-views">
           <div class="av-workspace-bar"><span class="av-breadcrumb">AIVANTA <i>/</i> <b id="av-workspace-breadcrumb">Home</b></span><div class="av-bar-actions"><button type="button" class="av-bar-cta" data-workspace-tab="content" data-focus-target="content-composer">Create post</button><span class="av-live-pill"><i></i> Live</span></div></div>
-          <section class="av-workspace-panel is-active" data-workspace-panel="overview">
+          <section class="av-workspace-panel is-active" id="av-panel-overview" data-workspace-panel="overview">
             <div class="av-view-head"><div><span class="av-view-eyebrow">HOME</span><h2>Today’s overview</h2></div><p id="av-overview-context">Select a brand to see today’s posts, accounts, and next steps.</p></div>
             <section id="av-getting-started" class="av-getting-started" aria-label="Getting started checklist"></section>
             <div id="av-overview-summary"></div>
             <div id="av-overview-content"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="content">
+          <section class="av-workspace-panel" id="av-panel-content" data-workspace-panel="content">
             <div class="av-view-head"><div><span class="av-view-eyebrow">CONTENT</span><h2>Posts, stories & drafts</h2></div><p>Create new content, review drafts, and manage your publishing queue.</p></div>
             <div id="av-content-body"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="calendar">
+          <section class="av-workspace-panel" id="calendar" data-workspace-panel="calendar">
             <div class="av-view-head"><div><span class="av-view-eyebrow">SCHEDULE</span><h2>Content schedule</h2></div><p>Plan your upcoming posts by date, status, and platform.</p></div>
             <div id="av-calendar-board"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="agents">
+          <section class="av-workspace-panel" id="av-panel-agents" data-workspace-panel="agents">
             <div class="av-view-head"><div><span class="av-view-eyebrow">AI ASSISTANT</span><h2>Your AI helper</h2></div><button type="button" class="av-outline" id="av-agents-refresh">Refresh</button></div>
             <div id="av-agents-copilot"></div>
             <div id="av-agents-board"><p class="av-empty">Loading AI assistant status…</p></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="social">
+          <section class="av-workspace-panel" id="av-panel-social" data-workspace-panel="social">
             <div class="av-view-head"><div><span class="av-view-eyebrow">SOCIAL ACCOUNTS</span><h2>Connected platforms</h2></div><a class="av-outline" href="/marketing-connections.html">Connect account</a></div>
             <div id="av-social-board"></div>
           </section>
-          <section class="av-workspace-panel" data-workspace-panel="analytics">
+          <section class="av-workspace-panel" id="av-panel-analytics" data-workspace-panel="analytics">
             <div class="av-view-head"><div><span class="av-view-eyebrow">RESULTS</span><h2>Views & engagement</h2></div><p>Track how your published posts perform across every connected platform.</p></div>
             <div id="av-analytics-content"></div>
           </section>
@@ -272,18 +289,12 @@
       }
       const gsTab = event.target.closest("[data-gs-tab]");
       if (gsTab) {
-        show(gsTab.dataset.gsTab);
-        if (gsTab.dataset.gsFocus) {
-          document.getElementById(gsTab.dataset.gsFocus)?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        show(gsTab.dataset.gsTab, { scroll: true, targetId: gsTab.dataset.gsFocus || null });
         return;
       }
       const tab = event.target.closest("[data-workspace-tab]");
       if (tab) {
-        show(tab.dataset.workspaceTab);
-        if (tab.dataset.focusTarget) {
-          document.getElementById(tab.dataset.focusTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        show(tab.dataset.workspaceTab, { scroll: true, targetId: tab.dataset.focusTarget || null });
         return;
       }
       if (event.target.closest("#av-mobile-menu")) toggleMenu();
@@ -296,8 +307,7 @@
         const resolved = resolveTabFromHash(anchor.getAttribute("href"));
         if (resolved) {
           event.preventDefault();
-          show(resolved.tab);
-          if (resolved.target) document.getElementById(resolved.target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          show(resolved.tab, { scroll: true, targetId: resolved.target });
         }
       }
     });
@@ -306,21 +316,40 @@
       if (event.target.id === "av-calendar-search") { calendarSearch = event.target.value.trim().toLowerCase(); renderCalendar(); }
     });
 
+    document.addEventListener("click", event => {
+      const link = event.target.closest('a[href*="#"]');
+      if (!link || shell.contains(link)) return;
+      const href = link.getAttribute("href") || "";
+      const hashIdx = href.indexOf("#");
+      if (hashIdx === -1) return;
+      const pathPart = href.slice(0, hashIdx);
+      const onStudio = !pathPart || pathPart === "/marketing-studio.html" || pathPart === "/marketing-studio" || pathPart === location.pathname;
+      if (!onStudio) return;
+      const resolved = resolveTabFromHash(href.slice(hashIdx));
+      if (!resolved) return;
+      event.preventDefault();
+      try { history.replaceState(null, "", href.slice(hashIdx)); } catch (_) {}
+      show(resolved.tab, { scroll: true, targetId: resolved.target });
+    });
+
     window.addEventListener("hashchange", () => {
-      const resolved = resolveTabFromHash(location.hash);
-      if (resolved) {
-        show(resolved.tab);
-        if (resolved.target) document.getElementById(resolved.target)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      showFromHash(location.hash, { scroll: true });
     });
 
     if (window.AIVANTA_ICONS?.hydrate) window.AIVANTA_ICONS.hydrate(shell);
     const initial = resolveTabFromHash(location.hash);
-    if (initial) show(initial.tab);
+    if (initial) show(initial.tab, { scroll: false, targetId: initial.target });
     renderOverview();
   }
 
-  function show(key) {
+  function showFromHash(hash, options = {}) {
+    const resolved = resolveTabFromHash(hash);
+    if (!resolved) return false;
+    show(resolved.tab, { scroll: Boolean(options.scroll), targetId: resolved.target });
+    return true;
+  }
+
+  function show(key, options = {}) {
     if (!labels[key]) key = "overview";
     active = key;
     document.querySelectorAll("[data-workspace-tab]").forEach(btn => {
@@ -340,6 +369,10 @@
     if (key === "overview") renderOverview();
     if (key === "calendar") renderCalendar();
     if (key === "social") renderSocial();
+    if (options && options.scroll) {
+      const targetEl = (options.targetId && $(options.targetId)) || document.querySelector('[data-workspace-panel="' + key + '"]') || $("av-workspace-shell");
+      requestAnimationFrame(() => scrollToElement(targetEl));
+    }
   }
 
   function toggleMenu() {
@@ -554,7 +587,7 @@
   window.AIVANTA_WORKSPACE_SHELL = {
     init,
     setData,
-    show,
+    show, showFromHash,
     renderAgents,
     getChecklistState,
     accountIsConnected,

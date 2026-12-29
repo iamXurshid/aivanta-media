@@ -147,6 +147,15 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   let toggle, panel, overlay, lastFocus = null, isOpen = false;
 
+  
+  function syncHeaderHeightVar() {
+    const h = document.querySelector("header");
+    if (!h) return;
+    const height = Math.ceil(h.getBoundingClientRect().height);
+    if (height > 0) document.documentElement.style.setProperty("--av-header-height", height + "px");
+  }
+  window.addEventListener("resize", syncHeaderHeightVar, { passive: true });
+
   function registerStrings() {
     if (window.AIVANTA_I18N?.register) window.AIVANTA_I18N.register(ROWS.concat(HOME_ROWS));
   }
@@ -214,7 +223,7 @@
     toggle = el("button", { type: "button", class: "avm-toggle", "aria-expanded": "false", "aria-controls": "avm-panel", "aria-label": "Open menu" });
     toggle.innerHTML = '<span class="avm-icon" aria-hidden="true"><span></span><span></span><span></span></span><span class="avm-toggle-label">Menu</span>';
     if (header) {
-      header.classList.add("avm-header");
+      header.classList.add("avm-header"); requestAnimationFrame(syncHeaderHeightVar);
       header.querySelectorAll(":scope > nav, :scope > .bar-right, :scope > .actions, :scope > .header-actions").forEach(n => n.classList.add("avm-hidden-nav"));
       header.appendChild(toggle);
     } else {
@@ -581,6 +590,7 @@
     new MutationObserver(hideFloatingLanguage).observe(document.body, { childList: true });
   }
 
+  syncHeaderHeightVar(); requestAnimationFrame(syncHeaderHeightVar); setTimeout(syncHeaderHeightVar, 200);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 })();

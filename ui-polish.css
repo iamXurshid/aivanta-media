@@ -59,3 +59,5 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
   html{scroll-behavior:auto!important}
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+/* Wave 5.0: Guarantee HTML hidden attribute cannot be overridden by layout classes */
+[hidden]{display:none!important}

@@ -34,7 +34,8 @@ function providerAvailability(stripe) {
   return {
     click: Boolean(rateReady && process.env.CLICK_SERVICE_ID && process.env.CLICK_MERCHANT_ID && process.env.CLICK_SECRET_KEY),
     payme: Boolean(rateReady && process.env.PAYME_MERCHANT_ID && process.env.PAYME_LOGIN && process.env.PAYME_KEY),
-    stripe: Boolean(stripe)
+    // Do not accept Stripe payments that the webhook cannot verify.
+    stripe: Boolean(stripe && String(process.env.STRIPE_WEBHOOK_SECRET || "").trim())
   };
 }
 async function workspaceAccess(workspaceId, userId) {

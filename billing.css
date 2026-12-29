@@ -44,3 +44,17 @@
 .checkout-page .btn.secondary{background:#252238;border:1px solid var(--line)}
 .checkout-page .msg.error{color:#ff9b9b}
 @media(max-width:700px){.checkout-fields,.payment-provider-grid{grid-template-columns:1fr}.payment-provider{grid-template-columns:40px 1fr}}
+
+/* Wave 5.0: Subscription workspace select, feedback textarea, cancel/keep spacing & [hidden] safety */
+[hidden]{display:none!important}
+.billing label[for="subscription-workspace"],.billing label[for="cancellation-reason"]{display:block;margin:16px 0 6px;color:#d9d2ff;font-weight:600;font-size:14px}
+.billing select,.billing textarea,#subscription-workspace,#cancellation-reason{display:block;width:100%;max-width:100%;box-sizing:border-box;min-height:44px;padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#11111b;color:#fff;font:inherit}
+.billing textarea,#cancellation-reason{min-height:96px;resize:vertical;line-height:1.55}
+.billing select:focus,.billing textarea:focus{outline:none;border-color:#9272ff;box-shadow:0 0 0 3px rgba(146,114,255,.18)}
+.subscription-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0 22px}
+.billing .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;text-decoration:none}
+.billing .btn.secondary{background:#252238;border:1px solid var(--line);color:#e7ddff}
+.legal .billing-tabs a{display:inline-flex;align-items:center;min-height:40px}
+@media(max-width:760px){
+  .legal .billing-tabs a{min-height:44px}
+}

@@ -21,7 +21,7 @@ function retryableError(message, status, code) {
 function errorResult(error) {
   const status = Number(error?.status || 0);
   const message = sanitizeProviderErrorMessage(error?.message);
-  if (["SOCIAL_CREDENTIALS_DECRYPTION_FAILED", "CREDENTIAL_ENCRYPTION_CONFIG_INVALID"].includes(error?.code)) {
+  if (["SOCIAL_CREDENTIALS_DECRYPTION_FAILED", "CREDENTIAL_ENCRYPTION_CONFIG_INVALID", "OAUTH_REAUTH_REQUIRED", "SOCIAL_ACCOUNT_NOT_CONNECTED"].includes(error?.code)) {
     return { outcome: "failed", code: error.code, message };
   }
   // Only failures that provably happened before anything could be published are retried.
@@ -693,7 +693,8 @@ async function finish(job, result) {
   }
 
   const requiresReauthorization = /^PROVIDER_HTTP_(401|403)$/.test(result.code || "") ||
-    result.code === "SOCIAL_CREDENTIALS_DECRYPTION_FAILED";
+    result.code === "SOCIAL_CREDENTIALS_DECRYPTION_FAILED" ||
+    result.code === "OAUTH_REAUTH_REQUIRED";
   if (!published && requiresReauthorization) {
     await rest("social_accounts?id=eq." + encodeURIComponent(job.social_account_id), {
       method: "PATCH",

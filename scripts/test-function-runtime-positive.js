@@ -35,7 +35,7 @@ if (process.argv[2] === "--child") {
   };
   (async () => {
     const mod = require(path.join(FN_DIR, file));
-    const q = { workspace_id: "00000000-0000-4000-8000-000000000010", client_id: "00000000-0000-4000-8000-000000000011", code: "probe-code", state: "probe-state", upload_id: "00000000-0000-4000-8000-000000000012" };
+    const q = { workspace_id: "00000000-0000-4000-8000-000000000010", client_id: "00000000-0000-4000-8000-000000000011", code: "probe-code", state: "probe-state", upload_id: "00000000-0000-4000-8000-000000000012", post_id: "00000000-0000-4000-8000-000000000013" };
     const base = {
       headers: { authorization: "Bearer probe-token", "content-type": "application/json", host: "aivanta-news.netlify.app" },
       queryStringParameters: q,
