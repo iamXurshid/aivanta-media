@@ -1015,7 +1015,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
     // configured owner can grant the server-managed app_metadata flag to themself.
     // The target ID is never accepted from the client and existing app metadata is preserved.
     if (action === "bootstrap_owner_super_admin") {
-      const configuredOwner = getAuthorizedSuperAdminEmail().trim().toLowerCase();
+      const configuredOwner = String(deps.authorizedEmail || getAuthorizedSuperAdminEmail()).trim().toLowerCase();
       if (!auth.user?.id || String(auth.user.email || "").trim().toLowerCase() !== configuredOwner) {
         return noStoreJson(403, { error: "Only the configured owner can bootstrap Super Admin access." });
       }
