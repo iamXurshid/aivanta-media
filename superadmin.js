@@ -1412,7 +1412,7 @@
     } catch (err) {
       button.disabled = false;
       const alert = document.createElement("div");
-      alert.className = "sa-alert sa-alert-error";
+      alert.className = ["sa-alert", "sa-alert-error"].join(" ");
       alert.textContent = t("settings.bootstrapError");
       button.parentNode.insertBefore(alert, button.nextSibling);
     }
