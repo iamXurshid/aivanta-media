@@ -147,7 +147,16 @@ for (const m of htmlText.matchAll(/<(?!.*data-sa-i18n)[a-z]+[^>]*\s(?:aria-label
 }
 ok(htmlOffenders.length === 0, "hardcoded untranslated text remains in superadmin.html: " + JSON.stringify(htmlOffenders));
 
-// 7. Locale key and own switch stay; shared floating switcher is not added.
+// 7. Owner bootstrap UI is wired, translated, and sends no client-selected target ID.
+ok(js.includes('data-sa-bootstrap'), "Settings exposes the owner-only bootstrap control");
+ok(js.includes('action: "bootstrap_owner_super_admin"'), "UI calls the audited owner bootstrap action");
+ok(js.includes('p.owner_bootstrap_available === true'), "UI relies on server-verified bootstrap eligibility");
+ok(js.includes('window.confirm(t("settings.bootstrapConfirm"))'), "bootstrap requires an explicit confirmation");
+for (const key of ["settings.bootstrapTitle", "settings.bootstrapDesc", "settings.bootstrapButton", "settings.bootstrapConfirm", "settings.bootstrapSuccess", "settings.bootstrapError"]) {
+  for (const l of LANGS) ok(DICT[l][key] && DICT[l][key].trim(), key + " is translated in " + l);
+}
+
+// 8. Locale key and own switch stay; shared floating switcher is not added.
 ok(js.includes('const LANG_KEY = "aivanta_lang"'), "keeps locale key aivanta_lang");
 ok(!/i18n\.js/.test(html), "does not load the shared i18n engine / floating switcher");
 for (const l of LANGS) ok(html.includes('data-sa-lang="' + l + '"'), "language button " + l);
