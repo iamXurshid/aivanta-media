@@ -1187,7 +1187,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
 }
 
 const READ_SECTIONS = new Set(["overview", "users", "user-detail", "workspaces", "subscriptions", "finance", "ai-costs", "social-accounts", "content-publishing", "system-health", "audit-logs", "settings"]);
-const WRITE_ACTIONS = new Set(["change_subscription", "set_account_status", "record_expense"]);
+const WRITE_ACTIONS = new Set(["bootstrap_owner_super_admin", "change_subscription", "set_account_status", "record_expense"]);
 
 async function handleSuperAdminApi(event, deps = {}) {
   const trace = {};

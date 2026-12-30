@@ -940,9 +940,14 @@
       if (action === "mfa_enroll") {
         current.factorId = result.data.factor_id;
         current.secret = result.data.secret;
-        const qr = result.data.qr_code;
-        current.qr = typeof qr === "string" && /^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(qr.trim())
-          ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr) : "";
+        const qr = typeof result.data.qr_code === "string" ? result.data.qr_code.trim() : "";
+        let rawSvg = qr;
+        const dataMatch = /^data:image\/svg\+xml(?:;[^,]*)?,(.*)$/is.exec(qr);
+        if (dataMatch) {
+          try { rawSvg = /;base64,/i.test(qr) ? atob(dataMatch[1]) : decodeURIComponent(dataMatch[1]); } catch { rawSvg = dataMatch[1]; }
+        }
+        current.qr = /^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(rawSvg.trim())
+          ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(rawSvg.trim()) : "";
       } else if (result.data.authorized && result.data.access_token) {
         saveToken(result.data.access_token);
         state.actor = result.data.user;
