@@ -156,9 +156,11 @@ for (const key of ["settings.bootstrapTitle", "settings.bootstrapDesc", "setting
   for (const l of LANGS) ok(DICT[l][key] && DICT[l][key].trim(), key + " is translated in " + l);
 }
 
-// 8. Locale key and own switch stay; shared floating switcher is not added.
-ok(js.includes('const LANG_KEY = "aivanta_lang"'), "keeps locale key aivanta_lang");
+// 8. Preview Supabase config is loaded before the central config, and locale switch stays local.
+ok(html.indexOf('<script src="/supabase-preview-config.js"></script>') < html.indexOf('<script src="/supabase-config.js"></script>'), "generated preview Supabase config loads before central Supabase config");
 ok(!/i18n\.js/.test(html), "does not load the shared i18n engine / floating switcher");
+// Locale key and own switch stay; shared floating switcher is not added.
+ok(js.includes('const LANG_KEY = "aivanta_lang"'), "keeps locale key aivanta_lang");
 for (const l of LANGS) ok(html.includes('data-sa-lang="' + l + '"'), "language button " + l);
 
 console.log("PASS: test-superadmin-i18n.js (" + checks + " checks; " + keys.en.length + " keys per language, uz/en/ru key sets identical, no empty values, no hardcoded English UI text)");
