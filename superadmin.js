@@ -1399,7 +1399,7 @@
         body: JSON.stringify({ action: "bootstrap_owner_super_admin" })
       });
       if (!result || result.ok !== true || result.super_admin !== true && result.already_enabled !== true) {
-        throw new Error("Owner activation was not confirmed.");
+        throw new Error(t("settings.bootstrapError"));
       }
       try {
         await apiFetch("/.netlify/functions/super-admin-auth", {
