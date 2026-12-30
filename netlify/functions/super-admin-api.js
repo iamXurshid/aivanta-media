@@ -956,6 +956,8 @@ async function dispatchSuperAdminApi(event, deps, trace) {
         section: "settings",
         security_policy: {
           authorized_super_admin_email: getAuthorizedSuperAdminEmail(),
+          owner_bootstrap_available: String(auth.user?.email || "").trim().toLowerCase() === getAuthorizedSuperAdminEmail().trim().toLowerCase()
+            && auth.user?.app_metadata?.super_admin !== true,
           public_registration_allowed: false,
           session_max_age_seconds: getSessionMaxAgeSeconds(),
           brute_force_max_failures: 5,
@@ -965,8 +967,8 @@ async function dispatchSuperAdminApi(event, deps, trace) {
           live_payments_enabled: LIVE_PAYMENTS_ENABLED
         },
         provisioning_checklist: [
-          "Provision xurshid@lenthe.org in Supabase Auth with a strong unique password and confirmed email.",
-          "Optionally set raw_app_meta_data.super_admin = true and enable SUPER_ADMIN_REQUIRE_APP_METADATA=true in Netlify env.",
+          "Provision the configured owner account in Supabase Auth with a strong unique password and confirmed email.",
+          "After TOTP verification, use the owner-only one-time activation control to set app_metadata.super_admin.",
           "Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set only in server-side Netlify Functions env (never in frontend).",
           "Apply migration 20261228010000_super_admin_control_center.sql after explicit owner review and backup."
         ]
