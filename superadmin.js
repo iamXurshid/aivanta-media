@@ -220,8 +220,14 @@
       "settings.requireFlag": "Require the Super Admin flag on the account", "settings.optional": "Optional (controlled by server setting)",
       "settings.livePayments": "Live payments",
       "settings.checklist": "Secure password setup checklist",
+      "settings.bootstrapTitle": "Owner account activation",
+      "settings.bootstrapDesc": "After signing in as the configured owner and completing TOTP verification, activate the Super Admin account flag. This is a one-time, audited action.",
+      "settings.bootstrapButton": "Activate my Super Admin access",
+      "settings.bootstrapConfirm": "Activate Super Admin for the currently signed-in owner account? This action is recorded in the audit log.",
+      "settings.bootstrapSuccess": "Super Admin flag was set. Sign in again and complete TOTP verification to refresh your session.",
+      "settings.bootstrapError": "Activation failed. No success was confirmed; check the audit log and try again.",
       "settings.check1": "Create the owner account ({email}) in Supabase Auth with a strong unique password and a confirmed email.",
-      "settings.check2": "Optionally set the Super Admin flag on the account and turn on the matching server setting in Netlify.",
+      "settings.check2": "Use the owner-only activation control after TOTP verification; the server writes the Super Admin flag to app metadata.",
       "settings.check3": "Make sure the Supabase URL and service key are set only in server-side Netlify Functions settings (never in the browser).",
       "settings.check4": "Apply the Super Admin database migration only after explicit owner review and a backup."
     },
@@ -429,8 +435,14 @@
       "settings.requireFlag": "Akkauntda Super Admin belgisi talab qilinadi", "settings.optional": "Ixtiyoriy (server sozlamasi bilan boshqariladi)",
       "settings.livePayments": "Jonli to‘lovlar",
       "settings.checklist": "Xavfsiz parol o‘rnatish ro‘yxati",
+      "settings.bootstrapTitle": "Ega akkauntini faollashtirish",
+      "settings.bootstrapDesc": "Belgilangan ega sifatida tizimga kirib, TOTP tasdig‘idan o‘tgach, Super Admin belgisini faollashtiring. Bu bir martalik amal audit jurnaliga yoziladi.",
+      "settings.bootstrapButton": "Super Admin huquqimni faollashtirish",
+      "settings.bootstrapConfirm": "Hozir tizimga kirgan ega akkaunti uchun Super Admin huquqi faollashtirilsinmi? Bu amal audit jurnaliga yoziladi.",
+      "settings.bootstrapSuccess": "Super Admin belgisi o‘rnatildi. Sessiyani yangilash uchun qayta kiring va TOTP tasdig‘idan o‘ting.",
+      "settings.bootstrapError": "Faollashtirish amalga oshmadi. Muvaffaqiyat tasdiqlanmadi; audit jurnalini tekshirib, qayta urinib ko‘ring.",
       "settings.check1": "Supabase Auth da egasining akkauntini ({email}) kuchli va noyob parol hamda tasdiqlangan email bilan yarating.",
-      "settings.check2": "Ixtiyoriy ravishda akkauntga Super Admin belgisini qo‘ying va Netlify’da tegishli server sozlamasini yoqing.",
+      "settings.check2": "TOTP tasdig‘idan keyin faqat egaga ko‘rinadigan faollashtirish tugmasidan foydalaning; server Super Admin belgisini app metadata ga yozadi.",
       "settings.check3": "Supabase URL va xizmat kaliti faqat server tomonidagi Netlify Functions sozlamalarida ekaniga ishonch hosil qiling (hech qachon brauzerda emas).",
       "settings.check4": "Super Admin baza migratsiyasini faqat egasining aniq ko‘rib chiqishi va zaxira nusxadan keyin qo‘llang."
     },
@@ -638,8 +650,14 @@
       "settings.requireFlag": "Требовать отметку Super Admin у аккаунта", "settings.optional": "Необязательно (управляется настройкой сервера)",
       "settings.livePayments": "Реальные платежи",
       "settings.checklist": "Список шагов для безопасной настройки пароля",
+      "settings.bootstrapTitle": "Активация аккаунта владельца",
+      "settings.bootstrapDesc": "Войдите как назначенный владелец и пройдите проверку TOTP, затем активируйте флаг Super Admin. Это одноразовое действие записывается в журнал аудита.",
+      "settings.bootstrapButton": "Активировать мой доступ Super Admin",
+      "settings.bootstrapConfirm": "Активировать Super Admin для текущего аккаунта владельца? Действие будет записано в журнал аудита.",
+      "settings.bootstrapSuccess": "Флаг Super Admin установлен. Войдите снова и пройдите проверку TOTP, чтобы обновить сеанс.",
+      "settings.bootstrapError": "Не удалось выполнить активацию. Успех не подтверждён; проверьте журнал аудита и повторите попытку.",
       "settings.check1": "Создайте аккаунт владельца ({email}) в Supabase Auth с надёжным уникальным паролем и подтверждённой почтой.",
-      "settings.check2": "При желании поставьте аккаунту отметку Super Admin и включите соответствующую настройку сервера в Netlify.",
+      "settings.check2": "После проверки TOTP используйте доступный только владельцу элемент активации; сервер запишет флаг Super Admin в app metadata.",
       "settings.check3": "Убедитесь, что URL Supabase и сервисный ключ заданы только в серверных настройках Netlify Functions (никогда в браузере).",
       "settings.check4": "Применяйте миграцию базы данных Super Admin только после явной проверки владельцем и создания резервной копии."
     }
@@ -1305,7 +1323,15 @@
   function renderSettings(data) {
     const d = obj(data), p = obj(d.security_policy);
     const hours = isNum(p.session_max_age_seconds) ? Math.round(Number(p.session_max_age_seconds) / 3600) : null;
+    const canBootstrap = p.owner_bootstrap_available === true &&
+      String(state.actor?.email || "").trim().toLowerCase() === String(p.authorized_super_admin_email || "").trim().toLowerCase();
+    const bootstrapCard = canBootstrap
+      ? '<div class="sa-card"><div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("settings.bootstrapTitle")) + '</h2></div>' +
+        '<p class="sa-muted">' + esc(t("settings.bootstrapDesc")) + '</p>' +
+        '<button type="button" class="sa-btn sa-btn-primary" data-sa-bootstrap>' + esc(t("settings.bootstrapButton")) + '</button></div>'
+      : "";
     $("sa-content").innerHTML =
+      bootstrapCard +
       '<div class="sa-card"><div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("settings.policy")) + '</h2></div><div class="sa-list">' +
         '<div class="sa-list-row"><span>' + esc(t("settings.ownerEmail")) + "</span><strong>" + esc(p.authorized_super_admin_email || DASH) + "</strong></div>" +
         '<div class="sa-list-row"><span>' + esc(t("settings.publicRegistration")) + "</span>" + statusBadge("denied") + "</div>" +
@@ -1363,6 +1389,34 @@
       if (state.actor && state.section === section) { state.sectionError = err.message || "Failed to load section."; renderError(errText(state.sectionError, "err.loadSection")); }
     }
   }
+  async function bootstrapOwnerSuperAdmin(button) {
+    if (!state.token || !state.actor || button.disabled) return;
+    if (!window.confirm(t("settings.bootstrapConfirm"))) return;
+    button.disabled = true;
+    try {
+      const result = await apiFetch("/.netlify/functions/super-admin-api", {
+        method: "POST",
+        body: JSON.stringify({ action: "bootstrap_owner_super_admin" })
+      });
+      if (!result || result.ok !== true || result.super_admin !== true && result.already_enabled !== true) {
+        throw new Error("Owner activation was not confirmed.");
+      }
+      try {
+        await apiFetch("/.netlify/functions/super-admin-auth", {
+          method: "POST",
+          body: JSON.stringify({ action: "logout" })
+        });
+      } catch {}
+      saveToken(null);
+      showAuthGate("@settings.bootstrapSuccess");
+    } catch (err) {
+      button.disabled = false;
+      const alert = document.createElement("div");
+      alert.className = "sa-alert sa-alert-error";
+      alert.textContent = t("settings.bootstrapError");
+      button.parentNode.insertBefore(alert, button.nextSibling);
+    }
+  }
   document.addEventListener("click", (e) => {
     const langBtn = e.target.closest("[data-sa-lang]");
     if (langBtn) { state.lang = langBtn.getAttribute("data-sa-lang"); try { localStorage.setItem(LANG_KEY, state.lang); } catch {} applyLang(); return; }
@@ -1381,6 +1435,8 @@
     if (subBtn) { openChangeSubscriptionModal(subBtn.getAttribute("data-sa-change-sub"), subBtn.getAttribute("data-sa-cur-plan")); return; }
     const toggleUserBtn = e.target.closest("[data-sa-toggle-user]");
     if (toggleUserBtn) { openToggleUserModal(toggleUserBtn.getAttribute("data-sa-toggle-user"), toggleUserBtn.getAttribute("data-sa-next-status"), toggleUserBtn.getAttribute("data-sa-user-email")); return; }
+    const bootstrapBtn = e.target.closest("[data-sa-bootstrap]");
+    if (bootstrapBtn) { bootstrapOwnerSuperAdmin(bootstrapBtn); return; }
     if (e.target.closest("[data-sa-close-modal]") || e.target.id === "sa-modal-backdrop") closeModal();
   });
   $("sa-open-drawer").onclick = () => toggleDrawer(true);
