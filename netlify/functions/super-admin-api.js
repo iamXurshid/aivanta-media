@@ -1011,6 +1011,39 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       }
     }
 
+    // One-time owner bootstrap: only the already-authenticated, MFA-verified
+    // configured owner can grant the server-managed app_metadata flag to themself.
+    // The target ID is never accepted from the client and existing app metadata is preserved.
+    if (action === "bootstrap_owner_super_admin") {
+      const configuredOwner = getAuthorizedSuperAdminEmail().trim().toLowerCase();
+      if (!auth.user?.id || String(auth.user.email || "").trim().toLowerCase() !== configuredOwner) {
+        return noStoreJson(403, { error: "Only the configured owner can bootstrap Super Admin access." });
+      }
+      const currentMetadata = auth.user.app_metadata && typeof auth.user.app_metadata === "object"
+        ? auth.user.app_metadata
+        : {};
+      if (currentMetadata.super_admin === true) {
+        return noStoreJson(200, { ok: true, already_enabled: true });
+      }
+
+      await beginAuditedMutation("auth_user_app_metadata", auth.user.id);
+      await updateAuthUserFn(auth.user.id, {
+        app_metadata: { ...currentMetadata, super_admin: true }
+      });
+      trace.resultAudit = await writeSuperAdminAudit({
+        actor_user_id: auth.user.id,
+        actor_email: auth.user.email,
+        action: "owner.super_admin_bootstrapped",
+        target_type: "auth_user",
+        target_id: auth.user.id,
+        outcome: "success",
+        ip_hash: auth.ipHash,
+        user_agent: auth.userAgent,
+        metadata: { flag: "app_metadata.super_admin" }
+      }, deps);
+      return noStoreJson(200, { ok: true, super_admin: true });
+    }
+
     if (action === "change_subscription") {
       const workspaceId = String(body.workspace_id || "").trim();
       const planId = String(body.plan_id || "").trim().toLowerCase();
