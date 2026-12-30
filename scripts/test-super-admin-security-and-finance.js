@@ -35,7 +35,7 @@ async function run() {
     id: "00000000-0000-4000-8000-000000000001",
     email: "xurshid@lenthe.org",
     email_confirmed_at: "2026-01-01T00:00:00Z",
-    app_metadata: { super_admin: true },
+    app_metadata: { provider: "email" },
     user_metadata: { full_name: "Xurshid" }
   };
 
@@ -278,6 +278,7 @@ async function run() {
   assert.equal(updatedAuthUsers.length, 1);
   assert.equal(updatedAuthUsers[0].uid, ownerUser.id);
   assert.deepEqual(updatedAuthUsers[0].patch.app_metadata, {
+    provider: "email",
     super_admin: true
   });
   assert.ok(auditEntries.some(e => e.action === "owner.super_admin_bootstrapped" && e.target_id === ownerUser.id));
