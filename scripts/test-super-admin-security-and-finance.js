@@ -268,6 +268,21 @@ async function run() {
   assert.ok((superAdminUi.match(/dataQualityAlert\(d\)/g) || []).length >= 3,
     "Overview, users, and user detail must render data-quality warnings");
 
+  // TEST 10A: Owner-only bootstrap preserves existing app_metadata and never accepts a client target ID.
+  const bootstrapOwner = await handleSuperAdminApi({
+    httpMethod: "POST",
+    headers: { authorization: "Bearer " + validOwnerToken },
+    body: JSON.stringify({ action: "bootstrap_owner_super_admin", user_id: normalUser.id })
+  }, mockDeps);
+  assert.equal(bootstrapOwner.statusCode, 200);
+  assert.equal(updatedAuthUsers.length, 1);
+  assert.equal(updatedAuthUsers[0].uid, ownerUser.id);
+  assert.deepEqual(updatedAuthUsers[0].patch.app_metadata, {
+    super_admin: true,
+    provider: "email"
+  });
+  assert.ok(auditEntries.some(e => e.action === "owner.super_admin_bootstrapped" && e.target_id === ownerUser.id));
+
   // TEST 10: Audited mutations & self-suspension guard
   const selfSuspend = await handleSuperAdminApi({
     httpMethod: "POST",
@@ -282,7 +297,7 @@ async function run() {
     body: JSON.stringify({ action: "set_account_status", user_id: normalUser.id, status: "suspended", reason: "Abuse investigation" })
   }, mockDeps);
   assert.equal(suspendOk.statusCode, 200);
-  assert.equal(updatedAuthUsers.length, 1);
+  assert.equal(updatedAuthUsers.length, 2);
   assert.ok(auditEntries.some(e => e.action === "user.suspended" && e.target_id === normalUser.id));
 
   const badPlan = await handleSuperAdminApi({
