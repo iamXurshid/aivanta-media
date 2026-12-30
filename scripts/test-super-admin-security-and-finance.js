@@ -278,8 +278,7 @@ async function run() {
   assert.equal(updatedAuthUsers.length, 1);
   assert.equal(updatedAuthUsers[0].uid, ownerUser.id);
   assert.deepEqual(updatedAuthUsers[0].patch.app_metadata, {
-    super_admin: true,
-    provider: "email"
+    super_admin: true
   });
   assert.ok(auditEntries.some(e => e.action === "owner.super_admin_bootstrapped" && e.target_id === ownerUser.id));
 
