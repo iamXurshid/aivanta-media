@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080812">
+  <title>AIVANTA · Content Workflow</title>
+  <link rel="stylesheet" href="/marketing-connections.css">
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/auth-ui.css">
+  <link rel="stylesheet" href="/marketing-ui.css">
+  <link rel="stylesheet" href="/workflow.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/marketing-studio.html">AI<span>VANTA</span></a>
+  </header>
+
+  <main class="wf-wrap">
+    <section id="login" class="panel" style="max-width:460px;margin:32px auto">
+      <div class="eyebrow">AIVANTA WORKSPACE</div>
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted">Sign in to create, edit, describe, and publish your content in one workflow.</p>
+      <form id="login-form" class="form">
+        <label>Email<input id="email" type="email" autocomplete="email" required placeholder="you@company.com"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button id="login-submit" type="submit">Sign in</button>
+      </form>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+        <button id="signup-toggle" type="button" class="secondary">New here? Create an account</button>
+        <button id="forgot-password" type="button" class="secondary">Forgot password?</button>
+      </div>
+      <p id="login-msg" class="msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="app" hidden>
+      <div class="wf-top">
+        <div class="wf-top-title">
+          <div class="wf-eyebrow">MARKETING OS WORKFLOW</div>
+          <h1>Create → Edit → Description → Social Networks</h1>
+        </div>
+        <div class="wf-meta-bar">
+          <button id="wf-reset-draft" type="button" class="wf-btn danger">New workflow</button>
+        </div>
+      </div>
+
+      <div class="wf-context-bar">
+        <label>Workspace <select id="workspace"></select></label>
+        <label>Brand / Client <select id="client"></select></label>
+        <span class="wf-autosave" id="wf-autosave" role="status" aria-live="polite"><i></i> <span id="wf-autosave-text">Auto-save active</span></span>
+      </div>
+
+      <nav class="wf-stepper" aria-label="Workflow steps">
+        <button type="button" class="wf-step-btn is-active" data-wf-step="create">
+          <span class="wf-step-num">1</span>
+          <span class="wf-step-info"><b>Create</b><small>Upload or generate media</small></span>
+        </button>
+        <button type="button" class="wf-step-btn" data-wf-step="edit">
+          <span class="wf-step-num">2</span>
+          <span class="wf-step-info"><b>Edit</b><small>Video & image editing</small></span>
+        </button>
+        <button type="button" class="wf-step-btn" data-wf-step="description">
+          <span class="wf-step-num">3</span>
+          <span class="wf-step-info"><b>Description</b><small>Caption, hashtags & tone</small></span>
+        </button>
+        <button type="button" class="wf-step-btn" data-wf-step="social">
+          <span class="wf-step-num">4</span>
+          <span class="wf-step-info"><b>Social Networks</b><small>Accounts, publish & schedule</small></span>
+        </button>
+      </nav>
+
+      <!-- STEP 1: CREATE -->
+      <section class="wf-step-panel is-active" id="wf-panel-create" data-wf-panel="create">
+        <div class="wf-card">
+          <h2>1. Create or upload media</h2>
+          <p class="wf-muted">Choose how to start: upload your own video/image or generate with AI. Both paths continue seamlessly into Edit.</p>
+
+          <div class="wf-source-tabs" role="tablist" aria-label="Create source">
+            <button type="button" class="wf-source-tab is-active" data-source-tab="upload-video"><b>Upload video</b><small>MP4 from your device</small></button>
+            <button type="button" class="wf-source-tab" data-source-tab="ai-video"><b>Generate video with AI</b><small>AI script & scene plan</small></button>
+            <button type="button" class="wf-source-tab" data-source-tab="ai-image"><b>Generate image with AI</b><small>1:1, 4:5, 9:16, 16:9</small></button>
+            <button type="button" class="wf-source-tab" data-source-tab="upload-image"><b>Upload image</b><small>PNG, JPG, WebP</small></button>
+          </div>
+
+          <div class="wf-source-pane is-active" data-source-pane="upload-video">
+            <form id="wf-upload-video-form">
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-video-file">MP4 video (max 100 MB)</label><input id="wf-video-file" type="file" accept="video/mp4" required></div>
+                <div class="wf-field"><label for="wf-video-upload-title">Video title</label><input id="wf-video-upload-title" type="text" maxlength="160" placeholder="Product demo reel"></div>
+              </div>
+              <button id="wf-upload-video-btn" type="submit" class="wf-btn primary">Upload video</button>
+              <p id="wf-upload-video-status" class="wf-status" role="status"></p>
+            </form>
+          </div>
+
+          <div class="wf-source-pane" data-source-pane="ai-video">
+            <form id="wf-ai-video-form">
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-ai-video-title">Video title</label><input id="wf-ai-video-title" type="text" maxlength="160" required placeholder="Spring launch promo"></div>
+                <div class="wf-field"><label for="wf-ai-video-format">Format</label>
+                  <select id="wf-ai-video-format"><option value="vertical">9:16 Vertical (Reels / Shorts)</option><option value="square">1:1 Square</option><option value="landscape">16:9 Landscape (YouTube)</option></select>
+                </div>
+              </div>
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-ai-video-duration">Duration (minutes)</label><input id="wf-ai-video-duration" type="number" min="0.25" max="10" step="0.25" value="1"></div>
+                <div class="wf-field"><label for="wf-ai-video-brief">Video brief</label><input id="wf-ai-video-brief" type="text" maxlength="1200" required placeholder="Describe the hook, key message, and CTA…"></div>
+              </div>
+              <button id="wf-ai-video-btn" type="submit" class="wf-btn primary">Generate video with AI ✦</button>
+              <p id="wf-ai-video-status" class="wf-status" role="status"></p>
+            </form>
+          </div>
+
+          <div class="wf-source-pane" data-source-pane="ai-image">
+            <form id="wf-ai-image-form">
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-ai-image-title">Image title</label><input id="wf-ai-image-title" type="text" maxlength="160" required placeholder="New collection visual"></div>
+                <div class="wf-field"><label for="wf-ai-image-ratio">Aspect ratio</label>
+                  <select id="wf-ai-image-ratio"><option value="1:1">1:1 Square</option><option value="4:5">4:5 Portrait</option><option value="9:16">9:16 Story / Reel</option><option value="16:9">16:9 Landscape</option></select>
+                </div>
+              </div>
+              <div class="wf-field"><label for="wf-ai-image-prompt">Image prompt</label><textarea id="wf-ai-image-prompt" maxlength="2000" required placeholder="Minimal dark studio lighting, product centered, purple rim light…"></textarea></div>
+              <button id="wf-ai-image-btn" type="submit" class="wf-btn primary">Generate image with AI ✦</button>
+              <p id="wf-ai-image-status" class="wf-status" role="status"></p>
+            </form>
+          </div>
+
+          <div class="wf-source-pane" data-source-pane="upload-image">
+            <form id="wf-upload-image-form">
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-image-file">Image (PNG, JPG, WebP · max 100 MB)</label><input id="wf-image-file" type="file" accept="image/png,image/jpeg,image/webp" required></div>
+                <div class="wf-field"><label for="wf-image-upload-title">Image title</label><input id="wf-image-upload-title" type="text" maxlength="160" placeholder="Campaign cover"></div>
+              </div>
+              <button id="wf-upload-image-btn" type="submit" class="wf-btn primary">Upload image</button>
+              <p id="wf-upload-image-status" class="wf-status" role="status"></p>
+            </form>
+          </div>
+
+          <div id="wf-selected-media-box" class="wf-selected-media" hidden></div>
+        </div>
+
+        <div class="wf-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div><h3>Client media library</h3><p class="wf-muted" style="margin:0">Pick any existing AI-generated or uploaded asset to continue.</p></div>
+            <div style="display:flex;gap:8px"><button id="wf-refresh-assets" type="button" class="wf-btn">Refresh</button><a class="wf-btn" href="/creative-studio.html">Full Creative Studio ↗</a></div>
+          </div>
+          <div id="wf-assets-grid" class="wf-library-grid"><p class="wf-muted">Loading media library…</p></div>
+        </div>
+
+        <div class="wf-nav-footer">
+          <a class="wf-btn" href="/marketing-studio.html">← Dashboard</a>
+          <button type="button" class="wf-btn primary" data-wf-next="edit">Next: Edit →</button>
+        </div>
+      </section>
+
+      <!-- STEP 2: EDIT -->
+      <section class="wf-step-panel" id="wf-panel-edit" data-wf-panel="edit">
+        <div class="wf-card">
+          <h2>2. Edit media</h2>
+          <p class="wf-muted">Refine your AI-generated or uploaded image or video before writing the description.</p>
+
+          <div id="wf-edit-empty" class="wf-notice" hidden>
+            No media selected yet. You can go back to Create to upload or generate media, or continue to Description for a text-only post.
+            <div style="margin-top:10px"><button type="button" class="wf-btn" data-wf-prev="create">← Back to Create</button></div>
+          </div>
+
+          <div id="wf-image-editor" class="wf-editor-layout" hidden>
+            <div class="wf-canvas-stage">
+              <canvas id="wf-edit-canvas" width="800" height="800" aria-label="Image editor preview"></canvas>
+            </div>
+            <div>
+              <h3>Image editing</h3>
+              <div class="wf-field"><label>Aspect ratio / crop</label>
+                <div class="wf-chip-row" id="wf-crop-chips">
+                  <button type="button" class="wf-chip is-active" data-crop="original">Original</button>
+                  <button type="button" class="wf-chip" data-crop="1:1">1:1</button>
+                  <button type="button" class="wf-chip" data-crop="4:5">4:5</button>
+                  <button type="button" class="wf-chip" data-crop="9:16">9:16</button>
+                  <button type="button" class="wf-chip" data-crop="16:9">16:9</button>
+                </div>
+              </div>
+              <div class="wf-range-row"><span><b>Brightness</b><i id="wf-val-brightness">100%</i></span><input id="wf-ed-brightness" type="range" min="50" max="150" value="100"></div>
+              <div class="wf-range-row"><span><b>Contrast</b><i id="wf-val-contrast">100%</i></span><input id="wf-ed-contrast" type="range" min="50" max="150" value="100"></div>
+              <div class="wf-range-row"><span><b>Saturation</b><i id="wf-val-saturation">100%</i></span><input id="wf-ed-saturation" type="range" min="0" max="200" value="100"></div>
+              <div class="wf-range-row"><span><b>Zoom</b><i id="wf-val-zoom">100%</i></span><input id="wf-ed-zoom" type="range" min="100" max="160" value="100"></div>
+              <div class="wf-field"><label for="wf-ed-overlay-text">Headline overlay (optional)</label><input id="wf-ed-overlay-text" type="text" maxlength="100" placeholder="Limited offer · 20% off"></div>
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-ed-overlay-pos">Overlay position</label>
+                  <select id="wf-ed-overlay-pos"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select>
+                </div>
+                <div class="wf-field"><label for="wf-ed-overlay-color">Text color</label>
+                  <select id="wf-ed-overlay-color"><option value="#ffffff">White</option><option value="#c4b5fd">AIVANTA Violet</option><option value="#fde047">Warm Gold</option></select>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button id="wf-apply-image-edit" type="button" class="wf-btn primary">Apply edits</button>
+                <button id="wf-reset-image-edit" type="button" class="wf-btn">Reset</button>
+              </div>
+              <p id="wf-image-edit-status" class="wf-status" role="status"></p>
+            </div>
+          </div>
+
+          <div id="wf-video-editor" class="wf-editor-layout" hidden>
+            <div class="wf-canvas-stage">
+              <video id="wf-edit-video" controls playsinline></video>
+              <p id="wf-video-meta" class="wf-muted" style="margin:10px 0 0"></p>
+            </div>
+            <div>
+              <h3>Video editing / montage</h3>
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-vid-trim-start">Trim start (sec)</label><input id="wf-vid-trim-start" type="number" min="0" step="0.5" value="0"></div>
+                <div class="wf-field"><label for="wf-vid-trim-end">Trim end (sec)</label><input id="wf-vid-trim-end" type="number" min="0" step="0.5" value="0"></div>
+              </div>
+              <div class="wf-grid-2">
+                <div class="wf-field"><label for="wf-vid-speed">Preview speed</label>
+                  <select id="wf-vid-speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option></select>
+                </div>
+                <div class="wf-field"><label for="wf-vid-frame">Target framing</label>
+                  <select id="wf-vid-frame"><option value="9:16">9:16 Vertical</option><option value="16:9">16:9 Landscape</option><option value="1:1">1:1 Square</option><option value="4:5">4:5 Portrait</option></select>
+                </div>
+              </div>
+              <div class="wf-field"><label for="wf-vid-notes">Montage / scene notes</label><textarea id="wf-vid-notes" rows="3" maxlength="1000" placeholder="Cut intro at 2s, add CTA text at end…"></textarea></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button id="wf-capture-cover" type="button" class="wf-btn">Capture cover frame</button>
+                <a class="wf-btn" href="/creative-studio.html">AI Scene Timeline ↗</a>
+              </div>
+              <p id="wf-video-edit-status" class="wf-status" role="status"></p>
+              <div class="wf-notice">Trim markers, framing, cover thumbnail, and montage notes are auto-saved with your workflow. Multi-scene AI video rendering runs via Creative Studio; server-side FFmpeg transcoding for raw uploaded MP4s is not yet enabled.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wf-nav-footer">
+          <button type="button" class="wf-btn" data-wf-prev="create">← Back: Create</button>
+          <button type="button" class="wf-btn primary" data-wf-next="description">Next: Description →</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: DESCRIPTION -->
+      <section class="wf-step-panel" id="wf-panel-description" data-wf-panel="description">
+        <div class="wf-card">
+          <h2>3. Description & hashtags</h2>
+          <p class="wf-muted">Generate an AI caption with your chosen tone of voice, or write and refine your post description manually.</p>
+
+          <div class="wf-editor-layout">
+            <div>
+              <div class="wf-card" style="padding:14px;background:#0c0b16;margin-bottom:14px">
+                <h3>AI caption generation</h3>
+                <div class="wf-grid-2">
+                  <div class="wf-field"><label for="wf-tone">Tone of voice</label>
+                    <select id="wf-tone">
+                      <option value="professional">Professional</option>
+                      <option value="friendly">Friendly</option>
+                      <option value="bold">Bold / Sales</option>
+                      <option value="educational">Educational</option>
+                      <option value="luxury">Minimal / Luxury</option>
+                    </select>
+                  </div>
+                  <div class="wf-field"><label for="wf-caption-lang">Caption language</label>
+                    <select id="wf-caption-lang"><option value="uz">O‘zbekcha</option><option value="ru">Русский</option><option value="en">English</option></select>
+                  </div>
+                </div>
+                <div class="wf-field"><label for="wf-ai-brief">Topic or key offer for AI</label><input id="wf-ai-brief" type="text" maxlength="600" placeholder="Announce our new spring collection with 15% launch offer…"></div>
+                <button id="wf-generate-caption" type="button" class="wf-btn primary">Generate AI caption ✦</button>
+                <p id="wf-caption-status" class="wf-status" role="status"></p>
+              </div>
+
+              <div class="wf-field"><label for="wf-post-title">Post title</label><input id="wf-post-title" type="text" maxlength="180" placeholder="Spring launch announcement"></div>
+              <div class="wf-field">
+                <label for="wf-post-caption">Post description / caption <small id="wf-char-count" style="float:right;color:#9d99b8">0 chars</small></label>
+                <textarea id="wf-post-caption" maxlength="10000" placeholder="Write or edit your post description here…"></textarea>
+              </div>
+              <div class="wf-field">
+                <label for="wf-hashtag-input">Hashtags (press Enter or comma to add)</label>
+                <div style="display:flex;gap:8px">
+                  <input id="wf-hashtag-input" type="text" maxlength="200" placeholder="#aivanta #marketing #tashkent">
+                  <button id="wf-add-hashtag" type="button" class="wf-btn">Add</button>
+                </div>
+                <div id="wf-tags-list" class="wf-tags-list"></div>
+              </div>
+            </div>
+
+            <div>
+              <h3>Live post preview</h3>
+              <div class="wf-preview-card">
+                <div id="wf-preview-media" class="wf-preview-media"><span class="wf-muted" style="margin:0;padding:20px">No media attached</span></div>
+                <div id="wf-preview-caption" class="wf-preview-caption">Your post description will appear here…</div>
+                <div id="wf-preview-tags" style="font-size:12.5px;color:#b8a5ff"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wf-nav-footer">
+          <button type="button" class="wf-btn" data-wf-prev="edit">← Back: Edit</button>
+          <button type="button" class="wf-btn primary" data-wf-next="social">Next: Social Networks →</button>
+        </div>
+      </section>
+
+      <!-- STEP 4: SOCIAL NETWORKS -->
+      <section class="wf-step-panel" id="wf-panel-social" data-wf-panel="social">
+        <div class="wf-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div><h2>4. Social Networks</h2><p class="wf-muted" style="margin:0">Select connected accounts, configure platform settings, and save, schedule, or publish.</p></div>
+            <div style="display:flex;gap:8px"><button id="wf-refresh-accounts" type="button" class="wf-btn">Refresh accounts</button><a class="wf-btn" href="/marketing-connections.html">Manage connections ↗</a></div>
+          </div>
+
+          <div id="wf-accounts-list" class="wf-accounts-grid"><p class="wf-muted">Loading connected social accounts…</p></div>
+          <div id="wf-platform-settings" class="wf-platform-settings"></div>
+
+          <h3 style="margin-top:18px">Publishing & scheduling</h3>
+          <div class="wf-mode-grid" id="wf-publish-modes">
+            <label class="wf-mode-opt is-selected"><input type="radio" name="wf-pub-mode" value="draft" checked><span><b>Save as Draft</b><small class="wf-muted" style="display:block;margin:2px 0 0">Save in workspace without posting</small></span></label>
+            <label class="wf-mode-opt"><input type="radio" name="wf-pub-mode" value="schedule"><span><b>Schedule</b><small class="wf-muted" style="display:block;margin:2px 0 0">Queue for a future date & time</small></span></label>
+            <label class="wf-mode-opt"><input type="radio" name="wf-pub-mode" value="publish"><span><b>Publish now</b><small class="wf-muted" style="display:block;margin:2px 0 0">Send to selected social accounts</small></span></label>
+          </div>
+
+          <div id="wf-schedule-wrap" class="wf-field" hidden>
+            <label for="wf-schedule-at">Schedule date & time</label>
+            <input id="wf-schedule-at" type="datetime-local">
+          </div>
+          <div id="wf-publish-confirm-wrap" class="wf-notice" hidden>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input id="wf-publish-confirm" type="checkbox"> I confirm I want to publish this post to the selected connected social account(s).</label>
+          </div>
+
+          <p id="wf-submit-status" class="wf-status" role="status" aria-live="polite"></p>
+          <div id="wf-success-box" class="wf-notice" hidden>
+            <b style="color:#7ee8b4">Workflow saved!</b>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              <a class="wf-btn" href="/marketing-studio.html#recent-posts-panel">View in Content ↗</a>
+              <a class="wf-btn" href="/marketing-studio.html#calendar">Open Schedule ↗</a>
+              <button id="wf-start-another" type="button" class="wf-btn primary">Start new workflow</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="wf-nav-footer">
+          <button type="button" class="wf-btn" data-wf-prev="description">← Back: Description</button>
+          <button id="wf-submit-btn" type="button" class="wf-btn primary">Save as Draft</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-preview-config.js"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/marketing-context.js"></script>
+  <script src="/marketing-onboarding.js"></script>
+  <script src="/workflow.js"></script>
+</body>
+</html>
