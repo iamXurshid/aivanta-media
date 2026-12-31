@@ -448,3 +448,36 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 }
 
 .text-button{min-height:36px;display:inline-flex;align-items:center;padding:6px 4px;}
+
+/* Global burger navigation contract: no permanent left sidebar on social.html */
+.app-shell,.social-shell{grid-template-columns:minmax(0,1fr) 300px!important}
+@media(max-width:1080px){.app-shell,.social-shell{grid-template-columns:minmax(0,1fr)!important}}
+.social-view-tabs{
+  grid-column:1 / -1;
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:10px 12px;
+  margin-bottom:12px;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,.09);
+  background:rgba(16,15,28,.85);
+}
+.social-view-tabs .nav-link{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:36px;
+  padding:0 12px;
+  border-radius:9px;
+  border:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.03);
+  color:#d8d5eb;
+  font:600 13px "DM Sans",system-ui,sans-serif;
+  cursor:pointer;
+}
+.social-view-tabs .nav-link.active{
+  background:rgba(146,114,255,.18);
+  border-color:rgba(146,114,255,.45);
+  color:#fff;
+}

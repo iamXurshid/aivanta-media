@@ -1,23 +1,34 @@
-/* AIVANTA hamburger menu (GB-19).
- * Adds one menu button to the page header on every page. The drawer holds every site link,
- * the language switcher and the account controls. Account state is read only from this
- * browser's own Supabase session; no other user's data is requested or shown. */
+/* AIVANTA global burger navigation (single source of truth across all devices & pages).
+ * Renders one consistent burger button + accessible slide-over drawer on Desktop, Tablet, and Mobile.
+ * Menu structure: WORKFLOW (Create, Edit, Description, Social Networks), ACCOUNT (Profile, AI Usage, Settings),
+ * BRAND (Branding), and Logout. Auth-only pages (body[data-avm-mode="auth"]) receive a minimal header. */
 (() => {
   "use strict";
   if (window.__AIVANTA_MENU__) return;
   window.__AIVANTA_MENU__ = true;
 
   const ROWS = [
+    ["WORKFLOW", "ISH JARAYONI", "РАБОЧИЙ ПРОЦЕСС"],
+    ["ACCOUNT", "AKKAUNT", "АККАУНТ"],
+    ["BRAND", "BREND", "БРЕНД"],
+    ["Create", "Yaratish", "Создать"],
+    ["Edit", "Tahrirlash", "Редактировать"],
+    ["Description", "Tavsif", "Описание"],
+    ["Social Networks", "Ijtimoiy tarmoqlar", "Социальные сети"],
+    ["Profile", "Profil", "Профиль"],
+    ["AI Usage", "AI foydalanish", "Использование AI"],
+    ["Settings", "Sozlamalar", "Настройки"],
+    ["Branding", "Brending", "Брендинг"],
+    ["Logout", "Chiqish", "Выйти"],
+    ["Dashboard", "Boshqaruv paneli", "Панель управления"],
     ["Main menu", "Asosiy menyu", "Основное меню"],
     ["More", "Qo‘shimcha", "Дополнительно"],
     ["Home", "Bosh sahifa", "Главная"],
     ["Content", "Kontent", "Контент"],
     ["Schedule", "Reja", "План"],
-    ["Create", "Yaratish", "Создать"],
     ["Social accounts", "Ijtimoiy tarmoqlar", "Соцсети"],
     ["Results", "Natijalar", "Результаты"],
     ["AI Assistant", "AI yordamchi", "AI-помощник"],
-    ["Settings", "Sozlamalar", "Настройки"],
     ["Brand kit", "Brend uslubi", "Фирменный стиль"],
     ["Brand guide", "Brend rejasi", "Бренд-план"],
     ["Subscription", "Obuna", "Подписка"],
@@ -34,7 +45,10 @@
     ["My social connections", "Mening ijtimoiy tarmoq ulanishlarim", "Мои подключения соцсетей"],
     ["Signed in as", "Kirgan foydalanuvchi:", "Вы вошли как"],
     ["You are not signed in", "Siz tizimga kirmagansiz", "Вы не вошли в систему"],
+    ["Sign in", "Kirish", "Войти"],
+    ["Sign out", "Chiqish", "Выйти"],
     ["Create account", "Akkaunt yaratish", "Создать аккаунт"],
+    ["Language", "Til", "Язык"],
     ["Marketing Studio", "Marketing Studio", "Marketing Studio"],
     ["Platform overview", "Platforma haqida", "Обзор платформы"],
     ["Brand Strategy", "Brend strategiyasi", "Бренд-стратегия"],
@@ -50,6 +64,7 @@
     ["Connect my social accounts", "Ijtimoiy tarmoq akkauntlarimni ulash", "Подключить мои аккаунты"],
     ["Sign in to connect your accounts", "Akkauntlaringizni ulash uchun kiring", "Войдите, чтобы подключить аккаунты"]
   ];
+
   const HOME_ROWS = [
     ["7-day content plan", "7 kunlik kontent rejasi", "Контент-план на 7 дней"],
     ["Scheduled", "Rejalashtirilgan", "Запланировано"],
@@ -121,33 +136,48 @@
     ["Billing preview", "To‘lovlar ko‘rib chiqish", "Предпросмотр платежей"]
   ];
 
-  const LINKS = {
-    main: [
-      ["/marketing-studio.html", "Home", "home"],
-      ["/marketing-studio.html#recent-posts-panel", "Content", "layers"],
-      ["/marketing-studio.html#calendar", "Schedule", "calendar"],
-      ["/creative-studio.html", "Create", "plus"],
-      ["/marketing-connections.html", "Social accounts", "link"],
-      ["/marketing-studio.html#analytics", "Results", "chart"]
+  // Single source of truth for the global burger menu structure.
+  const NAV_CONFIG = {
+    groups: [
+      {
+        id: "workflow",
+        title: "WORKFLOW",
+        items: [
+          { num: "1", key: "create", href: "/workflow.html?step=create", label: "Create", icon: "plus", matches: ["/workflow.html?step=create", "/creative-studio.html"] },
+          { num: "2", key: "edit", href: "/workflow.html?step=edit", label: "Edit", icon: "layers", matches: ["/workflow.html?step=edit"] },
+          { num: "3", key: "description", href: "/workflow.html?step=description", label: "Description", icon: "sparkles", matches: ["/workflow.html?step=description"] },
+          { num: "4", key: "social", href: "/workflow.html?step=social", label: "Social Networks", icon: "link", matches: ["/workflow.html?step=social", "/marketing-connections.html"] }
+        ]
+      },
+      {
+        id: "account",
+        title: "ACCOUNT",
+        items: [
+          { num: "5", key: "profile", href: "/profile.html", label: "Profile", icon: "user", matches: ["/profile.html"] },
+          { num: "6", key: "ai-usage", href: "/ai-usage.html", label: "AI Usage", icon: "chart", matches: ["/ai-usage.html"] },
+          { num: "7", key: "settings", href: "/settings.html", label: "Settings", icon: "settings", matches: ["/settings.html", "/plans.html", "/subscription.html"] }
+        ]
+      },
+      {
+        id: "brand",
+        title: "BRAND",
+        items: [
+          { num: "8", key: "branding", href: "/brand-os.html", label: "Branding", icon: "palette", matches: ["/brand-os.html", "/brand-strategy.html"] }
+        ]
+      }
     ],
-    secondary: [
-      ["/marketing-studio.html#copilot-panel", "AI Assistant", "sparkles"],
-      ["/plans.html", "Settings", "settings"],
-      ["/brand-os.html", "Brand kit", "palette"],
-      ["/brand-strategy.html", "Brand guide", "compass"],
-      ["/subscription.html", "Subscription", "shield"],
-      ["/pricing.html", "Pricing", "dollar"]
-    ],
-    legal: [
-      ["/privacy.html", "Privacy", "shield"],
-      ["/terms.html", "Terms", "shield"]
-    ]
+    logoutItem: { num: "9", key: "logout", label: "Logout", icon: "logout" }
   };
+
+  window.AIVANTA_NAV_CONFIG = NAV_CONFIG;
 
   const $ = (sel, root = document) => root.querySelector(sel);
   let toggle, panel, overlay, lastFocus = null, isOpen = false;
 
-  
+  function isAuthOnlyPage() {
+    return document.body?.dataset?.avmMode === "auth" || /\/reset-password\.html$/i.test(location.pathname);
+  }
+
   function syncHeaderHeightVar() {
     const h = document.querySelector("header");
     if (!h) return;
@@ -178,7 +208,12 @@
         if (!user) continue;
         const expires = Number(session.expires_at || 0);
         if (expires && expires * 1000 < Date.now() - 7 * 864e5) continue;
-        return { email: typeof user.email === "string" ? user.email : "", accessToken: typeof session.access_token === "string" ? session.access_token : "", expiresAt: Number.isFinite(expires) ? expires : null };
+        return {
+          id: typeof user.id === "string" ? user.id : "",
+          email: typeof user.email === "string" ? user.email : "",
+          accessToken: typeof session.access_token === "string" ? session.access_token : "",
+          expiresAt: Number.isFinite(expires) ? expires : null
+        };
       }
     } catch (_) {}
     return null;
@@ -199,96 +234,172 @@
     return String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  function linkItem(href, label, icon, index) {
+  function normalizedRoute() {
+    const path = (location.pathname.endsWith("/index.html") ? "/" : location.pathname) || "/";
+    const params = new URLSearchParams(location.search);
+    if (path.endsWith("/workflow.html")) {
+      const step = (params.get("step") || "create").toLowerCase();
+      return "/workflow.html?step=" + step;
+    }
+    return path;
+  }
+
+  function isItemActive(item) {
+    const route = normalizedRoute();
+    const path = (location.pathname.endsWith("/index.html") ? "/" : location.pathname) || "/";
+    return (item.matches || [item.href]).some(m => {
+      if (m.includes("?")) return route === m;
+      return path === m || (m !== "/" && path.endsWith(m));
+    });
+  }
+
+  function syncActive() {
+    if (!panel) return;
+    panel.querySelectorAll("a.avm-link[data-nav-key]").forEach(a => {
+      const key = a.dataset.navKey;
+      let matchItem = null;
+      for (const g of NAV_CONFIG.groups) {
+        const found = g.items.find(it => it.key === key);
+        if (found) { matchItem = found; break; }
+      }
+      if (matchItem && isItemActive(matchItem)) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    const dashLink = panel.querySelector("a.avm-dash-link");
+    if (dashLink) {
+      if (location.pathname.endsWith("/marketing-studio.html")) dashLink.setAttribute("aria-current", "page");
+      else dashLink.removeAttribute("aria-current");
+    }
+  }
+
+  function linkItem(item) {
     const li = el("li");
-    const a = el("a", { class: "avm-link avm-anim", href, style: "--i:" + index });
-    a.innerHTML = '<span class="avm-ico" data-av-icon="' + esc(icon) + '" aria-hidden="true"></span><span>' + esc(label) + '</span><span class="avm-arrow" aria-hidden="true">›</span>';
-    const path = location.pathname.replace(/\/index\.html$/, "/");
-    if (!href.includes("#") && (href === path || (href !== "/" && path.endsWith(href)))) a.setAttribute("aria-current", "page");
+    const a = el("a", { class: "avm-link", href: item.href, "data-nav-key": item.key });
+    a.innerHTML =
+      '<span class="avm-num" aria-hidden="true">' + esc(item.num) + '</span>' +
+      '<span class="avm-ico" data-av-icon="' + esc(item.icon) + '" aria-hidden="true"></span>' +
+      '<span class="avm-text">' + esc(item.label) + '</span>' +
+      '<span class="avm-arrow" aria-hidden="true">›</span>';
+    if (isItemActive(item)) a.setAttribute("aria-current", "page");
     li.appendChild(a);
     return li;
   }
 
-  function buildGroup(title, items, startIndex) {
-    const group = el("div", { class: "avm-group" });
-    const label = el("span", { class: "avm-label avm-anim", style: "--i:" + startIndex }, esc(title));
+  function buildGroup(group) {
+    const wrap = el("div", { class: "avm-group", "data-nav-group": group.id });
+    const label = el("span", { class: "avm-label" }, esc(group.title));
     const list = el("ul", { class: "avm-list" });
-    items.forEach((item, n) => list.appendChild(linkItem(item[0], item[1], item[2], startIndex + 1 + n)));
-    group.append(label, list);
-    return group;
+    group.items.forEach(item => list.appendChild(linkItem(item)));
+    wrap.append(label, list);
+    return wrap;
   }
 
-  function build() {
-    const header = findHeader();
-    toggle = el("button", { type: "button", class: "avm-toggle", "aria-expanded": "false", "aria-controls": "avm-panel", "aria-label": "Open menu" });
-    toggle.innerHTML = '<span class="avm-icon" aria-hidden="true"><span></span><span></span><span></span></span><span class="avm-toggle-label">Menu</span>';
-    if (header) {
-      header.classList.add("avm-header"); requestAnimationFrame(syncHeaderHeightVar);
-      header.querySelectorAll(":scope > nav, :scope > .bar-right, :scope > .actions, :scope > .header-actions").forEach(n => n.classList.add("avm-hidden-nav"));
-      header.appendChild(toggle);
-    } else {
-      toggle.classList.add("avm-floating");
-      document.body.appendChild(toggle);
-    }
-
-    overlay = el("div", { class: "avm-overlay", "aria-hidden": "true" });
-    panel = el("aside", { id: "avm-panel", class: "avm-panel", role: "dialog", "aria-modal": "true", "aria-label": "Site menu", tabindex: "-1" });
-    panel.innerHTML =
-      '<div class="avm-head"><a class="avm-brand" href="/">AI<span>VANTA</span></a>' +
-      '<button type="button" class="avm-close" aria-label="Close menu">×</button></div>' +
-      '<div class="avm-body"></div>';
-    const body = $(".avm-body", panel);
-    let i = 0;
-    body.appendChild(buildGroup("Main menu", LINKS.main, i)); i += LINKS.main.length + 1;
-    body.appendChild(buildGroup("More", LINKS.secondary, i)); i += LINKS.secondary.length + 1;
-
-    const lang = el("div", { class: "avm-group" });
-    lang.innerHTML = '<span class="avm-label avm-anim" style="--i:' + i + '">Language</span>' +
-      '<div class="avm-langs avm-anim" style="--i:' + (i + 1) + '" role="group" aria-label="Language">' +
-      '<button type="button" class="avm-lang" data-lang="uz" lang="uz" aria-pressed="false">O‘zbekcha</button>' +
-      '<button type="button" class="avm-lang" data-lang="ru" lang="ru" aria-pressed="false">Русский</button>' +
-      '<button type="button" class="avm-lang" data-lang="en" lang="en" aria-pressed="false">English</button></div>';
-    body.appendChild(lang); i += 2;
-
-    const account = el("div", { class: "avm-group", id: "avm-account-group" });
-    account.innerHTML = '<span class="avm-label avm-anim" style="--i:' + i + '">Account</span><div class="avm-account avm-anim" style="--i:' + (i + 1) + '" id="avm-account"></div>';
-    body.appendChild(account); i += 2;
-    body.appendChild(buildGroup("Legal", LINKS.legal, i));
-
-    document.body.append(overlay, panel);
-
+  function buildAuthMinimalHeader(header) {
+    if (!header) return;
+    header.classList.add("avm-header", "avm-header-auth");
+    requestAnimationFrame(syncHeaderHeightVar);
+    header.querySelectorAll(":scope > nav, :scope > .bar-right, :scope > .actions, :scope > .header-actions").forEach(n => n.classList.add("avm-hidden-nav"));
     const tools = el("div", { class: "avm-tools" });
     tools.innerHTML =
       '<div class="avm-tools-langs" role="group" aria-label="Language">' +
       '<button type="button" class="avm-lang" data-lang="uz" lang="uz" aria-pressed="false">UZ</button>' +
       '<button type="button" class="avm-lang" data-lang="ru" lang="ru" aria-pressed="false">RU</button>' +
       '<button type="button" class="avm-lang" data-lang="en" lang="en" aria-pressed="false">EN</button></div>' +
-      '<div class="avm-tools-account"></div>';
+      '<a class="avm-tool-btn" href="/marketing-studio.html">Sign in</a>';
     tools.querySelectorAll(".avm-lang").forEach(btn => btn.addEventListener("click", () => {
       window.AIVANTA_I18N?.setLanguage(btn.dataset.lang);
       syncLanguage();
     }));
-    if (header && !header.querySelector(":scope > nav") && !header.classList.contains("topbar")) {
-      const desktopNav = el("nav", { class: "avm-desktop-nav", "aria-label": "Primary navigation" });
-      const desktopLinks = [
-        ["/marketing-studio.html", "Home"],
-        ["/marketing-studio.html#recent-posts-panel", "Content"],
-        ["/marketing-studio.html#calendar", "Schedule"],
-        ["/creative-studio.html", "Create"],
-        ["/marketing-connections.html", "Social accounts"],
-        ["/marketing-studio.html#analytics", "Results"],
-        ["/marketing-studio.html#copilot-panel", "AI Assistant"],
-        ["/plans.html", "Settings"]
-      ];
-      const currentPath = location.pathname.endsWith("/index.html") ? "/" : location.pathname;
-      desktopLinks.forEach(([href, label]) => {
-        const a = el("a", { href }, esc(label));
-        if (href === currentPath || (href !== "/" && currentPath.endsWith(href))) a.setAttribute("aria-current", "page");
-        desktopNav.appendChild(a);
-      });
-      header.insertBefore(desktopNav, toggle);
+    header.appendChild(tools);
+    window.addEventListener("aivanta:languagechange", syncLanguage);
+    syncLanguage();
+    hideFloatingLanguage();
+  }
+
+  function build() {
+    const header = findHeader();
+    if (isAuthOnlyPage()) {
+      buildAuthMinimalHeader(header);
+      return;
     }
-    if (header) header.insertBefore(tools, toggle); else document.body.appendChild(tools);
+
+    toggle = el("button", {
+      type: "button",
+      class: "avm-toggle",
+      "aria-expanded": "false",
+      "aria-controls": "avm-panel",
+      "aria-label": "Open menu"
+    });
+    toggle.innerHTML =
+      '<span class="avm-icon" aria-hidden="true"><span></span><span></span><span></span></span>' +
+      '<span class="avm-toggle-label">Menu</span>';
+
+    const tools = el("div", { class: "avm-tools" });
+    tools.innerHTML =
+      '<div class="avm-tools-langs" role="group" aria-label="Language">' +
+      '<button type="button" class="avm-lang" data-lang="uz" lang="uz" aria-pressed="false">UZ</button>' +
+      '<button type="button" class="avm-lang" data-lang="ru" lang="ru" aria-pressed="false">RU</button>' +
+      '<button type="button" class="avm-lang" data-lang="en" lang="en" aria-pressed="false">EN</button></div>';
+    tools.querySelectorAll(".avm-lang").forEach(btn => btn.addEventListener("click", () => {
+      window.AIVANTA_I18N?.setLanguage(btn.dataset.lang);
+      syncLanguage();
+    }));
+
+    if (header) {
+      header.classList.add("avm-header");
+      requestAnimationFrame(syncHeaderHeightVar);
+      header.querySelectorAll(":scope > nav, :scope > .bar-right, :scope > .actions, :scope > .header-actions").forEach(n => n.classList.add("avm-hidden-nav"));
+      const controls = el("div", { class: "avm-header-controls" });
+      controls.append(tools, toggle);
+      header.appendChild(controls);
+    } else {
+      toggle.classList.add("avm-floating");
+      document.body.appendChild(toggle);
+    }
+
+    overlay = el("div", { class: "avm-overlay", "aria-hidden": "true" });
+    panel = el("aside", {
+      id: "avm-panel",
+      class: "avm-panel",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": "Site menu",
+      tabindex: "-1"
+    });
+    panel.innerHTML =
+      '<div class="avm-head">' +
+        '<a class="avm-brand" href="/marketing-studio.html">AI<span>VANTA</span></a>' +
+        '<button type="button" class="avm-close" aria-label="Close menu">×</button>' +
+      '</div>' +
+      '<div class="avm-body"></div>' +
+      '<div class="avm-foot" id="avm-foot"></div>';
+
+    const body = $(".avm-body", panel);
+    NAV_CONFIG.groups.forEach(group => body.appendChild(buildGroup(group)));
+
+    const lang = el("div", { class: "avm-group avm-group-meta" });
+    lang.innerHTML =
+      '<span class="avm-label">Language</span>' +
+      '<div class="avm-langs" role="group" aria-label="Language">' +
+      '<button type="button" class="avm-lang" data-lang="uz" lang="uz" aria-pressed="false">O‘zbekcha</button>' +
+      '<button type="button" class="avm-lang" data-lang="ru" lang="ru" aria-pressed="false">Русский</button>' +
+      '<button type="button" class="avm-lang" data-lang="en" lang="en" aria-pressed="false">English</button></div>';
+    body.appendChild(lang);
+
+    const account = el("div", { class: "avm-group avm-group-meta", id: "avm-account-group" });
+    account.innerHTML = '<div class="avm-account" id="avm-account"></div>';
+    body.appendChild(account);
+
+    const sublinks = el("div", { class: "avm-sublinks" });
+    sublinks.innerHTML =
+      '<a class="avm-dash-link" href="/marketing-studio.html">Dashboard</a>' +
+      '<span aria-hidden="true">·</span>' +
+      '<a href="/privacy.html">Privacy</a>' +
+      '<span aria-hidden="true">·</span>' +
+      '<a href="/terms.html">Terms</a>';
+    body.appendChild(sublinks);
+
+    document.body.append(overlay, panel);
 
     toggle.addEventListener("click", () => (isOpen ? close() : open()));
     $(".avm-close", panel).addEventListener("click", () => close());
@@ -297,11 +408,24 @@
       const a = event.target.closest("a[href]");
       if (!a) return;
       const url = new URL(a.href, location.href);
-      const samePage = url.pathname === location.pathname && url.hash;
+      const sameWorkflow = url.pathname.endsWith("/workflow.html") && location.pathname.endsWith("/workflow.html");
+      if (sameWorkflow && window.AIVANTA_WORKFLOW?.goToStep) {
+        const targetStep = new URLSearchParams(url.search).get("step") || "create";
+        event.preventDefault();
+        close(false);
+        window.AIVANTA_WORKFLOW.goToStep(targetStep);
+        syncActive();
+        return;
+      }
+      const samePageHash = url.pathname === location.pathname && url.hash;
       close(false);
-      if (samePage) {
+      if (samePageHash) {
         const target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
-        if (target) { event.preventDefault(); history.pushState(null, "", url.hash); target.scrollIntoView({ behavior: "smooth", block: "start" }); }
+        if (target) {
+          event.preventDefault();
+          history.pushState(null, "", url.hash);
+          target.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }
     });
     panel.querySelectorAll(".avm-lang").forEach(btn => btn.addEventListener("click", () => {
@@ -311,10 +435,11 @@
     document.addEventListener("keydown", onKey);
     window.addEventListener("aivanta:languagechange", syncLanguage);
     window.addEventListener("storage", renderAccount);
-    window.addEventListener("pageshow", renderAccount);
-    window.addEventListener("resize", () => { if (isOpen && window.innerWidth > 760) close(false); });
+    window.addEventListener("pageshow", () => { renderAccount(); syncActive(); });
+    window.addEventListener("popstate", syncActive);
     renderAccount();
     syncLanguage();
+    syncActive();
     hideFloatingLanguage();
   }
 
@@ -330,45 +455,42 @@
 
   function renderAccount() {
     const box = document.getElementById("avm-account");
-    if (!box) return;
+    const foot = document.getElementById("avm-foot");
     const user = localSessionUser();
-    if (user) {
-      const initial = (user.email || "A").trim().charAt(0).toUpperCase();
-      box.innerHTML =
-        '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">' + esc(initial) + '</span><span><small>Signed in as</small><b class="avm-email" data-no-translate>' + esc(user.email || "AIVANTA") + '</b></span></div>' +
-        '<div class="avm-plan-usage" id="avm-plan-usage" aria-live="polite"><small>Plan & monthly usage</small><span>Loading your plan…</span></div>' +
-        '<div class="avm-account-actions">' +
-        '<a class="avm-btn primary" href="/marketing-studio.html">Home</a>' +
-        '<a class="avm-btn" href="/marketing-connections.html">Social accounts</a>' +
-        '<button type="button" class="avm-btn" id="avm-replay-tutorial">Replay tutorial</button>' +
-        '<button type="button" class="avm-btn" id="avm-signout">Sign out</button></div>';
-      document.getElementById("avm-signout").addEventListener("click", signOut);
-      const replayBtn = document.getElementById("avm-replay-tutorial");
-      if (replayBtn) replayBtn.addEventListener("click", () => {
-        close(false);
-        if (window.AIVANTA_ONBOARDING?.open) {
-          window.AIVANTA_ONBOARDING.open({ manual: true });
-        } else {
-          location.href = "/marketing-studio.html?tutorial=1";
-        }
-      });
-      loadPlanUsage(user);
-    } else {
-      box.innerHTML =
-        '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">?</span><span>You are not signed in</span></div>' +
-        '<div class="avm-account-actions">' +
-        '<a class="avm-btn primary" href="/marketing-connections.html">Sign in</a>' +
-        '<a class="avm-btn" href="/marketing-connections.html">Create account</a></div>';
+    if (box) {
+      if (user) {
+        const initial = (user.email || "A").trim().charAt(0).toUpperCase();
+        box.innerHTML =
+          '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">' + esc(initial) + '</span><span><small>Signed in as</small><b class="avm-email" data-no-translate>' + esc(user.email || "AIVANTA") + '</b></span></div>' +
+          '<div class="avm-plan-usage" id="avm-plan-usage" aria-live="polite"><small>Plan & monthly usage</small><span>Loading your plan…</span></div>';
+        loadPlanUsage(user);
+      } else {
+        box.innerHTML =
+          '<div class="avm-account-state"><span class="avm-avatar" aria-hidden="true">?</span><span>You are not signed in</span></div>';
+      }
+    }
+    if (foot) {
+      if (user) {
+        foot.innerHTML =
+          '<button type="button" class="avm-logout-btn" id="avm-signout">' +
+            '<span class="avm-num" aria-hidden="true">9</span>' +
+            '<span class="avm-ico" data-av-icon="logout" aria-hidden="true"></span>' +
+            '<span>Logout</span>' +
+          '</button>';
+        document.getElementById("avm-signout")?.addEventListener("click", signOut);
+      } else {
+        foot.innerHTML =
+          '<a class="avm-btn primary avm-foot-signin" href="/marketing-studio.html">Sign in</a>';
+      }
     }
     renderHomeAccount(user);
-    renderHeaderAccount(user);
   }
 
   async function loadPlanUsage(user) {
     const box = document.getElementById("avm-plan-usage");
     if (!box || !user?.accessToken) return;
     if (user.expiresAt && user.expiresAt * 1000 <= Date.now()) {
-      box.innerHTML = '<small>Plan & monthly usage</small><span>Your session has expired. Sign in again to view live usage.</span><a href="/marketing-connections.html">Sign in ↗</a>';
+      box.innerHTML = '<small>Plan & monthly usage</small><span>Your session has expired. Sign in again to view live usage.</span><a href="/marketing-studio.html">Sign in ↗</a>';
       return;
     }
     box.innerHTML = '<small>Plan & monthly usage</small><span>Loading your plan…</span>';
@@ -380,65 +502,10 @@
       if (!response.ok) throw new Error(payload.error || "Usage unavailable");
       const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : [];
       if (!workspaces.length) {
-        box.innerHTML = '<small>Plan & monthly usage</small><span>No workspace subscription found.</span><a href="/pricing.html">View plans ↗</a>';
+        box.innerHTML = '<small>Plan & monthly usage</small><span>No workspace subscription found.</span><a href="/plans.html">View plans ↗</a>';
         return;
       }
-      const renderWorkspace = workspace => {
-        box.replaceChildren();
-        const heading = document.createElement("small");
-        heading.textContent = workspace.name + " · " + String(workspace.plan_id || "no plan").toUpperCase();
-        box.appendChild(heading);
-        const status = document.createElement("span");
-        status.className = "avm-plan-status";
-        status.textContent = workspace.status === "active" ? "Active plan" :
-          workspace.status === "trialing" ? "Trial" :
-          workspace.unlimited ? "Internal workspace · unlimited" : "Plan inactive";
-        box.appendChild(status);
-        const metrics = [
-          ["monthly_videos", "AI videos"],
-          ["monthly_images", "AI images"],
-          ["monthly_stories", "Stories"],
-          ["monthly_ai_requests", "AI requests"],
-          ["brands", "Brands"]
-        ];
-        metrics.forEach(([key, label]) => {
-          const used = Number(workspace.used?.[key] || 0);
-          const limit = workspace.limits?.[key];
-          const unlimited = workspace.unlimited === true, validLimit = limit !== null && limit !== undefined && limit !== "" && Number.isFinite(Number(limit)) && Number(limit) >= 0;
-          const row = document.createElement("div");
-          row.className = "avm-usage-row";
-          const top = document.createElement("div");
-          top.className = "avm-usage-top";
-          const name = document.createElement("span");
-          name.textContent = label;
-          const count = document.createElement("b");
-          count.textContent = unlimited ? used + " · Unlimited" : validLimit ? used + " / " + Number(limit) : "Limit unavailable";
-          top.append(name, count);
-          row.appendChild(top);
-          if (!unlimited && validLimit) {
-            const track = document.createElement("span");
-            track.className = "avm-usage-track";
-            const fill = document.createElement("span");
-            fill.style.width = Math.min(100, limit > 0 ? used / limit * 100 : 0) + "%";
-            if (limit > 0 && used >= limit) fill.classList.add("is-full");
-            track.appendChild(fill);
-            row.appendChild(track);
-          }
-          box.appendChild(row);
-        });
-        const footer = document.createElement("div");
-        footer.className = "avm-plan-footer";
-        const link = document.createElement("a");
-        link.href = "/plans.html";
-        link.textContent = "Plan details ↗";
-        footer.appendChild(link);
-        if (workspace.current_period_end) {
-          const end = document.createElement("span");
-          end.textContent = "Resets " + new Date(workspace.current_period_end).toLocaleDateString();
-          footer.appendChild(end);
-        }
-        box.appendChild(footer);
-      };
+      box.replaceChildren();
       if (workspaces.length > 1) {
         const select = document.createElement("select");
         select.className = "avm-workspace-select";
@@ -448,32 +515,20 @@
           option.textContent = workspace.name;
           select.appendChild(option);
         });
-        box.appendChild(select);
         const content = document.createElement("div");
         content.className = "avm-usage-content";
-        box.appendChild(content);
-        const original = box;
+        box.append(select, content);
         const draw = workspace => {
-          const saved = original;
-          const previous = saved.querySelector(".avm-workspace-select");
-          const selectNode = previous;
-          const holder = saved.querySelector(".avm-usage-content");
-          holder.replaceChildren();
-          const temp = document.createElement("div");
-          temp.className = "avm-plan-usage-inner";
-          saved.appendChild(temp);
-          renderWorkspaceInto(workspace, temp);
-          while (temp.firstChild) holder.appendChild(temp.firstChild);
-          temp.remove();
-          saved.insertBefore(selectNode, holder);
+          content.replaceChildren();
+          renderWorkspaceInto(workspace, content);
         };
         select.addEventListener("change", () => draw(workspaces[Number(select.value)]));
         draw(workspaces[0]);
       } else {
-        renderWorkspace(workspaces[0]);
+        renderWorkspaceInto(workspaces[0], box);
       }
     } catch (_) {
-      box.innerHTML = '<small>Plan & monthly usage</small><span>Could not load plan usage.</span><a href="/plans.html">View plan limits ↗</a>';
+      box.innerHTML = '<small>Plan & monthly usage</small><span>Could not load plan usage.</span><a href="/ai-usage.html">AI Usage ↗</a>';
     }
   }
 
@@ -487,29 +542,44 @@
       workspace.status === "trialing" ? "Trial" :
       workspace.unlimited ? "Internal workspace · unlimited" : "Plan inactive";
     box.appendChild(status);
-    [["monthly_videos","AI videos"],["monthly_images","AI images"],["monthly_stories","Stories"],["monthly_ai_requests","AI requests"],["brands","Brands"]].forEach(([key,label]) => {
-      const used = Number(workspace.used?.[key] || 0), limit = workspace.limits?.[key], unlimited = workspace.unlimited === true, validLimit = limit !== null && limit !== undefined && limit !== "" && Number.isFinite(Number(limit)) && Number(limit) >= 0;
-      const row = document.createElement("div"); row.className = "avm-usage-row";
-      const top = document.createElement("div"); top.className = "avm-usage-top";
-      const name = document.createElement("span"); name.textContent = label;
-      const count = document.createElement("b"); count.textContent = unlimited ? used + " · Unlimited" : validLimit ? used + " / " + Number(limit) : "Limit unavailable";
-      top.append(name,count); row.appendChild(top);
-      if (!unlimited && validLimit) { const track=document.createElement("span");track.className="avm-usage-track";const fill=document.createElement("span");fill.style.width=Math.min(100,limit>0?used/limit*100:0)+"%";if(limit>0&&used>=limit)fill.classList.add("is-full");track.appendChild(fill);row.appendChild(track); }
+    [["monthly_videos", "AI videos"], ["monthly_images", "AI images"], ["monthly_stories", "Stories"], ["monthly_ai_requests", "AI requests"], ["brands", "Brands"]].forEach(([key, label]) => {
+      const used = Number(workspace.used?.[key] || 0);
+      const limit = workspace.limits?.[key];
+      const unlimited = workspace.unlimited === true;
+      const validLimit = limit !== null && limit !== undefined && limit !== "" && Number.isFinite(Number(limit)) && Number(limit) >= 0;
+      const row = document.createElement("div");
+      row.className = "avm-usage-row";
+      const top = document.createElement("div");
+      top.className = "avm-usage-top";
+      const name = document.createElement("span");
+      name.textContent = label;
+      const count = document.createElement("b");
+      count.textContent = unlimited ? used + " · Unlimited" : validLimit ? used + " / " + Number(limit) : "Limit unavailable";
+      top.append(name, count);
+      row.appendChild(top);
+      if (!unlimited && validLimit) {
+        const track = document.createElement("span");
+        track.className = "avm-usage-track";
+        const fill = document.createElement("span");
+        fill.style.width = Math.min(100, limit > 0 ? used / limit * 100 : 0) + "%";
+        if (limit > 0 && used >= limit) fill.classList.add("is-full");
+        track.appendChild(fill);
+        row.appendChild(track);
+      }
       box.appendChild(row);
     });
-    const footer=document.createElement("div");footer.className="avm-plan-footer";
-    const link=document.createElement("a");link.href="/plans.html";link.textContent="Plan details ↗";footer.appendChild(link);
-    if(workspace.current_period_end){const end=document.createElement("span");end.textContent="Resets "+new Date(workspace.current_period_end).toLocaleDateString();footer.appendChild(end);}
+    const footer = document.createElement("div");
+    footer.className = "avm-plan-footer";
+    const link = document.createElement("a");
+    link.href = "/ai-usage.html";
+    link.textContent = "AI Usage ↗";
+    footer.appendChild(link);
+    if (workspace.current_period_end) {
+      const end = document.createElement("span");
+      end.textContent = "Resets " + new Date(workspace.current_period_end).toLocaleDateString();
+      footer.appendChild(end);
+    }
     box.appendChild(footer);
-  }
-
-  /* Tablet/desktop header account control (phones use the drawer instead). */
-  function renderHeaderAccount(user) {
-    const box = document.querySelector(".avm-tools-account");
-    if (!box) return;
-    box.innerHTML = user
-      ? '<a class="avm-tool-btn primary" href="/pricing.html">Pricing</a><a class="avm-tool-btn" href="/marketing-studio.html" title="' + esc(user.email || "") + '">My account</a><a class="avm-tool-btn" href="/marketing-connections.html">My social connections</a>'
-      : '<a class="avm-tool-btn primary" href="/pricing.html">Pricing</a><a class="avm-tool-btn" href="/marketing-connections.html">Sign in</a>';
   }
 
   /* Homepage account card: same local-session rule, links only to the user's own workspace pages. */
@@ -521,7 +591,7 @@
     if (!state || !actions) return;
     if (user) {
       state.innerHTML = '<small>Signed in as</small> <b data-no-translate>' + esc(user.email || "AIVANTA") + "</b>";
-      actions.innerHTML = '<a class="btn primary" href="/marketing-studio.html">Open my account</a><a class="btn" href="/marketing-connections.html">Connect my social accounts</a>';
+      actions.innerHTML = '<a class="btn primary" href="/workflow.html?step=create">Create</a><a class="btn" href="/marketing-studio.html">Open my account</a>';
     } else {
       state.textContent = "You are not signed in";
       actions.innerHTML = '<a class="btn primary" href="/marketing-connections.html">Sign in to connect your accounts</a><a class="btn" href="/marketing-connections.html">Create account</a>';
@@ -540,19 +610,21 @@
     try {
       Object.keys(localStorage).filter(k => /^sb-.+-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
     } catch (_) {}
-    location.assign("/marketing-connections.html");
+    location.assign("/marketing-studio.html");
   }
 
   function focusables() {
-    return [...panel.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(n => n.offsetParent !== null);
+    if (!panel) return [];
+    return [...panel.querySelectorAll('a[href],button:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(n => n.offsetParent !== null);
   }
 
   function open() {
-    if (isOpen) return;
+    if (isOpen || !panel) return;
     isOpen = true;
     lastFocus = document.activeElement;
     renderAccount();
     syncLanguage();
+    syncActive();
     overlay.classList.add("is-open");
     panel.classList.add("is-open");
     toggle.setAttribute("aria-expanded", "true");
@@ -561,7 +633,7 @@
   }
 
   function close(restoreFocus = true) {
-    if (!isOpen) return;
+    if (!isOpen || !panel) return;
     isOpen = false;
     overlay.classList.remove("is-open");
     panel.classList.remove("is-open");
@@ -581,10 +653,11 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   }
 
+  window.AIVANTA_MENU = { open, close, syncActive, renderAccount };
+
   function start() {
     registerStrings();
     build();
-    // i18n mounts its floating switcher on DOMContentLoaded; hide it once it exists.
     hideFloatingLanguage();
     window.setTimeout(hideFloatingLanguage, 300);
     new MutationObserver(hideFloatingLanguage).observe(document.body, { childList: true });

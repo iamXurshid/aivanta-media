@@ -199,3 +199,45 @@
   .av-calendar-card{flex-direction:column;align-items:flex-start;gap:10px}
 }
 @media(prefers-reduced-motion:reduce){.av-workspace-panel{animation:none!important}}
+
+/* Global burger navigation contract: no permanent sidebar on desktop, tablet, or mobile */
+.av-workspace-body{display:block!important;grid-template-columns:1fr!important}
+.av-mobile-menu{display:none!important}
+.av-workspace-tabs{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  padding:10px 12px;
+  margin-bottom:16px;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,.09);
+  background:rgba(16,15,28,.85);
+}
+.av-workspace-tabs button,
+.av-workspace-tabs a.av-nav-link{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:38px;
+  padding:0 12px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.03);
+  color:#d4d1e8;
+  font:600 13px "DM Sans",system-ui,sans-serif;
+  text-decoration:none;
+  cursor:pointer;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.av-workspace-tabs button.is-active{
+  background:rgba(146,114,255,.18);
+  border-color:rgba(146,114,255,.45);
+  color:#fff;
+}
+.av-workspace-tabs a.av-nav-cta{
+  margin-left:auto;
+  background:#9272ff;
+  border-color:#9272ff;
+  color:#fff;
+}
