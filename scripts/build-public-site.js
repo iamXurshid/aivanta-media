@@ -42,8 +42,21 @@ function injectMotionAssets(html, filename) {
 }
 
 
+
+const SITE_MENU_CSS = '<link rel="stylesheet" href="/site-menu.css">';
+const SITE_MENU_JS = '<script src="/site-menu.js" defer></script>';
+function injectGlobalNavAssets(html, filename) {
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) return html;
+  let out = html;
+  if (!out.includes('/site-menu.css')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_CSS + "\n</head>");
+  if (!out.includes('/site-menu.js')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_JS + "\n</head>");
+  return out;
+}
+
 const PUBLIC_FILES = [
   // pages
+  "workflow.html", "profile.html", "ai-usage.html", "settings.html", "workflow.js", "account-pages.js", "workflow.css", "account-pages.css",
   "404.html", "admin.html", "billing-admin.html", "agents.html", "analytics.html", "article.html",
   "brand-os.html", "brand-strategy.html", "creative-studio.html", "index.html",
   "marketing-connections.html", "marketing-studio.html", "platform.html",
@@ -105,7 +118,7 @@ function main() {
     if (!fs.existsSync(src)) { missing.push(f); continue; }
     if (/\.html$/i.test(f)) {
       const html = fs.readFileSync(src, "utf8");
-      fs.writeFileSync(path.join(out, f), injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f));
+      fs.writeFileSync(path.join(out, f), injectGlobalNavAssets(injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f), f));
     }
     else fs.copyFileSync(src, path.join(out, f));
   }

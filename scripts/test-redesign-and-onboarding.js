@@ -17,14 +17,14 @@ for (const file of ["marketing-studio.html", "marketing-studio.js", "workspace-s
 // 2. Clean everyday-language navigation & admin/demo separation in site-menu.js
 const siteMenu = read("site-menu.js");
 for (const item of [
-  '["/marketing-studio.html", "Home"',
-  '["/marketing-studio.html#recent-posts-panel", "Content"',
-  '["/marketing-studio.html#calendar", "Schedule"',
-  '["/creative-studio.html", "Create"',
-  '["/marketing-connections.html", "Social accounts"',
-  '["/marketing-studio.html#analytics", "Results"',
-  '["/marketing-studio.html#copilot-panel", "AI Assistant"',
-  '["/plans.html", "Settings"'
+  'href: "/workflow.html?step=create", label: "Create"',
+  'href: "/workflow.html?step=edit", label: "Edit"',
+  'href: "/workflow.html?step=description", label: "Description"',
+  'href: "/workflow.html?step=social", label: "Social Networks"',
+  'href: "/profile.html", label: "Profile"',
+  'href: "/ai-usage.html", label: "AI Usage"',
+  'href: "/settings.html", label: "Settings"',
+  'href: "/brand-os.html", label: "Branding"'
 ]) {
   assert.ok(siteMenu.includes(item), "site-menu.js missing redesigned nav item: " + item);
 }

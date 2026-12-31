@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080812">
+  <title>AIVANTA · Settings</title>
+  <link rel="stylesheet" href="/marketing-connections.css">
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/auth-ui.css">
+  <link rel="stylesheet" href="/marketing-ui.css">
+  <link rel="stylesheet" href="/account-pages.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+</head>
+<body data-account-page="settings">
+  <header>
+    <a class="brand" href="/marketing-studio.html">AI<span>VANTA</span></a>
+  </header>
+  <main class="ac-wrap">
+    <section id="login" class="panel" style="max-width:460px;margin:32px auto">
+      <div class="eyebrow">AIVANTA ACCOUNT</div>
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted">Sign in to access your settings.</p>
+      <form id="login-form" class="form">
+        <label>Email<input id="email" type="email" autocomplete="email" required placeholder="you@company.com"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button id="login-submit" type="submit">Sign in</button>
+      </form>
+      <p id="login-msg" class="msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="app" hidden>
+      <div class="ac-head">
+        <div>
+          <div class="ac-eyebrow">ACCOUNT · SETTINGS</div>
+          <h1>Settings</h1>
+          <p>Language, workspace defaults, workflow preferences, and subscription management.</p>
+        </div>
+      </div>
+      
+  <div class="ac-grid">
+    <section class="ac-card">
+      <h2>Language & regional preferences</h2>
+      <div class="ac-field">
+        <label for="st-lang">Interface language</label>
+        <select id="st-lang">
+          <option value="uz">O‘zbekcha</option>
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="ac-field">
+        <label for="st-tz">Default scheduling timezone</label>
+        <select id="st-tz">
+          <option value="Asia/Tashkent">Asia/Tashkent (UTC+5)</option>
+          <option value="UTC">UTC</option>
+          <option value="Europe/Moscow">Europe/Moscow (UTC+3)</option>
+          <option value="America/New_York">America/New_York</option>
+        </select>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;margin:10px 0"><input id="st-autosave" type="checkbox" checked> Enable automatic workflow draft saving</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;margin:10px 0"><input id="st-confirm-pub" type="checkbox" checked> Require confirmation before publishing to social networks</label>
+      <button id="st-save" type="button" class="ac-btn primary" style="margin-top:8px">Save settings</button>
+      <p id="st-status" class="ac-status" role="status"></p>
+    </section>
+
+    <section class="ac-card">
+      <h2>Subscription & onboarding</h2>
+      <p class="ac-muted">Manage your plan, billing history, or replay the interactive guide.</p>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+        <a class="ac-btn" href="/subscription.html">Manage subscription ↗</a>
+        <a class="ac-btn" href="/plans.html">Compare plans & limits ↗</a>
+        <a class="ac-btn" href="/marketing-studio.html?tutorial=1">Replay onboarding tutorial ↗</a>
+      </div>
+    </section>
+  </div>
+  
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-preview-config.js"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/marketing-context.js"></script>
+  <script src="/account-pages.js"></script>
+</body>
+</html>
