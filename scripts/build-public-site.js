@@ -21,6 +21,13 @@ const MOTION_JS = '<script src="/motion.js" defer></script>';
 const ICON_CSS = '<link rel="stylesheet" href="/icons.css">';
 const ICON_JS = '<script src="/icons.js" defer></script>';
 const UI_POLISH_CSS = '<link rel="stylesheet" href="/ui-polish.css">';
+const OBSERVABILITY_JS = '<script src="/observability-client.js" defer></script>';
+function injectObservabilityAsset(html, filename) {
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject observability asset; missing </head> in " + filename);
+  if (html.includes('src="/observability-client.js"')) return html;
+  return html.replace(/<\/head>/i, "  " + OBSERVABILITY_JS + "\n</head>");
+}
 function injectUiPolishAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
   if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);
@@ -42,9 +49,26 @@ function injectMotionAssets(html, filename) {
 }
 
 
+
+const SITE_MENU_CSS = '<link rel="stylesheet" href="/site-menu.css">';
+const SITE_MENU_JS = '<script src="/site-menu.js" defer></script>';
+function injectGlobalNavAssets(html, filename) {
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) return html;
+  let out = html;
+  if (!out.includes('/site-menu.css')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_CSS + "\n</head>");
+  if (!out.includes('/site-menu.js') && !out.includes('/i18n.js') && !/(?:src=["']i18n\.js)/.test(out)) {
+    out = out.replace(/<\/head>/i, '  <script src="/i18n.js" defer></script>\n</head>');
+  }
+  if (!out.includes('/site-menu.js')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_JS + "\n</head>");
+  return out;
+}
+
 const PUBLIC_FILES = [
   // pages
-  "workflow.html", "profile.html", "ai-usage.html", "settings.html", "workflow.js", "account-pages.js", "workflow.css", "account-pages.css",
+  "ai-chat.html", "ai-chat.css", "ai-chat.js", "workflow.html", "profile.html", "ai-usage.html", "settings.html", "workflow.js", "account-pages.js", "workflow.css", "account-pages.css",
+  "media-library.html", "media-library.js", "content-manager.html", "content-manager.js", "content-calendar.html", "content-calendar.js", "content-planner.html", "content-planner.js",
+  "content-ops.css", "content-ops-shared.js", "content-ops-dashboard.js", "workflow-library-bridge.js",
   "404.html", "admin.html", "billing-admin.html", "agents.html", "analytics.html", "article.html",
   "brand-os.html", "brand-strategy.html", "creative-studio.html", "index.html",
   "marketing-connections.html", "marketing-studio.html", "platform.html",
@@ -65,18 +89,9 @@ const PUBLIC_FILES = [
   "marketing-studio.js", "workspace-shell.js",
   "onboarding-tutorial.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
   "supabase-config.js",
+  // browser error capture (redacted, rate-limited)
+  "observability-client.js",
 ];
-
-const SITE_MENU_CSS = '<link rel="stylesheet" href="/site-menu.css">';
-const SITE_MENU_JS = '<script src="/site-menu.js" defer></script>';
-function injectGlobalNavAssets(html, filename) {
-  if (!/\.html$/i.test(filename)) return html;
-  if (!/<\/head>/i.test(html)) return html;
-  let out = html;
-  if (!out.includes('/site-menu.css')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_CSS + "\n</head>");
-  if (!out.includes('/site-menu.js')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_JS + "\n</head>");
-  return out;
-}
 
 function localRefs(file, src) {
   const refs = new Set();
@@ -178,7 +193,7 @@ function main() {
     if (!fs.existsSync(src)) { missing.push(f); continue; }
     if (/\.html$/i.test(f)) {
       const html = fs.readFileSync(src, "utf8");
-      fs.writeFileSync(path.join(out, f), injectGlobalNavAssets(injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f), f));
+      fs.writeFileSync(path.join(out, f), injectGlobalNavAssets(injectObservabilityAsset(injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f), f), f));
     }
     else fs.copyFileSync(src, path.join(out, f));
   }
@@ -211,5 +226,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { isolatePublishedClientConfig, PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
+module.exports = { isolatePublishedClientConfig, PUBLIC_FILES, injectGlobalNavAssets, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets, injectObservabilityAsset };
 if (require.main === module) main();

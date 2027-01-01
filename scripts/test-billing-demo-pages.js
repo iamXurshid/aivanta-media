@@ -72,4 +72,25 @@ ok("plan cards lead to the selected checkout", () => {
   assert.match(checkoutJs, /payment-providers/);
 });
 
+ok("billing pages have no secondary navigation bar", () => {
+  const { scanNavigation } = require("./navigation-contract");
+  for (const p of pages) {
+    const html = fs.readFileSync(p + ".html", "utf8");
+    assert.doesNotMatch(html, /billing-tabs|aria-label=["']Billing (?:demo )?pages["']/i, p + " must not contain billing navigation tabs");
+    assert.deepEqual(scanNavigation(html, p + ".html"), [], p + " must not contain secondary navigation");
+    if (p !== "checkout") assert.match(html, /<p class="billing-back"><a href="\/settings\.html">/, p + " must link back to Settings");
+  }
+  for (const sample of [
+    '<nav class="billing-tabs"><a href="/pricing.html">Pricing</a></nav>',
+    '<nav aria-label="Billing"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a></nav>',
+    '<div role="tablist"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a></div>'
+  ]) assert.ok(scanNavigation(sample, "plans.html").length > 0, "secondary billing navigation must fail");
+});
+ok("billing access is preserved in the burger menu and Settings", () => {
+  const menu = fs.readFileSync("site-menu.js", "utf8");
+  const settings = fs.readFileSync("settings.html", "utf8");
+  for (const p of ["plans", "subscription"]) assert.ok(menu.includes('{ href: "/' + p + '.html", label:'), "burger menu missing " + p);
+  for (const p of pages) assert.ok(settings.includes('href="/' + p + '.html"'), "Settings missing link to " + p);
+});
+
 console.log("Billing demo page tests: " + passed + "/" + passed + " passed.");

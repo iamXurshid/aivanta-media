@@ -105,11 +105,14 @@ const ok = () => { checks++; };
   // Agent Manager and Platform pages), so each such shared-menu entry must be clearly labeled
   // as admin-only, and the tablet/desktop horizontal navigation must not link to them at all.
   const menu = read("site-menu.js");
-  const adminRefs = [...menu.matchAll(/["']\/?(agents|platform|admin|billing-admin)(\.html)?["']/g)];
+  // Only real link targets count (href values or /page.html paths); section keys such as
+  // dashboardSection: "agents" are in-page anchors, not admin pages.
+  const adminRefs = [...menu.matchAll(/href:\s*["']\/?(agents|platform|admin|billing-admin)(\.html)?["']|["']\/(agents|platform|admin|billing-admin)\.html["']/g)];
   assert.equal(adminRefs.length, 0, "normal user menu must not expose admin-only pages"); ok();
-  const desktopLinks = menu.match(/const desktopLinks = \[([\s\S]*?)\];/);
-  assert.ok(desktopLinks, "tablet/desktop horizontal navigation link list must exist"); ok();
-  assert.doesNotMatch(desktopLinks[1], /agents|platform/, "tablet/desktop horizontal navigation must not link normal users to admin-only pages"); ok();
+  // Burger-only navigation on every device (Jan 1, 2027): no separate tablet/desktop
+  // horizontal link list may exist, so admin pages cannot leak through one.
+  assert.doesNotMatch(menu, /const desktopLinks = \[/, "no separate tablet/desktop horizontal navigation (burger menu only)"); ok();
+  assert.doesNotMatch(menu, /href:\s*["']\/?(agents|platform)(\.html)?["']/, "burger menu must not link normal users to admin-only pages"); ok();
   assert.match(read("index.html"), /id="modules"/, "homepage module anchor used by the platform overview link exists"); ok();
 
   console.log("PASS: Brand Strategy/Brand OS signup and admin-link checks (" + checks + "/" + checks + ")");
