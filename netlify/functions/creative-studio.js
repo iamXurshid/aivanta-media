@@ -3,6 +3,7 @@ const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usag
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
 const {expandVideoScenes}=require("./_shared/video-shots");
+const {prepareUserMediaUpload,registerUserMediaUpload}=require("./_shared/creative-upload");
 const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,getElevenLabsVideoRate,reserveAiCost,settleAiCost,releaseAiCost,releaseConfirmedVideoCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
 const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
 const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
@@ -538,6 +539,12 @@ exports.handler=async event=>{
   if(action==="refresh_video_scene"){
    const result=await refreshVideoScene(clientId,user.id,client.workspace_id,body);
    return json(200,result);
+  }
+  if(action==="prepare_media_upload"){
+   return json(200,await prepareUserMediaUpload(clientId,body));
+  }
+  if(action==="register_media_upload"){
+   return json(201,await registerUserMediaUpload(clientId,user.id,body));
   }
   if(action==="upload_music"){
    const result=await uploadMusicAsset(clientId,user.id,body);
