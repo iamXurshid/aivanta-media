@@ -63,6 +63,61 @@ function isPreviewDeployHost(host) {
 // _shared/aivanta.js and direct callers) see the same request Host.
 const requestScope = new AsyncLocalStorage();
 
+// Service key binding (added by fix/preview-service-key-guard).
+// The URL check above proves SUPABASE_URL belongs to the context's project, but it
+// says nothing about SUPABASE_SERVICE_ROLE_KEY. A legacy service_role JWT carries
+// its project in the "ref" claim, so:
+//   - a legacy key whose ref differs from the SUPABASE_URL project is refused;
+//   - in deploy-preview / branch-deploy a legacy key issued for the production
+//     project is refused (preview_service_key_is_production);
+//   - in deploy-preview / branch-deploy a new-style sb_secret_ key carries no
+//     project ref, so it cannot be proven to be the Staging key: refused
+//     (preview_service_key_unverifiable) until previews use a verifiable key.
+//   - a missing key is left to the existing "configuration missing" handling.
+// Non-JWT placeholder strings (used only by local tests) carry no ref and are
+// not treated as production keys. The key value is never logged or returned.
+const SERVICE_KEY_VAR = "SUPABASE_SERVICE_ROLE_KEY";
+
+function decodeJwtPayload(token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3 || !parts.every((p) => /^[A-Za-z0-9_-]+$/.test(p))) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+    return payload && typeof payload === "object" ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+function checkServiceRoleKeyBinding(env, context, urlRef) {
+  const key = typeof env[SERVICE_KEY_VAR] === "string" ? env[SERVICE_KEY_VAR].trim() : "";
+  if (!key) return { ok: true, code: "service_key_missing_skipped" };
+  const nonProduction = context !== "production";
+  if (/^sb_secret_/.test(key)) {
+    if (nonProduction) {
+      return { ok: false, code: "preview_service_key_unverifiable",
+        detail: SERVICE_KEY_VAR + " is a secret key without a project ref; it cannot be verified as the test project key for runtime context " + context + ". Supabase access is blocked." };
+    }
+    return { ok: true, code: "ok" };
+  }
+  const payload = decodeJwtPayload(key);
+  if (!payload) return { ok: true, code: "service_key_not_legacy_jwt" };
+  const ref = typeof payload.ref === "string" ? payload.ref : "";
+  if (nonProduction && ref === PROD_REF) {
+    return { ok: false, code: "preview_service_key_is_production",
+      detail: SERVICE_KEY_VAR + " belongs to the production Supabase project, which is not allowed for runtime context " + context + ". Supabase access is blocked." };
+  }
+  if (!ref || ref !== urlRef) {
+    return { ok: false, code: "service_key_project_mismatch",
+      detail: SERVICE_KEY_VAR + " does not belong to the Supabase project in SUPABASE_URL for runtime context " + context + ". Supabase access is blocked." };
+  }
+  if (payload.role !== undefined && payload.role !== "service_role") {
+    return { ok: false, code: "service_key_wrong_role",
+      detail: SERVICE_KEY_VAR + " is not a service_role key. Supabase access is blocked." };
+  }
+  return { ok: true, code: "ok" };
+}
+
 function checkRuntimeSupabase(env = process.env, event) {
   const rawContext = env[CONTEXT_VAR];
   let context = typeof rawContext === "string" ? rawContext.trim().toLowerCase() : "";
@@ -98,6 +153,10 @@ function checkRuntimeSupabase(env = process.env, event) {
     if (context === "production" && host === TEST_REF + ".supabase.co") code = "production_points_to_test_supabase";
     return { ok: false, status: 503, code, context, expected_project_ref: expectedRef,
       detail: "SUPABASE_URL does not belong to the Supabase project allowed for runtime context " + context + "." };
+  }
+  const keyCheck = checkServiceRoleKeyBinding(env, context, expectedRef);
+  if (!keyCheck.ok) {
+    return { ok: false, status: 503, code: keyCheck.code, context, expected_project_ref: expectedRef, detail: keyCheck.detail };
   }
   return { ok: true, status: 200, code: "ok", context, expected_project_ref: expectedRef };
 }
@@ -142,4 +201,4 @@ function withRuntimeGuard(handler) {
   return guarded;
 }
 
-module.exports = { checkRuntimeSupabase, assertRuntimeSupabase, withRuntimeGuard, blockedResponse, RuntimeGuardError, isPreviewDeployHost, requestHost, PROD_REF, TEST_REF, CONTEXT_VAR };
+module.exports = { checkServiceRoleKeyBinding, checkRuntimeSupabase, assertRuntimeSupabase, withRuntimeGuard, blockedResponse, RuntimeGuardError, isPreviewDeployHost, requestHost, PROD_REF, TEST_REF, CONTEXT_VAR };
