@@ -11,7 +11,7 @@
 - PR hali Draft va merge qilinmagan. CI/Preview muvaffaqiyati authenticated browser QA yoki real Supabase Auth/MFA testining o‘rnini bosmaydi.
 - Production Auth’da `xurshid@aivanta.com` mavjud va email tasdiqlangan, ammo `app_metadata.super_admin` hali o‘rnatilmagan. Staging’da shu email uchun owner akkaunti topilmadi.
 - Netlify env nomlari tekshiruvida `SUPER_ADMIN_EMAIL` mavjud; `SUPER_ADMIN_PASSWORD` va `SUPER_ADMIN_REQUIRE_APP_METADATA` yo‘q. Env qiymatlari log yoki hujjatga chiqarilmadi.
-- Qolgan release gate: Production owner metadata’ni Supabase Dashboard orqali belgilash; Staging test owner’ni yaratish; owner TOTP enrollment/verification; Deploy Preview’da autentifikatsiyalangan PC/mobil QA. Bular bajarilmaguncha PR Draft qoladi.
+- Qolgan release gate: Staging test owner’ni yaratish; owner TOTP enrollment/verification; Deploy Preview’da autentifikatsiyalangan PC/mobil QA. Owner metadata bootstrap ketma-ketligi quyida ko‘rsatilgan. Bular bajarilmaguncha PR Draft qoladi.
 - Supabase connector’da Auth Admin user/factor boshqarish amali mavjud emas. `auth.users` yoki `raw_app_meta_data` ni SQL orqali o‘zgartirish taqiqlangan; service-role sirlarini chatga yubormaslik kerak.
 
 - SQL faqat alohida, vaqtinchalik lokal PostgreSQL 17.12 klasterida bajarildi. Production va Staging bazalariga yozilmadi.
@@ -43,6 +43,7 @@ PR hozircha merge qilishga tayyor emas. Yangi commitdagi CI va Deploy Preview al
 - Server Bearer tokenni Supabase `GET /auth/v1/user` orqali tekshiradi. JWT faqat muddatni rad etish uchun oldindan o‘qiladi; `aal` va `amr` faqat shu token Supabase tomonidan tasdiqlangach ishlatiladi.
 - Egasi `SUPER_ADMIN_EMAIL` dagi email bilan aniqlanadi; u bo‘lmasa koddagi standart egasi emaili ishlatiladi. Email tasdiqlangan bo‘lishi kerak, bloklangan akkaunt rad etiladi. `SUPER_ADMIN_REQUIRE_APP_METADATA=true` bo‘lsa, server boshqaradigan `app_metadata.super_admin` ham talab qilinadi; bu qo‘shimcha tekshiruv default holatda o‘chiq.
 - `user_metadata`, so‘rov tanasi yoki UI’dagi bayroq superadmin huquqini bermaydi. Workspace owner yoki legacy `admin_users` a’zosi ham bu tekshiruvdan o‘tmaydi.
+- `bootstrap_owner_super_admin` alohida UI tugmasi emas; u faqat himoyalangan API action. Uni ishlatishdan oldin `SUPER_ADMIN_EMAIL` aniq sozlangan, `SUPER_ADMIN_REQUIRE_APP_METADATA` o‘chiq, egasining TOTP faktori verified va sessiyasi `aal2` bo‘lishi shart. Egasi o‘z sessiyasi bilan `POST /.netlify/functions/super-admin-api` ga `{ "action": "bootstrap_owner_super_admin" }` yuboradi; server target user ID’ni token egasidan oladi va mijoz yuborgan `user_id` ni ishlatmaydi. Auth Admin’da `app_metadata.super_admin=true` tasdiqlangandan keyingina `SUPER_ADMIN_REQUIRE_APP_METADATA=true` yoqiladi va egasi qayta autentifikatsiya qilinadi. Flag’ni oldindan yoqish bootstrap action’ni ham bloklaydi.
 - `/superadmin.html` statik sahifa bo‘lib, unda himoyalangan ma’lumot yo‘q. Ma’lumot faqat himoyalangan API’dan olinadi.
 
 ## 2. MFA
