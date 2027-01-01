@@ -440,3 +440,21 @@ header.avm-header,header.wrap.avm-header,.bar.avm-header{height:auto!important;m
   header.avm-header .admin-topbar-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;max-width:100%}
   header.avm-header .avm-header-controls{margin-left:auto;gap:6px;max-width:100%;order:2}
 }
+
+/* Reserve space for the shared controls before the deferred menu script runs. */
+body.co-body > header.co-header:not(:has(> .avm-header-controls))::after{
+  content:"";
+  display:inline-flex;
+  flex:0 0 230px;
+  width:230px;
+  max-width:100%;
+  min-height:42px;
+  margin-left:auto;
+  visibility:hidden;
+}
+@media(max-width:480px){
+  body.co-body > header.co-header:not(:has(> .avm-header-controls))::after{
+    flex-basis:160px;
+    width:160px;
+  }
+}
