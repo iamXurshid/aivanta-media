@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07070f">
+  <title>AIVANTA · Content Calendar</title>
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/content-ops.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-preview-config.js"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+  <script src="/content-ops-shared.js" defer></script>
+  <script src="/content-calendar.js" defer></script>
+</head>
+<body class="co-body">
+  <header class="co-header">
+    <a class="co-brand" href="/marketing-studio.html"><span class="co-brand-dot"></span>AIVANTA</a>
+    <div class="co-actions">
+      <button type="button" class="co-btn co-btn-sm co-btn-primary" id="calNewPostBtn">+ New post</button>
+    </div>
+  </header>
+
+  <main class="co-main" id="main-content">
+    <div class="co-top">
+      <div>
+        <div class="co-eyebrow">CONTENT OPERATIONS</div>
+        <h1 class="co-title">Content Calendar</h1>
+        <p class="co-subtitle">Drag and drop posts across days, switch Month / Week / Day / List views, filter by platform or status, and work in your preferred timezone.</p>
+      </div>
+      <div class="co-actions">
+        <button type="button" class="co-btn co-btn-sm" id="calPrevBtn" aria-label="Previous period">←</button>
+        <button type="button" class="co-btn co-btn-sm" id="calTodayBtn">Today</button>
+        <button type="button" class="co-btn co-btn-sm" id="calNextBtn" aria-label="Next period">→</button>
+        <strong id="calPeriodLabel" style="min-width:150px;text-align:center;font-size:14px"></strong>
+      </div>
+    </div>
+
+    <div id="calBanner" class="co-banner" role="status" aria-live="polite"></div>
+
+    <div class="co-toolbar">
+      <div class="co-actions" style="gap:6px">
+        <button type="button" class="co-btn co-btn-sm is-active" data-cal-view="month">Month</button>
+        <button type="button" class="co-btn co-btn-sm" data-cal-view="week">Week</button>
+        <button type="button" class="co-btn co-btn-sm" data-cal-view="day">Day</button>
+        <button type="button" class="co-btn co-btn-sm" data-cal-view="list">List</button>
+      </div>
+      <select id="calPlatformFilter" class="co-select" aria-label="Filter by platform">
+        <option value="all">All platforms</option>
+        <option value="instagram">Instagram</option>
+        <option value="telegram">Telegram</option>
+        <option value="tiktok">TikTok</option>
+        <option value="youtube">YouTube</option>
+        <option value="facebook">Facebook</option>
+        <option value="linkedin">LinkedIn</option>
+        <option value="x">X</option>
+        <option value="threads">Threads</option>
+      </select>
+      <select id="calStatusFilter" class="co-select" aria-label="Filter by status">
+        <option value="all">All statuses</option>
+        <option value="scheduled">Scheduled</option>
+        <option value="published">Published</option>
+        <option value="draft">Draft</option>
+        <option value="in_review">Pending Approval</option>
+        <option value="approved">Approved</option>
+        <option value="failed">Failed</option>
+      </select>
+      <input id="calDateFrom" class="co-input" type="date" aria-label="Start date filter" style="flex:0 0 auto">
+      <input id="calDateTo" class="co-input" type="date" aria-label="End date filter" style="flex:0 0 auto">
+      <select id="calTimezone" class="co-select" aria-label="Timezone"></select>
+    </div>
+
+    <div id="calContainer"></div>
+  </main>
+
+  <!-- Create Post on Date Modal -->
+  <div id="calCreateModal" class="co-modal-backdrop">
+    <div class="co-modal" role="dialog" aria-modal="true" style="max-width:520px">
+      <div class="co-modal-head">
+        <h2>Create Post on Calendar</h2>
+        <button type="button" class="co-btn co-btn-sm" id="calCreateClose">✕</button>
+      </div>
+      <div class="co-field">
+        <label for="calNewTitle">Title</label>
+        <input id="calNewTitle" class="co-input" type="text" placeholder="e.g. Spring collection Reel">
+      </div>
+      <div class="co-field">
+        <label for="calNewCaption">Caption</label>
+        <textarea id="calNewCaption" class="co-textarea" placeholder="Write caption or open full Workflow..."></textarea>
+      </div>
+      <div class="co-row-2">
+        <div class="co-field">
+          <label for="calNewDate">Scheduled date &amp; time</label>
+          <input id="calNewDate" class="co-input" type="datetime-local">
+        </div>
+        <div class="co-field">
+          <label for="calNewStatus">Status</label>
+          <select id="calNewStatus" class="co-select">
+            <option value="scheduled">Scheduled</option>
+            <option value="draft">Draft</option>
+            <option value="in_review">Pending Approval</option>
+          </select>
+        </div>
+      </div>
+      <div class="co-field">
+        <label>Platforms</label>
+        <div id="calNewPlatforms" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+      </div>
+      <div class="co-actions" style="justify-content:space-between;margin-top:14px">
+        <a class="co-btn co-btn-sm" id="calOpenWorkflowLink" href="/workflow.html?step=create">Open full Workflow →</a>
+        <div class="co-actions">
+          <button type="button" class="co-btn" id="calCreateCancel">Cancel</button>
+          <button type="button" class="co-btn co-btn-primary" id="calCreateSave">Save post</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post Detail & Reschedule Modal -->
+  <div id="calDetailModal" class="co-modal-backdrop">
+    <div class="co-modal" role="dialog" aria-modal="true" style="max-width:560px">
+      <div class="co-modal-head">
+        <h2 id="calDetailTitle">Post Details</h2>
+        <button type="button" class="co-btn co-btn-sm" id="calDetailClose">✕</button>
+      </div>
+      <div id="calDetailMeta" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
+      <div id="calDetailCaption" class="co-card" style="white-space:pre-wrap;font-size:13px;margin-bottom:14px"></div>
+      <div class="co-field">
+        <label for="calMoveDate">Move / Reschedule to another date &amp; time</label>
+        <div class="co-actions">
+          <input id="calMoveDate" class="co-input" type="datetime-local" style="flex:1">
+          <button type="button" class="co-btn co-btn-primary co-btn-sm" id="calMoveSaveBtn">Move post</button>
+        </div>
+      </div>
+      <div class="co-actions" style="justify-content:space-between;margin-top:16px">
+        <button type="button" class="co-btn co-btn-sm" id="calDetailEditWf">Edit in Workflow</button>
+        <button type="button" class="co-btn co-btn-sm co-btn-danger" id="calDetailDelete">Delete</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
