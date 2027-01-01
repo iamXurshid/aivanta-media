@@ -44,9 +44,16 @@ for (const h of PREVIEW_HOSTS) {
   r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "deploy-preview", SUPABASE_URL: PROD }, ev(h));
   check(!r.ok && r.code === "preview_points_to_production_supabase", "preview host + deploy-preview + prod URL blocked: " + h);
 }
-for (const h of PROD_HOSTS) {
+for (const h of PROD_HOSTS.filter((h) => !/^(localhost|127\.0\.0\.1)/.test(h))) {
   const r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD }, ev(h));
   check(r.ok && r.context === "production", "production host unchanged: " + h);
+}
+// Local development host (netlify dev): never production, even if the dev context says production.
+for (const h of ["localhost:8888", "127.0.0.1:8888"]) {
+  let r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD }, ev(h));
+  check(!r.ok && r.context === "development" && r.code === "preview_points_to_production_supabase", "local dev host + context production + prod URL blocked: " + h + " " + JSON.stringify([r.ok, r.code, r.context]));
+  r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: TEST }, ev(h));
+  check(r.ok && r.context === "development", "local dev host + context production + staging URL allowed as development: " + h);
 }
 let r = guard.checkRuntimeSupabase({ AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD });
 check(r.ok && r.context === "production", "no event (scheduled/background) keeps env behaviour");

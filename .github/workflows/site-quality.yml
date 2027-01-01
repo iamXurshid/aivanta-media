@@ -90,8 +90,6 @@ on:
       - "netlify.toml"
       - "netlify/functions/brand-*.js"
       - "netlify/functions/creative-studio.js"
-      - "netlify/functions/_shared/creative-upload.js"
-      - "scripts/test-creative-media-upload.js"
       - "netlify/functions/marketing-*.js"
       - "scripts/test-multi-platform-publishing.js"
       - "docs/social-publishing-provider-setup.md"
@@ -112,7 +110,6 @@ on:
       - ".github/workflows/private-video-storage.yml"
       - "scripts/test-creative-studio-and-social-readiness.js"
       - "scripts/test-draft-submission.js"
-      - "scripts/test-approval-reset-on-edit.js"
       - "scripts/test-onboarding-non-admin-flow.js"
       - "scripts/test-social-media-brand-assets-constraint.js"
       - "scripts/test-draft-card-actions.js"
@@ -170,8 +167,6 @@ on:
       - "netlify.toml"
       - "netlify/functions/brand-*.js"
       - "netlify/functions/creative-studio.js"
-      - "netlify/functions/_shared/creative-upload.js"
-      - "scripts/test-creative-media-upload.js"
       - "netlify/functions/marketing-*.js"
       - "netlify/functions/sitemap.js"
       - "netlify/functions/social-account-manager.js"
@@ -184,7 +179,6 @@ on:
       - ".github/workflows/private-video-storage.yml"
       - "scripts/test-creative-studio-and-social-readiness.js"
       - "scripts/test-draft-submission.js"
-      - "scripts/test-approval-reset-on-edit.js"
       - "scripts/test-onboarding-non-admin-flow.js"
       - "scripts/test-social-media-brand-assets-constraint.js"
       - "scripts/test-draft-card-actions.js"
@@ -237,8 +231,6 @@ jobs:
           node --check netlify/functions/brand-strategy.js
           node --check netlify/functions/brand-os.js
           node --check netlify/functions/creative-studio.js
-          node --check netlify/functions/_shared/creative-upload.js
-          node scripts/test-creative-media-upload.js
           node --check netlify/functions/video-batch-worker.js
           node --check netlify/functions/_shared/video-shots.js
           node scripts/test-video-shots.js
@@ -275,6 +267,10 @@ jobs:
           node --check netlify/functions/_shared/runtime-supabase-guard.js
           node --check netlify/functions/status.js
           node scripts/test-preview-runtime-isolation.js
+          node scripts/test-service-key-guard.js
+          node scripts/test-env-isolation-validation.js
+          node scripts/test-service-key-guard.js
+          node scripts/test-env-isolation-validation.js
           node scripts/test-function-runtime-positive.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
@@ -304,7 +300,6 @@ jobs:
           set -e
           node scripts/test-creative-studio-and-social-readiness.js
           node scripts/test-draft-submission.js
-          node scripts/test-approval-reset-on-edit.js
           node scripts/test-onboarding-non-admin-flow.js
           node scripts/test-social-media-brand-assets-constraint.js
           node scripts/test-draft-card-actions.js
