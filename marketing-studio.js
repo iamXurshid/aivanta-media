@@ -1115,6 +1115,11 @@
         caption: $("sm-caption").value.trim() || undefined
       };
       if (file) {
+        const allowedMimeTypes = new Set(["image/png", "image/jpeg", "image/webp", "video/mp4"]);
+        if (!allowedMimeTypes.has(file.type)) throw new Error("Choose a PNG, JPG, WebP image or MP4 video.");
+        if (!file.size || file.size > 4 * 1024 * 1024) {
+          throw new Error("File must be 4 MB or smaller. Reduce the file size before uploading.");
+        }
         payload.mime_type = file.type;
         payload.file_base64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
