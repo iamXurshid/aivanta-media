@@ -109,7 +109,7 @@ function run(file, host, env) {
     YOUTUBE_CLIENT_ID: "dummy", YOUTUBE_CLIENT_SECRET: "dummy", ELEVENLABS_API_KEY: "dummy" }, env);
   const c = spawnSync(process.execPath, [__filename, "--child", file, host], { env: childEnv, encoding: "utf8", timeout: 20000 });
   const line = String(c.stdout || "").split("\n").find((l) => l.startsWith("RESULT "));
-  return line ? JSON.parse(line.slice(7)) : [{ crash: true, stderr: String(c.stderr).slice(0, 200) }];
+  return line ? JSON.parse(line.slice(7)) : [{ crash: true, exit_status: c.status, stderr: String(c.stderr).slice(0, 800), stdout: String(c.stdout).slice(0, 200) }];
 }
 const guarded = fs.readdirSync(FN_DIR).filter((f) => f.endsWith(".js") && /runtime-supabase-guard/.test(fs.readFileSync(path.join(FN_DIR, f), "utf8"))).sort();
 console.log("Guarded functions: " + guarded.length);
@@ -121,7 +121,7 @@ for (const h of [PREVIEW_HOSTS[0], PREVIEW_HOSTS[1]]) {
   for (const f of guarded) {
     const res = run(f, h, { AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD });
     const ok = res.length === 2 && res.every((x) => x.status === 503 && x.ctx === "deploy-preview" && x.code === "preview_points_to_production_supabase" && (x.calls || []).length === 0);
-    check(ok, "preview " + h + " " + f + " " + JSON.stringify(res.map((x) => [x.status, x.ctx, x.code, (x.calls || []).length])));
+    check(ok, "preview " + h + " " + f + " " + JSON.stringify(res.map((x) => ({ status: x.status, ctx: x.ctx, code: x.code, calls: (x.calls || []).length, crash: x.crash, stderr: x.stderr }))));
     if (ok) blocked++;
   }
   console.log("preview host " + h + ", context=production, prod SUPABASE_URL: " + blocked + "/" + guarded.length + " blocked 503, runtime_context=deploy-preview, 0 fetch calls");
@@ -133,7 +133,7 @@ for (const h of [PREVIEW_HOSTS[0], PREVIEW_HOSTS[1]]) {
     const res = run(f, PREVIEW_HOSTS[1], { AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: TEST });
     const ok = prodHostCalls(res).length === 0 && !res.some((x) => x.ctx === "production") &&
       !res.some((x) => /^(runtime_|supabase_url_|preview_points|production_points)/.test(String(x.code)) && x.status === 503);
-    check(ok, "preview+test " + f + " " + JSON.stringify(res.map((x) => [x.status, x.ctx, x.code, x.calls])));
+    check(ok, "preview+test " + f + " " + JSON.stringify(res.map((x) => ({ status: x.status, ctx: x.ctx, code: x.code, calls: x.calls, crash: x.crash, stderr: x.stderr }))));
     if (ok) okN++;
   }
   console.log("preview host, context=production, test SUPABASE_URL: " + okN + "/" + guarded.length + " never called production and never reported production");
