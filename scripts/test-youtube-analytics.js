@@ -26,7 +26,7 @@ global.fetch = async input => {
   if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "admin-1" }), { status: 200 });
   if (url.includes("/rest/v1/admin_users")) return new Response(JSON.stringify([{ user_id: "admin-1" }]), { status: 200 });
   if (url.includes("/rest/v1/video_platform_tokens")) return new Response(JSON.stringify([{
-    access_token: encryptTokenValue("access-token"), refresh_token: encryptTokenValue("refresh-token"), expires_at: "2027-01-01T00:00:00.000Z",
+    access_token: encryptTokenValue("access-token"), refresh_token: encryptTokenValue("refresh-token"), expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     channel_id: "channel-1", channel_title: "AIVANTA", channel_url: "https://youtube.com/channel/channel-1"
   }]), { status: 200 });
   if (url.startsWith("https://youtubeanalytics.googleapis.com/v2/reports")) { return new Response(JSON.stringify({
