@@ -161,7 +161,8 @@ test("password-only owner can sign in and access Super Admin when MFA is not ena
   assert.ok(!f.audits.some(a => a.action === "auth.login_mfa_pending"));
 });
 
-test("password-only owner cannot read any section or perform mutations", async () => {
+test("MFA-enabled owner cannot read sections or mutate with password-only session", async () => {
+  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
   const f = fixture();
   for (const section of ["overview","users","user-detail","workspaces","subscriptions","finance","ai-costs","social-accounts","content-publishing","system-health","audit-logs","settings"]) {
     const r = await api.handleSuperAdminApi(ev(f.ownerAal1, "GET", undefined, { query: { section, aal: "aal2", mfa_required: "false" } }), f.deps);
@@ -193,6 +194,7 @@ test("non-owner cannot bootstrap Super Admin even with verified TOTP", async () 
 });
 
 test("MFA requires verified TOTP and claims bound to the authenticated user", async () => {
+  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
   const f = fixture();
   assert.equal((await api.handleSuperAdminApi(ev(f.ownerAal2), f.deps)).statusCode, 200);
   const bad = [
@@ -217,6 +219,7 @@ test("refreshing a token does not extend the original admin session", async () =
 });
 
 test("password login returns only a pending first-factor session", async () => {
+  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
   const f = fixture();
   const r = await login.handleSuperAdminAuth(ev(null, "POST", { action: "login", email: f.owner.email, password: "fixture-password" }), f.deps);
   assert.equal(r.statusCode, 200);
@@ -246,6 +249,7 @@ test("non-owners cannot start enrollment or verification", async () => {
 });
 
 test("owner enrolls TOTP and completes verification with sanitized audit", async () => {
+  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
   const f = fixture({ enrolled: false });
   f.owner.factors.push(
     { id: "old", factor_type: "totp", status: "unverified", friendly_name: "AIVANTA Super Admin old" },
@@ -323,6 +327,7 @@ test("all admin reads and writes are audited", async () => {
 });
 
 test("audit outage blocks admin reads, mutations and login", async () => {
+  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
   const f = fixture({ enrolled: false });
   f.failAudit = true;
   assert.equal((await api.handleSuperAdminApi(ev(f.token(f.owner)), f.deps)).statusCode, 403);
