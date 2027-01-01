@@ -547,3 +547,12 @@ body.ph{background:radial-gradient(ellipse 80% 40% at 50% -10%,#2b2150 0,transpa
 @media(min-width:1100px) and (prefers-reduced-motion:reduce){
   .ph-stage > .ph-float{animation:none!important}
 }
+
+/* Homepage demo: in-page segmented controls, no sidebar. */
+.av-demo .av-demo-frame{grid-template-columns:minmax(0,1fr);min-height:0}
+.av-demo-controls{display:flex;flex-wrap:wrap;gap:3px;padding:4px;margin:0 0 18px;border:1px solid #ffffff18;border-radius:12px;background:#0b0b13;width:fit-content;max-width:100%;box-sizing:border-box}
+.av-demo-controls button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:7px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#c5c0d5;font:500 13px "DM Sans",system-ui,sans-serif;cursor:pointer}
+.av-demo-controls button span{display:inline-grid;place-items:center;width:18px;height:18px;color:#a993ff}
+.av-demo-controls button.is-active{border-color:#9272ff66;background:#8d6cff32;color:#fff}
+.av-demo-controls button:focus-visible{outline:2px solid #c4b5fd;outline-offset:1px}
+@media(max-width:760px){.av-demo-controls{display:flex;width:100%}.av-demo-controls button{flex:1 1 auto;justify-content:center;padding:7px 9px;font-size:12px}}

@@ -2,8 +2,8 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
-const { withObservability, logger, errorFields, hashIdentifier } = require("./_shared/observability");
 const { canPublish, same } = require("./_shared/post-approval");
+const { withObservability, logger, errorFields, hashIdentifier } = require("./_shared/observability");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
@@ -840,4 +840,4 @@ exports.__test = Object.freeze({
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withObservability("marketing-publish-worker", exports.handler, { serverErrorCategory: "publishing_failure" }));
+exports.handler = withObservability("marketing-publish-worker", withRuntimeGuard(exports.handler), { serverErrorCategory: "publishing_failure" });

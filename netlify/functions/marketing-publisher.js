@@ -2,8 +2,8 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
-const { withObservability, logger, errorFields } = require("./_shared/observability");
 const { canPublish, eq } = require("./_shared/post-approval");
+const { withObservability, logger, errorFields } = require("./_shared/observability");
 const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
 
@@ -309,6 +309,9 @@ exports.handler = async (event) => {
     if (["approve","schedule"].includes(action)) await requireFeatureAccess(access.workspace_id, "social_publishing");
 
     if (action === "approve") {
+      if (!["owner", "admin"].includes(access.role)) {
+        return json(403, { error: "Only a workspace owner or admin can approve posts.", code: "APPROVAL_ROLE_REQUIRED" });
+      }
       if (post.approval_status !== "pending") return json(409, { error: "This post is not awaiting approval." });
       const approvedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
         "&client_id=eq." + encodeURIComponent(post.client_id) + "&approval_status=eq.pending" +
@@ -355,4 +358,4 @@ exports.handler = async (event) => {
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(withObservability("marketing-publisher", exports.handler, { serverErrorCategory: "publishing_failure" }));
+exports.handler = withObservability("marketing-publisher", withRuntimeGuard(exports.handler), { serverErrorCategory: "publishing_failure" });

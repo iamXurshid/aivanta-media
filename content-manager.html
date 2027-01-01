@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07070f">
+  <title>AIVANTA · Content Management</title>
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/content-ops.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="/supabase-preview-config.js" defer></script>
+  <script src="/supabase-config.js" defer></script>
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+  <script src="/content-ops-shared.js" defer></script>
+  <script src="/content-manager.js" defer></script>
+</head>
+<body class="co-body">
+  <header class="co-header avm-header">
+    <a class="co-brand" href="/marketing-studio.html"><span class="co-brand-dot"></span>AIVANTA</a>
+  </header>
+
+  <main class="co-main" id="main-content">
+    <div class="co-top">
+      <div>
+        <div class="co-eyebrow">CONTENT OPERATIONS</div>
+        <h1 class="co-title">Content Management</h1>
+        <p class="co-subtitle">Single source of truth for all multi-platform posts, statuses, publishing history, and bulk operations.</p>
+      </div>
+      <div class="co-actions">
+        <button type="button" class="co-btn co-btn-primary" id="cmQuickNewBtn">+ Quick draft</button>
+        <a class="co-btn" href="/workflow.html?step=create">Open Create Workflow</a>
+      </div>
+    </div>
+
+    <div id="cmBanner" class="co-banner" role="status" aria-live="polite"></div>
+
+    <div class="co-toolbar">
+      <input id="cmSearch" class="co-input" type="search" placeholder="Search title, caption, or #hashtag...">
+      <select id="cmPlatformFilter" class="co-select" aria-label="Platform filter">
+        <option value="all">All platforms</option>
+        <option value="instagram">Instagram</option>
+        <option value="telegram">Telegram</option>
+        <option value="tiktok">TikTok</option>
+        <option value="youtube">YouTube</option>
+        <option value="facebook">Facebook</option>
+        <option value="linkedin">LinkedIn</option>
+        <option value="x">X</option>
+        <option value="threads">Threads</option>
+      </select>
+      <select id="cmStatusFilter" class="co-select" aria-label="Status filter">
+        <option value="all">All statuses</option>
+        <option value="draft">Draft</option>
+        <option value="in_progress">In Progress</option>
+        <option value="in_review">Pending Approval</option>
+        <option value="approved">Approved</option>
+        <option value="scheduled">Scheduled</option>
+        <option value="publishing">Publishing</option>
+        <option value="published">Published</option>
+        <option value="failed">Failed</option>
+        <option value="archived">Archived</option>
+      </select>
+      <input id="cmDateFrom" class="co-input" type="date" aria-label="Date from" style="flex:0 0 auto">
+      <input id="cmDateTo" class="co-input" type="date" aria-label="Date to" style="flex:0 0 auto">
+      <select id="cmSort" class="co-select" aria-label="Sort posts">
+        <option value="updated_desc">Recently updated</option>
+        <option value="scheduled_asc">Scheduled (soonest)</option>
+        <option value="scheduled_desc">Scheduled (latest)</option>
+        <option value="title_asc">Title A–Z</option>
+      </select>
+    </div>
+
+    <!-- Phase 6: Bulk Operations Bar -->
+    <div id="cmBulkBar" class="co-bulk-bar">
+      <div id="cmSelectedCount" style="font-weight:700;font-size:13px">0 selected</div>
+      <div class="co-actions">
+        <button type="button" class="co-btn co-btn-sm" id="cmBulkScheduleBtn">Bulk schedule</button>
+        <select id="cmBulkStatusSelect" class="co-select" style="padding:6px 10px;font-size:12px" aria-label="Bulk status">
+          <option value="">Set status…</option>
+          <option value="draft">Draft</option>
+          <option value="in_progress">In Progress</option>
+          <option value="in_review">Pending Approval</option>
+          <option value="approved">Approved</option>
+          <option value="archived">Archived</option>
+        </select>
+        <button type="button" class="co-btn co-btn-sm" id="cmBulkPlatformsBtn">Platforms</button>
+        <button type="button" class="co-btn co-btn-sm" id="cmBulkArchiveBtn">Archive</button>
+        <button type="button" class="co-btn co-btn-sm co-btn-danger" id="cmBulkDeleteBtn">Delete</button>
+        <button type="button" class="co-btn co-btn-sm" id="cmClearSelBtn">Clear</button>
+      </div>
+    </div>
+
+    <div id="cmContainer"></div>
+  </main>
+
+  <!-- Post Detail & Publishing History Modal -->
+  <div id="cmDetailModal" class="co-modal-backdrop">
+    <div class="co-modal" role="dialog" aria-modal="true" style="max-width:740px">
+      <div class="co-modal-head">
+        <h2 id="cmDetailTitle">Post Details</h2>
+        <button type="button" class="co-btn co-btn-sm" id="cmDetailClose">✕</button>
+      </div>
+      <div id="cmDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- Bulk Schedule / Reschedule Modal -->
+  <div id="cmSchedModal" class="co-modal-backdrop">
+    <div class="co-modal" role="dialog" aria-modal="true" style="max-width:460px">
+      <div class="co-modal-head">
+        <h2 id="cmSchedTitle">Schedule Posts</h2>
+        <button type="button" class="co-btn co-btn-sm" id="cmSchedClose">✕</button>
+      </div>
+      <div class="co-field">
+        <label for="cmSchedDate">Date &amp; Time</label>
+        <input id="cmSchedDate" class="co-input" type="datetime-local">
+      </div>
+      <div class="co-field" id="cmStaggerWrap">
+        <label for="cmStaggerHours">Stagger interval between posts (hours, 0 = same time)</label>
+        <input id="cmStaggerHours" class="co-input" type="number" min="0" max="168" value="0">
+      </div>
+      <div class="co-actions" style="justify-content:flex-end;margin-top:14px">
+        <button type="button" class="co-btn" id="cmSchedCancel">Cancel</button>
+        <button type="button" class="co-btn co-btn-primary" id="cmSchedSave">Save schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Platforms Modal -->
+  <div id="cmPlatModal" class="co-modal-backdrop">
+    <div class="co-modal" role="dialog" aria-modal="true" style="max-width:460px">
+      <div class="co-modal-head">
+        <h2>Manage Platforms</h2>
+        <button type="button" class="co-btn co-btn-sm" id="cmPlatClose">✕</button>
+      </div>
+      <div class="co-field">
+        <label for="cmPlatMode">Mode</label>
+        <select id="cmPlatMode" class="co-select">
+          <option value="add">Add platforms</option>
+          <option value="remove">Remove platforms</option>
+          <option value="replace">Replace platforms</option>
+        </select>
+      </div>
+      <div id="cmPlatChecks" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0"></div>
+      <div class="co-actions" style="justify-content:flex-end">
+        <button type="button" class="co-btn" id="cmPlatCancel">Cancel</button>
+        <button type="button" class="co-btn co-btn-primary" id="cmPlatSave">Apply</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

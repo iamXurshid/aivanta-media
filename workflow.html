@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="/workflow.css">
   <script src="/i18n.js" defer></script>
   <script src="/site-menu.js" defer></script>
+  <script src="/content-ops-shared.js" defer></script>
+  <script src="/workflow-library-bridge.js" defer></script>
 </head>
 <body>
   <header>
@@ -52,24 +54,24 @@
         <span class="wf-autosave" id="wf-autosave" role="status" aria-live="polite"><i></i> <span id="wf-autosave-text">Auto-save active</span></span>
       </div>
 
-      <nav class="wf-stepper" aria-label="Workflow steps">
-        <button type="button" class="wf-step-btn is-active" data-wf-step="create">
+      <div class="wf-stepper" role="tablist" aria-label="Workflow steps">
+        <button type="button" role="tab" aria-selected="true" aria-controls="wf-panel-create" class="wf-step-btn is-active" data-wf-step="create">
           <span class="wf-step-num">1</span>
           <span class="wf-step-info"><b>Create</b><small>Upload or generate media</small></span>
         </button>
-        <button type="button" class="wf-step-btn" data-wf-step="edit">
+        <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-edit" class="wf-step-btn" data-wf-step="edit">
           <span class="wf-step-num">2</span>
           <span class="wf-step-info"><b>Edit</b><small>Video & image editing</small></span>
         </button>
-        <button type="button" class="wf-step-btn" data-wf-step="description">
+        <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-description" class="wf-step-btn" data-wf-step="description">
           <span class="wf-step-num">3</span>
           <span class="wf-step-info"><b>Description</b><small>Caption, hashtags & tone</small></span>
         </button>
-        <button type="button" class="wf-step-btn" data-wf-step="social">
+        <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-social" class="wf-step-btn" data-wf-step="social">
           <span class="wf-step-num">4</span>
           <span class="wf-step-info"><b>Social Networks</b><small>Accounts, publish & schedule</small></span>
         </button>
-      </nav>
+      </div>
 
       <!-- STEP 1: CREATE -->
       <section class="wf-step-panel is-active" id="wf-panel-create" data-wf-panel="create">
@@ -343,11 +345,11 @@
     </section>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/supabase-preview-config.js"></script>
-  <script src="/supabase-config.js"></script>
-  <script src="/marketing-context.js"></script>
-  <script src="/marketing-onboarding.js"></script>
-  <script src="/workflow.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="/supabase-preview-config.js" defer></script>
+  <script src="/supabase-config.js" defer></script>
+  <script src="/marketing-context.js" defer></script>
+  <script src="/marketing-onboarding.js" defer></script>
+  <script src="/workflow.js" defer></script>
 </body>
 </html>
