@@ -1,5 +1,6 @@
 const { assertRuntimeSupabase } = require("./runtime-supabase-guard");
 const { decryptCredentialBundle } = require("./credential-crypto");
+const { logger, errorFields } = require("./observability");
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -26,7 +27,10 @@ async function rest(path, options = {}) {
   assertRuntimeSupabase();
   if (!envReady()) throw new Error("Server database configuration is missing.");
   const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
-  const response = await fetch(`${baseUrl}/rest/v1/${path}`, {
+  const target = String(path).split("?")[0].slice(0, 80);
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/rest/v1/${path}`, {
     ...options,
     headers: {
       apikey: SERVICE_KEY,
@@ -36,12 +40,22 @@ async function rest(path, options = {}) {
       ...(options.headers || {})
     }
   });
+  } catch (networkError) {
+    // Observability only: the original error is rethrown unchanged.
+    logger.category("db_connection_failure", "db.request_unreachable", { ...errorFields(networkError), target, method: options.method || "GET" });
+    throw networkError;
+  }
   const text = await response.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!response.ok) {
     const error = new Error(data?.message || data?.hint || "Database request failed.");
     error.status = response.status;
+    logger.category("db_connection_failure", "db.request_rejected", {
+      target, method: options.method || "GET", error_status: response.status,
+      error_code: typeof data?.code === "string" ? data.code : undefined,
+      error_message: error.message
+    }, response.status >= 500 ? "error" : "warn");
     throw error;
   }
   return data;
@@ -52,11 +66,17 @@ async function authenticate(event) {
   assertRuntimeSupabase();
   if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
   const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
-  if (!token) return { error: json(401, { error: "Sign in is required." }) };
+  if (!token) {
+    logger.category("auth_failure", "auth.missing_token", { status: 401 }, "warn");
+    return { error: json(401, { error: "Sign in is required." }) };
+  }
   const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${token}` }
   });
-  if (!userResponse.ok) return { error: json(401, { error: "Your session is invalid or expired." }) };
+  if (!userResponse.ok) {
+    logger.category("auth_failure", "auth.invalid_session", { status: 401, auth_status: userResponse.status }, "warn");
+    return { error: json(401, { error: "Your session is invalid or expired." }) };
+  }
   return { user: await userResponse.json() };
 }
 
@@ -74,16 +94,25 @@ async function authorize(event) {
   assertRuntimeSupabase();
   if (!envReady()) return { error: json(503, { error: "Server database configuration is missing." }) };
   const token = (event.headers?.authorization || event.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
-  if (!token) return { error: json(401, { error: "Sign in is required." }) };
+  if (!token) {
+    logger.category("auth_failure", "auth.missing_token", { status: 401, admin: true }, "warn");
+    return { error: json(401, { error: "Sign in is required." }) };
+  }
 
   const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${token}` }
   });
-  if (!userResponse.ok) return { error: json(401, { error: "Your session is invalid or expired." }) };
+  if (!userResponse.ok) {
+    logger.category("auth_failure", "auth.invalid_session", { status: 401, admin: true, auth_status: userResponse.status }, "warn");
+    return { error: json(401, { error: "Your session is invalid or expired." }) };
+  }
   const user = await userResponse.json();
 
   const admins = await rest(`admin_users?user_id=eq.${encodeURIComponent(user.id)}&select=user_id&limit=1`);
-  if (!admins?.length) return { error: json(403, { error: "Administrator access is required." }) };
+  if (!admins?.length) {
+    logger.category("auth_failure", "auth.admin_required", { status: 403, user_id: user.id }, "warn");
+    return { error: json(403, { error: "Administrator access is required." }) };
+  }
   return { user };
 }
 
@@ -101,6 +130,7 @@ async function audit(userId, action, resourceType, resourceId, details = {}) {
     });
   } catch (error) {
     console.error("AIVANTA audit write failed:", error.message);
+    logger.warn("audit.write_failed", { ...errorFields(error), action: String(action || "").slice(0, 80) });
   }
 }
 
