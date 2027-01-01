@@ -394,7 +394,14 @@ function runPageAndMigrationTests() {
   const migrations = fs.readdirSync(path.join(root, "supabase/migrations")).filter(f => f.endsWith(".sql")).sort();
   const migrationName = "20270101124000_ai_chat_and_autopilot.sql";
   assert.match(migrationName, /^\d{14}_ai_chat_and_autopilot\.sql$/);
-  assert.equal(migrations[migrations.length - 1], migrationName, "AI chat migration must sort after all existing migrations");
+  assert.ok(migrations.includes(migrationName), "AI chat migration must exist");
+  assert.ok(migrations.indexOf(migrationName) < migrations.indexOf("20270101170000_ai_chat_autopilot_rls_optimization.sql"), "RLS optimization must follow the original AI chat migration");
+  assert.ok(migrations.indexOf("20270101170000_ai_chat_autopilot_rls_optimization.sql") < migrations.indexOf("20270101180000_seed_gemini_runtime_rates.sql"), "Gemini rate seed must follow the RLS optimization");
+  const aiChatServer = read("netlify/functions/ai-chat.js");
+  assert.ok(aiChatServer.includes("prompt,") && aiChatServer.includes("request: async (outputLimit) =>"), "AI Chat must use the current provider cost-guard contract");
+  assert.ok(!aiChatServer.includes("promptText: prompt") && !aiChatServer.includes("runProvider:"), "AI Chat must not use the retired provider cost-guard arguments");
+  assert.ok(aiChatServer.includes("AI_COST_OUTCOME_UNCERTAIN"), "AI Chat must not automatically retry an ambiguous provider outcome");
+  assert.ok(aiChatServer.includes("gemini-3.1-flash-lite") && aiChatServer.includes("gemini-3.8-flash"), "AI Chat must use current Gemini fallback models");
   assert.ok(!migrations.includes("202701010001_ai_chat_and_autopilot.sql"), "old 12-digit migration filename must be removed");
 
   // Render every action type and status in all three languages.
