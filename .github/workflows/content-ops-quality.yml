@@ -52,6 +52,7 @@ jobs:
         run: |
           node scripts/test-content-ops-backend.js
           node scripts/test-content-ops-quota-wiring.js
+          node scripts/test-content-ops-approval-rbac.js
       - name: Ensure local PostgreSQL is available
         run: |
           pgbin=""
