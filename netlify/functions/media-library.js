@@ -157,6 +157,43 @@ function createHandler(deps = {}) {
     return url ? (url.startsWith("http") ? url : `${base}/storage/v1${url}`) : null;
   }
 
+  // Perf: sign many previews with one Storage request (POST /object/sign/{bucket}
+  // with { paths }) instead of one request per asset. Falls back to per-path
+  // signing if the batch endpoint is unavailable or returns an unexpected shape.
+  async function signStoragePaths(paths) {
+    const out = new Map();
+    const clean = [...new Set((paths || []).filter(Boolean))];
+    if (!clean.length || !supabaseUrl || !serviceKey) return out;
+    const base = supabaseUrl.replace(/\/+$/, "");
+    try {
+      const res = await fetchImpl(`${base}/storage/v1/object/sign/${BUCKET}`, {
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ expiresIn: 3600, paths: clean })
+      });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (Array.isArray(data)) {
+        for (const row of data) {
+          const signed = row?.signedURL || row?.signedUrl;
+          if (!row?.path || row?.error || !signed) continue;
+          out.set(row.path, signed.startsWith("http") ? signed : `${base}/storage/v1${signed}`);
+        }
+        return out;
+      }
+    } catch {
+      // fall through to per-path signing
+    }
+    await Promise.all(clean.map(async p => {
+      const url = await signStoragePath(p, false).catch(() => null);
+      if (url) out.set(p, url);
+    }));
+    return out;
+  }
+
   async function removeStoragePaths(paths) {
     const cleanPaths = paths.filter(Boolean);
     if (!cleanPaths.length || !supabaseUrl || !serviceKey) return;
@@ -280,10 +317,11 @@ function createHandler(deps = {}) {
 
         // Sign URLs for top 60 previewable assets
         const signIds = new Set(items.filter(a => a.storage_path).slice(0, 60).map(a => a.id));
-        const enriched = await Promise.all(items.map(async a => ({
+        const signedMap = await signStoragePaths(items.filter(a => a.storage_path && signIds.has(a.id)).map(a => a.storage_path));
+        const enriched = items.map(a => ({
           ...a,
-          preview_url: a.storage_path && signIds.has(a.id) ? await signStoragePath(a.storage_path, false).catch(() => null) : null
-        })));
+          preview_url: a.storage_path && signIds.has(a.id) ? (signedMap.get(a.storage_path) || null) : null
+        }));
 
         const totalBytes = (rawAssets || []).reduce((acc, a) => acc + (Number(a.file_size_bytes || a.metadata?.file_size_bytes || 0) || 0), 0);
         return json(200, {
