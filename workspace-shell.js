@@ -213,10 +213,6 @@
     shell.id = "av-workspace-shell";
     shell.className = "av-workspace-shell";
     shell.innerHTML = `
-      <div class="av-workspace-tabs" id="av-workspace-nav" role="tablist" aria-label="Workspace sections">
-          ${Object.entries(labels).map(([key, label]) => '<button type="button" role="tab" aria-selected="' + (key === active ? 'true' : 'false') + '" data-workspace-tab="' + key + '" class="' + (key === active ? 'is-active' : '') + '"><span class="av-nav-icon" data-av-icon="' + icons[key] + '" aria-hidden="true"></span><span>' + label + '</span><i></i></button>').join("")}
-          <a class="av-nav-link av-nav-cta" href="/workflow.html?step=create"><span class="av-nav-icon" data-av-icon="plus" aria-hidden="true"></span><span>Create</span></a>
-        </div>
         <div class="av-workspace-views">
           <div class="av-workspace-bar"><span class="av-breadcrumb">AIVANTA <i>/</i> <b id="av-workspace-breadcrumb">Home</b></span><div class="av-bar-actions"><button type="button" class="av-bar-cta" data-workspace-tab="content" data-focus-target="content-composer">Create post</button><span class="av-live-pill"><i></i> Live</span></div></div>
           <section class="av-workspace-panel is-active" id="av-panel-overview" data-workspace-panel="overview">
@@ -350,6 +346,7 @@
     document.querySelectorAll("[data-workspace-panel]").forEach(panel => panel.classList.toggle("is-active", panel.dataset.workspacePanel === key));
     const crumb = $("av-workspace-breadcrumb");
     if (crumb) crumb.textContent = labels[key];
+    window.AIVANTA_MENU?.syncActive?.();
     closeMenu();
     if (key === "analytics") {
       markResultsVisited();

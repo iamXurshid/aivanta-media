@@ -21,6 +21,7 @@
     ["Branding", "Brending", "Брендинг"],
     ["Logout", "Chiqish", "Выйти"],
     ["Dashboard", "Boshqaruv paneli", "Панель управления"],
+    ["Dashboard sections", "Boshqaruv paneli bo‘limlari", "Разделы панели управления"],
     ["Main menu", "Asosiy menyu", "Основное меню"],
     ["More", "Qo‘shimcha", "Дополнительно"],
     ["Home", "Bosh sahifa", "Главная"],
@@ -265,11 +266,18 @@
       if (matchItem && isItemActive(matchItem)) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
+    const onDashboard = /^\/marketing-studio(?:\.html)?$/.test(location.pathname);
+    const activeDashboard = onDashboard && window.AIVANTA_WORKSPACE_SHELL?.getActive && document.getElementById("av-workspace-shell")
+      ? window.AIVANTA_WORKSPACE_SHELL.getActive() : "overview";
     const dashLink = panel.querySelector("a.avm-dash-link");
     if (dashLink) {
-      if (location.pathname.endsWith("/marketing-studio.html")) dashLink.setAttribute("aria-current", "page");
+      if (onDashboard && activeDashboard === "overview") dashLink.setAttribute("aria-current", "page");
       else dashLink.removeAttribute("aria-current");
     }
+    panel.querySelectorAll("[data-dashboard-section]").forEach(a => {
+      if (onDashboard && a.dataset.dashboardSection === activeDashboard) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
   }
 
   function linkItem(item) {
@@ -377,6 +385,17 @@
     const body = $(".avm-body", panel);
     NAV_CONFIG.groups.forEach(group => body.appendChild(buildGroup(group)));
 
+    // Dashboard sections live only inside the shared drawer.
+    // Home is the existing Dashboard link; Create is workflow item 1.
+    const dashboardSections = el("div", { class: "avm-group avm-group-meta avm-dashboard-sections" });
+    dashboardSections.innerHTML =
+      '<span class="avm-label">Dashboard sections</span>' +
+      '<div class="avm-dashboard-grid">' +
+        [["content", "Content"], ["calendar", "Schedule"], ["agents", "AI Assistant"], ["social", "Social accounts"], ["analytics", "Results"]]
+          .map(([key, label]) => '<a href="/marketing-studio.html#' + key + '" data-dashboard-section="' + key + '">' + label + '</a>').join("") +
+      '</div>';
+    body.appendChild(dashboardSections);
+
     const lang = el("div", { class: "avm-group avm-group-meta" });
     lang.innerHTML =
       '<span class="avm-label">Language</span>' +
@@ -408,6 +427,19 @@
       const a = event.target.closest("a[href]");
       if (!a) return;
       const url = new URL(a.href, location.href);
+      const dashboardTarget = a.dataset.dashboardSection || (a.classList.contains("avm-dash-link") ? "overview" : "");
+      if (dashboardTarget && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+          url.pathname.replace(/\.html$/, "") === location.pathname.replace(/\.html$/, "") &&
+          /^\/marketing-studio(?:\.html)?$/.test(location.pathname) &&
+          document.getElementById("av-workspace-shell") && window.AIVANTA_WORKSPACE_SHELL?.show) {
+        event.preventDefault();
+        close(false);
+        history.replaceState(null, "", location.pathname + location.search + (dashboardTarget === "overview" ? "" : url.hash));
+        window.AIVANTA_WORKSPACE_SHELL.show(dashboardTarget, { scroll: true });
+        syncActive();
+        toggle.focus({ preventScroll: true });
+        return;
+      }
       const sameWorkflow = url.pathname.endsWith("/workflow.html") && location.pathname.endsWith("/workflow.html");
       if (sameWorkflow && window.AIVANTA_WORKFLOW?.goToStep) {
         const targetStep = new URLSearchParams(url.search).get("step") || "create";
