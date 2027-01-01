@@ -129,7 +129,7 @@ Xavfsizlik testi va yangi MFA testi `site-quality.yml` ga qo‘shildi.
 ## Qoldiq xavflar va tavsiyalar
 
 - Netlify’da `SUPER_ADMIN_EMAIL` ni aniq belgilang va `SUPER_ADMIN_REQUIRE_APP_METADATA=true` qiling.
-- Default CORS `*`, lekin API cookie emas, Bearer token ishlatadi. `AIVANTA_ALLOWED_ORIGIN` ni aniq domenlarga cheklash tavsiya etiladi.
+- CORS endi wildcard fallback bermaydi: `AIVANTA_ALLOWED_ORIGIN` bo‘lmasa ACAO sarlavhasi yuborilmaydi; qiymat berilsa aynan shu origin qaytariladi. Cross-origin frontend uchun Netlify Functions scope’ida aniq production domenini belgilang.
 - Login limiter parallel so‘rovlarda limitdan biroz oshishi mumkin. Bloklangan har bir so‘rov ham audit yozuvi qo‘shadi. M3 dagi `rate_limit_buckets` asosida atomar limiter va audit retention qo‘shish mumkin.
 - IP aniqlashda Netlify’ning `x-nf-client-connection-ip` sarlavhasi birinchi olinadi; u bo‘lmasa `x-forwarded-for` ishlatiladi.
 - Database egasi audit yozuvlarini o‘zgartira oladi; bu database administratori uchun odatiy holat.

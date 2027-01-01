@@ -59,7 +59,7 @@ function noStoreJson(statusCode, body, extraHeaders = {}) {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
-      "Access-Control-Allow-Origin": process.env.AIVANTA_ALLOWED_ORIGIN || "*",
+      ...(String(process.env.AIVANTA_ALLOWED_ORIGIN || "").trim()\n        ? { "Access-Control-Allow-Origin": String(process.env.AIVANTA_ALLOWED_ORIGIN).trim() }\n        : {}),
       "Access-Control-Allow-Headers": "authorization,content-type",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
       ...extraHeaders
