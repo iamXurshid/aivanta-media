@@ -26,6 +26,53 @@ function getAuthorizedSuperAdminEmail() {
   return configured;
 }
 
+function noStoreJson(statusCode, body, extraHeaders = {}) {
+  return {
+    statusCode,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate, private",
+      "Pragma": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      ...(String(process.env.AIVANTA_ALLOWED_ORIGIN || "").trim()
+        ? { "Access-Control-Allow-Origin": String(process.env.AIVANTA_ALLOWED_ORIGIN).trim() }
+        : {}),
+      "Access-Control-Allow-Headers": "authorization,content-type",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      ...extraHeaders
+    },
+    body: JSON.stringify(body)
+  };
+}
+
+function sha256Hex(value) {
+  return crypto.createHash("sha256").update(String(value || "")).digest("hex");
+}
+
+function extractClientIp(event) {
+  const headers = event?.headers || {};
+  const forwarded = headers["x-nf-client-connection-ip"]
+    || headers["X-Nf-Client-Connection-Ip"]
+    || headers["x-forwarded-for"]
+    || headers["X-Forwarded-For"]
+    || headers["client-ip"]
+    || "unknown";
+  return String(forwarded).split(",")[0].trim() || "unknown";
+}
+
+function extractUserAgent(event) {
+  const headers = event?.headers || {};
+  return String(headers["user-agent"] || headers["User-Agent"] || "").slice(0, 240);
+}
+
+function extractBearerToken(event) {
+  const raw = event?.headers?.authorization || event?.headers?.Authorization || "";
+  const match = /^Bearer\s+(.+)$/i.exec(String(raw).trim());
+  return match ? match[1].trim() : "";
+}
+
 function decodeJwtPayloadUnsafe(token) {
   const parts = String(token || "").split(".");
   if (parts.length !== 3) return null;
