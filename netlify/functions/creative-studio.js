@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usage-limits");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
+const {isClientOwnedPath,encodeStoragePath,clampSignedUrlTtl,resolveSignedStorageUrl,PREVIEW_TTL_SECONDS}=require("./_shared/storage-security");
 const {expandVideoScenes}=require("./_shared/video-shots");
 const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,getElevenLabsVideoRate,reserveAiCost,settleAiCost,releaseAiCost,releaseConfirmedVideoCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
 const MODEL=process.env.AIVANTA_STRATEGY_MODEL||"gemini-3.8-flash";
@@ -81,13 +82,16 @@ async function runGeminiWithCost(workspaceId,referenceKey,model,parts,generation
  }
  return payload;
 }
-async function signedUrl(path){
- const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/"+BUCKET+"/"+path,{
+// Phase 4 storage hardening: sign only objects inside the requesting client's
+// folder, with an encoded path, a capped TTL and a verified response URL.
+async function signedUrl(clientId,path){
+ if(!isClientOwnedPath(clientId,path))throw new Error("Stored file path is outside this client's private folder.");
+ const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/"+BUCKET+"/"+encodeStoragePath(path),{
   method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json"},
-  body:JSON.stringify({expiresIn:3600})
+  body:JSON.stringify({expiresIn:clampSignedUrlTtl(PREVIEW_TTL_SECONDS)}),redirect:"error"
  });
  const p=await r.json().catch(()=>({}));if(!r.ok)throw new Error(p.message||"Could not create a private media link.");
- return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
+ return resolveSignedStorageUrl(process.env.SUPABASE_URL,BUCKET,path,p.signedURL||p.signedUrl);
 }
 async function saveImage(clientId,userId,workspaceId,prompt,title,assetType,aspectRatio="1:1"){
  const assetRows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:assetType,title,status:"generating",prompt,provider:"gemini",metadata:{generation_model:IMAGE_MODEL,aspect_ratio:aspectRatio}})});
@@ -116,7 +120,7 @@ async function saveImage(clientId,userId,workspaceId,prompt,title,assetType,aspe
   await dbPatch("brand_assets",asset.id,{status:"review",storage_path:path,provider:"gemini",metadata:{mime_type:mime,size_bytes:bytes.length,generation_model:IMAGE_MODEL,aspect_ratio:aspectRatio,review_required:true}});
   await dbPatch("creative_generation_jobs",job.id,{status:"completed",result:{storage_path:path,mime_type:mime,size_bytes:bytes.length},completed_at:new Date().toISOString()});
   await audit(userId,"creative.image.generated","brand_asset",asset.id,{client_id:clientId,job_id:job.id,model:IMAGE_MODEL});
-  return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,preview_url:await signedUrl(path)},job_id:job.id,message:"Image generated and saved privately. Review it before use."};
+  return {asset:{...asset,status:"review",storage_path:path,mime_type:mime,preview_url:await signedUrl(clientId,path)},job_id:job.id,message:"Image generated and saved privately. Review it before use."};
  }catch(error){
   if(providerCostSettled)error.retainUsageReservation=true;
   await dbPatch("brand_assets",asset.id,{status:"failed",metadata:{generation_model:IMAGE_MODEL,error:clean(error.message,500)}});
@@ -301,7 +305,7 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
  await dbPatch("brand_assets",job.asset_id,{status:"review",storage_path:path,provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id||null,scene_number:job.request.scene_number||null,job_id:job.id,render_status:"review",duration_secs:job.request.duration_secs||8,size_bytes:bytes.length}});
  await dbPatch("creative_generation_jobs",job.id,{status:"completed",provider_status:state,result:{storage_path:path,mime_type:"video/mp4",size_bytes:bytes.length},completed_at:new Date().toISOString()});
  await audit(userId,"creative.video_scene.completed","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id,provider_job_id:job.provider_job_id});
- return {status:"completed",asset:{id:job.asset_id,preview_url:await signedUrl(path)},message:"Scene clip is ready for review."};
+ return {status:"completed",asset:{id:job.asset_id,preview_url:await signedUrl(clientId,path)},message:"Scene clip is ready for review."};
 }
 
 
@@ -324,7 +328,7 @@ async function uploadMusicAsset(clientId,userId,body){
  const rows=await rest("brand_assets",{method:"POST",body:JSON.stringify({client_id:clientId,asset_type:"other",title,status:"review",prompt:"User-provided background music. Confirm usage rights before approval.",provider:"user_upload",storage_path:path,metadata:{media_type:"audio",mime_type:mime,size_bytes:bytes.length,review_required:true}})});
  const asset=rows?.[0];if(!asset)throw new Error("Audio uploaded but asset record could not be created. Contact support before uploading again.");
  await audit(userId,"creative.music.uploaded","brand_asset",asset.id,{client_id:clientId,size_bytes:bytes.length,mime_type:mime});
- return {asset:{...asset,preview_url:await signedUrl(path)},message:"Background music uploaded privately. Approve the asset before using it in a final video."};
+ return {asset:{...asset,preview_url:await signedUrl(clientId,path)},message:"Background music uploaded privately. Approve the asset before using it in a final video."};
 }
 async function saveVideoEdits(clientId,userId,body){
  const planId=clean(body.asset_id,80),updates=Array.isArray(body.scene_edits)?body.scene_edits:[];
@@ -494,7 +498,7 @@ exports.handler=async event=>{
     rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30"),
     rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&select=id,plan_asset_id,scene_numbers,next_index,clip_limit,submitted_count,status,last_error,current_job_id,created_at,updated_at&order=created_at.desc&limit=20")
    ]);
-   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path&&previewIds.has(a.id)?await signedUrl(a.storage_path).catch(()=>null):null})));
+   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path&&previewIds.has(a.id)?await signedUrl(clientId,a.storage_path).catch(()=>null):null})));
    return json(200,{assets:enriched,jobs:jobs||[],batches:batches||[]});
   }
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
