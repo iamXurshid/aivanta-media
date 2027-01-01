@@ -304,6 +304,9 @@ exports.handler = async (event) => {
     if (["approve","schedule"].includes(action)) await requireFeatureAccess(access.workspace_id, "social_publishing");
 
     if (action === "approve") {
+      if (!["owner", "admin"].includes(access.role)) {
+        return json(403, { error: "Only a workspace owner or admin can approve posts.", code: "APPROVAL_ROLE_REQUIRED" });
+      }
       if (post.approval_status !== "pending") return json(409, { error: "This post is not awaiting approval." });
       await rest("marketing_posts?id=eq." + encodeURIComponent(postId), {
         method: "PATCH", body: JSON.stringify({ approval_status: "approved", status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }),

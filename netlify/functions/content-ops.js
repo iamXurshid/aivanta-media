@@ -18,6 +18,11 @@ const VALID_STATUSES = new Set([
 const EDITABLE_BULK_STATUSES = new Set([
   "draft", "in_progress", "in_review", "approved", "scheduled", "archived"
 ]);
+// Approval decisions belong to workspace owners and admins. Editors can create,
+// edit and submit content, but cannot mark it approved (no self-approval).
+const APPROVER_ROLES = new Set(["owner", "admin"]);
+const APPROVAL_DENIED = "Only a workspace owner or admin can approve content.";
+
 const VALID_PLATFORMS = new Set([
   "instagram", "facebook", "threads", "tiktok", "youtube", "telegram", "linkedin", "x"
 ]);
@@ -483,6 +488,9 @@ function createHandler(deps = {}) {
         const contentType = VALID_CONTENT_TYPES.has(body.content_type) ? body.content_type : "post";
         const scheduledAt = body.scheduled_at ? (isValidIsoDate(body.scheduled_at) ? new Date(body.scheduled_at).toISOString() : null) : null;
         if (body.scheduled_at && !scheduledAt) return json(400, { error: "Invalid scheduled_at date." });
+        if (status === "approved" && !APPROVER_ROLES.has(client.role)) {
+          return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
+        }
         const payload = {
           client_id: clientId,
           title: clean(body.title, 200) || "Untitled post",
@@ -513,6 +521,9 @@ function createHandler(deps = {}) {
         if (body.content_type !== undefined && VALID_CONTENT_TYPES.has(body.content_type)) patch.content_type = body.content_type;
         if (body.status !== undefined) {
           if (!VALID_STATUSES.has(body.status)) return json(400, { error: "Invalid post status." });
+          if (body.status === "approved" && !APPROVER_ROLES.has(client.role)) {
+            return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
+          }
           patch.status = body.status;
         }
         if (body.hashtags !== undefined) patch.hashtags = normalizeHashtags(body.hashtags);
@@ -625,6 +636,9 @@ function createHandler(deps = {}) {
         if (action === "bulk_status") {
           const st = clean(body.status, 30);
           if (!EDITABLE_BULK_STATUSES.has(st)) return json(400, { error: "Invalid bulk status." });
+          if (st === "approved" && !APPROVER_ROLES.has(client.role)) {
+            return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
+          }
           await rest(`marketing_posts?id=in.(${ownedFilter})&client_id=eq.${encodeURIComponent(clientId)}`, {
             method: "PATCH", body: JSON.stringify({ status: st, updated_at: nowIso })
           });
