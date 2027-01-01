@@ -1212,6 +1212,12 @@
     ["scheduled","ta rejalashtirilgan","запланировано"],
     ["items","ta yozuv","записей"],
     ["No posts yet. Be the first to share something with the world.","Hali postlar yo‘q. Birinchi bo‘lib fikringizni ulashing.","Пока нет публикаций. Будьте первым, кто поделится чем-нибудь."]
+,
+    ["Plans & billing","Tariflar va to‘lovlar","Тарифы и оплата"],
+    ["Back to Settings","Sozlamalarga qaytish","Вернуться к настройкам"],
+    ["Billing preview","To‘lovlar ko‘rib chiqish","Предпросмотр платежей"],
+    ["Upgrade preview","Tarifni yangilash namunasi","Предпросмотр смены тарифа"],
+    ["Explore the demo using the controls above","Yuqoridagi tugmalar orqali namunani ko‘ring","Изучите демонстрацию с помощью кнопок выше"]
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));

@@ -33,6 +33,7 @@
     ["Brand kit", "Brend uslubi", "Фирменный стиль"],
     ["Brand guide", "Brend rejasi", "Бренд-план"],
     ["Subscription", "Obuna", "Подписка"],
+    ["Plans & billing", "Tariflar va to‘lovlar", "Тарифы и оплата"],
     ["Replay tutorial", "Qo‘llanmani qayta ko‘rish", "Повторить обучение"],
     ["Menu", "Menyu", "Меню"],
     ["Close menu", "Menyuni yopish", "Закрыть меню"],
@@ -156,7 +157,10 @@
         items: [
           { num: "5", key: "profile", href: "/profile.html", label: "Profile", icon: "user", matches: ["/profile.html"] },
           { num: "6", key: "ai-usage", href: "/ai-usage.html", label: "AI Usage", icon: "chart", matches: ["/ai-usage.html"] },
-          { num: "7", key: "settings", href: "/settings.html", label: "Settings", icon: "settings", matches: ["/settings.html", "/plans.html", "/subscription.html"] }
+          { num: "7", key: "settings", href: "/settings.html", label: "Settings", icon: "settings", matches: ["/settings.html"], children: [
+            { href: "/plans.html", label: "Plans & billing", matches: ["/plans.html", "/pricing.html", "/checkout.html"] },
+            { href: "/subscription.html", label: "Subscription", matches: ["/subscription.html"] }
+          ] }
         ]
       },
       {
@@ -266,6 +270,12 @@
       if (matchItem && isItemActive(matchItem)) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
+    panel.querySelectorAll("a[data-nav-sublink]").forEach(a => {
+      const children = NAV_CONFIG.groups.flatMap(g => g.items.flatMap(it => it.children || []));
+      const child = children.find(c => c.href === a.getAttribute("href"));
+      if (child && isItemActive(child)) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
     const onDashboard = /^\/marketing-studio(?:\.html)?$/.test(location.pathname);
     const activeDashboard = onDashboard && window.AIVANTA_WORKSPACE_SHELL?.getActive && document.getElementById("av-workspace-shell")
       ? window.AIVANTA_WORKSPACE_SHELL.getActive() : "overview";
@@ -290,6 +300,17 @@
       '<span class="avm-arrow" aria-hidden="true">›</span>';
     if (isItemActive(item)) a.setAttribute("aria-current", "page");
     li.appendChild(a);
+    if (item.children) {
+      const sub = el("ul", { class: "avm-sublist" });
+      item.children.forEach(child => {
+        const childLi = el("li");
+        const link = el("a", { class: "avm-sublink", href: child.href, "data-nav-sublink": "" }, esc(child.label));
+        if (isItemActive(child)) link.setAttribute("aria-current", "page");
+        childLi.appendChild(link);
+        sub.appendChild(childLi);
+      });
+      li.appendChild(sub);
+    }
     return li;
   }
 
@@ -485,6 +506,14 @@
     document.querySelectorAll(".avm-lang").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.lang === current)));
   }
 
+  function logoutLabel() {
+    const lang = window.AIVANTA_I18N?.getLanguage?.() || document.documentElement.lang || "uz";
+    return lang === "ru" ? "Выйти" : lang === "en" ? "Logout" : "Chiqish";
+  }
+  window.addEventListener("aivanta:languagechange", () => {
+    document.querySelectorAll("[data-avm-logout-label]").forEach(label => { label.textContent = logoutLabel(); });
+  });
+
   function renderAccount() {
     const box = document.getElementById("avm-account");
     const foot = document.getElementById("avm-foot");
@@ -507,7 +536,7 @@
           '<button type="button" class="avm-logout-btn" id="avm-signout">' +
             '<span class="avm-num" aria-hidden="true">9</span>' +
             '<span class="avm-ico" data-av-icon="logout" aria-hidden="true"></span>' +
-            '<span>Logout</span>' +
+            '<span data-avm-logout-label data-no-translate>' + esc(logoutLabel()) + '</span>' +
           '</button>';
         document.getElementById("avm-signout")?.addEventListener("click", signOut);
       } else {
@@ -661,7 +690,17 @@
     panel.classList.add("is-open");
     toggle.setAttribute("aria-expanded", "true");
     document.body.classList.add("avm-locked");
-    window.setTimeout(() => { if (isOpen) ($(".avm-close", panel) || panel).focus({ preventScroll: true }); }, 60);
+    // Retry if rendering or a transition temporarily prevents focusing the drawer.
+    // Preserve focus if the user has already moved into the drawer.
+    const focusDrawer = attempt => {
+      if (!isOpen || panel.contains(document.activeElement)) return;
+      ($(".avm-close", panel) || panel).focus({ preventScroll: true });
+      if (!panel.contains(document.activeElement)) {
+        if (attempt < 5) window.setTimeout(() => focusDrawer(attempt + 1), 100);
+        else panel.focus({ preventScroll: true });
+      }
+    };
+    window.setTimeout(() => focusDrawer(0), 60);
   }
 
   function close(restoreFocus = true) {

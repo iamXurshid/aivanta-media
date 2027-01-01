@@ -431,3 +431,16 @@ header.avm-header,header.wrap.avm-header,.bar.avm-header{height:auto!important;m
 .avm-dashboard-grid a{display:flex;align-items:center;min-height:38px;padding:7px 10px;border:1px solid var(--avm-border);border-radius:9px;color:var(--avm-text);font-size:12.5px;text-decoration:none;overflow-wrap:anywhere}
 .avm-dashboard-grid a:hover,.avm-dashboard-grid a[aria-current="page"]{border-color:rgba(146,114,255,.55);background:rgba(146,114,255,.16);color:#fff}
 .avm-dashboard-grid a:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
+
+.avm-sublist{list-style:none;margin:2px 0 4px 30px;padding:0 0 0 10px;border-left:1px solid var(--avm-border);display:grid;gap:2px}
+.avm-sublink{display:flex;align-items:center;min-height:38px;padding:6px 10px;border-radius:8px;color:var(--avm-text);font-size:13px;text-decoration:none;overflow-wrap:anywhere}
+.avm-sublink:hover,.avm-sublink[aria-current="page"]{background:rgba(146,114,255,.16);color:#fff}
+.avm-sublink:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
+
+@media(max-width:600px){
+  header.avm-header{flex-wrap:wrap!important;gap:8px;width:100%;max-width:100%}
+  header.avm-header .brand,header.avm-header .logo{flex-shrink:1;max-width:100%;overflow-wrap:anywhere}
+  header.avm-header .admin-topbar-center{order:3}
+  header.avm-header .admin-topbar-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;max-width:100%}
+  header.avm-header .avm-header-controls{margin-left:auto;gap:6px;max-width:100%;order:2}
+}
