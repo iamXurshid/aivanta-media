@@ -61,4 +61,16 @@ for (const forbidden of ['"/admin.html"', '"/billing-admin.html"', '"/agents.htm
   assert.ok(!js.includes(forbidden), "normal user navigation must not expose " + forbidden);
 }
 
+// 6. No permanent workspace navigation may be generated on any public page.
+for (const source of [wsJs, ...fs.readdirSync(root).filter(f => ["workspace-shell.js", "marketing-studio.js", "marketing-studio.html", "site-menu.js", ...htmlFiles].includes(f)).map(f => fs.readFileSync(path.join(root, f), "utf8"))]) {
+  assert.ok(!/av-workspace-tabs|id=["']av-workspace-nav|aria-label=["']Workspace sections|<aside[^>]*class=["'][^"']*av-workspace-nav/i.test(source),
+    "permanent workspace navigation must not reappear");
+}
+assert.deepEqual(
+  [...js.matchAll(/\["(content|calendar|agents|social|analytics)",\s*"([^"]+)"\]/g)].map(m => m[1]),
+  ["content", "calendar", "agents", "social", "analytics"],
+  "shared burger menu must retain all Dashboard sections"
+);
+assert.ok(js.includes('/marketing-studio.html#') && js.includes('data-dashboard-section'), "Dashboard sections must be linked from the shared burger menu");
+
 console.log("PASS: all " + htmlFiles.length + " pages share the burger-only global navigation, exact 1-9 menu order, and zero-sidebar contract.");

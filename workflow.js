@@ -53,6 +53,7 @@
     sourceTab: "upload-video",
     workspaceId: "",
     clientId: "",
+    aiVideoTitle: "",
     media: null, // { id, title, kind: "image"|"video", source: "ai"|"upload", previewUrl, storagePath, assetType, editedDataUrl, coverDataUrl }
     imageEdits: { crop: "original", brightness: 100, contrast: 100, saturation: 100, zoom: 100, overlayText: "", overlayPos: "bottom", overlayColor: "#ffffff" },
     videoEdits: { trimStart: 0, trimEnd: 0, speed: "1", frame: "9:16", notes: "" },
@@ -74,9 +75,19 @@
     node.className = "wf-status" + (kind ? " is-" + kind : "");
   }
 
+  let autosaveLabel = "Auto-save active";
+  window.addEventListener("aivanta:languagechange", () => updateAutosaveLabel(autosaveLabel));
   function updateAutosaveLabel(label) {
     const node = $("wf-autosave-text");
-    if (node) node.textContent = label;
+    if (!node) return;
+    autosaveLabel = label;
+    const match = /^(Saved|Restored) · (.*)$/.exec(label);
+    const lang = window.AIVANTA_I18N?.getLanguage?.() || document.documentElement.lang;
+    const words = {
+      uz: { Saved: "Saqlandi", Restored: "Tiklindi" },
+      ru: { Saved: "Сохранено", Restored: "Восстановлено" }
+    };
+    node.textContent = match && words[lang] ? words[lang][match[1]] + " · " + match[2] : label;
   }
 
   function persistDraft(immediate = false) {
@@ -526,6 +537,7 @@
     window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"), workspaces, session.user.id);
     if (state.workspaceId && workspaces.some(w => w.id === state.workspaceId)) $("workspace").value = state.workspaceId;
 
+    if ($("wf-ai-video-title")) $("wf-ai-video-title").value = typeof state.aiVideoTitle === "string" ? state.aiVideoTitle : "";
     setSourceTab(state.sourceTab || "upload-video");
     renderSelectedMediaBanner();
     renderTags();
@@ -582,12 +594,13 @@
   document.querySelectorAll("[data-source-tab]").forEach(btn => btn.addEventListener("click", () => setSourceTab(btn.dataset.sourceTab)));
 
   $("wf-reset-draft")?.addEventListener("click", () => {
-    if (!window.confirm("Start a fresh workflow? Current unsaved draft will be cleared.")) return;
+    if (!window.confirm(window.AIVANTA_I18N?.t("Start a fresh workflow? Current unsaved draft will be cleared.") || "Start a fresh workflow? Current unsaved draft will be cleared.")) return;
     localStorage.removeItem(storageKey());
     state = defaultState();
     state.workspaceId = $("workspace")?.value || "";
     state.clientId = $("client")?.value || "";
     loadedImageObj = null;
+    if ($("wf-ai-video-title")) $("wf-ai-video-title").value = "";
     renderSelectedMediaBanner();
     renderTags();
     updatePublishModeUI();
@@ -600,6 +613,7 @@
     state.workspaceId = $("workspace")?.value || "";
     state.clientId = $("client")?.value || "";
     loadedImageObj = null;
+    if ($("wf-ai-video-title")) $("wf-ai-video-title").value = "";
     renderSelectedMediaBanner();
     renderTags();
     updatePublishModeUI();
@@ -672,6 +686,10 @@
     }
   });
 
+  $("wf-ai-video-title")?.addEventListener("input", e => {
+    state.aiVideoTitle = e.target.value;
+    persistDraft(true);
+  });
   $("wf-ai-video-form")?.addEventListener("submit", async e => {
     e.preventDefault();
     const clientId = $("client").value;
