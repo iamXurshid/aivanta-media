@@ -1,0 +1,27 @@
+name: AIVANTA DB governance
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/db-governance/**"
+      - "scripts/test-db-governance-reconcile.js"
+      - ".github/workflows/db-governance.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  db-governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Migration naming policy (new files need unique 14-digit timestamps)
+        run: node scripts/db-governance/check-migration-naming.js
+      - name: Reconciliation unit tests (fixtures only, offline)
+        run: node scripts/test-db-governance-reconcile.js
+      - name: Reconciliation on fixtures
+        run: node scripts/db-governance/reconcile-migrations.js --fixtures --out-dir "$RUNNER_TEMP/db-governance"
