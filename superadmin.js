@@ -780,7 +780,6 @@
       rerenderModal();
     } else {
       renderGateError();
-      renderMfa();
     }
   }
   function renderSessionExpiry() {
