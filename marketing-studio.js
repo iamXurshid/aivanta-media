@@ -819,10 +819,21 @@
     try {
       const token = signInData?.session?.access_token;
       if (token) {
-        const saRes = await fetch("/.netlify/functions/super-admin-auth", {
-          method: "GET",
-          headers: { Authorization: "Bearer " + token }
-        });
+        // Super Admin detection is optional for normal Marketing OS sign-in.
+        // Bound the request so a slow/unavailable function cannot strand the user
+        // before the regular workspace boot sequence starts.
+        const superAdminCheck = new AbortController();
+        const superAdminTimeout = window.setTimeout(() => superAdminCheck.abort(), 5000);
+        let saRes;
+        try {
+          saRes = await fetch("/.netlify/functions/super-admin-auth", {
+            method: "GET",
+            headers: { Authorization: "Bearer " + token },
+            signal: superAdminCheck.signal
+          });
+        } finally {
+          window.clearTimeout(superAdminTimeout);
+        }
         if (saRes.status === 403) {
           const pending = await saRes.json().catch(() => null);
           if (pending?.code === "MFA_REQUIRED") {
