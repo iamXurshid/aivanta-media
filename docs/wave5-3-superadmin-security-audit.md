@@ -1,5 +1,23 @@
 # Wave 5.3 — Super Admin Control Center xavfsizlik auditi
 
+## 2027-01-01 yakuniy qayta tekshiruv (eng yangi holat)
+
+Ushbu bo‘lim pastdagi oldingi audit yozuvlaridan ustun; pastdagi sanali yozuvlar tarixiy holatni saqlaydi.
+
+- Tekshirilgan PR head: `e001052fcbb9b184ba55c968fa7e810b0dc7f602`; PR #324 hali OPEN va DRAFT, merge qilinmagan.
+- PR head uchun 11 ta GitHub check yakunlangan: 10 SUCCESS, 1 NEUTRAL (Pages changed — deploy uchun xato emas). Netlify Deploy Preview muvaffaqiyatli: `https://deploy-preview-324--aivanta-news.netlify.app`.
+- Egasi Preview’da loginni qo‘lda sinab, ishlayotganini tasdiqladi. Bu real Preview browser QA dalili; lekin barcha Super Admin bo‘limlari va barcha mutatsiyalar bo‘yicha to‘liq QA deb talqin qilinmasin.
+- MFA xulqi yangilangan: `SUPER_ADMIN_REQUIRE_MFA=true` bo‘lsagina MFA talab qilinadi; default holatda email + password yetarli. Bu kod va `scripts/test-super-admin-mfa.js` dagi testlar bilan mos. Oldingi “MFA default majburiy” jumlalari tarixiy bo‘lib, joriy xulqni ifodalamaydi.
+- Staging/test loyiha `aivanta-media-test` (`avzwtwbwzbzsbaknpoxm`) ga `super_admin_acl_hardening` migratsiyasi alohida egasi ruxsati bilan qo‘llandi. Migration history’da `20270101145525 / super_admin_acl_hardening` qayd etilgan.
+- Staging ACL postcheck PASS: `user_presence` service_role SELECT/INSERT/UPDATE; `super_admin_auth_attempts`, `platform_operational_expenses` va `super_admin_audit_logs` service_role SELECT/INSERT. Ushbu jadvallarda service_role DELETE/TRUNCATE yo‘q. To‘rtta jadvalda RLS yoqilgan; anon SELECT yo‘q; authenticated faqat user_presence SELECT oladi.
+- Production loyiha `aivanta-media` (`jmeiqyktdzbrcbbrbdtl`) migration history qayta o‘qildi: unda `super_admin_control_center` ham, `super_admin_acl_hardening` ham yo‘q. Production DB’ga bu ish doirasida migratsiya yuborilmadi.
+- Qolgan release gate: PR #324 base branch bilan qayta solishtirilsin/sinxronlashtirilsin (main hozir `fa920230354ed7cee766d00df795afb55c985aed`); eng yangi base ustida CI/Preview qayta tekshirilsin; Super Admin’ning asosiy o‘qish bo‘limlari va ruxsat etilgan admin mutatsiyalari uchun to‘liq authenticated QA qilinsin. Shundan keyingina Draft’dan chiqarish va merge qarori ko‘rib chiqilsin.
+- Production Auth metadata, MFA flag yoki Production environment sozlamalari o‘zgartirilmadi.
+
+---
+
+# Wave 5.3 — Super Admin Control Center xavfsizlik auditi
+
 - PR: #324, `feat/super-admin-control-center`. Boshlang‘ich head: `7a83fd172c8ab425ebf0f7a0efc8d5b4defba980`.
 - PR **draft** holatida qolishi kerak. Merge yoki production deploy qilinmagan.
 
