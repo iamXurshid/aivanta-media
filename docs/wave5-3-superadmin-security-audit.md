@@ -1,18 +1,16 @@
 # Wave 5.3 — Super Admin Control Center xavfsizlik auditi
 
-## 2027-01-01 yakuniy qayta tekshiruv (eng yangi holat)
+## 2027-01-01 eng yangi holat — joriy (pastdagi eski audit tarixiy)
 
-Ushbu bo‘lim pastdagi oldingi audit yozuvlaridan ustun; pastdagi sanali yozuvlar tarixiy holatni saqlaydi.
-
-- Tekshirilgan PR head: `e001052fcbb9b184ba55c968fa7e810b0dc7f602`; PR #324 hali OPEN va DRAFT, merge qilinmagan.
-- PR head uchun 11 ta GitHub check yakunlangan: 10 SUCCESS, 1 NEUTRAL (Pages changed — deploy uchun xato emas). Netlify Deploy Preview muvaffaqiyatli: `https://deploy-preview-324--aivanta-news.netlify.app`.
-- Egasi Preview’da loginni qo‘lda sinab, ishlayotganini tasdiqladi. Bu real Preview browser QA dalili; lekin barcha Super Admin bo‘limlari va barcha mutatsiyalar bo‘yicha to‘liq QA deb talqin qilinmasin.
-- MFA xulqi yangilangan: `SUPER_ADMIN_REQUIRE_MFA=true` bo‘lsagina MFA talab qilinadi; default holatda email + password yetarli. Bu kod va `scripts/test-super-admin-mfa.js` dagi testlar bilan mos. Oldingi “MFA default majburiy” jumlalari tarixiy bo‘lib, joriy xulqni ifodalamaydi.
-- Staging/test loyiha `aivanta-media-test` (`avzwtwbwzbzsbaknpoxm`) ga `super_admin_acl_hardening` migratsiyasi alohida egasi ruxsati bilan qo‘llandi. Migration history’da `20270101145525 / super_admin_acl_hardening` qayd etilgan.
-- Staging ACL postcheck PASS: `user_presence` service_role SELECT/INSERT/UPDATE; `super_admin_auth_attempts`, `platform_operational_expenses` va `super_admin_audit_logs` service_role SELECT/INSERT. Ushbu jadvallarda service_role DELETE/TRUNCATE yo‘q. To‘rtta jadvalda RLS yoqilgan; anon SELECT yo‘q; authenticated faqat user_presence SELECT oladi.
-- Production loyiha `aivanta-media` (`jmeiqyktdzbrcbbrbdtl`) migration history qayta o‘qildi: unda `super_admin_control_center` ham, `super_admin_acl_hardening` ham yo‘q. Production DB’ga bu ish doirasida migratsiya yuborilmadi.
-- Qolgan release gate: PR #324 base branch bilan qayta solishtirilsin/sinxronlashtirilsin (main hozir `fa920230354ed7cee766d00df795afb55c985aed`); eng yangi base ustida CI/Preview qayta tekshirilsin; Super Admin’ning asosiy o‘qish bo‘limlari va ruxsat etilgan admin mutatsiyalari uchun to‘liq authenticated QA qilinsin. Shundan keyingina Draft’dan chiqarish va merge qarori ko‘rib chiqilsin.
-- Production Auth metadata, MFA flag yoki Production environment sozlamalari o‘zgartirilmadi.
+- PR #324 production’ga merge qilingan va Super Admin Control Center deploy qilingan.
+- Egasi talabiga binoan **Super Admin uchun ikki bosqichli autentifikatsiya butunlay olib tashlandi**: backend MFA/TOTP gate va enrollment/verify action’lari, UI QR/setup paneli, tarjimalar va MFA CSS olib tashlangan. SUPER_ADMIN_REQUIRE_MFA endi runtime tomonidan o‘qilmaydi.
+- Joriy kirish: **email + parol**. Noto‘g‘ri urinishlar uchun 15 daqiqada 5 ta xato limiti, persistent auth-attempt yozuvlari va audit log saqlanib qolgan. Public signup yopiq; har bir himoyalangan so‘rovda owner email/server session tekshiriladi; sessiya muddati 8 soat.
+- Owner bootstrap ham parol bilan autentifikatsiyalangan owner sessiyasidan bajariladi; TOTP sharti yo‘q.
+- Production’da super_admin_auth_attempts, super_admin_audit_logs, user_presence va platform_operational_expenses jadvallari mavjud; ACL migration service-role huquqlarini toraytirgan. AI Chat va Autopilot jadvallari ham production’ga qo‘llangan.
+- Production RLS policy’larida auth.uid() statement-level scalar SELECT bilan optimallashtirilgan. Critical Supabase security finding yo‘q. Qolgan warning’lar: 5 ta ataylab ishlatiladigan SECURITY DEFINER function va Auth leaked-password protection o‘chiq. SECURITY DEFINER funksiyalarining search_path bo‘sh qilib cheklangan; anon execute huquqi yo‘q.
+- Netlify production deploy tekshiruvida 73 ta function deploy qilingan, so‘nggi deploy READY. Bu barcha autentifikatsiyalangan bo‘limlar bo‘yicha to‘liq browser QA o‘tkazildi degani emas.
+- Supabase Auth’ning account/project darajasidagi MFA siyosati bu kod o‘zgarishi bilan o‘zgartirilmagan; olib tashlangan qism AIVANTA Super Admin’ning o‘z MFA/TOTP oqimi.
+- **Muhim:** quyidagi eski audit yozuvlarida TOTP/MFA haqida qolgan tavsiyalar tarixiy. Ular joriy sozlash ko‘rsatmasi emas; joriy qaror — parol bilan kirish.
 
 ---
 
