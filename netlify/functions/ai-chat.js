@@ -6,7 +6,7 @@ const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 const { normalizePostMedia } = require("./_shared/creative-media");
 const { createSampleTrendsProvider } = require("./_shared/trends-provider");
 
-const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
+const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-3.1-flash-lite", "gemini-3.8-flash"].filter(Boolean))];
 
 // Strict server-side allowlists (never trust model output)
 const ALLOWED_ACTION_TYPES = new Set([
@@ -429,38 +429,37 @@ function createGeminiAiProvider() {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
           const guarded = await requestAiProviderWithCostGuard({
             workspaceId,
-            userId,
             provider: "gemini",
             model,
-            operation: "ai_chat",
-            promptText: prompt,
+            prompt,
             maxOutputTokens: 1200,
-            idempotencyKey: `${aiRequestKey}:${model}`,
-            metadata: { route: "ai-chat", client_id: client.id },
-            runProvider: async () => {
+            request: async (outputLimit) => {
               providerDispatched = true;
-              const response = await fetch(url, {
+              return fetch(url, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   contents: [{ role: "user", parts: [{ text: prompt }] }],
-                  generationConfig: { temperature: 0.5, responseMimeType: "application/json" }
+                  generationConfig: {
+                    temperature: 0.5,
+                    responseMimeType: "application/json",
+                    maxOutputTokens: outputLimit
+                  }
                 })
               });
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok) {
-                const err = new Error(data?.error?.message || `Gemini failed (${response.status})`);
-                err.status = response.status;
-                throw err;
-              }
-              return { data, usage: data?.usageMetadata || {} };
             }
           });
-          const rawText = (guarded?.data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+          if (!guarded?.response?.ok) {
+            const status = Number(guarded?.response?.status || 502);
+            const err = new Error(guarded?.payload?.error?.message || `Gemini failed (${status})`);
+            err.status = status;
+            throw err;
+          }
+          const rawText = (guarded?.payload?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
           return parseJson(rawText);
         } catch (err) {
           lastError = err;
-          if (["COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "AI_COST_RATES_NOT_CONFIGURED"].includes(err?.code)) {
+          if (["COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "AI_COST_RATES_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE", "AI_COST_OUTCOME_UNCERTAIN", "AI_COST_STATE_UPDATE_FAILED"].includes(err?.code)) {
             if (!providerDispatched) await releaseUsage(workspaceId, "monthly_ai_requests", aiRequestKey).catch(() => {});
             throw err;
           }
