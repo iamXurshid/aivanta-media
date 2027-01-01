@@ -13,8 +13,14 @@
     tag: "",
     favOnly: false,
     recentOnly: false,
-    activeAsset: null
+    activeAsset: null,
+    visibleCount: 48
   };
+  // Perf: render media cards in pages ("Load more" button + infinite scroll)
+  // instead of building the whole library DOM and loading every preview at once.
+  const PAGE_SIZE = 48;
+  let loadSeq = 0;
+  let moreObserver = null;
 
   function renderSkeleton() {
     $("mlContainer").innerHTML = '<div class="co-skeleton-grid">' +
@@ -89,12 +95,14 @@
       return;
     }
 
-    container.innerHTML = `<div class="co-media-grid ${state.viewMode === "list" ? "is-list" : ""}">${state.assets.map(a => {
+    const visibleAssets = state.assets.slice(0, state.visibleCount);
+    const remaining = state.assets.length - visibleAssets.length;
+    container.innerHTML = `<div class="co-media-grid ${state.viewMode === "list" ? "is-list" : ""}">${visibleAssets.map(a => {
       const checked = state.selectedIds.has(a.id);
       const isVid = String(a.mime_type || "").startsWith("video/") || a.media_kind.includes("video");
       const isAud = String(a.mime_type || "").startsWith("audio/") || a.media_kind === "audio";
       const thumbHtml = a.preview_url && !isAud
-        ? (isVid ? `<video src="${CO.esc(a.preview_url)}" muted playsinline preload="metadata"></video>` : `<img src="${CO.esc(a.preview_url)}" alt="${CO.esc(a.title)}" loading="lazy">`)
+        ? (isVid ? `<video src="${CO.esc(a.preview_url)}" muted playsinline preload="metadata" width="320" height="200"></video>` : `<img src="${CO.esc(a.preview_url)}" alt="${CO.esc(a.title)}" loading="lazy" decoding="async" width="320" height="200">`)
         : `<div style="font-size:28px">${isAud ? "🎵" : isVid ? "🎬" : "🖼️"}</div>`;
       const dims = a.width && a.height ? `${a.width}×${a.height}` : "";
       const dur = a.duration_seconds ? CO.formatDuration(a.duration_seconds) : "";
@@ -121,7 +129,23 @@
             </div>
           </div>
         </article>`;
-    }).join("")}</div>`;
+    }).join("")}</div>` +
+      (remaining > 0 ? `<div id="mlLoadMoreWrap" style="text-align:center;margin-top:14px"><button type="button" class="co-btn" id="mlLoadMoreBtn">Load more (${remaining} remaining)</button></div>` : "");
+
+    const moreBtn = $("mlLoadMoreBtn");
+    if (moreBtn) {
+      moreBtn.onclick = () => showMore();
+      if (moreObserver) moreObserver.disconnect();
+      if ("IntersectionObserver" in window) {
+        moreObserver = new IntersectionObserver(entries => {
+          if (entries.some(en => en.isIntersecting) && $("mlLoadMoreBtn")) showMore();
+        }, { rootMargin: "400px 0px" });
+        moreObserver.observe(moreBtn);
+      }
+    } else if (moreObserver) {
+      moreObserver.disconnect();
+      moreObserver = null;
+    }
 
     container.querySelectorAll("[data-select-id]").forEach(cb => {
       cb.addEventListener("click", e => e.stopPropagation());
@@ -162,6 +186,12 @@
     container.querySelectorAll("[data-reuse-edit]").forEach(btn => {
       btn.addEventListener("click", () => reuseAsset(btn.getAttribute("data-reuse-edit"), "edit"));
     });
+  }
+
+  function showMore() {
+    if (state.visibleCount >= state.assets.length) return;
+    state.visibleCount += PAGE_SIZE;
+    renderAssets();
   }
 
   async function reuseAsset(assetId, step) {
@@ -207,6 +237,7 @@
       CO.showBanner($("mlBanner"), "Sign in and select a workspace to manage your Media Library.", "info");
       return;
     }
+    const seq = ++loadSeq;
     renderSkeleton();
     try {
       const qs = new URLSearchParams({
@@ -221,7 +252,9 @@
         date_to: $("mlDateTo").value
       });
       const data = await CO.apiRequest("/.netlify/functions/media-library?" + qs.toString());
+      if (seq !== loadSeq) return; // ignore stale responses (e.g. fast typing in search)
       state.assets = data.assets || [];
+      state.visibleCount = PAGE_SIZE;
       state.folders = data.folders || [];
       $("mlTotalCount").textContent = String(data.summary?.total_assets ?? state.assets.length);
       $("mlFilteredCount").textContent = String(data.summary?.filtered_count ?? state.assets.length);
@@ -231,8 +264,11 @@
       renderAssets();
       syncBulkBar();
     } catch (err) {
+      if (seq !== loadSeq) return;
       CO.showBanner($("mlBanner"), err.message, "error");
-      $("mlContainer").innerHTML = "";
+      $("mlContainer").innerHTML = '<div class="co-empty"><h3>Could not load the Media Library</h3><p>' + CO.esc(err.message) + '</p><button type="button" class="co-btn co-btn-sm" id="mlRetryBtn">Retry</button></div>';
+      const retry = $("mlRetryBtn");
+      if (retry) retry.onclick = () => loadLibrary();
     }
   }
 
@@ -302,7 +338,11 @@
     state.clientId = ctx.clientId;
 
     $("mlFileInput").addEventListener("change", e => handleUpload(e.target.files));
-    $("mlSearch").addEventListener("input", () => loadLibrary());
+    let searchTimer = null;
+    $("mlSearch").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadLibrary(), 250);
+    });
     $("mlTypeFilter").addEventListener("change", () => loadLibrary());
     $("mlDateFrom").addEventListener("change", () => loadLibrary());
     $("mlDateTo").addEventListener("change", () => loadLibrary());
