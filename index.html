@@ -39,7 +39,6 @@
   <div class="site-top">
   <header class="wrap">
     <a class="brand" href="/">AI<span>VANTA</span></a>
-    <nav aria-label="Main navigation"><a href="#platform">Platform</a><a href="#how-it-works">How it works</a><a href="/brand-strategy.html">Brand Strategy</a><a href="/brand-os.html">Brand OS</a><a href="/creative-studio.html">Creative Studio</a><a href="/marketing-studio.html">Publishing</a></nav>
     <div class="actions"><a class="btn primary" href="/brand-os.html">Build your brand identity ↗</a></div>
   </header>
   </div>
@@ -75,25 +74,19 @@
     <section class="preview wrap av-demo" id="workspace-demo" aria-label="Interactive AIVANTA workspace demo">
       <div class="preview-top av-demo-top"><span class="lights"><i></i><i></i><i></i></span><span>AIVANTA / WORKSPACE</span><span class="demo-label">INTERACTIVE PRODUCT DEMO</span></div>
       <div class="av-demo-frame">
-        <aside class="av-demo-sidebar" aria-label="Demo workspace navigation">
-          <a class="av-demo-brand" href="#workspace-demo" aria-label="AIVANTA demo home">AI<span>VANTA</span></a>
-          <div class="av-demo-workspace"><span class="av-demo-workspace-mark">A</span><span><b>Acme Studio</b><small>Demo workspace</small></span><span class="av-demo-chevron">⌄</span></div>
-          <small class="av-demo-nav-label">WORKSPACE</small>
-          <nav class="av-demo-nav" aria-label="Demo sections">
-            <button type="button" class="is-active" data-demo-view="overview"><span data-av-icon="home" aria-hidden="true"></span>Home</button>
-            <button type="button" data-demo-view="calendar"><span data-av-icon="calendar" aria-hidden="true"></span>Schedule</button>
-            <button type="button" data-demo-view="agents"><span data-av-icon="sparkles" aria-hidden="true"></span>AI Assistant</button>
-            <button type="button" data-demo-view="accounts"><span data-av-icon="link" aria-hidden="true"></span>Social accounts</button>
-            <button type="button" data-demo-view="analytics"><span data-av-icon="chart" aria-hidden="true"></span>Results</button>
-          </nav>
-          <div class="av-demo-sidebar-bottom"><span class="av-demo-avatar">A</span><span><b>Alex Morgan</b><small>Workspace owner</small></span><span class="av-demo-more">···</span></div>
-        </aside>
         <div class="av-demo-main">
           <div class="av-demo-toolbar"><span class="av-demo-breadcrumb">Workspace <i>/</i> <b id="demo-breadcrumb">Home</b></span><div><span class="av-demo-demo-pill"><i></i> DEMO MODE</span><a class="av-demo-open" href="/marketing-studio.html">Open workspace ↗</a></div></div>
-          <div id="av-demo-content" aria-live="polite"></div>
+          <div class="av-demo-controls" role="tablist" aria-label="Demo sections">
+            <button type="button" role="tab" aria-selected="true" aria-controls="av-demo-content" class="is-active" data-demo-view="overview"><span data-av-icon="home" aria-hidden="true"></span>Home</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="av-demo-content" data-demo-view="calendar"><span data-av-icon="calendar" aria-hidden="true"></span>Schedule</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="av-demo-content" data-demo-view="agents"><span data-av-icon="sparkles" aria-hidden="true"></span>AI Assistant</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="av-demo-content" data-demo-view="accounts"><span data-av-icon="link" aria-hidden="true"></span>Social accounts</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="av-demo-content" data-demo-view="analytics"><span data-av-icon="chart" aria-hidden="true"></span>Results</button>
+          </div>
+          <div id="av-demo-content" role="tabpanel" aria-live="polite"></div>
         </div>
       </div>
-      <div class="av-demo-foot"><span><i></i> Safe interactive preview · no real accounts or posts are changed</span><span>Explore the workspace using the sidebar</span></div>
+      <div class="av-demo-foot"><span><i></i> Safe interactive preview · no real accounts or posts are changed</span><span>Explore the demo using the controls above</span></div>
       <div class="av-demo-toast" id="av-demo-toast" role="status" aria-live="polite"></div>
     </section>
     <section class="features wrap" id="platform">
@@ -158,6 +151,6 @@
     </section>
     <section class="cta wrap"><h2>Make professional marketing accessible.</h2><p>Your business deserves a full marketing team — not a full agency invoice.</p><div class="hero-cta"><a class="btn primary" href="/marketing-connections.html">Enter AIVANTA ↗</a><a class="btn" href="/brand-strategy.html">Start your brand strategy ↗</a></div></section>
   </main>
-  <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><nav class="footer-links" aria-label="Footer"><a href="/#platform">Platform</a><a href="/#faq">FAQ</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/marketing-connections.html">Workspace sign in ↗</a></nav></footer>
+  <footer class="wrap"><a class="brand" href="/">AI<span>VANTA</span></a><span>AI Marketing OS · Built for every business</span><div class="footer-links"><a href="/#platform">Platform</a><a href="/#faq">FAQ</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/marketing-connections.html">Workspace sign in ↗</a></div></footer>
 </body>
 </html>
