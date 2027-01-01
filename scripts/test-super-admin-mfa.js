@@ -8,7 +8,7 @@ let saved;
 let originalFetch;
 beforeEach(() => {
   saved = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]));
-  delete process.env.SUPER_ADMIN_REQUIRE_MFA;
+  // Legacy MFA-specific tests opt in explicitly; separate tests cover password-only default.\n  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
   // Wave 5.4: owner email is no longer hardcoded; tests configure SUPER_ADMIN_EMAIL explicitly.
   process.env.SUPER_ADMIN_EMAIL = "xurshid@lenthe.org";
   delete process.env.SUPER_ADMIN_REQUIRE_APP_METADATA;
@@ -130,27 +130,35 @@ function ev(t, method = "GET", body, extra = {}) {
 }
 const json = r => JSON.parse(r.body);
 
-test("MFA is required by default and production cannot disable it", async () => {
+test("MFA is optional by default and can be explicitly enabled", async () => {
   const f = fixture();
   for (const context of ["production", "", "unknown", "deploy-preview", "branch-deploy"]) {
     process.env.AIVANTA_RUNTIME_CONTEXT = context;
     delete process.env.SUPER_ADMIN_REQUIRE_MFA;
+    assert.equal(auth.isSuperAdminMfaRequired(), false);
+    process.env.SUPER_ADMIN_REQUIRE_MFA = "false";
+    assert.equal(auth.isSuperAdminMfaRequired(), false);
+    process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
     assert.equal(auth.isSuperAdminMfaRequired(), true);
-    for (const flag of ["", "true", "0", "off", "invalid"]) {
-      process.env.SUPER_ADMIN_REQUIRE_MFA = flag;
-      assert.equal(auth.isSuperAdminMfaRequired(), true);
-    }
   }
-  process.env.SUPER_ADMIN_REQUIRE_MFA = "false";
-  for (const context of ["production", "", "unknown"]) {
-    process.env.AIVANTA_RUNTIME_CONTEXT = context;
-    assert.equal((await api.handleSuperAdminApi(ev(f.ownerAal1), f.deps)).statusCode, 403);
-  }
-  for (const context of ["deploy-preview", "branch-deploy"]) {
-    process.env.AIVANTA_RUNTIME_CONTEXT = context;
-    assert.equal((await api.handleSuperAdminApi(ev(f.ownerAal1), f.deps)).statusCode, 200);
-    assert.equal((await api.handleSuperAdminApi(ev(f.otherAal2), f.deps)).statusCode, 403);
-  }
+  process.env.SUPER_ADMIN_REQUIRE_MFA = "true";
+  process.env.AIVANTA_RUNTIME_CONTEXT = "production";
+  assert.equal((await api.handleSuperAdminApi(ev(f.ownerAal1), f.deps)).statusCode, 403);
+  assert.equal((await api.handleSuperAdminApi(ev(f.ownerAal2), f.deps)).statusCode, 200);
+});
+
+test("password-only owner can sign in and access Super Admin when MFA is not enabled", async () => {
+  const f = fixture();
+  delete process.env.SUPER_ADMIN_REQUIRE_MFA;
+  const loginResponse = await login.handleSuperAdminAuth(ev(null, "POST", { action: "login", email: f.owner.email, password: "fixture-password" }), f.deps);
+  assert.equal(loginResponse.statusCode, 200);
+  const session = json(loginResponse);
+  assert.equal(session.authorized, true);
+  assert.equal(session.mfa_required, undefined);
+  assert.ok(session.access_token);
+  assert.equal((await api.handleSuperAdminApi(ev(session.access_token), f.deps)).statusCode, 200);
+  assert.ok(f.audits.some(a => a.action === "auth.login_succeeded"));
+  assert.ok(!f.audits.some(a => a.action === "auth.login_mfa_pending"));
 });
 
 test("password-only owner cannot read any section or perform mutations", async () => {
