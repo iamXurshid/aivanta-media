@@ -9,6 +9,14 @@
 
   const ROWS = [
     ["WORKFLOW", "ISH JARAYONI", "РАБОЧИЙ ПРОЦЕСС"],
+    ["CONTENT", "KONTENT", "КОНТЕНТ"],
+    ["Calendar", "Kalendar", "Календарь"],
+    ["Dashboard posts and drafts", "Boshqaruv panelidagi postlar va qoralamalar", "Публикации и черновики на панели"],
+    ["Dashboard schedule and campaigns", "Boshqaruv panelidagi reja va kampaniyalar", "Расписание и кампании на панели"],
+    ["Content Calendar", "Kontent kalendari", "Календарь контента"],
+    ["Media Library", "Media kutubxona", "Медиатека"],
+    ["Content Management", "Kontent boshqaruvi", "Управление контентом"],
+    ["Content Planning", "Kontent rejalashtirish", "Планирование контента"],
     ["ACCOUNT", "AKKAUNT", "АККАУНТ"],
     ["BRAND", "BREND", "БРЕНД"],
     ["Create", "Yaratish", "Создать"],
@@ -21,7 +29,6 @@
     ["Branding", "Brending", "Брендинг"],
     ["Logout", "Chiqish", "Выйти"],
     ["Dashboard", "Boshqaruv paneli", "Панель управления"],
-    ["Dashboard sections", "Boshqaruv paneli bo‘limlari", "Разделы панели управления"],
     ["Main menu", "Asosiy menyu", "Основное меню"],
     ["More", "Qo‘shimcha", "Дополнительно"],
     ["Home", "Bosh sahifa", "Главная"],
@@ -169,6 +176,24 @@
         items: [
           { num: "8", key: "branding", href: "/brand-os.html", label: "Branding", icon: "palette", matches: ["/brand-os.html", "/brand-strategy.html"] }
         ]
+      },
+      {
+        id: "content",
+        title: "CONTENT",
+        items: [
+          { key: "dashboard", href: "/marketing-studio.html", label: "Dashboard", icon: "grid", matches: ["/marketing-studio.html"], dashboardSection: "overview" },
+          { key: "content-calendar", href: "/content-calendar.html", label: "Calendar", icon: "calendar", matches: ["/content-calendar.html"], children: [
+            { href: "/marketing-studio.html#calendar", label: "Dashboard schedule and campaigns", dashboardSection: "calendar" }
+          ] },
+          { key: "media-library", href: "/media-library.html", label: "Media Library", icon: "layers", matches: ["/media-library.html"] },
+          { key: "content-manager", href: "/content-manager.html", label: "Content Management", icon: "layers", matches: ["/content-manager.html"], children: [
+            { href: "/marketing-studio.html#content", label: "Dashboard posts and drafts", dashboardSection: "content" }
+          ] },
+          { key: "content-planner", href: "/content-planner.html", label: "Content Planning", icon: "sparkles", matches: ["/content-planner.html"] },
+          { key: "ai-assistant", href: "/marketing-studio.html#agents", label: "AI Assistant", icon: "sparkles", dashboardSection: "agents" },
+          { key: "social-accounts", href: "/marketing-studio.html#social", label: "Social accounts", icon: "link", dashboardSection: "social" },
+          { key: "results", href: "/marketing-studio.html#analytics", label: "Results", icon: "chart", dashboardSection: "analytics" }
+        ]
       }
     ],
     logoutItem: { num: "9", key: "logout", label: "Logout", icon: "logout" }
@@ -258,6 +283,14 @@
     });
   }
 
+  function isMenuItemActive(item) {
+    if (!item.dashboardSection) return isItemActive(item);
+    if (!/^\/marketing-studio(?:\.html)?$/.test(location.pathname)) return false;
+    const activeDashboard = window.AIVANTA_WORKSPACE_SHELL?.getActive && document.getElementById("av-workspace-shell")
+      ? window.AIVANTA_WORKSPACE_SHELL.getActive() : "overview";
+    return activeDashboard === item.dashboardSection;
+  }
+
   function syncActive() {
     if (!panel) return;
     panel.querySelectorAll("a.avm-link[data-nav-key]").forEach(a => {
@@ -267,25 +300,13 @@
         const found = g.items.find(it => it.key === key);
         if (found) { matchItem = found; break; }
       }
-      if (matchItem && isItemActive(matchItem)) a.setAttribute("aria-current", "page");
+      if (matchItem && isMenuItemActive(matchItem)) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
     panel.querySelectorAll("a[data-nav-sublink]").forEach(a => {
       const children = NAV_CONFIG.groups.flatMap(g => g.items.flatMap(it => it.children || []));
       const child = children.find(c => c.href === a.getAttribute("href"));
-      if (child && isItemActive(child)) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
-    });
-    const onDashboard = /^\/marketing-studio(?:\.html)?$/.test(location.pathname);
-    const activeDashboard = onDashboard && window.AIVANTA_WORKSPACE_SHELL?.getActive && document.getElementById("av-workspace-shell")
-      ? window.AIVANTA_WORKSPACE_SHELL.getActive() : "overview";
-    const dashLink = panel.querySelector("a.avm-dash-link");
-    if (dashLink) {
-      if (onDashboard && activeDashboard === "overview") dashLink.setAttribute("aria-current", "page");
-      else dashLink.removeAttribute("aria-current");
-    }
-    panel.querySelectorAll("[data-dashboard-section]").forEach(a => {
-      if (onDashboard && a.dataset.dashboardSection === activeDashboard) a.setAttribute("aria-current", "page");
+      if (child && isMenuItemActive(child)) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
   }
@@ -293,19 +314,21 @@
   function linkItem(item) {
     const li = el("li");
     const a = el("a", { class: "avm-link", href: item.href, "data-nav-key": item.key });
+    if (item.dashboardSection) a.setAttribute("data-dashboard-section", item.dashboardSection);
     a.innerHTML =
-      '<span class="avm-num" aria-hidden="true">' + esc(item.num) + '</span>' +
+      (item.num ? '<span class="avm-num" aria-hidden="true">' + esc(item.num) + '</span>' : '') +
       '<span class="avm-ico" data-av-icon="' + esc(item.icon) + '" aria-hidden="true"></span>' +
       '<span class="avm-text">' + esc(item.label) + '</span>' +
       '<span class="avm-arrow" aria-hidden="true">›</span>';
-    if (isItemActive(item)) a.setAttribute("aria-current", "page");
+    if (isMenuItemActive(item)) a.setAttribute("aria-current", "page");
     li.appendChild(a);
     if (item.children) {
       const sub = el("ul", { class: "avm-sublist" });
       item.children.forEach(child => {
         const childLi = el("li");
         const link = el("a", { class: "avm-sublink", href: child.href, "data-nav-sublink": "" }, esc(child.label));
-        if (isItemActive(child)) link.setAttribute("aria-current", "page");
+        if (child.dashboardSection) link.setAttribute("data-dashboard-section", child.dashboardSection);
+        if (isMenuItemActive(child)) link.setAttribute("aria-current", "page");
         childLi.appendChild(link);
         sub.appendChild(childLi);
       });
@@ -406,17 +429,6 @@
     const body = $(".avm-body", panel);
     NAV_CONFIG.groups.forEach(group => body.appendChild(buildGroup(group)));
 
-    // Dashboard sections live only inside the shared drawer.
-    // Home is the existing Dashboard link; Create is workflow item 1.
-    const dashboardSections = el("div", { class: "avm-group avm-group-meta avm-dashboard-sections" });
-    dashboardSections.innerHTML =
-      '<span class="avm-label">Dashboard sections</span>' +
-      '<div class="avm-dashboard-grid">' +
-        [["content", "Content"], ["calendar", "Schedule"], ["agents", "AI Assistant"], ["social", "Social accounts"], ["analytics", "Results"]]
-          .map(([key, label]) => '<a href="/marketing-studio.html#' + key + '" data-dashboard-section="' + key + '">' + label + '</a>').join("") +
-      '</div>';
-    body.appendChild(dashboardSections);
-
     const lang = el("div", { class: "avm-group avm-group-meta" });
     lang.innerHTML =
       '<span class="avm-label">Language</span>' +
@@ -432,8 +444,6 @@
 
     const sublinks = el("div", { class: "avm-sublinks" });
     sublinks.innerHTML =
-      '<a class="avm-dash-link" href="/marketing-studio.html">Dashboard</a>' +
-      '<span aria-hidden="true">·</span>' +
       '<a href="/privacy.html">Privacy</a>' +
       '<span aria-hidden="true">·</span>' +
       '<a href="/terms.html">Terms</a>';
@@ -448,7 +458,7 @@
       const a = event.target.closest("a[href]");
       if (!a) return;
       const url = new URL(a.href, location.href);
-      const dashboardTarget = a.dataset.dashboardSection || (a.classList.contains("avm-dash-link") ? "overview" : "");
+      const dashboardTarget = a.dataset.dashboardSection || "";
       if (dashboardTarget && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
           url.pathname.replace(/\.html$/, "") === location.pathname.replace(/\.html$/, "") &&
           /^\/marketing-studio(?:\.html)?$/.test(location.pathname) &&
