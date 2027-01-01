@@ -213,20 +213,6 @@
     shell.id = "av-workspace-shell";
     shell.className = "av-workspace-shell";
     shell.innerHTML = `
-      <button type="button" class="av-mobile-menu" id="av-mobile-menu" aria-expanded="false" aria-controls="av-workspace-nav"><span></span><span></span><span></span><b>Menu</b></button>
-      <div class="av-workspace-body">
-        <aside class="av-workspace-nav" id="av-workspace-nav" aria-label="Workspace navigation">
-          <div class="av-nav-caption">MAIN MENU</div>
-          <nav>
-            ${Object.entries(labels).map(([key, label]) => '<button type="button" data-workspace-tab="' + key + '" class="' + (key === active ? 'is-active' : '') + '"><span class="av-nav-icon" data-av-icon="' + icons[key] + '" aria-hidden="true"></span><span>' + label + '</span><i></i></button>').join("")}
-          </nav>
-          <div class="av-nav-secondary">
-            <a class="av-nav-link" href="/creative-studio.html"><span class="av-nav-icon" data-av-icon="plus" aria-hidden="true"></span><span>Create</span></a>
-            <a class="av-nav-link" href="/plans.html"><span class="av-nav-icon" data-av-icon="settings" aria-hidden="true"></span><span>Settings</span></a>
-            <button type="button" class="av-nav-link" id="av-sidebar-replay-tutorial"><span class="av-nav-icon" data-av-icon="help" aria-hidden="true"></span><span>Replay tutorial</span></button>
-          </div>
-          <div class="av-nav-footer"><span class="av-live-dot"></span> Live workspace data</div>
-        </aside>
         <div class="av-workspace-views">
           <div class="av-workspace-bar"><span class="av-breadcrumb">AIVANTA <i>/</i> <b id="av-workspace-breadcrumb">Home</b></span><div class="av-bar-actions"><button type="button" class="av-bar-cta" data-workspace-tab="content" data-focus-target="content-composer">Create post</button><span class="av-live-pill"><i></i> Live</span></div></div>
           <section class="av-workspace-panel is-active" id="av-panel-overview" data-workspace-panel="overview">
@@ -360,6 +346,7 @@
     document.querySelectorAll("[data-workspace-panel]").forEach(panel => panel.classList.toggle("is-active", panel.dataset.workspacePanel === key));
     const crumb = $("av-workspace-breadcrumb");
     if (crumb) crumb.textContent = labels[key];
+    window.AIVANTA_MENU?.syncActive?.();
     closeMenu();
     if (key === "analytics") {
       markResultsVisited();

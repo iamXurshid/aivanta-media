@@ -39,8 +39,8 @@ for (const phrase of ["All connected.", "Plans", "Reset password", "Forgot passw
     "Missing translation dictionary entry: " + phrase);
 }
 assert.ok(i18n.includes("const DICTIONARY = Object.fromEntries(ROWS.map"));
-assert.ok(menuCss.includes("@media(max-width:760px){.avm-hidden-nav,.avm-desktop-nav{display:none!important}}"),
-  "Page navigation must collapse into the global drawer on phones only.");
+assert.ok(menuCss.includes(".avm-hidden-nav{display:none!important}"),
+  "Page navigation must collapse into the global burger drawer on all devices.");
 
 for (const page of ["brand-strategy.html", "brand-os.html", "creative-studio.html"]) {
   const html = fs.readFileSync(page, "utf8");
@@ -52,7 +52,7 @@ for (const script of ["brand-strategy.js", "brand-os.js", "creative-studio.js"])
 }
 
 assert.equal((pricing.match(/class="plan free-plan"/g) || []).length, 1, "Pricing must show exactly one Free plan card.");
-assert.ok(menuJs.includes('["/marketing-studio.html#analytics", "Results", "chart"]'), "Analytics menu must deep-link into the live workspace analytics panel.");
+assert.ok(menuJs.includes('href: "/workflow.html?step=create", label: "Create"'), "Global burger menu must expose the sequential Content Workflow.");
 assert.ok(marketingHtml.includes('<section id="analytics" class="panel analytics-panel">'), "Marketing Studio analytics section must expose a stable anchor.");
 assert.ok(!menuJs.includes('"/agents.html"'), "Admin-only agent manager must be separated from normal user navigation.");
 assert.ok(!menuJs.includes('"/billing.html"'), "Demo billing page must not appear in normal user navigation.");

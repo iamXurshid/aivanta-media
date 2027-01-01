@@ -1156,6 +1156,62 @@
     ["overview.","umumiy ko‘rinishi.","обзор."],
     ["Reset your","Parolingizni","Сброс вашего"],
     ["password.","tiklang.","пароля."],
+    ["Create your account","Akkount yarating","Создайте аккаунт"],
+    ["Already have an account? Sign in","Akkountingiz bormi? Kiring","Уже есть аккаунт? Войдите"],
+    ["Enter your email address first to receive a password reset link.","Parolni tiklash havolasini olish uchun avval elektron pochtangizni kiriting.","Сначала введите адрес электронной почты, чтобы получить ссылку для сброса пароля."],
+    ["Back to Marketing Studio sign in","Kirish sahifasiga qaytish","Вернуться ко входу"],
+    ["Back to Social","Ijtimoiy sahifaga qaytish","Вернуться в социальный раздел"],
+    ["Request a password reset email or set a new password after opening your recovery link.","Parolni tiklash xatini so‘rang yoki tiklash havolasini ochgandan keyin yangi parol o‘rnating.","Запросите письмо для сброса пароля или задайте новый пароль после перехода по ссылке восстановления."],
+    ["This password recovery link has expired. Request a new link below.","Parolni tiklash havolasining muddati o‘tgan. Quyida yangi havola so‘rang.","Срок действия ссылки для восстановления пароля истёк. Запросите новую ссылку ниже."],
+    ["This password recovery link is invalid or has already been used. Request a new link below.","Parolni tiklash havolasi yaroqsiz yoki allaqachon ishlatilgan. Quyida yangi havola so‘rang.","Ссылка для восстановления пароля недействительна или уже использована. Запросите новую ссылку ниже."],
+    ["ACCOUNT RECOVERY","AKKAUNTNI TIKLASH","ВОССТАНОВЛЕНИЕ АККАУНТА"],
+    ["Passwords do not match.","Parollar mos kelmadi.","Пароли не совпадают."],
+    ["Sign in with the authorized AIVANTA Supabase account.","AIVANTA’ga kirish huquqi berilgan akkaunt orqali kiring.","Войдите через аккаунт, которому разрешён доступ к AIVANTA."],
+    ["Administrator access is granted separately. Regular users can continue in Marketing Studio.","Administrator huquqi alohida beriladi. Oddiy foydalanuvchilar Marketing Studio’da davom etishi mumkin.","Доступ администратора предоставляется отдельно. Обычные пользователи могут продолжить работу в Marketing Studio."],
+    ["AI credits & monthly balance, usage statistics, generation history, and category breakdown.","AI kreditlari va oylik balans, foydalanish statistikasi, yaratish tarixi va toifalar bo‘yicha taqsimot.","AI-кредиты и месячный баланс, статистика использования, история генераций и распределение по категориям."],
+    ["Loading workspace plan & limits…","Ish maydoni tarifi va limitlari yuklanmoqda…","Загрузка тарифа и лимитов рабочего пространства…"],
+    ["Loading usage metrics…","Foydalanish ko‘rsatkichlari yuklanmoqda…","Загрузка показателей использования…"],
+    ["Share of monthly allowance consumed by category.","Oylik limitning toifalar bo‘yicha sarflangan qismi.","Доля месячного лимита, использованная по категориям."],
+    ["Loading breakdown…","Taqsimot yuklanmoqda…","Загрузка распределения…"],
+    ["Note: Provider-level USD cost ledgers are restricted to platform administrators; workspace members see quota consumption and plan allowances.","Eslatma: provayderlarning USD dagi xarajatlari faqat platforma administratorlariga ko‘rinadi; ish maydoni a’zolari kvota sarfi va tarif limitlarini ko‘radi.","Примечание: расходы на провайдеров в USD доступны только администраторам платформы; участники рабочего пространства видят расход квот и лимиты тарифа."],
+    ["Recent AI images, video plans, and uploaded media.","So‘nggi AI rasmlari, video rejalar va yuklangan media fayllar.","Недавние AI-изображения, планы видео и загруженные медиафайлы."],
+    ["Loading generation history…","Yaratish tarixi yuklanmoqda…","Загрузка истории генераций…"],
+    ["Your session is invalid or expired.","Sessiyangiz yaroqsiz yoki muddati tugagan.","Ваша сессия недействительна или истекла."],
+    ["Upload or generate media","Media yuklash yoki yaratish","Загрузка или создание медиа"],
+    ["Video & image editing","Video va rasm tahrirlash","Редактирование видео и изображений"],
+    ["Caption, hashtags & tone","Tavsif, heshteglar va uslub","Описание, хештеги и стиль"],
+    ["Accounts, publish & schedule","Akkauntlar, nashr va rejalashtirish","Аккаунты, публикация и планирование"],
+    ["Choose how to start: upload your own video/image or generate with AI. Both paths continue seamlessly into Edit.","Boshlash usulini tanlang: o‘z video yoki rasmingizni yuklang yoki AI bilan yarating. Ikkala holatda ham Tahrirlash bosqichiga o‘tasiz.","Выберите способ начала: загрузите собственное видео или изображение либо создайте с помощью AI. В обоих случаях вы перейдёте к редактированию."],
+    ["AI script & scene plan","AI ssenariy va sahnalar rejasi","AI-сценарий и план сцен"],
+    ["MP4 from your device","Qurilmangizdan MP4","MP4 с вашего устройства"],
+    ["Duration (minutes)","Davomiyligi (daqiqa)","Длительность (минуты)"],
+    ["Video brief","Video haqida qisqacha","Описание видео"],
+    ["Brand / Client","Brend / Mijoz","Бренд / Клиент"],
+    ["Client media library","Mijozning media kutubxonasi","Медиатека клиента"],
+    ["Pick any existing AI-generated or uploaded asset to continue.","Davom etish uchun AI yaratgan yoki yuklangan mavjud fayllardan birini tanlang.","Выберите существующий файл, созданный AI или загруженный вами, чтобы продолжить."],
+    ["Full Creative Studio ↗","To‘liq ijodiy studiya ↗","Полная творческая студия ↗"],
+    ["Loading media library…","Media kutubxonasi yuklanmoqda…","Загрузка медиатеки…"],
+    ["Saved","Saqlandi","Сохранено"],
+    ["Choose a brand first.","Avval brendni tanlang.","Сначала выберите бренд."],
+    ["Sent","Yuborildi","Отправлено"]
+,
+    ["AIVANTA WORKFLOW","AIVANTA ISH JARAYONI","РАБОЧИЙ ПРОЦЕСС AIVANTA"],
+    ["Saving…","Saqlanmoqda…","Сохранение…"],
+    ["Local auto-save full","Mahalliy saqlash joyi to‘ldi","Локальное хранилище заполнено"],
+    ["Video title","Video nomi","Название видео"],
+    ["Add","Qo‘shish","Добавить"],
+    ["Refresh accounts","Akkauntlarni yangilash","Обновить аккаунты"],
+    ["Start a fresh workflow? Current unsaved draft will be cleared.","Yangi ish jarayoni boshlansinmi? Joriy qoralama o‘chiriladi.","Начать новый рабочий процесс? Текущий черновик будет удалён."]
+,
+    ["and","va","и"],
+    ["Create → Edit → Description → Social Networks","Yaratish → Tahrirlash → Tavsif → Ijtimoiy tarmoqlar","Создание → Редактирование → Описание → Социальные сети"]
+,
+    ["Live","Faol","Активно"],
+    ["Recent activity","So‘nggi faoliyat","Последние действия"],
+    ["Ready to start","Boshlashga tayyor","Готово к началу"],
+    ["scheduled","ta rejalashtirilgan","запланировано"],
+    ["items","ta yozuv","записей"],
+    ["No posts yet. Be the first to share something with the world.","Hali postlar yo‘q. Birinchi bo‘lib fikringizni ulashing.","Пока нет публикаций. Будьте первым, кто поделится чем-нибудь."]
   ];
 
   const DICTIONARY = Object.fromEntries(ROWS.map(([en, uz, ru]) => [en, { uz, en, ru }]));
@@ -1189,7 +1245,16 @@
     const current = originalText.get(node);
     const trimmed = normalize(current);
     if (!trimmed) return;
-    const entry = DICTIONARY[trimmed];
+    let entry = DICTIONARY[trimmed];
+    if (!entry) {
+      const count = /^(\d+) (scheduled|items)$/.exec(trimmed);
+      if (count) {
+        const suffix = count[2] === "scheduled"
+          ? { uz: "ta rejalashtirilgan", ru: "запланировано", en: "scheduled" }
+          : { uz: "ta yozuv", ru: "записей", en: "items" };
+        entry = { uz: count[1] + " " + suffix.uz, ru: count[1] + " " + suffix.ru, en: count[1] + " " + suffix.en };
+      }
+    }
     if (!entry) return;
     const leading = current.match(/^\s*/)?.[0] || "";
     const trailing = current.match(/\s*$/)?.[0] || "";

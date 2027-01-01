@@ -98,3 +98,15 @@
 .video-card-top,.video-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .video-status,.video-platform{padding:4px 8px;border:1px solid #393149;border-radius:99px;color:#bcb1d3;font-size:9px}
 .video-rendered,.video-published{border-color:#285c46;color:#8ee0b0}
+/* Global burger navigation contract: no permanent sidebar on admin.html */
+.admin-shell{display:block!important;grid-template-columns:1fr!important}
+.admin-section-tabs{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:10px 12px;
+  margin-bottom:16px;
+  border-radius:14px;
+  border:1px solid rgba(255,255,255,.09);
+  background:rgba(16,15,28,.85);
+}

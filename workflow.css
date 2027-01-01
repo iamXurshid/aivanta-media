@@ -1,0 +1,132 @@
+/* AIVANTA Marketing OS — Sequential 4-Step Content Workflow */
+.wf-wrap{max-width:1180px;margin:0 auto;padding:24px 20px 64px}
+.wf-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}
+.wf-top-title h1{margin:4px 0 0;font-size:clamp(22px,3vw,30px);letter-spacing:-.02em;color:#fff}
+.wf-eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#a890ff}
+.wf-meta-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.wf-context-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;margin-bottom:18px;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:rgba(16,15,28,.88)}
+.wf-context-bar label{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#b8b4cf;margin:0}
+.wf-context-bar select{min-height:36px;padding:6px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:#0c0b16;color:#fff;font:500 13px "DM Sans",system-ui,sans-serif}
+.wf-autosave{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(146,114,255,.3);background:rgba(146,114,255,.1);color:#d7ccff;font-size:12px;font-weight:600;margin-left:auto}
+.wf-autosave i{width:7px;height:7px;border-radius:50%;background:#66e0a3;display:inline-block}
+
+/* Stepper */
+.wf-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.wf-step-btn{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(16,15,28,.75);color:#b8b4cf;text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+.wf-step-btn:hover{border-color:rgba(146,114,255,.35);color:#fff}
+.wf-step-btn.is-active{border-color:#9272ff;background:rgba(146,114,255,.16);color:#fff}
+.wf-step-btn.is-done{border-color:rgba(102,224,163,.35)}
+.wf-step-num{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.07);color:#d8d4ee;flex-shrink:0}
+.wf-step-btn.is-active .wf-step-num{background:#9272ff;color:#fff}
+.wf-step-btn.is-done .wf-step-num{background:rgba(102,224,163,.18);color:#66e0a3}
+.wf-step-info{min-width:0}
+.wf-step-info b{display:block;font-size:13.5px;line-height:1.25}
+.wf-step-info small{display:block;font-size:11.5px;color:#9591b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Step panels */
+.wf-step-panel{display:none}
+.wf-step-panel.is-active{display:block}
+.wf-card{padding:20px;border-radius:16px;border:1px solid rgba(255,255,255,.09);background:rgba(16,15,28,.9);margin-bottom:18px}
+.wf-card h2{margin:0 0 6px;font-size:19px;color:#fff}
+.wf-card h3{margin:0 0 8px;font-size:15.5px;color:#fff}
+.wf-muted{color:#9d99b8;font-size:13.5px;margin:0 0 14px}
+
+/* Create source tabs */
+.wf-source-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.wf-source-tab{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025);color:#d4d0ea;text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease}
+.wf-source-tab:hover{border-color:rgba(146,114,255,.35)}
+.wf-source-tab.is-active{border-color:#9272ff;background:rgba(146,114,255,.15);color:#fff}
+.wf-source-tab b{font-size:13.5px}
+.wf-source-tab small{font-size:11.5px;color:#9591b0}
+.wf-source-pane{display:none}
+.wf-source-pane.is-active{display:block}
+
+/* Forms */
+.wf-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.wf-field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.wf-field label{font-size:12.5px;font-weight:600;color:#cfcbe6}
+.wf-field input[type="text"],
+.wf-field input[type="number"],
+.wf-field input[type="datetime-local"],
+.wf-field input[type="file"],
+.wf-field select,
+.wf-field textarea{
+  width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.13);background:#0c0b16;color:#fff;
+  font:400 13.5px "DM Sans",system-ui,sans-serif;
+}
+.wf-field textarea{min-height:110px;resize:vertical}
+.wf-field input:focus,.wf-field select:focus,.wf-field textarea:focus{outline:none;border-color:#9272ff}
+
+.wf-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#fff;font:600 13.5px "DM Sans",system-ui,sans-serif;cursor:pointer;text-decoration:none;transition:background .15s ease,border-color .15s ease}
+.wf-btn:hover{border-color:rgba(146,114,255,.45);background:rgba(146,114,255,.12)}
+.wf-btn.primary{background:#9272ff;border-color:#9272ff;color:#fff}
+.wf-btn.primary:hover{background:#7e5cf5}
+.wf-btn.danger{border-color:rgba(240,108,122,.35);color:#ffd1d7}
+.wf-btn:disabled{opacity:.55;cursor:not-allowed}
+
+.wf-status{margin:10px 0 0;font-size:13px;color:#c9c3e8;min-height:18px}
+.wf-status.is-error{color:#ff9aa6}
+.wf-status.is-success{color:#7ee8b4}
+
+/* Media library & selected banner */
+.wf-selected-media{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px;border-radius:12px;border:1px solid rgba(146,114,255,.35);background:rgba(146,114,255,.09);margin-top:14px}
+.wf-selected-thumb{width:76px;height:76px;border-radius:10px;overflow:hidden;background:#080712;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:1px solid rgba(255,255,255,.1)}
+.wf-selected-thumb img,.wf-selected-thumb video{width:100%;height:100%;object-fit:cover}
+.wf-library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
+.wf-asset-card{display:flex;flex-direction:column;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:#0d0c18;overflow:hidden}
+.wf-asset-card.is-selected{border-color:#9272ff;box-shadow:0 0 0 1px #9272ff}
+.wf-asset-preview{height:124px;background:#070610;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.wf-asset-preview img,.wf-asset-preview video{width:100%;height:100%;object-fit:cover}
+.wf-asset-body{padding:10px;display:flex;flex-direction:column;gap:6px}
+.wf-asset-body b{font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf-asset-body small{font-size:11.5px;color:#9893b3}
+
+/* Edit workspace */
+.wf-editor-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr);gap:18px;align-items:start}
+.wf-canvas-stage{border-radius:14px;border:1px solid rgba(255,255,255,.1);background:#080712;padding:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:320px}
+.wf-canvas-stage canvas,.wf-canvas-stage video{max-width:100%;max-height:420px;border-radius:10px;background:#000}
+.wf-chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.wf-chip{padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);color:#d7d3ed;font:600 12px "DM Sans",system-ui,sans-serif;cursor:pointer}
+.wf-chip.is-active{border-color:#9272ff;background:rgba(146,114,255,.2);color:#fff}
+.wf-range-row{display:grid;gap:4px;margin-bottom:10px}
+.wf-range-row span{display:flex;justify-content:space-between;font-size:12px;color:#c9c5e0}
+.wf-range-row input[type="range"]{width:100%;accent-color:#9272ff}
+.wf-notice{padding:11px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);font-size:12.5px;color:#b8b3d1;margin-top:10px}
+
+/* Description & hashtags */
+.wf-tags-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.wf-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(146,114,255,.16);border:1px solid rgba(146,114,255,.35);color:#e5deff;font-size:12px;font-weight:600}
+.wf-tag button{border:0;background:none;color:inherit;cursor:pointer;padding:0;font-size:14px;line-height:1}
+.wf-preview-card{border-radius:14px;border:1px solid rgba(255,255,255,.1);background:#0c0b16;padding:14px;display:flex;flex-direction:column;gap:10px}
+.wf-preview-media{width:100%;max-height:240px;border-radius:10px;overflow:hidden;background:#06050d;display:flex;align-items:center;justify-content:center}
+.wf-preview-media img,.wf-preview-media video{width:100%;max-height:240px;object-fit:contain}
+.wf-preview-caption{font-size:13.5px;line-height:1.5;color:#e9e7f7;white-space:pre-wrap;word-break:break-word}
+
+/* Social accounts */
+.wf-accounts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:12px 0}
+.wf-account-card{display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:#0c0b16;cursor:pointer}
+.wf-account-card.is-selected{border-color:#9272ff;background:rgba(146,114,255,.12)}
+.wf-account-card input{margin-top:3px;accent-color:#9272ff}
+.wf-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(102,224,163,.14);color:#7ee8b4}
+.wf-badge.warn{background:rgba(255,196,102,.15);color:#ffd58a}
+.wf-platform-settings{display:grid;gap:12px;margin-top:14px}
+.wf-platform-box{padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:#0c0b16}
+.wf-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.wf-mode-opt{display:flex;align-items:flex-start;gap:8px;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:#0c0b16;cursor:pointer}
+.wf-mode-opt.is-selected{border-color:#9272ff;background:rgba(146,114,255,.14)}
+
+/* Step footer navigation */
+.wf-nav-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px;margin-top:18px;border-top:1px solid rgba(255,255,255,.09)}
+
+@media(max-width:960px){
+  .wf-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wf-source-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wf-editor-layout,.wf-grid-2{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .wf-wrap{padding:16px 14px 48px}
+  .wf-stepper,.wf-source-tabs,.wf-mode-grid{grid-template-columns:1fr}
+  .wf-nav-footer{flex-wrap:wrap}
+  .wf-nav-footer .wf-btn{flex:1 1 140px}
+}

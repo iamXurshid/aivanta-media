@@ -199,3 +199,7 @@
   .av-calendar-card{flex-direction:column;align-items:flex-start;gap:10px}
 }
 @media(prefers-reduced-motion:reduce){.av-workspace-panel{animation:none!important}}
+
+/* Global burger navigation contract: no permanent sidebar on desktop, tablet, or mobile */
+.av-workspace-body{display:block!important;grid-template-columns:1fr!important}
+.av-mobile-menu{display:none!important}

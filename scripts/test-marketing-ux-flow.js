@@ -15,7 +15,7 @@ assert.ok(html.includes("Add to publishing queue"),"publishing CTA must describe
 assert.ok(js.includes("Add to publishing queue")&&js.includes("Submit to channels"),"dynamic publishing CTA labels must match the new copy");
 assert.ok(js.includes("aivanta-workspace-active"),"logged-in workspace should use the focused app layout");
 const menu=read("site-menu.js");
-assert.ok(menu.indexOf('["/marketing-studio.html", "Home"')<menu.indexOf('["/brand-strategy.html", "Brand guide"'),"Home should be the first menu destination");
+assert.ok(menu.indexOf('href: "/workflow.html?step=create"')<menu.indexOf('href: "/brand-os.html"'),"Workflow Create should precede Branding in global burger menu");
 assert.ok(read("marketing-connections.js").includes('"Connect "+({instagram:"Instagram"'),"connection actions must identify their destination platform");
 const i18n=read("i18n.js");
 for(const phrase of ["Add to publishing queue","Create post","Schedule","Social accounts","Results","Publishing readiness","Check publishing setup","AI Assistant","Get AI ideas","More AI tools","Add media to library","PUBLISHING CHECK","CONTENT CREATION","ADVANCED WORKSPACE TOOLS","Connect Instagram","Connect Facebook","Connect Threads","Connect TikTok","Connect YouTube","Connect X","Connect Telegram"])assert.ok(i18n.includes(phrase),"missing localized copy: "+phrase);
