@@ -20,13 +20,10 @@ function getAuthorizedSuperAdminEmail() {
   return configured;
 }
 
-// MFA is required by default. Only an explicit opt-out in a non-production
-// runtime context disables it; production and unknown contexts always require it.
+// Super Admin uses email + password by default. MFA is optional and can
+// only be enabled deliberately with SUPER_ADMIN_REQUIRE_MFA=true.
 function isSuperAdminMfaRequired() {
-  const flag = String(process.env.SUPER_ADMIN_REQUIRE_MFA || "").trim().toLowerCase();
-  const context = String(process.env.AIVANTA_RUNTIME_CONTEXT || "").trim().toLowerCase();
-  if (flag === "false" && (context === "deploy-preview" || context === "branch-deploy")) return false;
-  return true;
+  return String(process.env.SUPER_ADMIN_REQUIRE_MFA || "").trim().toLowerCase() === "true";
 }
 
 function getTotpFactors(user) {
