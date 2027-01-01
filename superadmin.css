@@ -119,19 +119,25 @@ html, body { margin: 0; padding: 0; background: var(--sa-bg); color: var(--sa-te
 
 /* LAYOUT SHELL */
 .sa-shell { display: flex; min-height: 100vh; width: 100%; }
-.sa-sidebar {
+.sa-command-panel {
   width: var(--sa-sidebar-w);
+  max-width: min(84vw, var(--sa-sidebar-w));
   flex-shrink: 0;
   background: var(--sa-surface);
   border-right: 1px solid var(--sa-border);
   display: flex;
   flex-direction: column;
-  position: sticky;
+  position: fixed;
+  left: 0;
   top: 0;
+  bottom: 0;
   height: 100vh;
   z-index: 40;
+  transform: translateX(-100%);
+  transition: transform 0.2s ease;
 }
-.sa-sidebar-header {
+.sa-command-panel.is-open { transform: translateX(0); }
+.sa-command-panel-header {
   padding: 18px 16px;
   border-bottom: 1px solid var(--sa-border);
   display: flex; align-items: center; justify-content: space-between;
@@ -154,7 +160,7 @@ html, body { margin: 0; padding: 0; background: var(--sa-bg); color: var(--sa-te
   color: var(--sa-text);
   font-weight: 600;
 }
-.sa-sidebar-footer { padding: 14px; border-top: 1px solid var(--sa-border); display: flex; flex-direction: column; gap: 10px; }
+.sa-command-panel-footer { padding: 14px; border-top: 1px solid var(--sa-border); display: flex; flex-direction: column; gap: 10px; }
 .sa-owner-pill { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--sa-surface-2); }
 .sa-owner-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sa-ok); flex-shrink: 0; }
 .sa-owner-meta { min-width: 0; }
@@ -254,18 +260,11 @@ html, body { margin: 0; padding: 0; background: var(--sa-bg); color: var(--sa-te
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 
-.sa-mobile-only { display: none; }
+.sa-mobile-only { display: inline-grid; }
 .sa-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); z-index: 35; }
 
 @media (max-width: 1024px) {
   .sa-grid-2, .sa-grid-3 { grid-template-columns: 1fr; }
-  .sa-sidebar {
-    position: fixed; left: 0; top: 0; bottom: 0;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease;
-  }
-  .sa-sidebar.is-open { transform: translateX(0); }
-  .sa-mobile-only { display: inline-grid; }
 }
 
 @media (max-width: 640px) {

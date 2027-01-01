@@ -77,8 +77,8 @@
   <div id="sa-app" class="sa-shell" hidden>
     <div id="sa-drawer-backdrop" class="sa-backdrop" hidden></div>
 
-    <aside id="sa-sidebar" class="sa-sidebar" aria-label="Super Admin Navigation" data-sa-i18n-aria="aria.nav">
-      <div class="sa-sidebar-header">
+    <div id="sa-command-panel" class="sa-command-panel" aria-label="Super Admin sections">
+      <div class="sa-command-panel-header">
         <div class="sa-brand-mark">
           <span class="sa-brand-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -93,9 +93,9 @@
         </button>
       </div>
 
-      <nav class="sa-nav" id="sa-nav"></nav>
+      <div class="sa-nav" id="sa-nav" role="tablist" aria-label="Super Admin sections"></div>
 
-      <div class="sa-sidebar-footer">
+      <div class="sa-command-panel-footer">
         <div class="sa-owner-pill">
           <div class="sa-owner-dot" aria-hidden="true"></div>
           <div class="sa-owner-meta">
@@ -105,7 +105,7 @@
         </div>
         <button id="sa-logout-btn" type="button" class="sa-btn sa-btn-ghost sa-btn-full" data-sa-i18n="nav.logout">Sign out</button>
       </div>
-    </aside>
+    </div>
 
     <div class="sa-main-wrap">
       <header class="sa-topbar">

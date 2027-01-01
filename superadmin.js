@@ -853,7 +853,7 @@
   function renderSidebarNav() {
     const nav = $("sa-nav"); if (!nav) return;
     nav.innerHTML = SECTIONS.map(sec =>
-      '<button type="button" class="sa-nav-item ' + (state.section === sec ? "is-active" : "") + '" data-sa-section="' + sec + '">' +
+      '<button type="button" role="tab" aria-selected="' + (state.section === sec ? "true" : "false") + '" class="sa-nav-item ' + (state.section === sec ? "is-active" : "") + '" data-sa-section="' + sec + '">' +
       (ICONS[sec] || "") + "<span>" + esc(t("nav." + sec)) + "</span></button>"
     ).join("");
   }
@@ -987,7 +987,7 @@
     renderSessionExpiry();
     renderSidebarNav(); loadSection(state.section);
   }
-  function toggleDrawer(open) { $("sa-sidebar").classList.toggle("is-open", open); $("sa-drawer-backdrop").hidden = !open; }
+  function toggleDrawer(open) { $("sa-command-panel").classList.toggle("is-open", open); $("sa-drawer-backdrop").hidden = !open; }
   function showModal(html) { $("sa-modal-panel").innerHTML = html; $("sa-modal-host").hidden = false; }
   function closeModal() { state.modal = null; $("sa-modal-host").hidden = true; $("sa-modal-panel").innerHTML = ""; }
   function statusBadge(status) {
