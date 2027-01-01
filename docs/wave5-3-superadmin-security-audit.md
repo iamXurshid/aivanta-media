@@ -5,7 +5,7 @@
 
 ## 2027-01-01 current status
 
-- Joriy PR head: `8916f73e31e3ebda685ee19f827b626720c6b91b` (faqat release-gate hujjati yangilangan).
+- Runtime CI’dan keyingi commitlar faqat ushbu release-gate hujjatini yangiladi; runtime kod o‘zgarmagan.
 - Runtime kod tekshirilgan head: `d79809776bfaac97a6f7c3f5489d2de497dba8a7`.
 - GitHub Actions: **8/8 workflow PASS** — Marketing OS, Content Operations, DB governance, shared navigation, product quality, plan usage, Newsroom va publish-worker lease regression.
 - Netlify Deploy Preview: **success**, `https://deploy-preview-324--aivanta-news.netlify.app`. Bu Production deploy emas.
