@@ -425,7 +425,33 @@ async function run() {
   assert.ok(!/user_metadata/i.test(migSql), "Migration must not use user_metadata in RLS");
   assert.ok(!/SECURITY DEFINER/i.test(migSql), "Migration must not add SECURITY DEFINER functions");
 
-  console.log("PASS: test-super-admin-security-and-finance.js (15/15 security, RBAC, finance, presence, bundle & migration checks passed)");
+  // TEST 16: ACL hardening migration must preserve only the runtime-required service_role grants.
+  const aclHardeningSql = fs.readFileSync(path.join(ROOT, "supabase/migrations/20270101160000_super_admin_acl_hardening.sql"), "utf8");
+  const expectedAcl = [
+    ["public.user_presence", "SELECT, INSERT, UPDATE"],
+    ["public.super_admin_auth_attempts", "SELECT, INSERT"],
+    ["public.platform_operational_expenses", "SELECT, INSERT"]
+  ];
+  for (const [table, privileges] of expectedAcl) {
+    assert.ok(
+      aclHardeningSql.includes("REVOKE ALL ON TABLE " + table + " FROM service_role;"),
+      table + " must first revoke inherited service_role privileges"
+    );
+    assert.ok(
+      aclHardeningSql.includes("GRANT " + privileges + " ON TABLE " + table + " TO service_role;"),
+      table + " must grant only runtime-required privileges"
+    );
+  }
+  assert.ok(
+    !/GRANT\\s+(?:ALL|[^;]*(?:DELETE|TRUNCATE|REFERENCES|TRIGGER|MAINTAIN))\\s+ON\\s+TABLE\\s+public\\.(?:user_presence|super_admin_auth_attempts|platform_operational_expenses)\\s+TO\\s+service_role/i.test(aclHardeningSql),
+    "ACL hardening must not restore destructive or unused service_role privileges"
+  );
+  assert.ok(
+    !/REVOKE\\s+ALL\\s+ON\\s+TABLE\\s+public\\.super_admin_audit_logs\\s+FROM\\s+service_role/i.test(aclHardeningSql),
+    "Existing append-only audit-log grant must remain unchanged by this follow-up"
+  );
+
+  console.log("PASS: test-super-admin-security-and-finance.js (16/16 security, RBAC, finance, presence, bundle & migration checks passed)");
 }
 
 run().catch((err) => {
