@@ -26,4 +26,4 @@ for (const [name, source] of Object.entries({ auth, shared, api, ui, html })) {
 assert.match(ui, /Sign in to Control Center|gate\.submit/, "Super Admin UI must retain the password sign-in form");
 assert.doesNotMatch(html, /sa-mfa|one-time-code|authenticator/i, "Super Admin HTML must not render an authenticator challenge");
 
-console.log("Super Admin password-only auth checks passed.");
+console.log("Super Admin password-only auth and guarded-handler checks passed.");
