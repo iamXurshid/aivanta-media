@@ -80,3 +80,11 @@
 - Carried over the four test fixes from PR #335. Local **PASS**: billing demo pages (39/39), global icons (31 pages), global motion (31 pages), YouTube Analytics (mocked).
 - Updated the AI quota release test so later unrelated migrations do not fail it, while retaining ordering and release-function checks. Local **PASS**: 166 checks, mocked APIs.
 - CI for these Content Operations Center fixes, Deploy Preview, and production: **NOT TESTED**. No merge, production deployment, or database change.
+
+## Content Operations Center CI coverage — 2027-01-01
+
+- Added a read-only workflow for Content Operations Center backend, local PostgreSQL migration/RLS/rollback, and mocked browser tests. Existing site regression checks now also run for PRs stacked on `feat/burger-nav-workflow`.
+- Made the browser test screenshot directory portable.
+- Local public build and publish-output check: **PASS**, 90 files. Local browser E2E with mocked APIs: **PASS**, 6 functional flows and 9 responsive checks.
+- Backend and local migration/RLS tests: reused earlier local results for the identical feature code.
+- New GitHub CI checks, Deploy Preview, and production: **NOT TESTED**. No merge, production deployment, or remote database change.

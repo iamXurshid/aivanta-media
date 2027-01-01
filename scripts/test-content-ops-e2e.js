@@ -2,12 +2,13 @@
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const pubDir = path.join(root, "site-publish");
-const qaDir = "/workspace/aivanta-content-ops-qa";
+const qaDir = process.env.AIVANTA_QA_DIR || path.join(os.tmpdir(), "aivanta-content-ops-qa");
 fs.mkdirSync(qaDir, { recursive: true });
 
 const MIME = {
