@@ -20,6 +20,10 @@
   var PRODUCTION_HOSTS = ["aivanta-news.netlify.app"];
   var LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
+  function isLocalSupabaseUrl(url) {
+    return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{2,5})?\/?$/.test(String(url || "").trim());
+  }
+
   function refFromUrl(url) {
     var m = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(String(url || "").trim());
     return m ? m[1] : null;
@@ -76,6 +80,12 @@
   var isPreviewBuild = build === "deploy-preview" || build === "branch-deploy";
   var isProductionHost = PRODUCTION_HOSTS.indexOf(host) !== -1;
   var isLocalHost = LOCAL_HOSTS.indexOf(host) !== -1;
+  var isLocalBuild = build === "development";
+
+  // Local development (localhost / 127.0.0.1, or a build made with CONTEXT=dev)
+  // never uses the production project. It uses the Staging project or a local
+  // Supabase stack from the generated override, otherwise it fails closed.
+  var localMode = !isPreviewHost && (isLocalHost || isLocalBuild);
 
   // Preview = Netlify preview/branch host, a build marked as preview, or any
   // host that is not a known production host and not local. Unknown hosts fail closed.
@@ -83,8 +93,28 @@
   // A preview/branch host stays a preview even if other signals disagree.
   if (isPreviewHost) previewMode = true;
 
-  if (!previewMode) {
+  if (!previewMode && !localMode) {
     use(PROD_URL, PROD_KEY);
+    return;
+  }
+
+  if (localMode && !previewMode) {
+    var localOverride = window.AIVANTA_SUPABASE_OVERRIDE;
+    if (!isLocalBuild || !localOverride || !localOverride.url || !localOverride.key) {
+      block("local development is not configured for the Staging or local Supabase project");
+      return;
+    }
+    var localKey = String(localOverride.key).trim();
+    if (refFromKey(localKey) === false) { block("invalid or privileged Supabase key"); return; }
+    if (localOverride.local === true && isLocalSupabaseUrl(localOverride.url)) {
+      use(String(localOverride.url).trim().replace(/\/$/, ""), localKey);
+      return;
+    }
+    var localUrlRef = refFromUrl(localOverride.url);
+    if (localUrlRef !== TEST_REF) { block("local development must use the Staging or local Supabase project"); return; }
+    var localKeyRef = refFromKey(localKey);
+    if (localKeyRef !== null && localKeyRef !== TEST_REF) { block("Supabase URL and key belong to different projects"); return; }
+    use("https://" + TEST_REF + ".supabase.co", localKey);
     return;
   }
 

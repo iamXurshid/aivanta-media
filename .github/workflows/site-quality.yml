@@ -275,6 +275,8 @@ jobs:
           node --check netlify/functions/_shared/runtime-supabase-guard.js
           node --check netlify/functions/status.js
           node scripts/test-preview-runtime-isolation.js
+          node scripts/test-service-key-guard.js
+          node scripts/test-env-isolation-validation.js
           node scripts/test-function-runtime-positive.js
           node scripts/test-social-oauth-status.js
           node scripts/test-social-oauth.js
