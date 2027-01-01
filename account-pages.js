@@ -172,6 +172,9 @@
     let prefs = { tz: "Asia/Tashkent", autosave: true, confirmPublish: true };
     try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(prefsKey) || "{}")); } catch (_) {}
     $("st-lang").value = window.AIVANTA_I18N?.getLanguage?.() || document.documentElement.lang || "uz";
+    window.addEventListener("aivanta:languagechange", () => {
+      $("st-lang").value = window.AIVANTA_I18N?.getLanguage?.() || document.documentElement.lang || "uz";
+    });
     $("st-tz").value = prefs.tz;
     $("st-autosave").checked = Boolean(prefs.autosave);
     $("st-confirm-pub").checked = Boolean(prefs.confirmPublish);

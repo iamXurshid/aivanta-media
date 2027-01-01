@@ -184,6 +184,8 @@ header.avm-header .logo{min-width:0;flex-shrink:0}
 .avm-panel.is-open{
   transform:translateX(0);
   visibility:visible;
+  /* Make the drawer focusable immediately; keep the slide animation. */
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s;
 }
 
 .avm-head{
