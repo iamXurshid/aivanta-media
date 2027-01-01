@@ -131,8 +131,12 @@ async function clientAccess(clientId, userId, write = false) {
   const clients = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) +
     "&select=id,workspace_id,name,slug,status,timezone,brand_profile,approval_required&limit=1");
   const client = clients?.[0];
-  if (!client || !(await membership(client.workspace_id, userId, write))) return null;
-  return client;
+  if (!client) return null;
+  const rows = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
+    "&user_id=eq." + encodeURIComponent(userId) + "&select=role&limit=1");
+  const role = rows?.[0]?.role;
+  if (!role || (write && !WRITE_ROLES.has(role))) return null;
+  return { ...client, role };
 }
 
 async function markReauthRequired(accountId, errorCode, expectedUpdatedAt) {
@@ -286,6 +290,9 @@ exports.handler = async (event) => {
         updatedFields.push("timezone");
       }
       if (typeof body.approval_required === "boolean") {
+        if (!["owner", "admin"].includes(client.role)) {
+          return json(403, { error: "Only a workspace owner or admin can change the approval requirement.", code: "APPROVAL_ROLE_REQUIRED" });
+        }
         patch.approval_required = body.approval_required;
         updatedFields.push("approval_required");
       }
@@ -311,6 +318,9 @@ exports.handler = async (event) => {
       if (typeof body.approval_required !== "boolean") return json(400, { error: "Choose a valid AI control mode." });
       const client = await clientAccess(clientId, user.id, true);
       if (!client || client.status !== "active") return json(404, { error: "Client not found or access denied." });
+      if (!["owner", "admin"].includes(client.role)) {
+        return json(403, { error: "Only a workspace owner or admin can change the approval requirement.", code: "APPROVAL_ROLE_REQUIRED" });
+      }
       const rows = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId), {
         method: "PATCH",
         body: JSON.stringify({ approval_required: body.approval_required }),
