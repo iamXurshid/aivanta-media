@@ -17,7 +17,7 @@
 </head>
 <body>
   <div class="social-app">
-    <div class="social-view-tabs" role="tablist" aria-label="Social views"><button class="nav-link active" data-view="home"><span>⌂</span> Home</button><button class="nav-link" data-view="reels"><span>✦</span> Moments</button><button class="nav-link" data-view="explore"><span>⌕</span> Discover</button><button class="nav-link" data-view="saved"><span>▤</span> Library</button><button class="nav-link" data-view="messages"><span>✉</span> Messages</button><button class="nav-link" data-view="profile"><span>◉</span> My profile</button><button class="nav-link" data-view="studio"><span>▥</span> Creator Studio</button></div>
+    <div class="social-view-tabs" role="tablist" aria-label="Social views"><button type="button" role="tab" aria-selected="true" class="nav-link active" data-view="home"><span>⌂</span> Home</button><button type="button" role="tab" aria-selected="false" class="nav-link" data-view="reels"><span>✦</span> Moments</button><button type="button" role="tab" aria-selected="false" class="nav-link" data-view="explore"><span>⌕</span> Discover</button><button type="button" role="tab" aria-selected="false" class="nav-link" data-view="saved"><span>▤</span> Library</button><button type="button" role="tab" aria-selected="false" class="nav-link" data-view="messages"><span>✉</span> Messages</button><button type="button" role="tab" aria-selected="false" class="nav-link" data-view="profile"><span>◉</span> My profile</button><button type="button" role="tab" aria-selected="false" class="nav-link" data-view="studio"><span>▥</span> Creator Studio</button></div>
 
     <main class="main-column">
       <header class="topbar">
@@ -185,7 +185,7 @@
       ];
       function loadApp() {
         const app = document.createElement('script');
-        app.src = 'social.js?v=20270101-social-startup';
+        app.src = 'social.js?v=20270101-social-segments';
         app.onload = function() {
           if (!window.__aivantaSocialReady) {
             const status = document.getElementById('authMessage');

@@ -456,10 +456,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   grid-column:1 / -1;
   display:flex;
   flex-wrap:wrap;
-  gap:8px;
-  padding:10px 12px;
+  justify-self:start;
+  max-width:100%;
+  box-sizing:border-box;
+  gap:2px;
+  padding:4px;
   margin-bottom:12px;
-  border-radius:14px;
+  border-radius:12px;
   border:1px solid rgba(255,255,255,.09);
   background:rgba(16,15,28,.85);
 }
@@ -469,15 +472,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   gap:6px;
   min-height:36px;
   padding:0 12px;
-  border-radius:9px;
-  border:1px solid rgba(255,255,255,.08);
-  background:rgba(255,255,255,.03);
+  border-radius:8px;
+  border:1px solid transparent;
+  background:transparent;
   color:#d8d5eb;
   font:600 13px "DM Sans",system-ui,sans-serif;
   cursor:pointer;
 }
+.social-view-tabs .nav-link:hover{background:rgba(146,114,255,.10)}
+.social-view-tabs .nav-link:focus-visible{outline:2px solid #c4b5fd;outline-offset:1px}
 .social-view-tabs .nav-link.active{
-  background:rgba(146,114,255,.18);
+  background:rgba(146,114,255,.24);
   border-color:rgba(146,114,255,.45);
   color:#fff;
 }
