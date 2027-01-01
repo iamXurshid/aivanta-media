@@ -194,15 +194,6 @@ async function handleSuperAdminAuth(event, deps = {}) {
   }
 
   return noStoreJson(200, {
-      authorized: false,
-      mfa_required: true,
-      mfa_enrolled: factors.some(f => f && f.status === "verified"),
-      factor_id: totp ? totp.id : null,
-      access_token: result.data.access_token
-    });
-  }
-
-  return noStoreJson(200, {
     authorized: true,
     access_token: result.data.access_token,
     refresh_token: result.data.refresh_token || null,
