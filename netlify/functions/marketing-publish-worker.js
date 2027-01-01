@@ -840,4 +840,4 @@ exports.__test = Object.freeze({
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withObservability("marketing-publish-worker", withRuntimeGuard(exports.handler), { serverErrorCategory: "publishing_failure" });
+exports.handler = withRuntimeGuard(withObservability("marketing-publish-worker", exports.handler, { serverErrorCategory: "publishing_failure" }));

@@ -355,4 +355,4 @@ exports.handler = async (event) => {
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withObservability("marketing-publisher", withRuntimeGuard(exports.handler), { serverErrorCategory: "publishing_failure" });
+exports.handler = withRuntimeGuard(withObservability("marketing-publisher", exports.handler, { serverErrorCategory: "publishing_failure" }));
