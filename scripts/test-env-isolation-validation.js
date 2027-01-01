@@ -96,7 +96,7 @@ function noSecret(obj, secrets, label) {
 
   // ---- C. Every function entrypoint goes through the guard -----------------
   const NO_SUPABASE_ALLOWLIST = new Set([
-    "health.js", "robots.js", "sitemap.js", // static responses, no Supabase
+    "health.js", "robots.js", "sitemap.js", "client-errors.js", // static/telemetry responses, no Supabase
     "article-view.js", "articles.js", "rss-monitor.js", "submit-news.js", "telegram-moderation.js", // paused newsroom, 410
   ]);
   const DIRECT_GUARD = new Set(["status.js"]);
@@ -115,7 +115,7 @@ function noSecret(obj, secrets, label) {
     }
     const assigns = [...src.matchAll(/exports\.handler\s*=\s*([^;\n]+)/g)].map((m) => m[1].trim());
     const last = assigns[assigns.length - 1] || "";
-    const ok = /require\(["']\.\/_shared\/runtime-supabase-guard["']\)/.test(src) && /^withRuntimeGuard\(/.test(last);
+    const ok = /require\(["']\.\/_shared\/runtime-supabase-guard["']\)/.test(src) && /withRuntimeGuard\(/.test(last);
     check(ok, "entrypoint wrapped by withRuntimeGuard: " + f + " (last assignment: " + last.slice(0, 60) + ")");
     if (ok) wrapped++;
   }

@@ -21,6 +21,14 @@ const MOTION_JS = '<script src="/motion.js" defer></script>';
 const ICON_CSS = '<link rel="stylesheet" href="/icons.css">';
 const ICON_JS = '<script src="/icons.js" defer></script>';
 const UI_POLISH_CSS = '<link rel="stylesheet" href="/ui-polish.css">';
+const OBSERVABILITY_JS = '<script src="/observability-client.js" defer></script>';
+function injectObservabilityAsset(html, filename) {
+  if (!/\.html$/i.test(filename)) return html;
+  if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject observability asset; missing </head> in " + filename);
+  if (html.includes('src="/observability-client.js"')) return html;
+  return html.replace(/<\/head>/i, "  " + OBSERVABILITY_JS + "\n</head>");
+}
+
 function injectUiPolishAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
   if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);
@@ -65,6 +73,8 @@ const PUBLIC_FILES = [
   "marketing-studio.js", "workspace-shell.js",
   "onboarding-tutorial.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",
   "supabase-config.js",
+  // browser error capture (redacted, rate-limited)
+  "observability-client.js",
 ];
 
 const SITE_MENU_CSS = '<link rel="stylesheet" href="/site-menu.css">';
@@ -178,7 +188,7 @@ function main() {
     if (!fs.existsSync(src)) { missing.push(f); continue; }
     if (/\.html$/i.test(f)) {
       const html = fs.readFileSync(src, "utf8");
-      fs.writeFileSync(path.join(out, f), injectGlobalNavAssets(injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f), f));
+      fs.writeFileSync(path.join(out, f), injectGlobalNavAssets(injectObservabilityAsset(injectUiPolishAssets(injectIconAssets(injectMotionAssets(html, f), f), f), f), f));
     }
     else fs.copyFileSync(src, path.join(out, f));
   }
@@ -211,5 +221,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { isolatePublishedClientConfig, PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
+module.exports = { isolatePublishedClientConfig, PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets, injectObservabilityAsset };
 if (require.main === module) main();

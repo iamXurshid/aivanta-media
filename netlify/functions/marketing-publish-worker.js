@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { withObservability, logger, errorFields, hashIdentifier } = require("./_shared/observability");
 const { canPublish, same } = require("./_shared/post-approval");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
@@ -808,6 +809,11 @@ exports.handler = async () => {
       } catch (error) {
         const failure = errorResult(error);
         const finalized = await finish(job, failure);
+        logger.category("publishing_failure", "publishing.job_failed", {
+          publication_hash: hashIdentifier(job.publication_id), platform: job.platform,
+          attempt: job.attempt_number, outcome: failure.outcome, error_code: failure.code,
+          error_message: failure.message || (error && error.message), lease_lost: Boolean(finalized.lease_lost)
+        }, failure.outcome === "retry" ? "warn" : "error");
         const status = finalized.lease_lost ? "review_required"
           : failure.outcome === "ambiguous" ? "review_required"
           : failure.outcome === "retry" && Number(job.attempt_number || 1) < MAX_PUBLISH_ATTEMPTS ? "retry_scheduled" : "failed";
@@ -818,6 +824,7 @@ exports.handler = async () => {
     return json(200, { processed: results.length, results });
   } catch (error) {
     console.error("Marketing publish worker failed:", error.message);
+    logger.category("publishing_failure", "publishing.worker_failed", errorFields(error));
     return json(500, { error: "Publishing worker failed." });
   }
 };
@@ -833,4 +840,4 @@ exports.__test = Object.freeze({
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(exports.handler);
+exports.handler = withRuntimeGuard(withObservability("marketing-publish-worker", exports.handler, { serverErrorCategory: "publishing_failure" }));

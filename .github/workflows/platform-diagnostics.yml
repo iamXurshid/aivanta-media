@@ -12,6 +12,11 @@ on:
       - "automation/platform-auth-check.mjs"
       - "automation/platform-auth-check.test.mjs"
       - ".github/workflows/platform-diagnostics.yml"
+      - "netlify/functions/_shared/observability.js"
+      - "netlify/functions/client-errors.js"
+      - "netlify/functions/health-dependencies.js"
+      - "observability-client.js"
+      - "scripts/test-observability.js"
 
 permissions:
   contents: read
@@ -34,6 +39,8 @@ jobs:
           node --check automation/platform-health.mjs
           node --check automation/platform-auth-check.mjs
           node --test automation/platform-health.test.mjs automation/platform-auth-check.test.mjs
+      - name: Validate observability and log redaction
+        run: node scripts/test-observability.js
       - name: Check configured integrations
         if: github.event_name != 'pull_request'
         env:

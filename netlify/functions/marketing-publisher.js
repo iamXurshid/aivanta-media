@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { withObservability, logger, errorFields } = require("./_shared/observability");
 const { canPublish, eq } = require("./_shared/post-approval");
 const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
@@ -55,7 +56,10 @@ async function withCreativePreviews(clientId, posts) {
   const previews = new Map();
   await Promise.all([...byId.values()].map(async asset => {
     if (safePreviewPath(clientId, asset.storage_path)) {
-      previews.set(asset.id, await signedAssetUrl(asset.storage_path, 3600).catch(() => null));
+      previews.set(asset.id, await signedAssetUrl(asset.storage_path, 3600).catch((signError) => {
+        logger.category("storage_failure", "storage.signed_url_failed", { ...errorFields(signError), purpose: "creative_preview" }, "warn");
+        return null;
+      }));
     }
   }));
   return posts.map(post => ({
@@ -340,6 +344,8 @@ exports.handler = async (event) => {
     return json(200, { ok: true, action });
   } catch (error) {
     console.error("Marketing publisher API failed:", error.message);
+    logger.category("publishing_failure", "publishing.request_failed", { ...errorFields(error), method: event.httpMethod },
+      error.status && error.status < 500 ? "warn" : "error");
     return json(error.status && error.status < 500 ? error.status : 500, {
       error: error.status && error.status < 500 ? error.message : "Marketing publishing request failed.",
       code: error.code || undefined, upgrade: error.upgrade || undefined
@@ -349,4 +355,4 @@ exports.handler = async (event) => {
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(exports.handler);
+exports.handler = withRuntimeGuard(withObservability("marketing-publisher", exports.handler, { serverErrorCategory: "publishing_failure" }));
