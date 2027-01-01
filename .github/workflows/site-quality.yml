@@ -131,7 +131,31 @@ on:
       - "netlify/functions/social-media-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
       - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/payment-*.js"
+      - "netlify/functions/click-payment.js"
+      - "netlify/functions/payme-payment.js"
+      - "netlify/functions/stripe-webhook.js"
+      - "netlify/functions/subscription-*.js"
+      - "netlify/functions/admin-subscription-management.js"
+      - "netlify/functions/admin-billing-reconciliation.js"
+      - "netlify/functions/admin-payment-statement-import.js"
+      - "netlify/functions/_shared/payment-reconciliation.js"
       - "netlify/functions/_shared/billing-plans.js"
+      - "scripts/test-payment-*.js"
+      - "scripts/test-billing-*.js"
+      - "scripts/test-multi-provider-payments.js"
+      - "scripts/test-plan-usage-enforcement.js"
+      - "scripts/test-subscription-lifecycle.js"
+      - "scripts/test-admin-subscription-activation.js"
+      - "scripts/test-admin-billing-reconciliation.js"
+      - "scripts/test-payme-statement.js"
+      - "scripts/test-payment-statement-import.js"
+      - "scripts/test-payment-callback-safety.js"
+      - "scripts/payment-env-preflight.js"
+      - "docs/payment-*.md"
+      - "docs/multi-provider-payments.md"
+      - "supabase/migrations/20261222000*.sql"
+      - "supabase/migrations/20261223000*.sql"
       - ".github/workflows/site-quality.yml"
   push:
     branches: [main]
@@ -211,7 +235,31 @@ on:
       - "netlify/functions/social-media-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
       - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/payment-*.js"
+      - "netlify/functions/click-payment.js"
+      - "netlify/functions/payme-payment.js"
+      - "netlify/functions/stripe-webhook.js"
+      - "netlify/functions/subscription-*.js"
+      - "netlify/functions/admin-subscription-management.js"
+      - "netlify/functions/admin-billing-reconciliation.js"
+      - "netlify/functions/admin-payment-statement-import.js"
+      - "netlify/functions/_shared/payment-reconciliation.js"
       - "netlify/functions/_shared/billing-plans.js"
+      - "scripts/test-payment-*.js"
+      - "scripts/test-billing-*.js"
+      - "scripts/test-multi-provider-payments.js"
+      - "scripts/test-plan-usage-enforcement.js"
+      - "scripts/test-subscription-lifecycle.js"
+      - "scripts/test-admin-subscription-activation.js"
+      - "scripts/test-admin-billing-reconciliation.js"
+      - "scripts/test-payme-statement.js"
+      - "scripts/test-payment-statement-import.js"
+      - "scripts/test-payment-callback-safety.js"
+      - "scripts/payment-env-preflight.js"
+      - "docs/payment-*.md"
+      - "docs/multi-provider-payments.md"
+      - "supabase/migrations/20261222000*.sql"
+      - "supabase/migrations/20261223000*.sql"
       - ".github/workflows/site-quality.yml"
 jobs:
   syntax-and-contract:
@@ -327,6 +375,33 @@ jobs:
           node --check netlify/functions/youtube-private-test-upload.js
           node --check netlify/functions/youtube-private-test-upload-background.js
           node scripts/test-private-video-storage.js
+      - name: Check billing, payment providers and subscription lifecycle
+        timeout-minutes: 5
+        run: |
+          set -e
+          node --check netlify/functions/payment-checkout.js
+          node --check netlify/functions/click-payment.js
+          node --check netlify/functions/payme-payment.js
+          node --check netlify/functions/stripe-webhook.js
+          node --check netlify/functions/subscription-management.js
+          node --check netlify/functions/subscription-lifecycle-scheduled.js
+          node --check netlify/functions/admin-subscription-management.js
+          node --check netlify/functions/admin-billing-reconciliation.js
+          node --check netlify/functions/admin-payment-statement-import.js
+          node --check netlify/functions/payment-reconciliation-scheduled.js
+          node scripts/test-billing-calculations.js
+          node scripts/test-plan-usage-enforcement.js
+          node scripts/test-billing-checkout-readiness.js
+          node scripts/test-payment-env-preflight.js
+          node scripts/test-admin-subscription-activation.js
+          node scripts/test-admin-billing-reconciliation.js
+          node scripts/test-payment-statement-import.js
+          node scripts/test-multi-provider-payments.js
+          node scripts/test-payment-handler-integration.js
+          node scripts/test-payme-statement.js
+          node scripts/test-payment-callback-safety.js
+          node scripts/test-subscription-lifecycle.js
+          node scripts/test-billing-demo-pages.js
       - name: Check Creative Studio, drafts, onboarding and social media
         timeout-minutes: 3
         run: |
