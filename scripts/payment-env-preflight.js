@@ -16,11 +16,13 @@ function evaluate(env = process.env) {
       ...missing, ...(localCurrency && !fxReady ? ["AIVANTA_USD_UZS_RATE"] : [])
     ] }];
   }));
-  return { fx_rate_present: fxReady, providers };
+  const livePaymentsEnabled = String(env.AIVANTA_LIVE_PAYMENTS_ENABLED || "").trim().toLowerCase() === "true";
+  return { fx_rate_present: fxReady, live_payments_enabled: livePaymentsEnabled, providers };
 }
 
 if (require.main === module) {
   const result = evaluate();
+  process.stdout.write("live payments: " + (result.live_payments_enabled ? "enabled" : "disabled (safe default)") + "\\n");
   for (const [provider, state] of Object.entries(result.providers)) {
     process.stdout.write(provider + ": " + (state.credentials_present ? "environment variables present" : "not configured") +
       (state.missing.length ? " (missing: " + state.missing.join(", ") + ")" : "") + "\n");
