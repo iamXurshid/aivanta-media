@@ -34,12 +34,36 @@
     preferenceReady = false;
     preferenceUserId = session?.user?.id || null;
     if (!preferenceUserId || !preferenceClient) return;
+    // Perf: getSession() and the INITIAL_SESSION auth event both trigger a sync on
+    // startup. Reuse the in-flight/just-finished read for the same user.
+    const syncUserId = preferenceUserId;
     try {
-      const { data, error } = await preferenceClient
-        .from("aivanta_user_preferences")
-        .select("locale")
-        .eq("user_id", preferenceUserId)
-        .maybeSingle();
+      const { data, error } = await readAccountPreference(syncUserId);
+      if (sequence !== preferenceSyncSequence) return;
+      await applyAccountPreference(data, error, sequence);
+    } catch (_) {
+      // Keep the local preference working when the account preference service is unavailable.
+    }
+  }
+
+  const PREFERENCE_REUSE_MS = 5000;
+  let preferenceRead = null; // { userId, at, promise }
+  function readAccountPreference(userId) {
+    const now = Date.now();
+    if (preferenceRead && preferenceRead.userId === userId && now - preferenceRead.at < PREFERENCE_REUSE_MS) return preferenceRead.promise;
+    const promise = Promise.resolve(preferenceClient
+      .from("aivanta_user_preferences")
+      .select("locale")
+      .eq("user_id", userId)
+      .maybeSingle());
+    const entry = { userId, at: now, promise };
+    preferenceRead = entry;
+    promise.then(r => { if (r?.error && preferenceRead === entry) preferenceRead = null; }, () => { if (preferenceRead === entry) preferenceRead = null; });
+    return promise;
+  }
+
+  async function applyAccountPreference(data, error, sequence) {
+    try {
       if (error || sequence !== preferenceSyncSequence || !preferenceUserId) return;
       if (SUPPORTED.includes(data?.locale)) {
         setLanguage(data.locale, { persist: false });
