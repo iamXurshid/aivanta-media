@@ -2,7 +2,10 @@
 
 // AIVANTA plan catalog. Free and paid entitlements are the single source of truth.
 // Payments remain disabled until a verified payment provider and merchant account are configured.
-const LIVE_PAYMENTS_ENABLED = false;
+function isLivePaymentsEnabled() {
+  return String(process.env.AIVANTA_LIVE_PAYMENTS_ENABLED || "").trim().toLowerCase() === "true";
+}
+const LIVE_PAYMENTS_ENABLED = isLivePaymentsEnabled();
 
 const PLANS = Object.freeze({
   free: Object.freeze({
@@ -73,7 +76,7 @@ function checkUsageAllowance(planId, currentUsage = {}, requested = {}) {
     }
     if (next > limit) exceeded.push({ metric, limit, requested_total: next });
   }
-  return { ok: exceeded.length === 0, demo_mode: !LIVE_PAYMENTS_ENABLED, plan: plan.id, exceeded_limits: exceeded };
+  return { ok: exceeded.length === 0, demo_mode: !isLivePaymentsEnabled(), plan: plan.id, exceeded_limits: exceeded };
 }
 
 function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycleDays = 30) {
@@ -84,7 +87,7 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
   const days = Math.max(0, Math.min(cycleDays, Number(daysRemainingInCycle) || 0));
   const delta = toPlan.monthly_usd - fromPlan.monthly_usd;
   return {
-    demo_mode: !LIVE_PAYMENTS_ENABLED,
+    demo_mode: !isLivePaymentsEnabled(),
     live_payments_enabled: LIVE_PAYMENTS_ENABLED,
     from_plan: fromPlan.id,
     to_plan: toPlan.id,
@@ -97,4 +100,4 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
 
 function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0 && plan.activation_usd > 0); }
 
-module.exports = { LIVE_PAYMENTS_ENABLED, PLANS, PLAN_ORDER, FEATURE_REQUIREMENTS, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };
+module.exports = { LIVE_PAYMENTS_ENABLED, isLivePaymentsEnabled, PLANS, PLAN_ORDER, FEATURE_REQUIREMENTS, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };
