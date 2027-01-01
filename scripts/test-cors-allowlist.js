@@ -188,7 +188,7 @@ test("all CORS-emitting function modules are wrapped by the runtime guard", () =
     const file = path.join(dir, name);
     if (!emits(file)) continue;
     count++;
-    assert.match(source(file), /exports\.handler\s*=\s*withRuntimeGuard\(/, name);
+    assert.match(source(file), /exports\.handler\s*=\s*(?:withObservability\([^,]+,\s*)?withRuntimeGuard\(/, name);
   }
   assert.ok(count >= 55);
   production();
