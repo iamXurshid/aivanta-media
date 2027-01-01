@@ -92,8 +92,8 @@ function orders() {
     configure(config);
     assert.equal((await getProviders()).stripe, false, "Stripe must not accept checkout without a webhook secret");
     const result = await checkout("stripe");
-    assert.equal(result.status, 422);
-    assert.equal(result.body.code, "PROVIDER_NOT_CONFIGURED");
+    assert.equal(result.status, 503);
+    assert.equal(result.body.code, "LIVE_PAYMENTS_DISABLED");
     assert.equal(orders().length, 0);
   }
 
