@@ -22,7 +22,7 @@ function checkRuntimeSupabaseSafe() {
   try { assertRuntimeSupabase(); return true; } catch { return false; }
 }
 
-async function rest(path, options = {}) {
+async function rawRest(path, options = {}) {
   assertRuntimeSupabase();
   if (!envReady()) throw new Error("Server database configuration is missing.");
   const baseUrl = SUPABASE_URL.replace(/\/+$/, "");
@@ -47,6 +47,13 @@ async function rest(path, options = {}) {
   return data;
 }
 
+
+const approvalGuard = require("./post-approval").createApprovalGuard(rawRest);
+async function rest(path, options = {}) {
+  const guarded = await approvalGuard(path, options);
+  if (guarded) return guarded.value;
+  return rawRest(path, options);
+}
 
 async function authenticate(event) {
   assertRuntimeSupabase();

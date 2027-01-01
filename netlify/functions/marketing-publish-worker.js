@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
+const { canPublish, same } = require("./_shared/post-approval");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
 const { resolveCreativeMediaForPublish } = require("./_shared/creative-media");
@@ -600,8 +601,54 @@ async function clientPolicy(job) {
     connected_accounts_count: (connectedAccounts || []).length,
     approval_required: Boolean(client.approval_required),
     approval_status: post.approval_status,
-    post_approved: post.approval_status === "approved"
+    post_approved: post.approval_status === "approved",
+    approved_at: post.approved_at
   };
+}
+
+// Final delivery gate: verify that the claimed content is still the approved content.
+async function finalContentState(job) {
+  const rows = await rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id) +
+    "&client_id=eq." + encodeURIComponent(job.client_id) + "&select=*&limit=1");
+  const post = Array.isArray(rows) ? rows[0] : null;
+  if (!post) throw Object.assign(new Error("Post is unavailable; publication was not sent."), { status: 409 });
+  const publications = await rest("marketing_publications?id=eq." + encodeURIComponent(job.publication_id) +
+    "&post_id=eq." + encodeURIComponent(job.post_id) +
+    "&select=id,post_id,client_id,social_account_id,platform,scheduled_at,status,lease_token&limit=1");
+  const publication = Array.isArray(publications) ? publications[0] : null;
+  if (!publication || publication.status !== "publishing" || publication.lease_token !== job.lease_token) {
+    throw Object.assign(new Error("Publication lease is no longer active; publication was not sent."), { status: 409, code: "PUBLICATION_LEASE_LOST" });
+  }
+  const unchanged =
+    ["content", "title", "content_type", "media"].every(f => Object.prototype.hasOwnProperty.call(post, f) && same(f, post[f], job[f])) &&
+    Object.prototype.hasOwnProperty.call(post, "platform_variants") &&
+    same("platform_variants", post.platform_variants?.[job.platform] ?? {}, job.platform_variant ?? {}) &&
+    publication.post_id === job.post_id && publication.client_id === job.client_id &&
+    publication.social_account_id === job.social_account_id && publication.platform === job.platform;
+  const future = publication.scheduled_at && Date.parse(publication.scheduled_at) > Date.now();
+  return { unchanged: unchanged && !future, approval_status: post.approval_status };
+}
+
+async function requeueStale(job) {
+  const now = new Date().toISOString();
+  const rows = await rest("marketing_publications?id=eq." + encodeURIComponent(job.publication_id) +
+    "&lease_token=eq." + encodeURIComponent(job.lease_token) +
+    "&lease_expires_at=gt." + encodeURIComponent(now), {
+    method: "PATCH",
+    prefer: "return=representation",
+    body: JSON.stringify({ status: "queued", lease_token: null, lease_expires_at: null, updated_at: now })
+  });
+  if (!Array.isArray(rows) || rows.length !== 1) return false;
+  // An edit may have reset approval after the final check. Keep that edit held.
+  const posts = await rest("marketing_posts?id=eq." + encodeURIComponent(job.post_id) +
+    "&client_id=eq." + encodeURIComponent(job.client_id) + "&select=approval_status&limit=1");
+  if (!["approved", "not_required"].includes(posts?.[0]?.approval_status)) {
+    await rest("marketing_publications?id=eq." + encodeURIComponent(job.publication_id) + "&status=eq.queued", {
+      method: "PATCH", prefer: "return=minimal",
+      body: JSON.stringify({ status: "awaiting_approval", updated_at: new Date().toISOString() })
+    });
+  }
+  return true;
 }
 
 async function holdForApproval(job) {
@@ -724,9 +771,7 @@ exports.handler = async () => {
     for (const job of jobs || []) {
       try {
         const policy = await clientPolicy(job);
-        const requiresHold = policy.approval_required
-          ? !policy.post_approved
-          : !["approved", "not_required"].includes(policy.approval_status);
+        const requiresHold = !canPublish(policy);
         if (requiresHold) {
           const held = await holdForApproval(job);
           results.push({ publication_id: job.publication_id, status: held ? "awaiting_approval" : "review_required",
@@ -740,7 +785,22 @@ exports.handler = async () => {
           await requireFeatureAccess(policy.workspace_id, "multi_account_management");
         }
         // Creative Studio references become fresh signed URLs only now, at delivery time.
+        const claimedMedia = job.media;
         job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
+        const finalPolicy = await clientPolicy(job);
+        const finalState = canPublish(finalPolicy) ? await finalContentState({ ...job, media: claimedMedia }) : null;
+        if (!canPublish(finalPolicy) || !canPublish({ ...finalPolicy, approval_status: finalState.approval_status })) {
+          const held = await holdForApproval(job);
+          results.push({ publication_id: job.publication_id, status: held ? "awaiting_approval" : "review_required",
+            platform: job.platform, ...(held ? {} : { code: "PUBLICATION_LEASE_LOST" }) });
+          continue;
+        }
+        if (!finalState.unchanged || (policy.approved_at || null) !== (finalPolicy.approved_at || null)) {
+          const requeued = await requeueStale(job);
+          results.push({ publication_id: job.publication_id, status: requeued ? "queued" : "review_required",
+            platform: job.platform, code: "PUBLICATION_CONTENT_CHANGED" });
+          continue;
+        }
         const delivery = await deliver(job);
         const finalized = await finish(job, { outcome: "published", ...delivery });
         results.push({ publication_id: job.publication_id, status: finalized.lease_lost ? "review_required" : "published",
