@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { reserveUsage, releaseUsage, reserveAiRequest } = require("./_shared/usage-limits");
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
+const {withObservability,logger,errorFields}=require("./_shared/observability");
 const {expandVideoScenes}=require("./_shared/video-shots");
 const {prepareUserMediaUpload,registerUserMediaUpload}=require("./_shared/creative-upload");
 const {estimateAiCostUsd,actualAiCostUsd,getAiProviderRate,getElevenLabsVideoRate,reserveAiCost,settleAiCost,releaseAiCost,releaseConfirmedVideoCost,markAiCostUncertain}=require("./_shared/ai-cost-guard");
@@ -495,7 +496,7 @@ exports.handler=async event=>{
     rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30"),
     rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&select=id,plan_asset_id,scene_numbers,next_index,clip_limit,submitted_count,status,last_error,current_job_id,created_at,updated_at&order=created_at.desc&limit=20")
    ]);
-   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path&&previewIds.has(a.id)?await signedUrl(a.storage_path).catch(()=>null):null})));
+   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path&&previewIds.has(a.id)?await signedUrl(a.storage_path).catch(signError=>{logger.category("storage_failure","storage.signed_url_failed",{...errorFields(signError),bucket:BUCKET},"warn");return null;}):null})));
    return json(200,{assets:enriched,jobs:jobs||[],batches:batches||[]});
   }
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}
@@ -584,6 +585,11 @@ exports.handler=async event=>{
   return json(400,{error:"Unsupported creative action."});
  }catch(error){
   console.error("AIVANTA Creative Studio error:",error.message);
+  {
+   const observedStatus=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:500;
+   const providerStatus=Boolean(error.providerRequestStarted||error.providerRejected);
+   logger.category(providerStatus?"api_failure":"ai_generation_failure","creative.request_failed",{...errorFields(error),method:event.httpMethod,status:observedStatus},observedStatus<500?"warn":"error");
+  }
   const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:500;
   const safeCostError=["AI_MODEL_RATE_NOT_CONFIGURED","AI_COST_RATES_NOT_CONFIGURED","BUDGET_NOT_CONFIGURED","COST_BUDGET_EXCEEDED","COST_RESERVATION_FAILED","COST_RESERVATION_DUPLICATE","ELEVENLABS_VIDEO_RATE_NOT_CONFIGURED","ELEVENLABS_TTS_RATE_NOT_CONFIGURED","VIDEO_RENDER_RATE_NOT_CONFIGURED"].includes(error.code);
   return json(status,{error:status>=500&&!safeCostError?"Creative generation failed. Check provider and storage configuration.":error.message,code:error.code||undefined,upgrade:error.upgrade||undefined});
@@ -592,4 +598,4 @@ exports.handler=async event=>{
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
 // and SUPABASE_URL match (production -> production project, previews -> test project).
-exports.handler = withRuntimeGuard(exports.handler);
+exports.handler = withObservability("creative-studio", withRuntimeGuard(exports.handler), { serverErrorCategory: "ai_generation_failure" });

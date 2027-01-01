@@ -1,6 +1,7 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authorize } = require("./_shared/aivanta");
 const { createSignedVideoUrlForJob, mapWithConcurrency } = require("./_shared/private-video-storage");
+const { withObservability, logger, errorFields } = require("./_shared/observability");
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -34,6 +35,7 @@ exports.handler = async (event) => {
           videoUrl = null;
           videoUrlError = "A temporary video link could not be created. Refresh and try again.";
           console.error("AIVANTA signed video URL failed:", error.message);
+          logger.category("storage_failure", "storage.signed_url_failed", { ...errorFields(error), bucket: "aivanta-videos" }, "warn");
         }
       }
       const { storage_path, ...safeVideo } = video;
@@ -42,10 +44,11 @@ exports.handler = async (event) => {
     return json(200, { videos: responseVideos });
   } catch (error) {
     console.error("AIVANTA Video Library error:", error.message);
+    logger.category("runtime_error", "videos.request_failed", errorFields(error), error.status && error.status < 500 ? "warn" : "error");
     return json(error.status && error.status < 500 ? error.status : 500, {
       error: error.status && error.status < 500 ? error.message : "Video Library request failed."
     });
   }
 };
 
-exports.handler = withRuntimeGuard(exports.handler);
+exports.handler = withObservability("videos", withRuntimeGuard(exports.handler));
