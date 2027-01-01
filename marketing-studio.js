@@ -281,7 +281,7 @@
     if (!file) throw new Error("Choose an image or MP4 video first.");
     const allowed = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"};
     if (!allowed[file.type]) throw new Error("Choose a PNG, JPG, WebP image or MP4 video.");
-    if (!file.size || file.size > 100 * 1024 * 1024) throw new Error("File must be smaller than 100 MB.");
+    if (!file.size || file.size > 4 * 1024 * 1024) throw new Error("File must be 4 MB or smaller in Social Media Manager uploads.");
     const button = $("composer-media-upload");
     button.disabled = true;
     message("composer-media-upload-msg", "Uploading securely to this client's private media library…");
