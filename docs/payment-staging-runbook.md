@@ -25,6 +25,8 @@ Do not skip migrations or apply them out of order. Verify the migration history 
 
 ## 2. Staging environment variables
 
+Live checkout has a separate fail-closed switch: `AIVANTA_LIVE_PAYMENTS_ENABLED` defaults to disabled. Provider credentials alone never enable checkout. Set it to `true` only in staging after merchant sandbox credentials are installed and the provider tests are ready; keep it unset/false in production until the separate production release approval gates below are met.
+
 Set these in the staging Netlify site only. Never commit secret values or paste them into source files.
 
 | Provider | Required variables |
@@ -49,7 +51,7 @@ node scripts/payment-env-preflight.js
 PAYMENT_PREFLIGHT_REQUIRED_PROVIDERS=click,payme node scripts/payment-env-preflight.js
 ```
 
-The script reports only whether required variable names are present. It does not print secret values and does not prove that credentials are valid or that a merchant account is approved.
+The script reports only whether required variable names are present and whether the explicit live-payment switch is enabled. It never prints secret values. It does not print secret values and does not prove that credentials are valid or that a merchant account is approved.
 
 ## 4. Automated checks
 
