@@ -30,7 +30,21 @@ const mig = read(MIG), rb = read(RB), old = read(OLD);
 ok(/p_metric not in \('monthly_videos','monthly_images','monthly_stories','monthly_ai_requests','brands'\)/.test(mig), "migration must allow monthly_ai_requests");
 ok(/p_metric not in \('monthly_videos','monthly_images','monthly_stories','brands'\)/.test(old), "historical release migration must stay unchanged");
 const migNames = fs.readdirSync(path.join(ROOT, "supabase/migrations")).filter(n => n.endsWith(".sql")).sort();
-eq(migNames.filter(n => n > "20261229090000_release_monthly_ai_requests.sql").length, 0, "new migration timestamp must be after every existing migration");
+// Later, unrelated migrations are allowed. Verify ordering against the migrations
+// that existed when this migration was introduced.
+const quotaMigration = path.basename(MIG);
+ok(migNames.includes(quotaMigration), "monthly AI quota release migration must exist");
+for (const predecessor of [
+  path.basename(OLD),
+  "202612220007_monthly_ai_request_quota.sql",
+  "20261225042744_monthly_ai_request_quota_preserve_subscription_lifecycle.sql",
+  "20261227140000_video_batch_scene_create_atomic.sql"
+]) {
+  ok(migNames.includes(predecessor), "earlier migration must exist: " + predecessor);
+  ok(predecessor < quotaMigration, "quota release migration must be after earlier migration: " + predecessor);
+}
+const quotaVersions = migNames.map(n => n.split("_")[0]);
+eq(quotaVersions.filter(v => v === quotaMigration.split("_")[0]).length, 1, "quota release migration version must be unique");
 const redefining = migNames.filter(n => /function\s+public\.aivanta_release_usage/i.test(read("supabase/migrations/" + n)));
 assert.deepEqual(redefining, ["202612220006_release_confirmed_failed_usage.sql", "20261229090000_release_monthly_ai_requests.sql"]); checks++;
 for (const needle of [

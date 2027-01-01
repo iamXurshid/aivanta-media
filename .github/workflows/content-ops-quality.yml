@@ -1,0 +1,88 @@
+name: AIVANTA Content Operations Center quality
+on:
+  pull_request:
+    branches: [main, feat/burger-nav-workflow]
+    paths:
+      - "media-library.*"
+      - "content-calendar.*"
+      - "content-manager.*"
+      - "content-planner.*"
+      - "content-ops*"
+      - "workflow-library-bridge.js"
+      - "workflow.html"
+      - "workflow.js"
+      - "marketing-studio.html"
+      - "site-menu.*"
+      - "netlify/functions/media-library.js"
+      - "netlify/functions/content-ops.js"
+      - "netlify/functions/_shared/**"
+      - "supabase/migrations/*content_operations_center*"
+      - "supabase/rollback/*content_operations_center*"
+      - "scripts/build-public-site.js"
+      - "scripts/test-content-ops-*"
+      - ".github/workflows/content-ops-quality.yml"
+  push:
+    branches: [feat/content-operations-center]
+    paths:
+      - ".github/workflows/content-ops-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  content-ops:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Content Operations Center syntax
+        run: |
+          set -e
+          for file in media-library.js content-calendar.js content-manager.js content-planner.js content-ops-shared.js content-ops-dashboard.js workflow-library-bridge.js netlify/functions/media-library.js netlify/functions/content-ops.js scripts/test-content-ops-backend.js scripts/test-content-ops-migration-rls.js scripts/test-content-ops-e2e.js; do
+            node --check "$file"
+          done
+      - name: Test Content Operations Center backend with mocked services
+        run: |
+          node scripts/test-content-ops-backend.js
+          node scripts/test-content-ops-quota-wiring.js
+      - name: Ensure local PostgreSQL is available
+        run: |
+          pgbin=""
+          for version in 17 16 15; do
+            if [ -x "/usr/lib/postgresql/$version/bin/initdb" ]; then
+              pgbin="/usr/lib/postgresql/$version/bin"
+              break
+            fi
+          done
+          if [ -z "$pgbin" ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql postgresql-client
+            for version in 17 16 15; do
+              if [ -x "/usr/lib/postgresql/$version/bin/initdb" ]; then
+                pgbin="/usr/lib/postgresql/$version/bin"
+                break
+              fi
+            done
+          fi
+          test -n "$pgbin"
+          echo "$pgbin" >> "$GITHUB_PATH"
+      - name: Test Content Operations Center migration, RLS and rollback
+        run: |
+          output=$(mktemp)
+          node scripts/test-content-ops-migration-rls.js | tee "$output"
+          grep -q "PASS: Local PostgreSQL 17 migration" "$output"
+      - name: Build public site and test Content Operations Center in browser
+        env:
+          AIVANTA_QA_DIR: /tmp/aivanta-content-ops-ci-qa
+        run: |
+          node scripts/build-public-site.js
+          node scripts/check-publish-output.js
+          test -x /usr/bin/google-chrome
+          node scripts/test-content-ops-e2e.js

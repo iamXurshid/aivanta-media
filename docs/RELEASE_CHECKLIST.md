@@ -72,3 +72,34 @@
 - Local public build and publish-output check: **PASS**, 78 files.
 - CI for this fix, Deploy Preview for this fix, and production: **NOT TESTED**. Earlier CI for PR #335 at `d6d175d8` failed in `syntax-and-contract` and `syntax-and-billing-tests`.
 - No merge, production deployment, or database change.
+
+## Content Operations Center test fixes — 2027-01-01
+
+- PR #335 at `b700149519ecca7f35c214c254a450fe771a338a`: GitHub Actions CI **PASS**; Netlify Deploy Preview build **PASS**. Deploy Preview browser QA and production are not established by these checks.
+- Local branch `fix/content-ops-ci-tests`, based on `feat/content-operations-center` at `df23ff9a0e0a3903c87a194b192c48919b10f49a`.
+- Carried over the four test fixes from PR #335. Local **PASS**: billing demo pages (39/39), global icons (31 pages), global motion (31 pages), YouTube Analytics (mocked).
+- Updated the AI quota release test so later unrelated migrations do not fail it, while retaining ordering and release-function checks. Local **PASS**: 166 checks, mocked APIs.
+- CI for these Content Operations Center fixes, Deploy Preview, and production: **NOT TESTED**. No merge, production deployment, or database change.
+
+## Content Operations Center CI coverage — 2027-01-01
+
+- Added a read-only workflow for Content Operations Center backend, local PostgreSQL migration/RLS/rollback, and mocked browser tests. Existing site regression checks now also run for PRs stacked on `feat/burger-nav-workflow`.
+- Made the browser test screenshot directory portable.
+- Local public build and publish-output check: **PASS**, 90 files. Local browser E2E with mocked APIs: **PASS**, 6 functional flows and 9 responsive checks.
+- Backend and local migration/RLS tests: reused earlier local results for the identical feature code.
+- New GitHub CI checks, Deploy Preview, and production: **NOT TESTED**. No merge, production deployment, or remote database change.
+
+## Content Operations Center browser CI fix — 2027-01-01
+
+- PR #336 at `682e3130`: 7 of 8 GitHub checks **PASS**. `content-ops` **FAIL**: Chrome CDP did not start within approximately 6 seconds. The remaining steps of that job passed.
+- Browser test now uses an isolated temporary Chrome profile and an automatically assigned debugging port, waits up to 30 seconds, and reports Chrome startup errors.
+- Local build and publish-output check: **PASS**, 90 files. Local mocked browser E2E with a cached Supabase library: **PASS**, normal startup and startup delayed by 8 seconds; each run covered 6 functional flows and 9 responsive checks. Simulated Chrome startup failure: **PASS**, the test failed immediately and reported the diagnostic output.
+- GitHub CI for this fix, Deploy Preview, and production: **NOT TESTED**. No merge, deployment, or database change.
+
+## Content Operations Center single-burger navigation — 2027-01-01
+
+- Local branch `fix/content-ops-nav-unify` combines `120f9c65` with `fix/nav-billing-unify` (`f8e18f63`). Content Operations pages use one shared burger menu group after BRAND; permanent Content Operations cross-page link groups were removed.
+- Local build and publish-output check: **PASS**, 90 files. Global navigation contract: **PASS**, 31 pages. Billing: **PASS**, 41/41.
+- Content Operations backend: **PASS**, 9/9 groups; isolated fresh PostgreSQL migration/RLS/rollback: **PASS**; E2E: **PASS**, 6 functional flows and 9 responsive checks; PR #335 regressions: **PASS**; AI quota wiring: **PASS**.
+- Local headless browser matrix with mocked sessions: **PASS**, 93/93 (31 pages × 1440/768/390), plus 3/3 for a newly added page.
+- GitHub CI, Deploy Preview, and production: **NOT TESTED**. No GitHub merge, deployment, or remote database change. Content Operations migration remains unapplied.
