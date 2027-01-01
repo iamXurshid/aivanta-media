@@ -73,4 +73,91 @@ assert.deepEqual(
 );
 assert.ok(js.includes('/marketing-studio.html#') && js.includes('data-dashboard-section'), "Dashboard sections must be linked from the shared burger menu");
 
+// 7. Scan every HTML page and every published frontend script, including JS-injected shells.
+const { scanNavigation } = require("./navigation-contract");
+const { PUBLIC_FILES, injectGlobalNavAssets } = require("./build-public-site");
+const vm = require("node:vm");
+const frontendScripts = [...new Set([
+  ...PUBLIC_FILES.filter(f => f.endsWith(".js")),
+  ...htmlFiles.flatMap(f => [...fs.readFileSync(path.join(root, f), "utf8").matchAll(/<script\b[^>]*\bsrc=["']\/?([^"'?#:]+\.js)(?:[?#][^"']*)?["']/gi)].map(m => m[1]))
+])].filter(f => fs.existsSync(path.join(root, f)));
+const navigationSources = [...new Set([...htmlFiles, ...frontendScripts])];
+const violations = navigationSources.flatMap(f => scanNavigation(fs.readFileSync(path.join(root, f), "utf8"), f));
+assert.deepEqual(violations, [], "only the shared burger menu may provide site navigation:\n" + violations.join("\n"));
+
+// Negative cases ensure the scanner itself detects each forbidden pattern.
+for (const sample of [
+  '<nav class="secondary"><a href="/plans.html">Plans</a></nav>',
+  '<nav class="billing-tabs"><a href="/billing.html">Billing</a></nav>',
+  '<div class="billing-tabs"></div>',
+  '<aside><nav role="tablist"><button>One</button></nav></aside>',
+  '<aside aria-label="Workspace navigation"></aside>',
+  '<div class="app-sidebar"></div>',
+  '<div id="av-workspace-nav"></div>',
+  '<div role="navigation"></div>',
+  '<nav role="tablist"><a href="/settings.html">Settings</a></nav>',
+  '<div role="tablist"><a href="/billing.html">Billing</a></div>',
+  'const n = document.createElement("nav");',
+  'node.id = "av-workspace-nav";'
+]) assert.ok(scanNavigation(sample, "future-page.html").length > 0, "scanner must reject: " + sample);
+assert.ok(scanNavigation('<header><div class="co-actions"><a href="/content-calendar.html">Calendar</a><a href="/media-library.html">Media</a></div></header>', "future-page.html").length > 0,
+  "scanner must reject secondary header link groups made of divs");
+assert.deepEqual(scanNavigation('<div class="views" role="tablist"><button role="tab">One</button></div>', "future-page.html"), []);
+assert.deepEqual(scanNavigation('<aside class="notes"><p>Helpful notes</p></aside>', "future-page.html"), []);
+
+// 8. A newly published page automatically receives the shared navigation and translations.
+const newPage = '<!doctype html><html><head><title>New page</title></head><body><main>New</main></body></html>';
+const injected = injectGlobalNavAssets(newPage, "future-page.html");
+for (const asset of ['href="/site-menu.css"', 'src="/site-menu.js"', 'src="/i18n.js"']) {
+  assert.equal(injected.split(asset).length - 1, 1, "new page must receive " + asset + " once");
+}
+assert.ok(injected.indexOf('src="/i18n.js"') < injected.indexOf('src="/site-menu.js"'), "translations must load before the menu");
+assert.equal(injectGlobalNavAssets(injected, "future-page.html"), injected, "navigation injection must be idempotent");
+assert.equal(injectGlobalNavAssets(newPage, "future-page.js"), newPage);
+assert.match(buildJs, /fs\.writeFileSync\(path\.join\(out, f\),\s*injectGlobalNavAssets\(/, "public build must inject navigation into published HTML");
+for (const f of PUBLIC_FILES.filter(f => f.endsWith(".html"))) {
+  assert.ok(htmlFiles.includes(f), "published page missing: " + f);
+  const built = injectGlobalNavAssets(fs.readFileSync(path.join(root, f), "utf8"), f);
+  assert.equal(injectGlobalNavAssets(built, f), built, f + ": repeated injection changed the page");
+}
+
+// 9. Menu order, billing sub-items, and translations in Uzbek, Russian and English.
+const configStart = js.indexOf("const NAV_CONFIG = {");
+const configEnd = js.indexOf("window.AIVANTA_NAV_CONFIG = NAV_CONFIG;", configStart);
+assert.ok(configStart >= 0 && configEnd > configStart, "navigation configuration must exist");
+const navConfig = vm.runInNewContext(js.slice(configStart, configEnd) + "\nNAV_CONFIG");
+const numbered = [...navConfig.groups.flatMap(g => [...g.items]), navConfig.logoutItem];
+assert.deepEqual(numbered.map(i => i.num), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+const accountGroup = navConfig.groups.find(g => g.id === "account");
+const settingsItem = accountGroup.items.find(i => i.key === "settings");
+assert.ok(settingsItem && settingsItem.children, "Settings must contain billing sub-items");
+assert.deepEqual([...settingsItem.children].map(c => [c.href, c.label]), [
+  ["/plans.html", "Plans & billing"],
+  ["/subscription.html", "Subscription"]
+], "billing must be available as sub-items under ACCOUNT > Settings");
+
+const rowsStart = js.indexOf("const ROWS = [");
+const rowsEnd = js.indexOf("\n  ];", rowsStart);
+const menuRows = vm.runInNewContext(js.slice(rowsStart, rowsEnd + "\n  ];".length) + "\nROWS");
+const menuDictionary = new Map([...menuRows].map(r => [r[0], r]));
+const menuLabels = [
+  ...navConfig.groups.map(g => g.title),
+  ...numbered.map(i => i.label),
+  ...numbered.flatMap(i => i.children ? [...i.children].map(c => c.label) : []),
+  "Dashboard", "Dashboard sections", "Content", "Schedule", "AI Assistant", "Social accounts", "Results",
+  "Menu", "Close menu", "Open menu", "Language"
+];
+for (const label of menuLabels) {
+  const row = menuDictionary.get(label);
+  assert.ok(row && row.length === 3 && row.every(v => typeof v === "string" && v.trim()), "menu label needs EN/UZ/RU translations: " + label);
+  assert.match(row[2], /[А-Яа-яЁё]/, "menu label needs Russian translation: " + label);
+}
+for (const phrase of ["Plans & billing", "Back to Settings", "Billing preview", "Upgrade preview", "Explore the demo using the controls above"]) {
+  const i18n = fs.readFileSync(path.join(root, "i18n.js"), "utf8");
+  const line = i18n.split("\n").find(l => l.trim().startsWith("[\"" + phrase + "\","));
+  assert.ok(line, "missing central translation: " + phrase);
+  const row = JSON.parse(line.trim().replace(/,$/, ""));
+  assert.ok(row[1] && row[2] && row[0] !== row[1] && /[А-Яа-яЁё]/.test(row[2]), "incomplete translation: " + phrase);
+}
+
 console.log("PASS: all " + htmlFiles.length + " pages share the burger-only global navigation, exact 1-9 menu order, and zero-sidebar contract.");
