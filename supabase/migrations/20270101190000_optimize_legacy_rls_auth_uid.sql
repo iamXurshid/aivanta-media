@@ -29,11 +29,11 @@ BEGIN
     ORDER BY tablename, policyname
   LOOP
     SELECT string_agg(
-      CASE WHEN role_name = 'public' THEN 'public' ELSE quote_ident(role_name::text) END,
+      CASE WHEN r.role_name = 'public' THEN 'public' ELSE quote_ident(r.role_name::text) END,
       ', '
     )
     INTO roles_sql
-    FROM unnest(policy_row.roles) AS role_name;
+    FROM unnest(policy_row.roles) AS r(role_name);
 
     using_sql := CASE
       WHEN policy_row.qual IS NULL THEN NULL
