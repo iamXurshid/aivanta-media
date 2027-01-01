@@ -288,8 +288,8 @@ function withRuntimeGuard(handler) {
         const blocked = blockedResponse(result);
         return { ...blocked, headers: { ...blocked.headers, ...corsHeaders(event) } };
       }
-      // CORS only controls browser reads. Server-to-server webhooks and OAuth redirects
-      // retain their endpoint-specific signature and redirect behavior.
+      // CORS only controls browser reads. Never reject server-to-server webhooks
+      // or OAuth redirects here; each endpoint retains its own verification.
       return applyCors(await handler(event, context), event);
     }));
   };

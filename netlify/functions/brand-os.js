@@ -1,5 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { isClientOwnedPath, encodeStoragePath, clampSignedUrlTtl, resolveSignedStorageUrl, PREVIEW_TTL_SECONDS } = require("./_shared/storage-security");
 const { reserveAiRequest } = require("./_shared/usage-limits");
 const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
@@ -13,14 +14,17 @@ async function getClient(clientId,userId,write=false){
  const c=rows?.[0]; return c&&await membership(c.workspace_id,userId,write)?c:null;
 }
 function clean(value,max=1800){return String(value??"").trim().slice(0,max);}
-async function signedUrl(path){
- const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/aivanta-creative-assets/"+path,{
+// Phase 4 storage hardening: sign only objects inside the requesting client's
+// folder, with an encoded path, a capped TTL and a verified response URL.
+async function signedUrl(clientId,path){
+ if(!isClientOwnedPath(clientId,path))throw new Error("Stored file path is outside this client's private folder.");
+ const r=await fetch(process.env.SUPABASE_URL+"/storage/v1/object/sign/aivanta-creative-assets/"+encodeStoragePath(path),{
   method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json"},
-  body:JSON.stringify({expiresIn:3600})
+  body:JSON.stringify({expiresIn:clampSignedUrlTtl(PREVIEW_TTL_SECONDS)}),redirect:"error"
  });
  const p=await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(p.message||"Could not create a private logo preview link.");
- return process.env.SUPABASE_URL+"/storage/v1"+(p.signedURL||p.signedUrl||"");
+ return resolveSignedStorageUrl(process.env.SUPABASE_URL,"aivanta-creative-assets",path,p.signedURL||p.signedUrl);
 }
 function schema(){
  return {type:"OBJECT",properties:{
@@ -52,7 +56,7 @@ exports.handler=async event=>{
    ]);
    const visibleAssets=await Promise.all((assets||[]).map(async asset=>({
     ...asset,
-    preview_url:asset.storage_path?await signedUrl(asset.storage_path).catch(()=>null):null
+    preview_url:asset.storage_path?await signedUrl(clientId,asset.storage_path).catch(()=>null):null
    })));
    return json(200,{identities:identities||[],assets:visibleAssets});
   }

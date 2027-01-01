@@ -10,6 +10,7 @@
 // and the publish worker turns it into a fresh signed URL right before delivery.
 
 const { rest } = require("./aivanta");
+const { isSafeObjectPath, encodeStoragePath, clampSignedUrlTtl, resolveSignedStorageUrl, PUBLISH_TTL_SECONDS } = require("./storage-security");
 
 const BUCKET = "aivanta-creative-assets";
 const SIGNED_URL_TTL_SECONDS = 6 * 60 * 60;
@@ -95,16 +96,21 @@ async function normalizePostMedia(clientId, media) {
   return out;
 }
 
+// Phase 4 storage hardening: refuse unsafe paths, cap the lifetime at the
+// 6-hour publish TTL, and verify the URL Storage returns.
 async function signedAssetUrl(path, expiresIn = SIGNED_URL_TTL_SECONDS) {
   const base = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const encoded = String(path).split("/").map(encodeURIComponent).join("/");
+  if (!isSafeObjectPath(path)) throw fail("Creative Studio media path is invalid.", 422);
+  const encoded = encodeStoragePath(path);
+  const ttl = clampSignedUrlTtl(expiresIn, PUBLISH_TTL_SECONDS, SIGNED_URL_TTL_SECONDS);
   let response;
   try {
     response = await fetch(base + "/storage/v1/object/sign/" + BUCKET + "/" + encoded, {
       method: "POST",
+      redirect: "error",
       headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ expiresIn })
+      body: JSON.stringify({ expiresIn: ttl })
     });
   } catch {
     throw fail("Could not create a media link for the attached Creative Studio asset.", 422);
@@ -112,9 +118,11 @@ async function signedAssetUrl(path, expiresIn = SIGNED_URL_TTL_SECONDS) {
   const payload = await response.json().catch(() => ({}));
   const signed = payload.signedURL || payload.signedUrl;
   if (!response.ok || !signed) throw fail("Could not create a media link for the attached Creative Studio asset.", 422);
-  const url = /^https?:\/\//i.test(signed) ? signed : base + "/storage/v1" + (signed.startsWith("/") ? "" : "/") + signed;
-  if (!url.startsWith("https://")) throw fail("Creative Studio media link is not HTTPS.", 422);
-  return url;
+  try {
+    return resolveSignedStorageUrl(base, BUCKET, path, signed);
+  } catch {
+    throw fail("Creative Studio media link is not HTTPS.", 422);
+  }
 }
 
 // Called by the publish worker before delivery. Re-checks ownership and approval
