@@ -90,6 +90,67 @@ function localRefs(file, src) {
   return refs;
 }
 
+
+// Environment isolation for the published browser config.
+// supabase-config.js ships the public production URL and publishable key as
+// constants. A deploy-preview / branch-deploy / local (dev) build must not embed
+// them, and a production build must not embed the Staging project. The build
+// rewrites the PUBLISHED copy only, then verifies the result and fails closed.
+const previewConfig = require("./write-supabase-preview-config");
+const PROD_REF = "jmeiqyktdzbrcbbrbdtl";
+const TEST_REF = "avzwtwbwzbzsbaknpoxm";
+const PROD_PUBLISHABLE = /sb_publishable_[A-Za-z0-9_-]+/;
+
+function isolatePublishedClientConfig(outDir, env) {
+  const c = previewConfig.classifyBuildContext(env);
+  const problems = [];
+  const cfgPath = path.join(outDir, "supabase-config.js");
+  let cfg = fs.readFileSync(cfgPath, "utf8");
+  if (c.kind === "preview" || c.kind === "local") {
+    const keyMatch = cfg.match(/var PROD_KEY = "(sb_publishable_[A-Za-z0-9_-]+)";/);
+    cfg = cfg.replace(/var PROD_URL = "https:\/\/" \+ PROD_REF \+ "\.supabase\.co";/, 'var PROD_URL = "";');
+    cfg = cfg.replace(/var PROD_KEY = "sb_publishable_[A-Za-z0-9_-]+";/, 'var PROD_KEY = "";');
+    fs.writeFileSync(cfgPath, cfg);
+    const prodKey = keyMatch ? keyMatch[1] : null;
+    for (const f of fs.readdirSync(outDir)) {
+      if (!/\.(?:html|js|css|txt)$/.test(f)) continue;
+      const text = fs.readFileSync(path.join(outDir, f), "utf8");
+      if (text.includes(PROD_REF + ".supabase.co")) problems.push(f + ": embeds the production Supabase URL in a " + c.context + " build");
+      if (prodKey && text.includes(prodKey)) problems.push(f + ": embeds the production publishable key in a " + c.context + " build");
+    }
+  } else if (c.kind === "production") {
+    for (const f of fs.readdirSync(outDir)) {
+      if (!/\.(?:html|js|css|txt)$/.test(f)) continue;
+      const text = fs.readFileSync(path.join(outDir, f), "utf8");
+      // The Staging ref alone appears in supabase-config.js as a rejection guard;
+      // a Staging URL or a Staging anon JWT would be an actual embed.
+      if (text.includes(TEST_REF + ".supabase.co")) problems.push(f + ": embeds the Staging Supabase URL in a production build");
+      for (const m of text.matchAll(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g)) {
+        try {
+          if (JSON.parse(Buffer.from(m[0].split(".")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")).ref === TEST_REF) problems.push(f + ": embeds a Staging Supabase key in a production build");
+        } catch (e) {}
+      }
+    }
+    if (!cfg.includes(PROD_REF)) problems.push("supabase-config.js: production Supabase project missing in a production build");
+  } else {
+    problems.push("unknown build CONTEXT");
+  }
+  // No privileged key may ever be published.
+  for (const f of fs.readdirSync(outDir)) {
+    const full = path.join(outDir, f);
+    if (!fs.statSync(full).isFile()) continue;
+    const text = fs.readFileSync(full, "utf8");
+    if (/sb_secret_[A-Za-z0-9_-]{8,}/.test(text)) problems.push(f + ": secret key in publish output");
+    for (const m of text.matchAll(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g)) {
+      try {
+        const role = JSON.parse(Buffer.from(m[0].split(".")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")).role;
+        if (role && role !== "anon") problems.push(f + ": JWT with role " + role + " in publish output");
+      } catch (e) {}
+    }
+  }
+  return problems;
+}
+
 function main() {
   const gen = spawnSync(process.execPath, [path.join(__dirname, "write-supabase-preview-config.js")], { cwd: ROOT, stdio: "inherit", env: process.env });
   if (gen.status !== 0) {
@@ -117,6 +178,12 @@ function main() {
   if (fs.existsSync(generatedSrc)) fs.copyFileSync(generatedSrc, path.join(out, GENERATED));
   else fs.writeFileSync(path.join(out, GENERATED), "// Not generated.\n");
 
+  const isolationProblems = isolatePublishedClientConfig(out, process.env);
+  if (isolationProblems.length) {
+    console.error("[AIVANTA] Environment isolation check failed:\n  " + isolationProblems.join("\n  "));
+    process.exit(1);
+  }
+
   const published = new Set(fs.readdirSync(out));
   const unresolved = [];
   for (const f of published) {
@@ -132,5 +199,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
+module.exports = { isolatePublishedClientConfig, PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
 if (require.main === module) main();

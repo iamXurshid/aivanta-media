@@ -11,14 +11,28 @@ const CONTEXT_VAR = "AIVANTA_RUNTIME_CONTEXT";
 const EXPECTED_REF = {
   "production": PROD_REF,
   "deploy-preview": TEST_REF,
-  "branch-deploy": TEST_REF
+  "branch-deploy": TEST_REF,
+  // Local development (netlify dev / a developer machine). Uses the Staging
+  // project, or a local Supabase stack (see LOCAL_SUPABASE_HOSTS).
+  "development": TEST_REF,
+  "local": TEST_REF
 };
+const LOCAL_CONTEXTS = new Set(["development", "local"]);
+const ALLOWED_CONTEXTS_TEXT = "production, deploy-preview, branch-deploy, development, or local";
+// Local Supabase CLI stack. Only accepted for development/local.
+const LOCAL_SUPABASE_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// Hosts on which a developer's `netlify dev` serves Functions.
+const LOCAL_DEV_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-function parseUrl(value) {
+function parseUrl(value, allowLocal = false) {
   const raw = String(value || "").trim();
   if (!raw) return { error: "supabase_url_missing" };
   let u;
   try { u = new URL(raw); } catch { return { error: "supabase_url_invalid" }; }
+  if (allowLocal && (u.protocol === "http:" || u.protocol === "https:") && LOCAL_SUPABASE_HOSTS.has(u.hostname.toLowerCase())
+      && !u.username && !u.password && (u.pathname === "/" || u.pathname === "") && !u.search && !u.hash && !/[?#]/.test(raw)) {
+    return { url: u, local: true };
+  }
   if (u.protocol !== "https:" || u.username || u.password || u.port) return { error: "supabase_url_invalid" };
   // The URL parser hides an explicit default port (":443"), so also reject any
   // explicit port in the raw authority.
@@ -47,6 +61,10 @@ function requestHost(event) {
     if (k.toLowerCase() === "host") { raw = h[k]; break; }
   }
   return String(raw || "").trim().toLowerCase().replace(/:\d+$/, "");
+}
+
+function isLocalDevHost(host) {
+  return LOCAL_DEV_HOSTS.has(String(host || ""));
 }
 
 function isPreviewDeployHost(host) {
@@ -89,7 +107,7 @@ function decodeJwtPayload(token) {
   }
 }
 
-function checkServiceRoleKeyBinding(env, context, urlRef) {
+function checkServiceRoleKeyBinding(env, context, urlRef, localUrl = false) {
   const key = typeof env[SERVICE_KEY_VAR] === "string" ? env[SERVICE_KEY_VAR].trim() : "";
   if (!key) return { ok: true, code: "service_key_missing_skipped" };
   const nonProduction = context !== "production";
@@ -103,9 +121,23 @@ function checkServiceRoleKeyBinding(env, context, urlRef) {
   const payload = decodeJwtPayload(key);
   if (!payload) return { ok: true, code: "service_key_not_legacy_jwt" };
   const ref = typeof payload.ref === "string" ? payload.ref : "";
+  if (localUrl) {
+    if (ref === PROD_REF || ref === TEST_REF) {
+      return { ok: false, code: "local_supabase_with_hosted_service_key",
+        detail: SERVICE_KEY_VAR + " belongs to a hosted Supabase project, but SUPABASE_URL is a local Supabase stack. Supabase access is blocked." };
+    }
+    return { ok: true, code: "ok" };
+  }
   if (nonProduction && ref === PROD_REF) {
     return { ok: false, code: "preview_service_key_is_production",
       detail: SERVICE_KEY_VAR + " belongs to the production Supabase project, which is not allowed for runtime context " + context + ". Supabase access is blocked." };
+  }
+  // Local Supabase stack: the URL carries no project ref. A legacy key issued
+  // for the hosted production or Staging project is refused, so local
+  // development cannot silently use a hosted project's secret.
+  if (context === "production" && ref === TEST_REF) {
+    return { ok: false, code: "production_service_key_is_staging",
+      detail: SERVICE_KEY_VAR + " belongs to the Staging Supabase project, which is not allowed for runtime context production. Supabase access is blocked." };
   }
   if (!ref || ref !== urlRef) {
     return { ok: false, code: "service_key_project_mismatch",
@@ -118,47 +150,105 @@ function checkServiceRoleKeyBinding(env, context, urlRef) {
   return { ok: true, code: "ok" };
 }
 
-function checkRuntimeSupabase(env = process.env, event) {
+// Public (anon / publishable) key binding. SUPABASE_ANON_KEY is used server-side
+// by status.js. A legacy anon JWT carries its project ref:
+//   - production refuses a key issued for the Staging project;
+//   - non-production refuses a key issued for the production project;
+//   - any legacy key whose ref differs from the context's project is refused.
+// sb_publishable_ keys carry no ref and cannot be bound; they are public keys.
+const ANON_KEY_VAR = "SUPABASE_ANON_KEY";
+
+function checkAnonKeyBinding(env, context, expectedRef) {
+  const key = typeof env[ANON_KEY_VAR] === "string" ? env[ANON_KEY_VAR].trim() : "";
+  if (!key) return { ok: true, code: "anon_key_missing_skipped" };
+  if (/^sb_secret_/.test(key)) {
+    return { ok: false, code: "anon_key_is_secret",
+      detail: ANON_KEY_VAR + " is a secret key. Only a public anon/publishable key belongs here. Supabase access is blocked." };
+  }
+  const payload = decodeJwtPayload(key);
+  if (!payload) return { ok: true, code: "anon_key_not_legacy_jwt" };
+  const ref = typeof payload.ref === "string" ? payload.ref : "";
+  if (payload.role !== undefined && payload.role !== "anon") {
+    return { ok: false, code: "anon_key_wrong_role",
+      detail: ANON_KEY_VAR + " is not an anon key. Supabase access is blocked." };
+  }
+  if (context === "production" && ref === TEST_REF) {
+    return { ok: false, code: "production_anon_key_is_staging",
+      detail: ANON_KEY_VAR + " belongs to the Staging Supabase project, which is not allowed for runtime context production. Supabase access is blocked." };
+  }
+  if (context !== "production" && ref === PROD_REF) {
+    return { ok: false, code: "nonproduction_anon_key_is_production",
+      detail: ANON_KEY_VAR + " belongs to the production Supabase project, which is not allowed for runtime context " + context + ". Supabase access is blocked." };
+  }
+  if (ref && ref !== expectedRef) {
+    return { ok: false, code: "anon_key_project_mismatch",
+      detail: ANON_KEY_VAR + " does not belong to the Supabase project allowed for runtime context " + context + ". Supabase access is blocked." };
+  }
+  return { ok: true, code: "ok" };
+}
+
+function missingEnv(name, context, expectedRef, code) {
+  return { ok: false, status: 503, code: code || "missing_env: " + name, missing_env: name, context: context || null,
+    expected_project_ref: expectedRef || null,
+    detail: "Required environment variable " + name + " is not set" + (context ? " for runtime context " + context : "") + ". Supabase access is blocked." };
+}
+
+// options.requireServiceKey: when true, an empty SUPABASE_SERVICE_ROLE_KEY is a
+// clear missing_env error. Used by withRuntimeGuard and assertRuntimeSupabase
+// (every database call). status.js calls checkRuntimeSupabase directly and uses
+// the anon key, so it keeps its own missing-anon handling.
+function checkRuntimeSupabase(env = process.env, event, options) {
+  const requireServiceKey = Boolean(options && options.requireServiceKey);
   const rawContext = env[CONTEXT_VAR];
   let context = typeof rawContext === "string" ? rawContext.trim().toLowerCase() : "";
   const scoped = event === undefined ? requestScope.getStore() : undefined;
-  const previewRequest = scoped ? scoped.previewRequest : isPreviewDeployHost(requestHost(event));
+  const host = scoped ? null : requestHost(event);
+  const previewRequest = scoped ? scoped.previewRequest : isPreviewDeployHost(host);
+  const localRequest = scoped ? Boolean(scoped.localRequest) : isLocalDevHost(host);
   if (previewRequest && context === "production") context = "deploy-preview";
+  // A request served on localhost (netlify dev) never runs as production, even
+  // when the Netlify "dev" context sets AIVANTA_RUNTIME_CONTEXT=production.
+  if (localRequest && !previewRequest && (context === "production" || !context)) context = "development";
   if (!context) {
-    if (previewRequest) {
-      return { ok: false, status: 503, code: "runtime_context_missing", context: "deploy-preview",
-        detail: CONTEXT_VAR + " is not set for Functions. Supabase access is blocked." };
-    }
-    return { ok: false, status: 503, code: "runtime_context_missing", context: null,
-      detail: CONTEXT_VAR + " is not set for Functions. Supabase access is blocked." };
+    return missingEnv(CONTEXT_VAR, previewRequest ? "deploy-preview" : null, null, "runtime_context_missing");
   }
   if (!Object.prototype.hasOwnProperty.call(EXPECTED_REF, context)) {
     if (previewRequest) {
       return { ok: false, status: 503, code: "runtime_context_unknown", context: "deploy-preview",
-        detail: CONTEXT_VAR + " must be production, deploy-preview, or branch-deploy. Supabase access is blocked." };
+        detail: CONTEXT_VAR + " must be " + ALLOWED_CONTEXTS_TEXT + ". Supabase access is blocked." };
     }
     return { ok: false, status: 503, code: "runtime_context_unknown", context: null,
-      detail: CONTEXT_VAR + " must be production, deploy-preview, or branch-deploy. Supabase access is blocked." };
+      detail: CONTEXT_VAR + " must be " + ALLOWED_CONTEXTS_TEXT + ". Supabase access is blocked." };
   }
   const expectedRef = EXPECTED_REF[context];
-  const parsed = parseUrl(env.SUPABASE_URL);
+  const isLocalContext = LOCAL_CONTEXTS.has(context);
+  const parsed = parseUrl(env.SUPABASE_URL, isLocalContext);
   if (parsed.error) {
+    if (parsed.error === "supabase_url_missing") return missingEnv("SUPABASE_URL", context, expectedRef, "supabase_url_missing");
     return { ok: false, status: 503, code: parsed.error, context, expected_project_ref: expectedRef,
-      detail: "SUPABASE_URL is " + (parsed.error === "supabase_url_missing" ? "missing" : "not a valid https Supabase URL") + " for runtime context " + context + "." };
+      detail: "SUPABASE_URL is not a valid https Supabase URL for runtime context " + context + "." };
   }
-  const host = parsed.url.hostname.toLowerCase();
-  if (host !== expectedRef + ".supabase.co") {
+  const urlHost = parsed.url.hostname.toLowerCase();
+  if (!(parsed.local && isLocalContext) && urlHost !== expectedRef + ".supabase.co") {
     let code = "supabase_url_wrong_project";
-    if (context !== "production" && host === PROD_REF + ".supabase.co") code = "preview_points_to_production_supabase";
-    if (context === "production" && host === TEST_REF + ".supabase.co") code = "production_points_to_test_supabase";
+    if (context !== "production" && urlHost === PROD_REF + ".supabase.co") code = "preview_points_to_production_supabase";
+    if (context === "production" && urlHost === TEST_REF + ".supabase.co") code = "production_points_to_test_supabase";
+    if (LOCAL_SUPABASE_HOSTS.has(urlHost)) code = "local_supabase_outside_development";
     return { ok: false, status: 503, code, context, expected_project_ref: expectedRef,
       detail: "SUPABASE_URL does not belong to the Supabase project allowed for runtime context " + context + "." };
   }
-  const keyCheck = checkServiceRoleKeyBinding(env, context, expectedRef);
+  const keyRef = parsed.local ? null : expectedRef;
+  const keyCheck = checkServiceRoleKeyBinding(env, context, keyRef, Boolean(parsed.local));
   if (!keyCheck.ok) {
     return { ok: false, status: 503, code: keyCheck.code, context, expected_project_ref: expectedRef, detail: keyCheck.detail };
   }
-  return { ok: true, status: 200, code: "ok", context, expected_project_ref: expectedRef };
+  const serviceKey = typeof env[SERVICE_KEY_VAR] === "string" ? env[SERVICE_KEY_VAR].trim() : "";
+  if (requireServiceKey && !serviceKey) return missingEnv(SERVICE_KEY_VAR, context, expectedRef);
+  const anonCheck = checkAnonKeyBinding(env, context, expectedRef);
+  if (!anonCheck.ok) {
+    return { ok: false, status: 503, code: anonCheck.code, context, expected_project_ref: expectedRef, detail: anonCheck.detail };
+  }
+  return { ok: true, status: 200, code: "ok", context, expected_project_ref: parsed.local ? "local" : expectedRef };
 }
 
 class RuntimeGuardError extends Error {
@@ -171,7 +261,7 @@ class RuntimeGuardError extends Error {
 }
 
 function assertRuntimeSupabase(env = process.env) {
-  const result = checkRuntimeSupabase(env);
+  const result = checkRuntimeSupabase(env, undefined, { requireServiceKey: true });
   if (!result.ok) throw new RuntimeGuardError(result);
   return result;
 }
@@ -181,7 +271,8 @@ function blockedResponse(result) {
     statusCode: result.status || 503,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
     body: JSON.stringify({ ok: false, error: result.code, diagnosis: result.code,
-      runtime_context: result.context, expected_project_ref: result.expected_project_ref || null, detail: result.detail })
+      runtime_context: result.context, expected_project_ref: result.expected_project_ref || null,
+      missing_env: result.missing_env || null, detail: result.detail })
   };
 }
 
@@ -189,8 +280,8 @@ function blockedResponse(result) {
 function withRuntimeGuard(handler) {
   const guarded = async function (event, context) {
     const previewRequest = isPreviewDeployHost(requestHost(event));
-    return requestScope.run({ previewRequest }, async () => {
-      const result = checkRuntimeSupabase(process.env, event);
+    return requestScope.run({ previewRequest, localRequest: isLocalDevHost(requestHost(event)) }, async () => {
+      const result = checkRuntimeSupabase(process.env, event, { requireServiceKey: true });
       if (!result.ok) {
         console.error("[AIVANTA] Supabase runtime guard blocked request:", result.code);
         return blockedResponse(result);
@@ -201,4 +292,4 @@ function withRuntimeGuard(handler) {
   return guarded;
 }
 
-module.exports = { checkServiceRoleKeyBinding, checkRuntimeSupabase, assertRuntimeSupabase, withRuntimeGuard, blockedResponse, RuntimeGuardError, isPreviewDeployHost, requestHost, PROD_REF, TEST_REF, CONTEXT_VAR };
+module.exports = { checkAnonKeyBinding, isLocalDevHost, checkServiceRoleKeyBinding, checkRuntimeSupabase, assertRuntimeSupabase, withRuntimeGuard, blockedResponse, RuntimeGuardError, isPreviewDeployHost, requestHost, PROD_REF, TEST_REF, CONTEXT_VAR };
