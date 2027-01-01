@@ -75,17 +75,41 @@ function parseJson(raw) {
   throw new Error("AI returned invalid JSON.");
 }
 
-function normalizeAttachments(raw) {
-  if (!Array.isArray(raw)) return [];
+// Resolve attachments from registered assets belonging to the selected client.
+// The AI receives only a reference and metadata, never file contents or signed URLs.
+async function normalizeAttachments(raw, clientId, dbRest) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > 5) throw Object.assign(new Error("Invalid attachments."), { status: 400 });
   const out = [];
-  for (const item of raw.slice(0, 5)) {
-    if (!item || typeof item !== "object") continue;
-    const type = ["image", "video"].includes(item.type) ? item.type : "image";
-    const name = clean(item.name || "media", 120);
-    const ref = clean(item.ref || item.url || "", 500);
-    // Reject javascript:, data:text/html, or protocol-relative injection
-    if (ref && /^(?:javascript|vbscript|data:text\/html)/i.test(ref)) continue;
-    out.push({ type, name, ref });
+  for (const item of raw) {
+    const id = item && typeof item === "object" && typeof item.asset_id === "string" ? item.asset_id.toLowerCase() : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+      throw Object.assign(new Error("Attachment must reference uploaded media."), { status: 400 });
+    }
+    const rows = await dbRest("brand_assets?id=eq." + encodeURIComponent(id) +
+      "&client_id=eq." + encodeURIComponent(clientId) +
+      "&select=id,client_id,title,status,storage_path,asset_type,metadata&limit=1");
+    const asset = rows?.[0];
+    const path = String(asset?.storage_path || "");
+    if (!asset || asset.client_id !== clientId || !path.startsWith(clientId + "/") ||
+        path.includes("..") || /[\\\u0000-\u001f?#]/.test(path)) {
+      throw Object.assign(new Error("Attachment not found or access denied."), { status: 403 });
+    }
+    const mime = String(asset.metadata?.mime_type || "").toLowerCase();
+    if (!["review", "approved"].includes(asset.status) ||
+        !["image/png", "image/jpeg", "image/webp", "video/mp4"].includes(mime)) {
+      throw Object.assign(new Error("Attachment is not available."), { status: 409 });
+    }
+    if (out.some(a => a.asset_id === asset.id)) continue;
+    out.push({
+      source: "creative_studio",
+      asset_id: asset.id,
+      type: mime === "video/mp4" ? "video" : "image",
+      name: clean(asset.title || "media", 120),
+      mime_type: mime,
+      size_bytes: Number(asset.metadata?.size_bytes) || null,
+      status: asset.status
+    });
   }
   return out;
 }
@@ -389,6 +413,7 @@ function createGeminiAiProvider() {
         `Reply language: ${locale || "uz"}. Use simple, clear language.`,
         `Brand context: ${JSON.stringify({ name: client.name, profile: client.brand_profile || {} })}`,
         `Attachments: ${JSON.stringify(attachments || [])}`,
+        "Attachments contain metadata only. Do not claim to have seen visual details that are not in the metadata or user message.",
         `Sample trends available: ${JSON.stringify((trends || []).slice(0, 3).map(t => ({ title: t.title, category: t.category })))}`,
         `User request: ${message}`,
         "Return strict JSON only with shape: { reply: string, actions: Array<{ type: 'create_draft_post'|'write_caption'|'suggest_hashtags'|'content_plan_week'|'schedule_suggestion'|'trend_ideas', title: string, caption: string, hashtags?: string[], networks?: string[], category?: string, scheduled_at?: string, items?: Array<{day,title,caption,network,time,category}> }> }.",
@@ -631,7 +656,13 @@ function createHandler(deps = {}) {
       const message = clean(body.message, 4000);
       if (!message) return json(400, { error: "Message is required." });
       const locale = ["uz", "en", "ru"].includes(clean(body.locale, 8).toLowerCase()) ? clean(body.locale, 8).toLowerCase() : "uz";
-      const attachments = normalizeAttachments(body.attachments);
+      let attachments;
+      try {
+        attachments = await normalizeAttachments(body.attachments, access.client.id, dbRest);
+      } catch (err) {
+        const status = err.status >= 400 && err.status < 500 ? err.status : 502;
+        return json(status, { error: status < 500 ? err.message : "Could not verify attachments." });
+      }
       const trends = await trendsProvider.getTrends({ locale, limit: 5 });
       const autopilotRes = await loadAutopilot(access.client.workspace_id, access.client.id);
 
@@ -655,6 +686,16 @@ function createHandler(deps = {}) {
 
       const reply = clean(rawAi?.reply || "", 4000) || "Tayyor.";
       const actions = sanitizeAiActions(rawAi?.actions);
+      if (attachments.length) {
+        const media = attachments.map(a => ({
+          source: "creative_studio", asset_id: a.asset_id, type: a.type,
+          mime_type: a.mime_type, title: a.name, asset_status: a.status
+        }));
+        for (const generated of actions) {
+          generated.media = media;
+          if (media.length === 1 && media[0].type === "video") generated.content_type = "video";
+        }
+      }
 
       // Persist messages if table exists (fail gracefully if migration not yet applied)
       try {
@@ -725,9 +766,20 @@ function createHandler(deps = {}) {
         ? clean(payload.category, 40).toLowerCase()
         : "educational";
       const executionMode = clean(body.execution_mode || "approval_draft", 30).toLowerCase();
-      const media = Array.isArray(payload.media) && payload.media.length
-        ? await normMedia(access.client.id, payload.media)
-        : [];
+      let media = [];
+      if (payload.media !== undefined && !Array.isArray(payload.media)) return json(400, { error: "Invalid media." });
+      if (Array.isArray(payload.media) && payload.media.length) {
+        if (payload.media.length > 10 || payload.media.some(item => !item || typeof item !== "object" ||
+            item.source !== "creative_studio" || typeof item.asset_id !== "string")) {
+          return json(400, { error: "Media must reference uploaded assets." });
+        }
+        try {
+          media = await normMedia(access.client.id, payload.media);
+        } catch (err) {
+          const status = err.status >= 400 && err.status < 500 ? err.status : 502;
+          return json(status, { error: status < 500 ? err.message : "Could not verify media." });
+        }
+      }
 
       const autopilotRes = await loadAutopilot(access.client.workspace_id, access.client.id);
       const autopilot = autopilotRes.settings;
