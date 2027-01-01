@@ -91,13 +91,13 @@ async function submitNewPassword(page) {
     {
       const p = await open(browser, "/reset-password.html#error=access_denied&error_code=bad_token&error_description=Token+is+invalid", { session: NO_SESSION, update: {} });
       const s = await state(p);
-      rec("invalid token", !s.requestHidden && s.updateHidden && s.requestErr && /invalid/i.test(s.requestMsg), "msg='" + s.requestMsg + "'");
+      rec("invalid token", !s.requestHidden && s.updateHidden && s.requestErr && /invalid|yaroqsiz|недейств/i.test(s.requestMsg), "msg='" + s.requestMsg + "'");
       await p.close();
     }
     {
       const p = await open(browser, "/reset-password.html#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired", { session: NO_SESSION, update: {} });
       const s = await state(p);
-      rec("expired token", !s.requestHidden && s.updateHidden && s.requestErr && /expired/i.test(s.requestMsg), "msg='" + s.requestMsg + "'");
+      rec("expired token", !s.requestHidden && s.updateHidden && s.requestErr && /expired|muddati o‘tgan|срок действия/i.test(s.requestMsg), "msg='" + s.requestMsg + "'");
       await p.close();
     }
     {
