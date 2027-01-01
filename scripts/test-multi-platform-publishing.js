@@ -91,7 +91,13 @@ async function runWorkerApprovalBehaviorTests() {
         return makeResponse([{ plan_id: planId, status: subscriptionStatus, grace_period_end: subscriptionStatus === "past_due" ? "2099-01-01T00:00:00.000Z" : null }]);
       }
       if (target.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) {
+        if (target.includes("select=*") && post) {
+          return makeResponse([{ content: baseJob.content, title: baseJob.title, content_type: baseJob.content_type, media, platform_variants: {}, ...post }]);
+        }
         return makeResponse([post]);
+      }
+      if (method === "GET" && target.includes("/rest/v1/marketing_publications?id=eq.pub-1&post_id=eq.post-1")) {
+        return makeResponse([{ id: "pub-1", post_id: "post-1", client_id: "client-1", social_account_id: "acct-1", platform, scheduled_at: null, status: "publishing", lease_token: "lease-1" }]);
       }
       // Model PostgREST return=representation for the lease-token guarded update.
       if (method === "PATCH" && target.includes("/rest/v1/marketing_publications?id=eq.pub-1&lease_token=eq.lease-1")) {

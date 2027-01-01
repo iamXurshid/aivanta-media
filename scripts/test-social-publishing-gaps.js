@@ -58,7 +58,8 @@ async function runWorker({ job = {}, account = {}, provider }) {
     if (url.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) return reply([fullJob]);
     if (url.includes("/rest/v1/workspace_clients?")) return reply([{ id: "client-1", workspace_id: "ws-1", status: "active", approval_required: false }]);
     if (url.includes("/rest/v1/workspace_subscriptions?")) return reply([{ plan_id: "growth", status: "active", grace_period_end: null }]);
-    if (url.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) return reply([{ id: "post-1", status: "approved", approval_status: "not_required" }]);
+    if (url.includes("/rest/v1/marketing_posts?id=eq.post-1&client_id=eq.client-1")) return reply([{ id: "post-1", status: "approved", approval_status: "not_required", content: fullJob.content, title: fullJob.title, content_type: fullJob.content_type, media: fullJob.media, platform_variants: { [fullJob.platform]: fullJob.platform_variant } }]);
+    if (method === "GET" && url.includes("/rest/v1/marketing_publications?id=eq." + fullJob.publication_id + "&post_id=eq.post-1")) return reply([{ id: fullJob.publication_id, post_id: fullJob.post_id, client_id: fullJob.client_id, social_account_id: fullJob.social_account_id, platform: fullJob.platform, scheduled_at: null, status: "publishing", lease_token: fullJob.lease_token }]);
     if (url.includes("/rest/v1/social_accounts?") && method === "GET") return reply([accountRow]);
     if (url.includes("/rest/v1/social_accounts?") && method === "PATCH") return reply([accountRow]);
     if (url.includes("/rest/v1/marketing_publications?id=eq.") && method === "PATCH") {

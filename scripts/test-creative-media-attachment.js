@@ -37,6 +37,8 @@ const signed = [];
 const signedRequests = [];
 const providerCalls = [];
 let claimedJobs = [];
+let workerLookup = false;
+let originalWorkerMedia = [];
 const rpcSubmissions = [];
 
 function eq(url, key) {
@@ -82,8 +84,13 @@ global.fetch = async (input, options = {}) => {
       return jsonResponse([{ id: DRAFT, ...body }], 201);
     }
     if (method === "PATCH") {
-      writes.push({ table: "marketing_posts", method, body: JSON.parse(options.body) });
-      return jsonResponse([]);
+      const body = JSON.parse(options.body);
+      writes.push({ table: "marketing_posts", method, body });
+      return jsonResponse([{ id: DRAFT, client_id: CLIENT, status: "draft", approval_status: "pending", ...body }]);
+    }
+    if (url.includes("select=*") && workerLookup && claimedJobs[0]) {
+      const job = claimedJobs[0];
+      return jsonResponse([{ id: DRAFT, client_id: CLIENT, status: "approved", approval_status: "not_required", content: job.content, title: job.title, content_type: job.content_type, media: originalWorkerMedia, platform_variants: { [job.platform]: job.platform_variant || {} } }]);
     }
     // Publish worker re-reads the post's approval state (Copilot approval gate); submitted posts are not_required here.
     if (url.includes("approved_at")) return jsonResponse([{ id: DRAFT, status: "approved", approval_status: "not_required", approved_at: null }]);
@@ -91,6 +98,10 @@ global.fetch = async (input, options = {}) => {
     return jsonResponse([{ id: DRAFT, client_id: CLIENT, title: "Draft", content: "Hello", media: draftMedia, content_type: "post", status: "draft", approval_status: "pending", created_at: "2026-12-20T00:00:00Z" }]);
   }
   if (url.includes("/rest/v1/marketing_publications")) {
+    if (method === "GET" && workerLookup && url.includes("&post_id=eq." + DRAFT) && claimedJobs[0]) {
+      const job = claimedJobs[0];
+      return jsonResponse([{ id: job.publication_id, post_id: job.post_id, client_id: job.client_id, social_account_id: job.social_account_id, platform: job.platform, scheduled_at: null, status: "publishing", lease_token: job.lease_token }]);
+    }
     if (method === "POST") { writes.push({ table: "marketing_publications", method, body: JSON.parse(options.body) }); return jsonResponse([{ id: "pub-1" }], 201); }
     if (method === "PATCH" && url.includes("lease_token=eq.lease")) {
       const patch = JSON.parse(options.body);
@@ -108,7 +119,11 @@ global.fetch = async (input, options = {}) => {
     return jsonResponse({ publications: [{ id: "pub-1" }] });
   }
   if (url.includes("/rest/v1/audit_events")) return jsonResponse([], 201);
-  if (url.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) return jsonResponse(claimedJobs);
+  if (url.includes("/rest/v1/rpc/aivanta_claim_marketing_publications")) {
+    workerLookup = true;
+    originalWorkerMedia = structuredClone(claimedJobs[0]?.media || []);
+    return jsonResponse(claimedJobs);
+  }
   if (url.includes("/rest/v1/marketing_publication_attempts")) return jsonResponse([]);
   if (url.includes("api.telegram.org")) {
     providerCalls.push({ url, body: JSON.parse(options.body) });
