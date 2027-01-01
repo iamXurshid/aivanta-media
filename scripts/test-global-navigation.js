@@ -66,12 +66,25 @@ for (const source of [wsJs, ...fs.readdirSync(root).filter(f => ["workspace-shel
   assert.ok(!/av-workspace-tabs|id=["']av-workspace-nav|aria-label=["']Workspace sections|<aside[^>]*class=["'][^"']*av-workspace-nav/i.test(source),
     "permanent workspace navigation must not reappear");
 }
-assert.deepEqual(
-  [...js.matchAll(/\["(content|calendar|agents|social|analytics)",\s*"([^"]+)"\]/g)].map(m => m[1]),
-  ["content", "calendar", "agents", "social", "analytics"],
-  "shared burger menu must retain all Dashboard sections"
-);
-assert.ok(js.includes('/marketing-studio.html#') && js.includes('data-dashboard-section'), "Dashboard sections must be linked from the shared burger menu");
+const { checkNavigationMenu, readNavigationConfig } = require("./navigation-contract");
+const menuViolations = checkNavigationMenu(js, "site-menu.js");
+assert.deepEqual(menuViolations, [], menuViolations.join("\n"));
+
+function mutateMenu(change) {
+  const config = readNavigationConfig(js);
+  change(config);
+  const start = js.indexOf("const NAV_CONFIG = {");
+  const end = js.indexOf("window.AIVANTA_NAV_CONFIG = NAV_CONFIG;", start);
+  return js.slice(0, start) + "const NAV_CONFIG = " + JSON.stringify(config) + ";\n  " + js.slice(end);
+}
+for (const [name, changed] of [
+  ["duplicate CONTENT group", mutateMenu(c => c.groups.splice(1, 0, structuredClone(c.groups[3])))],
+  ["CONTENT group before BRAND", mutateMenu(c => c.groups.splice(2, 0, c.groups.pop()))],
+  ["missing Content Operations item", mutateMenu(c => c.groups[3].items.splice(2, 1))],
+  ["duplicate destination", mutateMenu(c => { c.groups[3].items[2].href = c.groups[3].items[1].href; })],
+  ["separate Dashboard group", js.replace('    const lang = el(', '    const extra = el("div", { class: "avm-group avm-dashboard-sections" });\n    const lang = el(')]
+]) assert.ok(checkNavigationMenu(changed, "site-menu.js").length > 0, "navigation contract must reject " + name);
+assert.ok(checkNavigationMenu('window.AIVANTA_NAV_CONFIG = {};', "future-page.html").length > 0);
 
 // 7. Scan every HTML page and every published frontend script, including JS-injected shells.
 const { scanNavigation } = require("./navigation-contract");
@@ -82,7 +95,10 @@ const frontendScripts = [...new Set([
   ...htmlFiles.flatMap(f => [...fs.readFileSync(path.join(root, f), "utf8").matchAll(/<script\b[^>]*\bsrc=["']\/?([^"'?#:]+\.js)(?:[?#][^"']*)?["']/gi)].map(m => m[1]))
 ])].filter(f => fs.existsSync(path.join(root, f)));
 const navigationSources = [...new Set([...htmlFiles, ...frontendScripts])];
-const violations = navigationSources.flatMap(f => scanNavigation(fs.readFileSync(path.join(root, f), "utf8"), f));
+const violations = navigationSources.flatMap(f => {
+  const source = fs.readFileSync(path.join(root, f), "utf8");
+  return [...scanNavigation(source, f), ...(f === "site-menu.js" ? [] : checkNavigationMenu(source, f))];
+});
 assert.deepEqual(violations, [], "only the shared burger menu may provide site navigation:\n" + violations.join("\n"));
 
 // Negative cases ensure the scanner itself detects each forbidden pattern.
@@ -102,6 +118,9 @@ for (const sample of [
 ]) assert.ok(scanNavigation(sample, "future-page.html").length > 0, "scanner must reject: " + sample);
 assert.ok(scanNavigation('<header><div class="co-actions"><a href="/content-calendar.html">Calendar</a><a href="/media-library.html">Media</a></div></header>', "future-page.html").length > 0,
   "scanner must reject secondary header link groups made of divs");
+assert.ok(scanNavigation('<header class="co-header"><a href="/workflow.html?step=create">Create</a></header>', "future-page.html").length > 0,
+  "scanner must reject even a single cross-page link in a Content Operations header");
+assert.deepEqual(scanNavigation('<header class="co-header"><a class="co-brand" href="/marketing-studio.html">AIVANTA</a><div class="co-actions"><button id="calNewPostBtn">+ New post</button></div></header>', "future-page.html"), []);
 assert.deepEqual(scanNavigation('<div class="views" role="tablist"><button role="tab">One</button></div>', "future-page.html"), []);
 assert.deepEqual(scanNavigation('<aside class="notes"><p>Helpful notes</p></aside>', "future-page.html"), []);
 
@@ -122,11 +141,9 @@ for (const f of PUBLIC_FILES.filter(f => f.endsWith(".html"))) {
 }
 
 // 9. Menu order, billing sub-items, and translations in Uzbek, Russian and English.
-const configStart = js.indexOf("const NAV_CONFIG = {");
-const configEnd = js.indexOf("window.AIVANTA_NAV_CONFIG = NAV_CONFIG;", configStart);
-assert.ok(configStart >= 0 && configEnd > configStart, "navigation configuration must exist");
-const navConfig = vm.runInNewContext(js.slice(configStart, configEnd) + "\nNAV_CONFIG");
-const numbered = [...navConfig.groups.flatMap(g => [...g.items]), navConfig.logoutItem];
+const navConfig = readNavigationConfig(js);
+const allMenuItems = [...navConfig.groups.flatMap(g => [...g.items]), navConfig.logoutItem];
+const numbered = allMenuItems.filter(i => i.num !== undefined);
 assert.deepEqual(numbered.map(i => i.num), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
 const accountGroup = navConfig.groups.find(g => g.id === "account");
 const settingsItem = accountGroup.items.find(i => i.key === "settings");
@@ -142,9 +159,8 @@ const menuRows = vm.runInNewContext(js.slice(rowsStart, rowsEnd + "\n  ];".lengt
 const menuDictionary = new Map([...menuRows].map(r => [r[0], r]));
 const menuLabels = [
   ...navConfig.groups.map(g => g.title),
-  ...numbered.map(i => i.label),
-  ...numbered.flatMap(i => i.children ? [...i.children].map(c => c.label) : []),
-  "Dashboard", "Dashboard sections", "Content", "Schedule", "AI Assistant", "Social accounts", "Results",
+  ...allMenuItems.map(i => i.label),
+  ...allMenuItems.flatMap(i => i.children ? [...i.children].map(c => c.label) : []),
   "Menu", "Close menu", "Open menu", "Language"
 ];
 for (const label of menuLabels) {

@@ -60,6 +60,8 @@ function injectGlobalNavAssets(html, filename) {
 const PUBLIC_FILES = [
   // pages
   "workflow.html", "profile.html", "ai-usage.html", "settings.html", "workflow.js", "account-pages.js", "workflow.css", "account-pages.css",
+  "media-library.html", "media-library.js", "content-manager.html", "content-manager.js", "content-calendar.html", "content-calendar.js", "content-planner.html", "content-planner.js",
+  "content-ops.css", "content-ops-shared.js", "content-ops-dashboard.js", "workflow-library-bridge.js",
   "404.html", "admin.html", "billing-admin.html", "agents.html", "analytics.html", "article.html",
   "brand-os.html", "brand-strategy.html", "creative-studio.html", "index.html",
   "marketing-connections.html", "marketing-studio.html", "platform.html",
