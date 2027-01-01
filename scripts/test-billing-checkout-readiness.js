@@ -46,6 +46,7 @@ global.fetch = async (url, options = {}) => {
 const names = [
   "AIVANTA_USD_UZS_RATE", "CLICK_SERVICE_ID", "CLICK_MERCHANT_ID", "CLICK_SECRET_KEY",
   "CLICK_MERCHANT_USER_ID", "PAYME_MERCHANT_ID", "PAYME_LOGIN", "PAYME_KEY",
+  "AIVANTA_LIVE_PAYMENTS_ENABLED",
   "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"
 ];
 function configure(values = {}) {
@@ -79,8 +80,8 @@ function orders() {
   assert.deepEqual(await getProviders(), { click: false, payme: false, stripe: false });
   for (const provider of ["click", "payme", "stripe"]) {
     const result = await checkout(provider);
-    assert.equal(result.status, 422);
-    assert.equal(result.body.code, "PROVIDER_NOT_CONFIGURED");
+    assert.equal(result.status, 503);
+    assert.equal(result.body.code, "LIVE_PAYMENTS_DISABLED");
   }
   assert.equal(orders().length, 0);
   assert.equal(fetches.length, 0);
@@ -97,6 +98,14 @@ function orders() {
   }
 
   configure({ STRIPE_SECRET_KEY: "mock-stripe-key", STRIPE_WEBHOOK_SECRET: "mock-webhook-secret" });
+  assert.deepEqual(await getProviders(), { click: false, payme: false, stripe: false }, "credentials alone must not enable payments");
+  const disabledStripe = await checkout("stripe");
+  assert.equal(disabledStripe.status, 503);
+  assert.equal(disabledStripe.body.code, "LIVE_PAYMENTS_DISABLED");
+  assert.equal(orders().length, 0);
+  assert.equal(fetches.length, 0, "disabled payments must not call Stripe");
+
+  configure({ AIVANTA_LIVE_PAYMENTS_ENABLED: "true", STRIPE_SECRET_KEY: "mock-stripe-key", STRIPE_WEBHOOK_SECRET: "mock-webhook-secret" });
   assert.equal((await getProviders()).stripe, true);
   const stripe = await checkout("stripe");
   assert.equal(stripe.status, 200);
@@ -104,7 +113,7 @@ function orders() {
   assert.equal(orders().length, 1);
 
   configure({
-    STRIPE_SECRET_KEY: "mock-stripe-key",
+    AIVANTA_LIVE_PAYMENTS_ENABLED: "true",
     AIVANTA_USD_UZS_RATE: "12000",
     CLICK_SERVICE_ID: "mock-service", CLICK_MERCHANT_ID: "mock-merchant", CLICK_SECRET_KEY: "mock-click",
     PAYME_MERCHANT_ID: "mock-payme", PAYME_LOGIN: "mock-login", PAYME_KEY: "mock-key"
