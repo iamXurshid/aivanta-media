@@ -55,6 +55,16 @@
     ["Approved (Draft)", "Tasdiqlandi (Qoralama)", "Одобрено (Черновик)"],
     ["Scheduled (Autopilot)", "Rejalashtirildi (Avtopilot)", "Запланировано (Автопилот)"],
     ["Rejected", "Rad etildi", "Отклонено"],
+    ["Create draft post","Post qoralamasini yaratish","Создать черновик поста"],
+    ["Write caption","Tavsif yozish","Написать описание"],
+    ["Suggested hashtags","Tavsiya etilgan xeshteglar","Рекомендуемые хэштеги"],
+    ["Weekly content plan","Haftalik kontent rejasi","Недельный контент-план"],
+    ["Schedule suggestion","Joylash vaqti bo‘yicha taklif","Предложение времени публикации"],
+    ["Trend ideas","Trend g‘oyalari","Идеи на основе трендов"],
+    ["Other action","Boshqa amal","Другое действие"],
+    ["Pending approval","Tasdiq kutilmoqda","Ожидает одобрения"],
+    ["Autopilot enabled","Yoqilgan","Включено"],
+    ["Autopilot disabled","O‘chirilgan","Выключено"],
     ["Save & Approve", "Saqlash va tasdiqlash", "Сохранить и одобрить"],
     ["Demo / Mock mode", "Demo / Sinov rejimi", "Демо / Тестовый режим"]
   ];
@@ -174,7 +184,7 @@
     if (dot) dot.className = "aic-dot " + (ap.enabled ? "aic-dot-on" : "aic-dot-off");
     if (pill) pill.textContent = t(ap.enabled ? "Autopilot: ON" : "Autopilot: OFF");
     if (badge) {
-      badge.textContent = ap.enabled ? "ON" : "OFF";
+      badge.textContent = t(ap.enabled ? "Autopilot enabled" : "Autopilot disabled");
       badge.className = "aic-badge " + (ap.enabled ? "aic-badge-on" : "aic-badge-off");
     }
     if (note) {
@@ -252,13 +262,32 @@
     `).join("");
   }
 
+  const ACTION_TYPE_LABELS = {
+    create_draft_post: "Create draft post",
+    write_caption: "Write caption",
+    suggest_hashtags: "Suggested hashtags",
+    content_plan_week: "Weekly content plan",
+    schedule_suggestion: "Schedule suggestion",
+    trend_ideas: "Trend ideas"
+  };
+
+  function actionTypeKey(action) {
+    return Object.prototype.hasOwnProperty.call(ACTION_TYPE_LABELS, action.type)
+      ? ACTION_TYPE_LABELS[action.type] : "Other action";
+  }
+
+  function actionStatusKey(action) {
+    if (action.status === "approved") return action.executed_mode === "autopilot_scheduled" ? "Scheduled (Autopilot)" : "Approved (Draft)";
+    if (action.status === "rejected") return "Rejected";
+    if (action.status === "scheduled") return "Scheduled (Autopilot)";
+    return "Pending approval";
+  }
+
   function renderActionCard(action, msgIdx, actIdx) {
     const statusClass = action.status === "approved" ? "is-approved" : action.status === "rejected" ? "is-rejected" : "";
-    const statusLabel = action.status === "approved"
-      ? t(action.executed_mode === "autopilot_scheduled" ? "Scheduled (Autopilot)" : "Approved (Draft)")
-      : action.status === "rejected"
-        ? t("Rejected")
-        : "Pending approval";
+    const typeKey = actionTypeKey(action);
+    const statusKey = actionStatusKey(action);
+    const statusLabel = t(statusKey);
 
     const tagsHtml = [
       ...(action.networks || []).map(n => `<span class="aic-tag">${esc(n)}</span>`),
@@ -293,8 +322,8 @@
     return `
       <article class="aic-action-card ${statusClass}" data-action-id="${esc(action.id)}">
         <div class="aic-action-top">
-          <span class="aic-action-type">${esc(action.type.replace(/_/g, " "))}</span>
-          <span class="aic-badge ${action.status === "approved" ? "aic-badge-on" : "aic-badge-off"}">${esc(statusLabel)}</span>
+          <span class="aic-action-type" data-aic-label="${esc(typeKey)}">${esc(t(typeKey))}</span>
+          <span class="aic-badge ${action.status === "approved" ? "aic-badge-on" : "aic-badge-off"}" data-aic-label="${esc(statusKey)}">${esc(statusLabel)}</span>
         </div>
         ${action.title ? `<h4 class="aic-action-title">${esc(action.title)}</h4>` : ""}
         ${action.caption ? `<p class="aic-action-caption">${esc(action.caption)}</p>` : ""}
@@ -850,6 +879,20 @@
       location.href = "/marketing-studio.html";
     });
   }
+
+  // Update labels in place so switching languages preserves unsaved card edits.
+  window.addEventListener("aivanta:languagechange", () => {
+    document.querySelectorAll("[data-aic-label]").forEach(el => {
+      const first = el.firstChild;
+      const text = t(el.getAttribute("data-aic-label"));
+      if (first && first.nodeType === 3) {
+        first.nodeValue = text;
+      } else {
+        el.textContent = text;
+      }
+    });
+    renderAutopilotSummary();
+  });
 
   async function boot() {
     document.documentElement.classList.add("aivanta-auth-ready");

@@ -362,7 +362,7 @@ function runPageAndMigrationTests() {
   const js = read("ai-chat.js");
   const css = read("ai-chat.css");
   const menuJs = read("site-menu.js");
-  const mig = read("supabase/migrations/202701010001_ai_chat_and_autopilot.sql");
+  const mig = read("supabase/migrations/20270101124000_ai_chat_and_autopilot.sql");
 
   // Burger-only nav & preview config order
   assert.ok(html.includes('/site-menu.css') && html.includes('/site-menu.js') && html.includes('/i18n.js'), "ai-chat.html must include global burger nav and i18n");
@@ -389,6 +389,89 @@ function runPageAndMigrationTests() {
   const aiIdx = menuJs.indexOf('href: "/ai-chat.html", label: "AIVANTA AI"');
   const createIdx = menuJs.indexOf('href: "/workflow.html?step=create", label: "Create"');
   assert.ok(wfIdx > 0 && aiIdx > wfIdx && aiIdx < createIdx, "AIVANTA AI must be the first item of WORKFLOW in site-menu.js");
+
+  // Migration version convention and ordering
+  const migrations = fs.readdirSync(path.join(root, "supabase/migrations")).filter(f => f.endsWith(".sql")).sort();
+  const migrationName = "20270101124000_ai_chat_and_autopilot.sql";
+  assert.match(migrationName, /^\d{14}_ai_chat_and_autopilot\.sql$/);
+  assert.equal(migrations[migrations.length - 1], migrationName, "AI chat migration must sort after all existing migrations");
+  assert.ok(!migrations.includes("202701010001_ai_chat_and_autopilot.sql"), "old 12-digit migration filename must be removed");
+
+  // Render every action type and status in all three languages.
+  const vm = require("node:vm");
+  const currentLanguage = "uz";
+  const labelStart = js.indexOf("  const ACTION_TYPE_LABELS =");
+  const labelEnd = js.indexOf("  function renderThread()");
+  assert.ok(labelStart >= 0 && labelEnd > labelStart);
+  const expected = {
+    create_draft_post: ["Create draft post", "Post qoralamasini yaratish", "Создать черновик поста"],
+    write_caption: ["Write caption", "Tavsif yozish", "Написать описание"],
+    suggest_hashtags: ["Suggested hashtags", "Tavsiya etilgan xeshteglar", "Рекомендуемые хэштеги"],
+    content_plan_week: ["Weekly content plan", "Haftalik kontent rejasi", "Недельный контент-план"],
+    schedule_suggestion: ["Schedule suggestion", "Joylash vaqti bo‘yicha taklif", "Предложение времени публикации"],
+    trend_ideas: ["Trend ideas", "Trend g‘oyalari", "Идеи на основе трендов"]
+  };
+  // Load the actual page script with the actual shared i18n implementation.
+  const listeners = {};
+  const fakeElement = () => ({ hidden: false, value: "", textContent: "", innerHTML: "", dataset: {}, classList: { add() {}, remove() {}, toggle() {} }, addEventListener() {}, setAttribute() {}, querySelectorAll() { return []; }, appendChild() {} });
+  const elements = {};
+  const getElement = id => elements[id] || (elements[id] = fakeElement());
+  const context = {
+    console, URLSearchParams, URL, Date, WeakMap, CustomEvent: class {},
+    location: { search: "?demo=1", pathname: "/ai-chat.html" },
+    localStorage: { getItem() { return currentLanguage; }, setItem() {} },
+    MutationObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame() { return 0; },
+    setTimeout() { return 0; },
+    fetch: async () => { throw new Error("Network disabled in test"); },
+    document: {
+      readyState: "loading", documentElement: { classList: { add() {} } },
+      body: null, title: "",
+      getElementById: getElement,
+      querySelector(selector) { return selector.startsWith("#") ? getElement(selector.slice(1)) : null; },
+      querySelectorAll() { return []; },
+      addEventListener(name, fn) { (listeners[name] ||= []).push(fn); },
+      createElement: fakeElement
+    }
+  };
+  context.window = context;
+  context.addEventListener = (name, fn) => { (listeners[name] ||= []).push(fn); };
+  context.dispatchEvent = event => { (listeners[event.type] || []).forEach(fn => fn(event)); };
+  context.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options?.detail; } };
+  vm.createContext(context);
+  vm.runInContext(read("i18n.js"), context);
+  vm.runInContext(js, context);
+  const translationsStart = js.indexOf("  const TRANSLATIONS =");
+  const translationsEnd = js.indexOf("  const t =");
+  context.AIVANTA_I18N.register(vm.runInContext(js.slice(translationsStart, translationsEnd) + "\nTRANSLATIONS;", context));
+
+  // Render cards using the page's registered translations.
+  const cardContext = {
+    t: key => context.AIVANTA_I18N.t(key),
+    esc: v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
+    Date
+  };
+  vm.createContext(cardContext);
+  vm.runInContext(js.slice(labelStart, labelEnd), cardContext);
+  for (const [index, language] of ["en", "uz", "ru"].entries()) {
+    context.AIVANTA_I18N.setLanguage(language, { persist: false });
+    for (const [type, labels] of Object.entries(expected)) {
+      const card = vm.runInContext("renderActionCard", cardContext)({ id: "a", type, status: "pending_approval" }, 0, 0);
+      assert.ok(card.includes('>' + labels[index] + '</span>'), language + " action type: " + type + " => " + card);
+      const pending = ["Pending approval", "Tasdiq kutilmoqda", "Ожидает одобрения"][index];
+      assert.ok(card.includes('>' + pending + '</span>'), language + " pending status");
+    }
+    const states = [
+      [{ status: "approved" }, ["Approved (Draft)", "Tasdiqlandi (Qoralama)", "Одобрено (Черновик)"]],
+      [{ status: "approved", executed_mode: "autopilot_scheduled" }, ["Scheduled (Autopilot)", "Rejalashtirildi (Avtopilot)", "Запланировано (Автопилот)"]],
+      [{ status: "scheduled" }, ["Scheduled (Autopilot)", "Rejalashtirildi (Avtopilot)", "Запланировано (Автопилот)"]],
+      [{ status: "rejected" }, ["Rejected", "Rad etildi", "Отклонено"]]
+    ];
+    for (const [state, labels] of states) {
+      const card = vm.runInContext("renderActionCard", cardContext)({ id: "a", type: "create_draft_post", ...state }, 0, 0);
+      assert.ok(card.includes('>' + labels[index] + '</span>'), language + " status: " + state.status);
+    }
+  }
 
   // Migration has RLS and workspace isolation
   assert.ok(mig.includes("ALTER TABLE public.ai_chat_messages ENABLE ROW LEVEL SECURITY;"));
