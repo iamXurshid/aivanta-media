@@ -1,0 +1,252 @@
+{
+  "format": "aivanta-db-governance-snapshot/v1",
+  "captured_at": "2026-01-01T00:00:00Z",
+  "read_only": "on",
+  "environment": "staging",
+  "project_ref": "fixture-staging",
+  "history": [
+    {
+      "version": "20260102010101",
+      "name": "gamma",
+      "statements_count": 1,
+      "sql_md5": "7f1ea19726ea6091e4e1a42fa9231d28",
+      "sql_norm_md5": "47a242709b6c8028a7564c312d924820"
+    },
+    {
+      "version": "20260104000000",
+      "name": "epsilon",
+      "statements_count": 0,
+      "sql_md5": null,
+      "sql_norm_md5": null
+    },
+    {
+      "version": "20260104000001",
+      "name": "epsilon",
+      "statements_count": 0,
+      "sql_md5": null,
+      "sql_norm_md5": null
+    },
+    {
+      "version": "20260107000000",
+      "name": "renamed_zeta",
+      "statements_count": 1,
+      "sql_md5": "4d5a4e91d377c8eef6d41d02cecc3f86",
+      "sql_norm_md5": "d8cf0df0d31d753cab40051b9e37f242"
+    },
+    {
+      "version": "20260108000000",
+      "name": "staging_experiment",
+      "statements_count": 1,
+      "sql_md5": "4486f720065eb02b778cfafce60f1065",
+      "sql_norm_md5": "4486f720065eb02b778cfafce60f1065"
+    }
+  ],
+  "tables": [
+    {
+      "schema": "public",
+      "name": "alpha",
+      "kind": "r",
+      "rls": true,
+      "force_rls": false,
+      "anon_select": false,
+      "authenticated_select": true
+    },
+    {
+      "schema": "public",
+      "name": "gamma",
+      "kind": "r",
+      "rls": true,
+      "force_rls": false,
+      "anon_select": false,
+      "authenticated_select": true
+    },
+    {
+      "schema": "public",
+      "name": "epsilon",
+      "kind": "r",
+      "rls": true,
+      "force_rls": false,
+      "anon_select": false,
+      "authenticated_select": true
+    },
+    {
+      "schema": "public",
+      "name": "zeta",
+      "kind": "r",
+      "rls": true,
+      "force_rls": false,
+      "anon_select": false,
+      "authenticated_select": true
+    }
+  ],
+  "columns": [
+    {
+      "schema": "public",
+      "table": "alpha",
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "schema": "public",
+      "table": "alpha",
+      "name": "label",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "schema": "public",
+      "table": "alpha",
+      "name": "extra",
+      "type": "text",
+      "not_null": false,
+      "default": null
+    },
+    {
+      "schema": "public",
+      "table": "gamma",
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "schema": "public",
+      "table": "epsilon",
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "default": null
+    },
+    {
+      "schema": "public",
+      "table": "zeta",
+      "name": "id",
+      "type": "uuid",
+      "not_null": true,
+      "default": null
+    }
+  ],
+  "indexes": [
+    {
+      "schema": "public",
+      "table": "alpha",
+      "name": "alpha_pkey",
+      "def": "CREATE INDEX alpha_pkey ON public.alpha USING btree (id, label)"
+    }
+  ],
+  "functions": [
+    {
+      "schema": "public",
+      "name": "f_common",
+      "args": "",
+      "kind": "f",
+      "security_definer": false,
+      "config": null,
+      "def_md5": "fe320c02bc1565025e020c7471038ef5",
+      "def_norm_md5": "897851a78c3180fa0e17aed422d72eba",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_role_execute": true
+    },
+    {
+      "schema": "public",
+      "name": "f_fmt",
+      "args": "",
+      "kind": "f",
+      "security_definer": false,
+      "config": null,
+      "def_md5": "b07e5cd4f2052c45f3519b809000481c",
+      "def_norm_md5": "51037a4a37730f52c8732586d3aaa316",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_role_execute": true
+    }
+  ],
+  "policies": [
+    {
+      "schema": "public",
+      "table": "alpha",
+      "name": "alpha_read",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "(owner = ( SELECT auth.uid() AS uid))",
+      "with_check": null
+    },
+    {
+      "schema": "public",
+      "table": "gamma",
+      "name": "gamma_read",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "(owner = auth.uid())",
+      "with_check": null
+    },
+    {
+      "schema": "public",
+      "table": "epsilon",
+      "name": "epsilon_read",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "true",
+      "with_check": null
+    }
+  ],
+  "buckets": [
+    {
+      "id": "renders",
+      "public": false,
+      "file_size_limit": 100,
+      "allowed_mime_types": null
+    },
+    {
+      "id": "shared",
+      "public": false,
+      "file_size_limit": 100,
+      "allowed_mime_types": null
+    }
+  ],
+  "storage_policies": [
+    {
+      "schema": "storage",
+      "table": "objects",
+      "name": "shared_read",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "(bucket_id = 'shared')",
+      "with_check": null
+    },
+    {
+      "schema": "storage",
+      "table": "objects",
+      "name": "renders_read",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "authenticated"
+      ],
+      "cmd": "SELECT",
+      "qual": "(bucket_id = 'renders')",
+      "with_check": null
+    }
+  ],
+  "storage_rls": [
+    {
+      "table": "objects",
+      "rls": true
+    }
+  ]
+}
