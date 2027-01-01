@@ -55,13 +55,10 @@ async function run() {
     user_metadata: { super_admin: true } // Spoofed user_metadata must NEVER grant access!
   };
 
-  for (const u of [ownerUser, normalUser, workspaceAdminUser]) {
-    u.factors = [{ id: "00000000-0000-4000-8000-000000000010", factor_type: "totp", status: "verified" }];
-  }
-  const mfaClaims = { aal: "aal2", role: "authenticated", amr: [{ method: "password", timestamp: nowSec - 60 }, { method: "totp", timestamp: nowSec - 60 }] };
-  const validOwnerToken = makeJwt({ ...mfaClaims, sub: ownerUser.id, iat: nowSec - 60, exp: nowSec + 3600 });
-  const validNormalToken = makeJwt({ ...mfaClaims, sub: normalUser.id, iat: nowSec - 60, exp: nowSec + 3600 });
-  const validWsAdminToken = makeJwt({ ...mfaClaims, sub: workspaceAdminUser.id, iat: nowSec - 60, exp: nowSec + 3600 });
+  const passwordClaims = { aal: "aal1", role: "authenticated", amr: [{ method: "password", timestamp: nowSec - 60 }] };
+  const validOwnerToken = makeJwt({ ...passwordClaims, sub: ownerUser.id, iat: nowSec - 60, exp: nowSec + 3600 });
+  const validNormalToken = makeJwt({ ...passwordClaims, sub: normalUser.id, iat: nowSec - 60, exp: nowSec + 3600 });
+  const validWsAdminToken = makeJwt({ ...passwordClaims, sub: workspaceAdminUser.id, iat: nowSec - 60, exp: nowSec + 3600 });
   const expiredOwnerToken = makeJwt({ sub: ownerUser.id, iat: nowSec - 7200, exp: nowSec - 10 });
   const staleOwnerToken = makeJwt({ sub: ownerUser.id, iat: nowSec - 40000, exp: nowSec + 3600 });
 
