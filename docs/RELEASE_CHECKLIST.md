@@ -88,3 +88,10 @@
 - Local public build and publish-output check: **PASS**, 90 files. Local browser E2E with mocked APIs: **PASS**, 6 functional flows and 9 responsive checks.
 - Backend and local migration/RLS tests: reused earlier local results for the identical feature code.
 - New GitHub CI checks, Deploy Preview, and production: **NOT TESTED**. No merge, production deployment, or remote database change.
+
+## Content Operations Center browser CI fix — 2027-01-01
+
+- PR #336 at `682e3130`: 7 of 8 GitHub checks **PASS**. `content-ops` **FAIL**: Chrome CDP did not start within approximately 6 seconds. The remaining steps of that job passed.
+- Browser test now uses an isolated temporary Chrome profile and an automatically assigned debugging port, waits up to 30 seconds, and reports Chrome startup errors.
+- Local build and publish-output check: **PASS**, 90 files. Local mocked browser E2E with a cached Supabase library: **PASS**, normal startup and startup delayed by 8 seconds; each run covered 6 functional flows and 9 responsive checks. Simulated Chrome startup failure: **PASS**, the test failed immediately and reported the diagnostic output.
+- GitHub CI for this fix, Deploy Preview, and production: **NOT TESTED**. No merge, deployment, or database change.

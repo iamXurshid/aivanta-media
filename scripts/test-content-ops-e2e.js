@@ -160,28 +160,46 @@ function startServer() {
 async function runCdp() {
   const { server, port } = await startServer();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const dbgPort = 9222 + Math.floor(Math.random() * 500);
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "aivanta-content-ops-chrome-"));
   const chrome = spawn("/usr/bin/google-chrome", [
     "--headless=new",
     "--no-sandbox",
     "--disable-gpu",
     "--disable-dev-shm-usage",
-    `--remote-debugging-port=${dbgPort}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    `--user-data-dir=${profileDir}`,
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=0",
     "about:blank"
-  ], { stdio: "ignore" });
+  ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
+
+  let chromeLog = "";
+  let chromeError = null;
+  chrome.stderr.on("data", chunk => {
+    chromeLog = (chromeLog + chunk.toString()).slice(-8000);
+  });
+  chrome.on("error", err => { chromeError = err; });
 
   let ws;
   try {
     let targetWsUrl = "";
-    for (let i = 0; i < 40; i++) {
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      if (chromeError || chrome.exitCode !== null || chrome.signalCode !== null) break;
       try {
-        const list = await fetch(`http://127.0.0.1:${dbgPort}/json/list`).then(r => r.json());
-        const page = list.find(t => t.type === "page" && t.webSocketDebuggerUrl);
-        if (page) { targetWsUrl = page.webSocketDebuggerUrl; break; }
+        const activePort = fs.readFileSync(path.join(profileDir, "DevToolsActivePort"), "utf8").split("\n")[0];
+        const dbgPort = Number(activePort);
+        if (Number.isInteger(dbgPort) && dbgPort > 0) {
+          const list = await fetch(`http://127.0.0.1:${dbgPort}/json/list`, { signal: AbortSignal.timeout(1000) }).then(r => r.json());
+          const page = list.find(t => t.type === "page" && t.webSocketDebuggerUrl);
+          if (page) { targetWsUrl = page.webSocketDebuggerUrl; break; }
+        }
       } catch {}
       await new Promise(r => setTimeout(r, 150));
     }
-    assert.ok(targetWsUrl, "Chrome CDP failed to start");
+    assert.ok(targetWsUrl,
+      `Chrome CDP failed to start (exit code: ${chrome.exitCode}, signal: ${chrome.signalCode}, error: ${chromeError ? chromeError.message : "none"}).\n${chromeLog}`);
 
     ws = new WebSocket(targetWsUrl);
     await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -320,8 +338,15 @@ async function runCdp() {
     console.log(`PASS: Headless Chrome E2E & Responsive QA passed (6 functional flows + ${responsiveChecks} responsive checks at 1440/1024/768/390, 0 uncaught errors, 7 screenshots saved to ${qaDir}).`);
   } finally {
     try { ws?.close(); } catch {}
-    chrome.kill("SIGKILL");
-    server.close();
+    try {
+      if (process.platform !== "win32" && chrome.pid) process.kill(-chrome.pid, "SIGKILL");
+      else chrome.kill("SIGKILL");
+    } catch (err) {
+      if (err.code !== "ESRCH") throw err;
+    } finally {
+      server.close();
+      fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   }
 }
 
