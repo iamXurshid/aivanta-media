@@ -20,7 +20,7 @@ const previewHost = { headers: { host: "deploy-preview-335--aivanta-news.netlify
 const cases = [
   // [label, env, event, expectOk, expectCode]
   ["production + prod URL + prod service key allowed", { AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD, SUPABASE_SERVICE_ROLE_KEY: jwt(PROD_REF) }, undefined, true],
-  ["production + prod URL + staging service key refused (mismatch)", { AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD, SUPABASE_SERVICE_ROLE_KEY: jwt(TEST_REF) }, undefined, false, "service_key_project_mismatch"],
+  ["production + prod URL + staging service key refused (staging key in production)", { AIVANTA_RUNTIME_CONTEXT: "production", SUPABASE_URL: PROD, SUPABASE_SERVICE_ROLE_KEY: jwt(TEST_REF) }, undefined, false, "production_service_key_is_staging"],
   ["deploy-preview + staging URL + staging service key allowed", { AIVANTA_RUNTIME_CONTEXT: "deploy-preview", SUPABASE_URL: TEST, SUPABASE_SERVICE_ROLE_KEY: jwt(TEST_REF) }, undefined, true],
   ["deploy-preview + staging URL + PRODUCTION service key refused", { AIVANTA_RUNTIME_CONTEXT: "deploy-preview", SUPABASE_URL: TEST, SUPABASE_SERVICE_ROLE_KEY: jwt(PROD_REF) }, undefined, false, "preview_service_key_is_production"],
   ["branch-deploy + staging URL + PRODUCTION service key refused", { AIVANTA_RUNTIME_CONTEXT: "branch-deploy", SUPABASE_URL: TEST, SUPABASE_SERVICE_ROLE_KEY: jwt(PROD_REF) }, undefined, false, "preview_service_key_is_production"],
