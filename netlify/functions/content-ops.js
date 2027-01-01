@@ -1,7 +1,15 @@
 "use strict";
 // Content Operations Center 2.0 — Unified Content Management, Calendar, Bulk Ops, AI Content Planning, and Dashboard Overview API.
 const aivanta = require("./_shared/aivanta");
-const { reserveMonthlyAiRequest, releaseMonthlyAiRequest } = require("./_shared/usage-limits");
+const { reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
+
+// Metered AI planning uses the shared monthly_ai_requests quota (same as other AI endpoints).
+function reserveMonthlyAiRequest(workspaceId, _kind, referenceKey) {
+  return reserveAiRequest(workspaceId, referenceKey);
+}
+function releaseMonthlyAiRequest(workspaceId, _kind, referenceKey) {
+  return releaseUsage(workspaceId, "monthly_ai_requests", referenceKey);
+}
 
 const VALID_STATUSES = new Set([
   "draft", "in_progress", "in_review", "approved",
@@ -676,7 +684,8 @@ function createHandler(deps = {}) {
           }
           let quotaReserved = false;
           const refKey = `content_plan_${clientId}_${Date.now()}`;
-          if (typeof reserveAiQuota === "function" && process.env.GEMINI_API_KEY) {
+          if (process.env.GEMINI_API_KEY) {
+            // Fail closed: a real provider call is never made without a quota reservation.
             await reserveAiQuota(client.workspace_id, "content_plan", refKey);
             quotaReserved = true;
           }
