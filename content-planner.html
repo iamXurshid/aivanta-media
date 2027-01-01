@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07070f">
+  <title>AIVANTA · Content Planning</title>
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/content-ops.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="/supabase-preview-config.js" defer></script>
+  <script src="/supabase-config.js" defer></script>
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+  <script src="/content-ops-shared.js" defer></script>
+  <script src="/content-planner.js" defer></script>
+</head>
+<body class="co-body">
+  <header class="co-header avm-header">
+    <a class="co-brand" href="/marketing-studio.html"><span class="co-brand-dot"></span>AIVANTA</a>
+  </header>
+
+  <main class="co-main" id="main-content">
+    <div class="co-top">
+      <div>
+        <div class="co-eyebrow">CONTENT OPERATIONS</div>
+        <h1 class="co-title">Content Planning &amp; AI Planner</h1>
+        <p class="co-subtitle">Build weekly or monthly content plans, set goals and platform post counts, or ask AI to draft a structured plan. Nothing is published until you approve.</p>
+      </div>
+    </div>
+
+    <div id="cpBanner" class="co-banner" role="status" aria-live="polite"></div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-bottom:24px">
+      <section class="co-card">
+        <div class="co-eyebrow">AI CONTENT PLANNER</div>
+        <h2 style="margin:0 0 8px;font-size:18px">Generate plan with AI</h2>
+        <p style="font-size:12px;color:var(--co-muted);margin:0 0 12px">AI creates a draft plan only. Nothing is scheduled or published without your explicit approval.</p>
+        <div class="co-field">
+          <label for="cpAiPrompt">What should AI plan?</label>
+          <textarea id="cpAiPrompt" class="co-textarea" placeholder="Masalan: Keyingi hafta Instagram uchun 5 ta post va 3 ta Reel rejalashtir"></textarea>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+          <button type="button" class="co-btn co-btn-sm" id="cpSamplePromptBtn">Sample: Instagram 5 post + 3 Reel</button>
+        </div>
+        <div class="co-row-2">
+          <div class="co-field">
+            <label for="cpPeriod">Period</label>
+            <select id="cpPeriod" class="co-select">
+              <option value="weekly">Weekly plan</option>
+              <option value="monthly">Monthly plan</option>
+            </select>
+          </div>
+          <div class="co-field">
+            <label for="cpFrequency">Frequency</label>
+            <input id="cpFrequency" class="co-input" type="text" placeholder="e.g. Daily / 5x per week">
+          </div>
+        </div>
+        <div class="co-row-2">
+          <div class="co-field">
+            <label for="cpStartDate">Start date</label>
+            <input id="cpStartDate" class="co-input" type="date">
+          </div>
+          <div class="co-field">
+            <label for="cpEndDate">End date</label>
+            <input id="cpEndDate" class="co-input" type="date">
+          </div>
+        </div>
+        <div class="co-field">
+          <label for="cpGoals">Content goals</label>
+          <input id="cpGoals" class="co-input" type="text" placeholder="Brand awareness, leads, product launch...">
+        </div>
+        <div class="co-field">
+          <label for="cpTopics">Topics (comma separated)</label>
+          <input id="cpTopics" class="co-input" type="text" placeholder="Product demo, Behind the scenes, Customer review">
+        </div>
+        <div class="co-actions">
+          <button type="button" class="co-btn co-btn-primary" id="cpGenerateAiBtn">Generate AI Plan</button>
+          <button type="button" class="co-btn" id="cpSaveManualBtn">Save Manual Plan</button>
+        </div>
+      </section>
+
+      <section class="co-card">
+        <div class="co-eyebrow">TARGETS &amp; DISTRIBUTION</div>
+        <h2 style="margin:0 0 8px;font-size:18px">Posts per platform</h2>
+        <p style="font-size:12px;color:var(--co-muted);margin:0 0 12px">Optional: specify exact post counts per platform for weekly or monthly plans.</p>
+        <div class="co-field">
+          <label for="cpTitle">Plan title</label>
+          <input id="cpTitle" class="co-input" type="text" placeholder="e.g. Week 2 Instagram &amp; Telegram Growth">
+        </div>
+        <div id="cpTargetsGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"></div>
+      </section>
+    </div>
+
+    <section>
+      <h2 style="margin:0 0 12px;font-size:18px">Saved Content Plans</h2>
+      <div id="cpPlansList"></div>
+    </section>
+  </main>
+</body>
+</html>

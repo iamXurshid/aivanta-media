@@ -83,7 +83,7 @@
     }
   }
   function showToast(message,vars={},translateVars=[]){lastToast={key:message,vars,translateVars};translateDemo();toast.classList.add("is-visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("is-visible"),2800);}
-  function render(){const item=views[view]||views.overview;content.classList.remove("is-changing");void content.offsetWidth;content.innerHTML=item.render();translateDemo();requestAnimationFrame(()=>content.classList.add("is-changing"));root.querySelectorAll("[data-demo-view]").forEach(b=>{const active=b.dataset.demoView===view;b.classList.toggle("is-active",active);b.setAttribute("aria-current",active?"page":"false");});}
+  function render(){const item=views[view]||views.overview;content.classList.remove("is-changing");void content.offsetWidth;content.innerHTML=item.render();translateDemo();requestAnimationFrame(()=>content.classList.add("is-changing"));root.querySelectorAll("[data-demo-view]").forEach(b=>{const active=b.dataset.demoView===view;b.classList.toggle("is-active",active);b.setAttribute("aria-selected",String(active));});}
   window.addEventListener("aivanta:languagechange",translateDemo);
   window.addEventListener("aivanta:homepage-translations",translateDemo);
   function navigate(next){if(!views[next])return;view=next;render();if(reduce)return;content.scrollIntoView({behavior:"smooth",block:"nearest"});}

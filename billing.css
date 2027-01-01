@@ -2,9 +2,6 @@
 .billing .lead{max-width:820px}
 .demo-banner{margin:18px 0 18px;padding:14px 18px;border:1px solid #9272ff88;border-radius:14px;background:linear-gradient(135deg,#9272ff26,#9272ff0d);color:#e4dcff;font-size:15px}
 .demo-banner b{color:#fff}
-.billing-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 8px}
-.legal .billing-tabs a{padding:7px 14px;border:1px solid var(--line);border-radius:999px;color:#c4c1d3;text-decoration:none;font-size:13px;background:#11111b}
-.legal .billing-tabs a:hover,.legal .billing-tabs a[aria-current="page"]{border-color:#9272ff;color:#fff;background:#9272ff26}
 .proposal-label{color:var(--muted)}
 .plan-grid,.bill-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0}
 .plan,.bill-card{padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
@@ -54,7 +51,8 @@
 .subscription-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0 22px}
 .billing .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;text-decoration:none}
 .billing .btn.secondary{background:#252238;border:1px solid var(--line);color:#e7ddff}
-.legal .billing-tabs a{display:inline-flex;align-items:center;min-height:40px}
-@media(max-width:760px){
-  .legal .billing-tabs a{min-height:44px}
-}
+
+
+.billing-back{margin:18px 0 8px}
+.legal .billing-back a{display:inline-flex;align-items:center;gap:6px;min-height:40px;color:#c4b5fd;text-decoration:none;font-size:13px}
+.legal .billing-back a:hover{color:#fff;text-decoration:underline}
