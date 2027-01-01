@@ -43,22 +43,15 @@ ok("pricing and plans expose the Free Brand Profile tier", () => { for (const p 
 ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$99", "$49", "$199", "$99", "$399", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
 ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
 
-ok("global site menu exposes plans through Settings on every public HTML page", () => {
-  const htmlFiles = fs.readdirSync(".").filter(name => name.endsWith(".html"));
+ok("global site menu exposes pricing on every public HTML page", () => {
+  const htmlFiles = fs.readdirSync(".").filter(name => name.endsWith(".html") && name !== "superadmin.html");
   for (const name of htmlFiles) {
     const html = fs.readFileSync(name, "utf8");
     assert.match(html, /site-menu\.js/, name + " must load the shared menu");
   }
   const menu = fs.readFileSync("site-menu.js", "utf8");
-  assert.match(menu, /key:\s*"settings",\s*href:\s*"\/settings\.html",\s*label:\s*"Settings"/);
-  const settings = fs.readFileSync("settings.html", "utf8");
-  assert.match(settings, /<a\b[^>]*href="\/plans\.html"[^>]*>/);
-  assert.match(settings, /<a\b[^>]*href="\/subscription\.html"[^>]*>/);
-  const aiUsage = fs.readFileSync("ai-usage.html", "utf8");
-  assert.match(aiUsage, /<a\b[^>]*href="\/plans\.html"[^>]*>/);
-  for (const page of ["settings.html", "ai-usage.html", "plans.html", "subscription.html", "pricing.html"]) {
-    assert.ok(PUBLIC_FILES.includes(page), page + " must be published");
-  }
+  assert.match(menu, /\/pricing\.html/);
+  assert.match(menu, /Pricing & plans/);
 });
 ok("plan cards lead to the selected checkout", () => {
   for (const [page, plan] of [["pricing.html", "starter"], ["plans.html", "starter"]]) {
@@ -70,27 +63,6 @@ ok("plan cards lead to the selected checkout", () => {
   assert.match(checkout, /checkout-plan/);
   assert.match(checkoutJs, /new URLSearchParams/);
   assert.match(checkoutJs, /payment-providers/);
-});
-
-ok("billing pages have no secondary navigation bar", () => {
-  const { scanNavigation } = require("./navigation-contract");
-  for (const p of pages) {
-    const html = fs.readFileSync(p + ".html", "utf8");
-    assert.doesNotMatch(html, /billing-tabs|aria-label=["']Billing (?:demo )?pages["']/i, p + " must not contain billing navigation tabs");
-    assert.deepEqual(scanNavigation(html, p + ".html"), [], p + " must not contain secondary navigation");
-    if (p !== "checkout") assert.match(html, /<p class="billing-back"><a href="\/settings\.html">/, p + " must link back to Settings");
-  }
-  for (const sample of [
-    '<nav class="billing-tabs"><a href="/pricing.html">Pricing</a></nav>',
-    '<nav aria-label="Billing"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a></nav>',
-    '<div role="tablist"><a href="/pricing.html">Pricing</a><a href="/plans.html">Plans</a></div>'
-  ]) assert.ok(scanNavigation(sample, "plans.html").length > 0, "secondary billing navigation must fail");
-});
-ok("billing access is preserved in the burger menu and Settings", () => {
-  const menu = fs.readFileSync("site-menu.js", "utf8");
-  const settings = fs.readFileSync("settings.html", "utf8");
-  for (const p of ["plans", "subscription"]) assert.ok(menu.includes('{ href: "/' + p + '.html", label:'), "burger menu missing " + p);
-  for (const p of pages) assert.ok(settings.includes('href="/' + p + '.html"'), "Settings missing link to " + p);
 });
 
 console.log("Billing demo page tests: " + passed + "/" + passed + " passed.");

@@ -751,6 +751,29 @@
     $("user-label").textContent = session.user.email || "Marketing workspace";
     $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
     await loadWorkspace();
+    startPresenceHeartbeat();
+  }
+
+  let presenceTimer = null;
+  function sendPresencePing() {
+    if (!session?.access_token || document.visibilityState === "hidden") return;
+    fetch("/.netlify/functions/user-presence", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + session.access_token,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        workspace_id: $("workspace")?.value || null,
+        path: location.pathname,
+        client_kind: window.innerWidth <= 760 ? "mobile" : "web"
+      })
+    }).catch(() => {});
+  }
+  function startPresenceHeartbeat() {
+    sendPresencePing();
+    if (presenceTimer) clearInterval(presenceTimer);
+    presenceTimer = setInterval(sendPresencePing, 180000);
   }
 
   const onboarding = window.AIVANTA_MARKETING_ONBOARDING;
@@ -791,8 +814,30 @@
       return;
     }
     message("login-msg", "Signing in…");
-    const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    const { data: signInData, error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
     if (error) return message("login-msg", error.message, true);
+    try {
+      const token = signInData?.session?.access_token;
+      if (token) {
+        const saRes = await fetch("/.netlify/functions/super-admin-auth", {
+          method: "GET",
+          headers: { Authorization: "Bearer " + token }
+        });
+        if (saRes.status === 403) {
+          const pending = await saRes.json().catch(() => null);
+          if (pending?.code === "MFA_REQUIRED") {
+            window.location.replace("/superadmin.html");
+            return;
+          }
+        } else if (saRes.ok) {
+          const saData = await saRes.json().catch(() => null);
+          if (saData?.authorized && saData?.redirect_to) {
+            window.location.replace(saData.redirect_to);
+            return;
+          }
+        }
+      }
+    } catch { /* Normal user flow continues uninterrupted */ }
     try { await boot(); } catch (error) { message("login-msg", error.message, true); }
   });
 

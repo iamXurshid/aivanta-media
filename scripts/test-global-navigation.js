@@ -17,7 +17,7 @@ for (const file of htmlFiles) {
   const html = fs.readFileSync(path.join(root, file), "utf8");
   assert.ok(html.includes("/site-menu.css"), file + " missing /site-menu.css");
   assert.ok(html.includes("/site-menu.js"), file + " missing /site-menu.js");
-  assert.ok(html.includes("/i18n.js"), file + " missing /i18n.js");
+  if (file !== "superadmin.html") assert.ok(html.includes("/i18n.js"), file + " missing /i18n.js");
   assert.ok(!/<aside[^>]*class=["'][^"']*(?:av-workspace-nav|side-rail|admin-sidebar)[^"']*["']/i.test(html), file + " must not contain old permanent sidebar markup");
 }
 assert.ok(!/<aside[^>]*class=["']av-workspace-nav["']/i.test(wsJs), "workspace-shell.js must not inject old permanent desktop sidebar");

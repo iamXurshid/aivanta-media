@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27%238b5cf6%27%3E%3Cpath d=%27M12 2 4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3z%27/%3E%3C/svg%3E">
+  <title>AIVANTA — Super Admin Control Center</title>
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/superadmin.css">
+  <script src="/site-menu.js" defer></script>
+</head>
+<body class="sa-body">
+  <!-- LOCKED AUTH GATE (shown until server-side Super Admin session is verified) -->
+  <main id="sa-auth-gate" class="sa-auth-gate" aria-label="Super Admin Authentication" data-sa-i18n-aria="aria.authGate">
+    <div class="sa-auth-card">
+      <div class="sa-auth-top">
+        <div class="sa-brand-mark">
+          <span class="sa-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <div>
+            <div class="sa-brand-title">AIVANTA</div>
+            <div class="sa-brand-sub" data-sa-i18n="gate.subtitle">Super Admin Control Center</div>
+          </div>
+        </div>
+        <div class="sa-lang-switch" role="group" aria-label="Language" data-sa-i18n-aria="aria.language">
+          <button type="button" class="sa-lang-btn" data-sa-lang="uz">UZ</button>
+          <button type="button" class="sa-lang-btn" data-sa-lang="en">EN</button>
+          <button type="button" class="sa-lang-btn" data-sa-lang="ru">RU</button>
+        </div>
+      </div>
+
+      <h1 class="sa-auth-heading sa-login-copy" data-sa-i18n="gate.heading">Owner Authentication</h1>
+      <p class="sa-auth-desc sa-login-copy" data-sa-i18n="gate.desc">Private platform-wide command center. Access is restricted and verified server-side on every request.</p>
+
+      <form id="sa-login-form" class="sa-form" novalidate autocomplete="on">
+        <label class="sa-field">
+          <span data-sa-i18n="gate.email">Email address</span>
+          <input id="sa-email" name="email" type="email" required autocomplete="username" placeholder="owner@domain.org">
+        </label>
+        <label class="sa-field">
+          <span data-sa-i18n="gate.password">Password</span>
+          <input id="sa-password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••••••">
+        </label>
+        <div id="sa-auth-error" class="sa-alert sa-alert-error" role="alert" hidden></div>
+        <button id="sa-login-btn" type="submit" class="sa-btn sa-btn-primary sa-btn-full" data-sa-i18n="gate.submit">Sign in to Control Center</button>
+      </form>
+
+      <section id="sa-mfa" class="sa-form" aria-labelledby="sa-mfa-heading" hidden>
+        <h1 id="sa-mfa-heading" class="sa-auth-heading" data-sa-i18n="mfa.heading">Two-factor authentication</h1>
+        <p id="sa-mfa-desc" class="sa-auth-desc" data-sa-i18n="mfa.enrollDesc"></p>
+        <button id="sa-mfa-enroll" type="button" class="sa-btn sa-btn-primary sa-btn-full" data-sa-i18n="mfa.enroll">Connect authenticator app</button>
+        <div id="sa-mfa-setup" class="sa-mfa-setup" hidden>
+          <img id="sa-mfa-qr" class="sa-mfa-qr" alt="" data-sa-i18n-aria="mfa.qr">
+          <div class="sa-field"><span data-sa-i18n="mfa.secret">Setup key</span><code id="sa-mfa-secret" class="sa-mfa-secret"></code></div>
+        </div>
+        <form id="sa-mfa-form" class="sa-form" novalidate autocomplete="off" hidden>
+          <label class="sa-field">
+            <span data-sa-i18n="mfa.code">Six-digit code</span>
+            <input id="sa-mfa-code" name="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+          </label>
+          <button id="sa-mfa-verify" type="submit" class="sa-btn sa-btn-primary sa-btn-full" data-sa-i18n="mfa.verify">Verify code</button>
+        </form>
+        <div id="sa-mfa-error" class="sa-alert sa-alert-error" role="alert" hidden></div>
+        <button id="sa-mfa-cancel" type="button" class="sa-btn sa-btn-ghost sa-btn-full" data-sa-i18n="mfa.cancel">Sign out and return</button>
+      </section>
+
+      <div class="sa-auth-footer">
+        <span data-sa-i18n="gate.notice">Public registration is disabled. All access attempts are logged.</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- AUTHENTICATED SUPER ADMIN SHELL (hidden until server verifies owner session) -->
+  <div id="sa-app" class="sa-shell" hidden>
+    <div id="sa-drawer-backdrop" class="sa-backdrop" hidden></div>
+
+    <div id="sa-command-panel" class="sa-command-panel" aria-label="Super Admin Navigation" data-sa-i18n-aria="aria.nav">
+      <div class="sa-command-panel-header">
+        <div class="sa-brand-mark">
+          <span class="sa-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <div>
+            <div class="sa-brand-title">AIVANTA</div>
+            <div class="sa-brand-sub" data-sa-i18n="brand.role">Super Admin</div>
+          </div>
+        </div>
+        <button id="sa-close-drawer" type="button" class="sa-icon-btn sa-mobile-only" aria-label="Close navigation" data-sa-i18n-aria="aria.closeNav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="sa-nav" id="sa-nav" role="tablist" aria-label="Super Admin Navigation" data-sa-i18n-aria="aria.nav"></div>
+
+      <div class="sa-command-panel-footer">
+        <div class="sa-owner-pill">
+          <div class="sa-owner-dot" aria-hidden="true"></div>
+          <div class="sa-owner-meta">
+            <div id="sa-actor-email" class="sa-owner-email">—</div>
+            <div id="sa-session-exp" class="sa-owner-exp">—</div>
+          </div>
+        </div>
+        <button id="sa-logout-btn" type="button" class="sa-btn sa-btn-ghost sa-btn-full" data-sa-i18n="nav.logout">Sign out</button>
+      </div>
+    </div>
+
+    <div class="sa-main-wrap">
+      <header class="sa-topbar">
+        <div class="sa-topbar-left">
+          <button id="sa-open-drawer" type="button" class="sa-icon-btn sa-mobile-only" aria-label="Open navigation" data-sa-i18n-aria="aria.openNav">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+          <div>
+            <h1 id="sa-page-title" class="sa-page-title" data-sa-i18n="nav.overview">Overview</h1>
+            <p id="sa-page-subtitle" class="sa-page-subtitle" data-sa-i18n="top.subtitle">Platform-wide live telemetry</p>
+          </div>
+        </div>
+        <div class="sa-topbar-right">
+          <div class="sa-lang-switch" role="group" aria-label="Language" data-sa-i18n-aria="aria.language">
+            <button type="button" class="sa-lang-btn" data-sa-lang="uz">UZ</button>
+            <button type="button" class="sa-lang-btn" data-sa-lang="en">EN</button>
+            <button type="button" class="sa-lang-btn" data-sa-lang="ru">RU</button>
+          </div>
+          <button id="sa-refresh-btn" type="button" class="sa-btn sa-btn-secondary">
+            <svg class="sa-btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span data-sa-i18n="common.refresh">Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="sa-content" class="sa-content" aria-live="polite"></main>
+    </div>
+  </div>
+
+  <!-- MODAL / DETAIL DRAWER HOST -->
+  <div id="sa-modal-host" class="sa-modal-host" hidden>
+    <div class="sa-modal-backdrop" id="sa-modal-backdrop"></div>
+    <div class="sa-modal-panel" role="dialog" aria-modal="true" id="sa-modal-panel" aria-label="Details" data-sa-i18n-aria="aria.dialog"></div>
+  </div>
+
+  <script src="/supabase-preview-config.js"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/superadmin.js"></script>
+</body>
+</html>
