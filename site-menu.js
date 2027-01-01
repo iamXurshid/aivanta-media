@@ -9,6 +9,11 @@
 
   const ROWS = [
     ["WORKFLOW", "ISH JARAYONI", "РАБОЧИЙ ПРОЦЕСС"],
+    ["CONTENT", "KONTENT", "КОНТЕНТ"],
+    ["Content Calendar", "Kontent kalendari", "Календарь контента"],
+    ["Media Library", "Media kutubxona", "Медиатека"],
+    ["Content Management", "Kontent boshqaruvi", "Управление контентом"],
+    ["Content Planning", "Kontent rejalashtirish", "Планирование контента"],
     ["ACCOUNT", "AKKAUNT", "АККАУНТ"],
     ["BRAND", "BREND", "БРЕНД"],
     ["Create", "Yaratish", "Создать"],
@@ -147,6 +152,17 @@
           { num: "2", key: "edit", href: "/workflow.html?step=edit", label: "Edit", icon: "layers", matches: ["/workflow.html?step=edit"] },
           { num: "3", key: "description", href: "/workflow.html?step=description", label: "Description", icon: "sparkles", matches: ["/workflow.html?step=description"] },
           { num: "4", key: "social", href: "/workflow.html?step=social", label: "Social Networks", icon: "link", matches: ["/workflow.html?step=social", "/marketing-connections.html"] }
+        ]
+      },
+      {
+        id: "content",
+        title: "CONTENT",
+        items: [
+          { num: "•", key: "dashboard", href: "/marketing-studio.html", label: "Dashboard", icon: "grid", matches: ["/marketing-studio.html"] },
+          { num: "•", key: "content-calendar", href: "/content-calendar.html", label: "Content Calendar", icon: "calendar", matches: ["/content-calendar.html"] },
+          { num: "•", key: "media-library", href: "/media-library.html", label: "Media Library", icon: "layers", matches: ["/media-library.html"] },
+          { num: "•", key: "content-manager", href: "/content-manager.html", label: "Content Management", icon: "list", matches: ["/content-manager.html"] },
+          { num: "•", key: "content-planner", href: "/content-planner.html", label: "Content Planning", icon: "sparkles", matches: ["/content-planner.html"] }
         ]
       },
       {

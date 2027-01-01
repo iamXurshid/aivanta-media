@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07070f">
+  <title>AIVANTA · Media Library</title>
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/content-ops.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+  <script src="/content-ops-shared.js" defer></script>
+  <script src="/media-library.js" defer></script>
+</head>
+<body class="co-body">
+  <header class="co-header">
+    <a class="co-brand" href="/marketing-studio.html"><span class="co-brand-dot"></span>AIVANTA</a>
+    <div class="co-actions">
+      <a class="co-btn co-btn-sm" href="/content-calendar.html">Content Calendar</a>
+      <a class="co-btn co-btn-sm" href="/content-manager.html">Content Management</a>
+      <a class="co-btn co-btn-sm co-btn-primary" href="/workflow.html?step=create">Create</a>
+    </div>
+  </header>
+
+  <main class="co-main" id="main-content">
+    <div class="co-top">
+      <div>
+        <div class="co-eyebrow">CONTENT OPERATIONS</div>
+        <h1 class="co-title">Media Library</h1>
+        <p class="co-subtitle">User uploads, AI images &amp; videos, audio, brand assets, thumbnails, and recently used media in one private workspace vault.</p>
+      </div>
+      <div class="co-actions">
+        <label class="co-btn co-btn-primary" for="mlFileInput" role="button" tabindex="0">Upload media</label>
+        <input id="mlFileInput" type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,audio/mpeg,audio/wav" hidden>
+        <button type="button" class="co-btn" id="mlNewFolderBtn">New folder</button>
+      </div>
+    </div>
+
+    <div id="mlBanner" class="co-banner" role="status" aria-live="polite"></div>
+
+    <div class="co-kpi-grid" id="mlSummary">
+      <div class="co-kpi"><div class="co-kpi-label">Total assets</div><div class="co-kpi-val" id="mlTotalCount">0</div></div>
+      <div class="co-kpi"><div class="co-kpi-label">Filtered</div><div class="co-kpi-val" id="mlFilteredCount">0</div></div>
+      <div class="co-kpi"><div class="co-kpi-label">Storage used</div><div class="co-kpi-val" id="mlTotalBytes">0 B</div></div>
+      <div class="co-kpi"><div class="co-kpi-label">Folders</div><div class="co-kpi-val" id="mlFolderCount">0</div></div>
+    </div>
+
+    <div class="co-toolbar">
+      <input id="mlSearch" class="co-input" type="search" placeholder="Search by name, prompt, or tag...">
+      <select id="mlTypeFilter" class="co-select" aria-label="Filter by media type">
+        <option value="all">All types</option>
+        <option value="user_image">User images</option>
+        <option value="user_video">User videos</option>
+        <option value="ai_image">AI images</option>
+        <option value="ai_video">AI videos</option>
+        <option value="audio">Audio files</option>
+        <option value="brand_asset">Brand assets</option>
+        <option value="thumbnail">Post thumbnails</option>
+        <option value="used_media">Previously used</option>
+      </select>
+      <input id="mlDateFrom" class="co-input" type="date" aria-label="From date" style="flex:0 0 auto">
+      <input id="mlDateTo" class="co-input" type="date" aria-label="To date" style="flex:0 0 auto">
+      <button type="button" class="co-btn co-btn-sm" id="mlFavFilterBtn">★ Favorites</button>
+      <button type="button" class="co-btn co-btn-sm" id="mlRecentFilterBtn">Recently used</button>
+      <div class="co-actions" style="gap:6px">
+        <button type="button" class="co-btn co-btn-sm is-active" id="mlGridBtn">Grid view</button>
+        <button type="button" class="co-btn co-btn-sm" id="mlListBtn">List view</button>
+      </div>
+    </div>
+
+    <div id="mlBulkBar" class="co-bulk-bar">
+      <div id="mlSelectedCount" style="font-weight:600;font-size:13px">0 selected</div>
+      <div class="co-actions">
+        <button type="button" class="co-btn co-btn-sm" id="mlSelectAllBtn">Select all</button>
+        <button type="button" class="co-btn co-btn-sm" id="mlBulkDownloadBtn">Bulk download</button>
+        <button type="button" class="co-btn co-btn-sm co-btn-danger" id="mlBulkDeleteBtn">Bulk delete</button>
+        <button type="button" class="co-btn co-btn-sm" id="mlClearSelBtn">Clear</button>
+      </div>
+    </div>
+
+    <div class="co-ml-layout">
+      <aside class="co-card" aria-label="Folders and Tags">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--co-muted)">Folders</div>
+        <div class="co-folder-list" id="mlFolderList"></div>
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--co-muted);margin-top:18px">Tags</div>
+        <div id="mlTagCloud" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+      </aside>
+
+      <section aria-label="Media assets">
+        <div id="mlContainer"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Media Preview & Metadata Modal -->
+  <div id="mlPreviewModal" class="co-modal-backdrop">
+    <div class="co-modal" role="dialog" aria-modal="true" style="max-width:720px">
+      <div class="co-modal-head">
+        <h2 id="mlPreviewTitle">Media Preview</h2>
+        <button type="button" class="co-btn co-btn-sm" id="mlPreviewClose">✕</button>
+      </div>
+      <div id="mlPreviewMedia" style="background:#05050a;border-radius:10px;overflow:hidden;margin-bottom:14px;display:flex;justify-content:center;align-items:center;min-height:220px;max-height:380px"></div>
+      <div id="mlPreviewMeta" class="co-media-meta" style="margin-bottom:14px;font-size:12px"></div>
+      <div class="co-row-2">
+        <div class="co-field">
+          <label for="mlRenameInput">Rename asset</label>
+          <input id="mlRenameInput" class="co-input" type="text">
+        </div>
+        <div class="co-field">
+          <label for="mlFolderSelect">Folder</label>
+          <select id="mlFolderSelect" class="co-select"></select>
+        </div>
+      </div>
+      <div class="co-field">
+        <label for="mlTagsInput">Tags (comma separated)</label>
+        <input id="mlTagsInput" class="co-input" type="text" placeholder="promo, reel, launch">
+      </div>
+      <div class="co-actions" style="justify-content:space-between;margin-top:16px">
+        <div class="co-actions">
+          <button type="button" class="co-btn co-btn-primary co-btn-sm" id="mlUseCreateBtn">Use in Create</button>
+          <button type="button" class="co-btn co-btn-sm" id="mlUseEditBtn">Use in Edit</button>
+          <button type="button" class="co-btn co-btn-sm" id="mlDuplicateBtn">Duplicate</button>
+          <button type="button" class="co-btn co-btn-sm" id="mlDownloadBtn">Download</button>
+        </div>
+        <div class="co-actions">
+          <button type="button" class="co-btn co-btn-sm co-btn-danger" id="mlDeleteOneBtn">Delete</button>
+          <button type="button" class="co-btn co-btn-primary co-btn-sm" id="mlSaveMetaBtn">Save changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
