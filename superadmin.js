@@ -17,20 +17,6 @@
   };
   const DICT = {
     en: {
-      "mfa.heading": "Two-factor authentication",
-      "mfa.enrollDesc": "To open Super Admin, connect an authenticator app such as Google Authenticator or Microsoft Authenticator.",
-      "mfa.enroll": "Connect authenticator app",
-      "mfa.scan": "Scan the QR code with your authenticator app, or enter the setup key manually. Then enter the six-digit code.",
-      "mfa.secret": "Setup key",
-      "mfa.qr": "Authenticator QR code",
-      "mfa.code": "Six-digit code",
-      "mfa.verify": "Verify code",
-      "mfa.verifyDesc": "Enter the six-digit code from your authenticator app to continue.",
-      "mfa.unsupported": "Your account uses another verification method. Use a TOTP authenticator for Super Admin.",
-      "mfa.cancel": "Sign out and return",
-      "mfa.invalid": "The verification code is incorrect or has expired. Try again.",
-      "mfa.unavailable": "Two-factor authentication is currently unavailable. Try again later.",
-      "mfa.required": "Two-factor authentication is required.",
       "err.auditUnavailable": "The audit log is unavailable. The request was stopped.",
       "err.auditIncomplete": "The change was applied, but the audit record could not be completed. Refresh the page before trying again.",
       "err.serverFailed": "The request could not be completed. Try again.",
@@ -65,15 +51,11 @@
       "err.tooManyAttempts": "Too many failed attempts. Please try again later.",
       "err.authConfig": "Server sign-in is not configured.",
       "err.userNotFound": "User not found.",
-      "err.userIdRequired": "A user ID is required.",
-      "err.workspaceRequired": "A workspace is required.",
       "err.invalidPlan": "Invalid plan. Choose a plan from the billing catalog.",
       "err.invalidSubStatus": "Invalid subscription status.",
-      "err.reasonRequired": "A reason of at least 3 characters is required for the audit log.",
       "err.cannotSuspendSelf": "The Super Admin cannot suspend their own account.",
       "err.invalidAccountStatus": "Account status must be suspended or active.",
       "err.invalidExpenseCategory": "Invalid expense category.",
-      "err.providerRequired": "Provider is required.",
       "err.invalidAmount": "Enter a valid amount of 0 or more.",
       "err.invalidDate": "The date must be in YYYY-MM-DD format.",
       "err.unsupportedAction": "This action is not supported.",
@@ -87,7 +69,6 @@
       "status.expiring": "Expiring", "status.queued": "Queued", "status.processing": "Processing", "status.partial_data": "Partial data",
       "status.unconfirmed": "Unconfirmed", "status.suspended": "Suspended", "status.failed": "Failed", "status.error": "Error",
       "status.denied": "Denied", "status.cancelled": "Cancelled", "status.canceled": "Cancelled",
-      "status.reauthorization_required": "Reconnect required", "status.degraded": "Degraded", "status.offline": "Offline",
       "status.inactive": "Inactive", "status.free": "Free", "status.scheduled": "Scheduled", "status.draft": "Draft",
       "status.complete": "Complete", "status.unavailable": "Unavailable", "status.ok": "OK", "status.warn": "Warning",
       "status.past_due": "Past due", "status.expired": "Expired", "status.refunded": "Refunded", "status.rendering": "Rendering",
@@ -132,12 +113,10 @@
       "sub.title": "Change workspace subscription",
       "sub.desc": "This change is checked on the server and recorded in the Super Admin audit log.",
       "sub.plan": "Plan (billing catalog)", "sub.status": "Status",
-      "sub.reason": "Reason for the audit log (required)", "sub.reasonPlaceholder": "e.g., Manual upgrade approved by the owner",
       "sub.confirm": "Confirm subscription change",
       "substatus.active": "Active", "substatus.trialing": "Trial", "substatus.cancelled": "Cancelled", "substatus.inactive": "Inactive",
       "toggle.suspendTitle": "Suspend user account", "toggle.reactivateTitle": "Reactivate user account",
       "toggle.target": "User: {email}. This action is recorded in the Super Admin audit log.",
-      "toggle.reason": "Reason for confirmation (required)", "toggle.reasonPlaceholder": "Write the exact reason for the audit log",
       "toggle.confirmSuspend": "Confirm suspension", "toggle.confirmReactivate": "Confirm reactivation",
       "th.slug": "Slug", "th.status": "Status", "th.plan": "Plan", "th.members": "Members", "th.created": "Created",
       "subs.catalog": "Plan prices are read only from the billing catalog ({source}). Live payments enabled: {live}.",
@@ -207,7 +186,6 @@
       "health.queueActive": "{count} active", "health.queueMeta": "Failed: {failed} · Total: {total}",
       "health.storageAssets": "Storage assets", "health.assets": "{count} assets", "health.byteMetering": "Byte metering: {status}",
       "health.social": "Social integration health",
-      "health.connected": "Connected", "health.expiring": "Expiring tokens", "health.reauth": "Reconnect required", "health.errorState": "Error state",
       "health.workers": "Scheduled workers and database readiness",
       "health.presenceTable": "Online-user tracking table", "health.auditTable": "Audit log table",
       "audit.pending": "The audit log is not active yet: its table has not been created in the database.",
@@ -221,31 +199,17 @@
       "settings.livePayments": "Live payments",
       "settings.checklist": "Secure password setup checklist",
       "settings.bootstrapTitle": "Owner account activation",
-      "settings.bootstrapDesc": "After signing in as the configured owner and completing TOTP verification, activate the Super Admin account flag. This is a one-time, audited action.",
+      "settings.bootstrapDesc": "After signing in as the configured owner with your password, activate the Super Admin account flag. This is a one-time, audited action.",
       "settings.bootstrapButton": "Activate my Super Admin access",
       "settings.bootstrapConfirm": "Activate Super Admin for the currently signed-in owner account? This action is recorded in the audit log.",
-      "settings.bootstrapSuccess": "Super Admin flag was set. Sign in again and complete TOTP verification to refresh your session.",
+      "settings.bootstrapSuccess": "Super Admin flag was set. Sign in again with your password to refresh your session.",
       "settings.bootstrapError": "Activation failed. No success was confirmed; check the audit log and try again.",
       "settings.check1": "Create the owner account ({email}) in Supabase Auth with a strong unique password and a confirmed email.",
-      "settings.check2": "Use the owner-only activation control after TOTP verification; the server writes the Super Admin flag to app metadata.",
+      "settings.check2": "Use the owner-only activation control; the server writes the Super Admin flag to app metadata.",
       "settings.check3": "Make sure the Supabase URL and service key are set only in server-side Netlify Functions settings (never in the browser).",
       "settings.check4": "Apply the Super Admin database migration only after explicit owner review and a backup."
     },
     uz: {
-      "mfa.heading": "Ikki bosqichli autentifikatsiya",
-      "mfa.enrollDesc": "Super Admin panelini ochish uchun Google Authenticator yoki Microsoft Authenticator kabi ilovani ulang.",
-      "mfa.enroll": "Autentifikator ilovasini ulash",
-      "mfa.scan": "QR kodni autentifikator ilovasida skanerlang yoki sozlash kalitini qo‘lda kiriting. So‘ng olti xonali kodni yozing.",
-      "mfa.secret": "Sozlash kaliti",
-      "mfa.qr": "Autentifikator QR kodi",
-      "mfa.code": "Olti xonali kod",
-      "mfa.verify": "Kodni tasdiqlash",
-      "mfa.verifyDesc": "Davom etish uchun autentifikator ilovasidagi olti xonali kodni kiriting.",
-      "mfa.unsupported": "Hisobingizda boshqa tasdiqlash usuli ishlatilmoqda. Super Admin uchun TOTP autentifikatoridan foydalaning.",
-      "mfa.cancel": "Chiqish va orqaga qaytish",
-      "mfa.invalid": "Tasdiqlash kodi noto‘g‘ri yoki muddati tugagan. Qaytadan urinib ko‘ring.",
-      "mfa.unavailable": "Ikki bosqichli autentifikatsiya hozircha ishlamayapti. Keyinroq urinib ko‘ring.",
-      "mfa.required": "Ikki bosqichli autentifikatsiya talab qilinadi.",
       "err.auditUnavailable": "Audit jurnali ishlamayapti. So‘rov to‘xtatildi.",
       "err.auditIncomplete": "O‘zgarish kiritildi, lekin audit yozuvini yakunlab bo‘lmadi. Qayta urinishdan oldin sahifani yangilang.",
       "err.serverFailed": "So‘rovni bajarib bo‘lmadi. Qaytadan urinib ko‘ring.",
@@ -302,7 +266,6 @@
       "status.expiring": "Muddati tugayapti", "status.queued": "Navbatda", "status.processing": "Bajarilmoqda", "status.partial_data": "Qisman ma’lumot",
       "status.unconfirmed": "Tasdiqlanmagan", "status.suspended": "Bloklangan", "status.failed": "Xato", "status.error": "Xato",
       "status.denied": "Rad etilgan", "status.cancelled": "Bekor qilingan", "status.canceled": "Bekor qilingan",
-      "status.reauthorization_required": "Qayta ulash kerak", "status.degraded": "Nosozlik bor", "status.offline": "Oflayn",
       "status.inactive": "Nofaol", "status.free": "Bepul", "status.scheduled": "Rejalashtirilgan", "status.draft": "Qoralama",
       "status.complete": "To‘liq", "status.unavailable": "Mavjud emas", "status.ok": "Yaxshi", "status.warn": "Ogohlantirish",
       "status.past_due": "Muddati o‘tgan", "status.expired": "Muddati tugagan", "status.refunded": "Qaytarilgan", "status.rendering": "Tayyorlanmoqda",
@@ -436,31 +399,17 @@
       "settings.livePayments": "Jonli to‘lovlar",
       "settings.checklist": "Xavfsiz parol o‘rnatish ro‘yxati",
       "settings.bootstrapTitle": "Ega akkauntini faollashtirish",
-      "settings.bootstrapDesc": "Belgilangan ega sifatida tizimga kirib, TOTP tasdig‘idan o‘tgach, Super Admin belgisini faollashtiring. Bu bir martalik amal audit jurnaliga yoziladi.",
+      "settings.bootstrapDesc": "Belgilangan ega sifatida parol bilan tizimga kirib, Super Admin belgisini faollashtiring. Bu bir martalik amal audit jurnaliga yoziladi.",
       "settings.bootstrapButton": "Super Admin huquqimni faollashtirish",
       "settings.bootstrapConfirm": "Hozir tizimga kirgan ega akkaunti uchun Super Admin huquqi faollashtirilsinmi? Bu amal audit jurnaliga yoziladi.",
-      "settings.bootstrapSuccess": "Super Admin belgisi o‘rnatildi. Sessiyani yangilash uchun qayta kiring va TOTP tasdig‘idan o‘ting.",
+      "settings.bootstrapSuccess": "Super Admin belgisi o‘rnatildi. Sessiyani yangilash uchun parol bilan qayta kiring.",
       "settings.bootstrapError": "Faollashtirish amalga oshmadi. Muvaffaqiyat tasdiqlanmadi; audit jurnalini tekshirib, qayta urinib ko‘ring.",
       "settings.check1": "Supabase Auth da egasining akkauntini ({email}) kuchli va noyob parol hamda tasdiqlangan email bilan yarating.",
-      "settings.check2": "TOTP tasdig‘idan keyin faqat egaga ko‘rinadigan faollashtirish tugmasidan foydalaning; server Super Admin belgisini app metadata ga yozadi.",
+      "settings.check2": "Faqat egaga ko‘rinadigan faollashtirish tugmasidan foydalaning; server Super Admin belgisini app metadata ga yozadi.",
       "settings.check3": "Supabase URL va xizmat kaliti faqat server tomonidagi Netlify Functions sozlamalarida ekaniga ishonch hosil qiling (hech qachon brauzerda emas).",
       "settings.check4": "Super Admin baza migratsiyasini faqat egasining aniq ko‘rib chiqishi va zaxira nusxadan keyin qo‘llang."
     },
     ru: {
-      "mfa.heading": "Двухфакторная аутентификация",
-      "mfa.enrollDesc": "Чтобы открыть Super Admin, подключите приложение-аутентификатор, например Google Authenticator или Microsoft Authenticator.",
-      "mfa.enroll": "Подключить аутентификатор",
-      "mfa.scan": "Отсканируйте QR-код в приложении-аутентификаторе или введите ключ настройки вручную. Затем введите шестизначный код.",
-      "mfa.secret": "Ключ настройки",
-      "mfa.qr": "QR-код аутентификатора",
-      "mfa.code": "Шестизначный код",
-      "mfa.verify": "Подтвердить код",
-      "mfa.verifyDesc": "Чтобы продолжить, введите шестизначный код из приложения-аутентификатора.",
-      "mfa.unsupported": "В вашей учётной записи используется другой способ подтверждения. Для Super Admin нужен TOTP-аутентификатор.",
-      "mfa.cancel": "Выйти и вернуться",
-      "mfa.invalid": "Код подтверждения неверен или истёк. Попробуйте ещё раз.",
-      "mfa.unavailable": "Двухфакторная аутентификация сейчас недоступна. Попробуйте позже.",
-      "mfa.required": "Требуется двухфакторная аутентификация.",
       "err.auditUnavailable": "Журнал аудита недоступен. Запрос остановлен.",
       "err.auditIncomplete": "Изменение применено, но завершить запись аудита не удалось. Обновите страницу перед повторной попыткой.",
       "err.serverFailed": "Не удалось выполнить запрос. Попробуйте ещё раз.",
@@ -517,7 +466,6 @@
       "status.expiring": "Скоро истекает", "status.queued": "В очереди", "status.processing": "Выполняется", "status.partial_data": "Частичные данные",
       "status.unconfirmed": "Не подтверждён", "status.suspended": "Заблокирован", "status.failed": "Ошибка", "status.error": "Ошибка",
       "status.denied": "Отклонено", "status.cancelled": "Отменено", "status.canceled": "Отменено",
-      "status.reauthorization_required": "Нужно переподключить", "status.degraded": "Есть сбои", "status.offline": "Не в сети",
       "status.inactive": "Неактивен", "status.free": "Бесплатный", "status.scheduled": "Запланировано", "status.draft": "Черновик",
       "status.complete": "Полные данные", "status.unavailable": "Недоступно", "status.ok": "В порядке", "status.warn": "Предупреждение",
       "status.past_due": "Просрочено", "status.expired": "Истекло", "status.refunded": "Возвращено", "status.rendering": "Создаётся",
@@ -651,13 +599,13 @@
       "settings.livePayments": "Реальные платежи",
       "settings.checklist": "Список шагов для безопасной настройки пароля",
       "settings.bootstrapTitle": "Активация аккаунта владельца",
-      "settings.bootstrapDesc": "Войдите как назначенный владелец и пройдите проверку TOTP, затем активируйте флаг Super Admin. Это одноразовое действие записывается в журнал аудита.",
+      "settings.bootstrapDesc": "Войдите как назначенный владелец с паролем и активируйте флаг Super Admin. Это одноразовое действие записывается в журнал аудита.",
       "settings.bootstrapButton": "Активировать мой доступ Super Admin",
       "settings.bootstrapConfirm": "Активировать Super Admin для текущего аккаунта владельца? Действие будет записано в журнал аудита.",
-      "settings.bootstrapSuccess": "Флаг Super Admin установлен. Войдите снова и пройдите проверку TOTP, чтобы обновить сеанс.",
+      "settings.bootstrapSuccess": "Флаг Super Admin установлен. Войдите снова с паролем, чтобы обновить сеанс.",
       "settings.bootstrapError": "Не удалось выполнить активацию. Успех не подтверждён; проверьте журнал аудита и повторите попытку.",
       "settings.check1": "Создайте аккаунт владельца ({email}) в Supabase Auth с надёжным уникальным паролем и подтверждённой почтой.",
-      "settings.check2": "После проверки TOTP используйте доступный только владельцу элемент активации; сервер запишет флаг Super Admin в app metadata.",
+      "settings.check2": "Используйте доступный только владельцу элемент активации; сервер запишет флаг Super Admin в app metadata.",
       "settings.check3": "Убедитесь, что URL Supabase и сервисный ключ заданы только в серверных настройках Netlify Functions (никогда в браузере).",
       "settings.check4": "Применяйте миграцию базы данных Super Admin только после явной проверки владельцем и создания резервной копии."
     }
@@ -731,9 +679,6 @@
   // Server errors arrive in English; map the known ones to the selected language.
   const SERVER_ERRORS = {
     "Invalid credentials.": "err.invalidCredentials",
-    "Two-factor authentication required.": "mfa.required",
-    "Invalid verification code.": "mfa.invalid",
-    "Two-factor authentication is unavailable.": "mfa.unavailable",
     "Audit log is unavailable.": "err.auditUnavailable",
     "The change was applied, but its audit record is incomplete.": "err.auditIncomplete",
     "Super Admin request failed.": "err.serverFailed",
@@ -742,16 +687,11 @@
     "Too many failed attempts. Please try again later.": "err.tooManyAttempts",
     "Server authentication configuration is missing.": "err.authConfig",
     "User not found.": "err.userNotFound",
-    "user_id is required.": "err.userIdRequired",
-    "workspace_id is required.": "err.workspaceRequired",
     "Invalid plan_id. Must match real AIVANTA plan catalog.": "err.invalidPlan",
     "Invalid subscription status.": "err.invalidSubStatus",
-    "A reason (minimum 3 characters) is required for audit logging.": "err.reasonRequired",
     "Super Admin cannot suspend their own account.": "err.cannotSuspendSelf",
     "status must be 'suspended' or 'active'.": "err.invalidAccountStatus",
     "Invalid expense category.": "err.invalidExpenseCategory",
-    "Provider is required.": "err.providerRequired",
-    "Valid non-negative amount_usd is required.": "err.invalidAmount",
     "occurred_on must be YYYY-MM-DD.": "err.invalidDate",
     "Unsupported action.": "err.unsupportedAction",
     "Method not allowed.": "err.methodNotAllowed",
@@ -816,10 +756,6 @@
     const res = await fetch(url, Object.assign({}, options, { headers }));
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || res.status === 403) {
-      if (res.status === 403 && data.code === "MFA_REQUIRED" && state.token) {
-        showMfa(data, state.token);
-        const mfaErr = new Error(t("mfa.required")); mfaErr.status = res.status; mfaErr.mfaHandled = true; throw mfaErr;
-      }
       if (url.includes("super-admin-api")) { saveToken(null); showAuthGate(data.error || "Session expired or unauthorized."); }
       const err = new Error(data.error || "Unauthorized"); err.status = res.status; throw err;
     }
@@ -861,127 +797,12 @@
     const errEl = $("sa-auth-error");
     if (state.gateError) { errEl.textContent = state.gateError.startsWith("@") ? t(state.gateError.slice(1)) : errText(state.gateError, "err.invalidCredentials"); errEl.hidden = false; } else { errEl.hidden = true; }
   }
-  let mfa = null;
-  function clearMfa() {
-    mfa = null;
-    const box = $("sa-mfa");
-    if (!box) return;
-    box.hidden = true;
-    $("sa-mfa-qr").removeAttribute("src");
-    $("sa-mfa-secret").textContent = "";
-    $("sa-mfa-code").value = "";
-    $("sa-login-form").hidden = false;
-    document.querySelectorAll("#sa-auth-gate .sa-login-copy").forEach(el => { el.hidden = false; });
-  }
-  function renderMfa() {
-    if (!mfa) return;
-    const unsupported = mfa.enrolled && !mfa.factorId;
-    $("sa-mfa-desc").textContent = unsupported ? t("mfa.unsupported")
-      : mfa.enrolled ? t("mfa.verifyDesc")
-      : mfa.secret ? t("mfa.scan") : t("mfa.enrollDesc");
-    $("sa-mfa-enroll").hidden = mfa.enrolled || Boolean(mfa.secret);
-    $("sa-mfa-setup").hidden = !mfa.secret;
-    $("sa-mfa-form").hidden = !mfa.factorId;
-    $("sa-mfa-qr").hidden = !mfa.qr;
-    $("sa-mfa-qr").alt = t("mfa.qr");
-    if (mfa.qr) $("sa-mfa-qr").src = mfa.qr; else $("sa-mfa-qr").removeAttribute("src");
-    $("sa-mfa-secret").textContent = mfa.secret || "";
-    const err = $("sa-mfa-error");
-    err.hidden = !mfa.error;
-    err.textContent = mfa.error ? t(mfa.error) : "";
-    for (const id of ["sa-mfa-enroll", "sa-mfa-verify", "sa-mfa-cancel"]) $(id).disabled = Boolean(mfa.busy);
-  }
-  function showMfa(data, token) {
-    // Keep the first-factor token only in memory.
-    saveToken(null);
-    showAuthGate("");
-    mfa = { token, enrolled: Boolean(data.mfa_enrolled), factorId: data.mfa_enrolled ? (data.factor_id || null) : null,
-      secret: "", qr: "", error: "", busy: false };
-    $("sa-login-form").hidden = true;
-    document.querySelectorAll("#sa-auth-gate .sa-login-copy").forEach(el => { el.hidden = true; });
-    $("sa-mfa").hidden = false;
-    renderMfa();
-  }
-  async function mfaRequest(payload, token) {
-    const res = await fetch("/.netlify/functions/super-admin-auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify(payload),
-      cache: "no-store"
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, status: res.status, data };
-  }
-  async function submitMfa(action) {
-    if (!mfa || mfa.busy) return;
-    const current = mfa;
-    const code = $("sa-mfa-code").value.trim();
-    if (action === "mfa_verify" && !/^[0-9]{6}$/.test(code)) {
-      current.error = "mfa.invalid"; renderMfa(); return;
-    }
-    current.busy = true; current.error = ""; renderMfa();
-    try {
-      const payload = action === "mfa_enroll" ? { action } : { action, code, factor_id: current.factorId };
-      const result = await mfaRequest(payload, current.token);
-      if (mfa !== current) return;
-      if (result.status === 401) {
-        showAuthGate(""); state.gateError = "@err.sessionExpired"; renderGateError(); return;
-      }
-      if (!result.ok) {
-        if (result.data.code === "MFA_ALREADY_ENROLLED") {
-          showAuthGate(""); return;
-        }
-        current.error = result.data.code === "MFA_INVALID" ? "mfa.invalid"
-          : result.status === 429 ? "err.tooManyAttempts"
-          : SERVER_ERRORS[result.data.error] === "err.auditUnavailable" ? "err.auditUnavailable"
-          : "mfa.unavailable";
-        return;
-      }
-      if (action === "mfa_enroll") {
-        current.factorId = result.data.factor_id;
-        current.secret = result.data.secret;
-        const qr = typeof result.data.qr_code === "string" ? result.data.qr_code.trim() : "";
-        let rawSvg = qr;
-        const dataMatch = /^data:image\/svg\+xml(?:;[^,]*)?,(.*)$/is.exec(qr);
-        if (dataMatch) {
-          try { rawSvg = /;base64,/i.test(qr) ? atob(dataMatch[1]) : decodeURIComponent(dataMatch[1]); } catch { rawSvg = dataMatch[1]; }
-        }
-        current.qr = /^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(rawSvg.trim())
-          ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(rawSvg.trim()) : "";
-      } else if (result.data.authorized && result.data.access_token) {
-        saveToken(result.data.access_token);
-        state.actor = result.data.user;
-        state.sessionExpiresAt = result.data.expires_at || null;
-        showAppShell();
-      } else {
-        current.error = "mfa.unavailable";
-      }
-    } catch {
-      if (mfa === current) current.error = "mfa.unavailable";
-    } finally {
-      if (mfa === current) {
-        current.busy = false;
-        if (action === "mfa_verify") $("sa-mfa-code").value = "";
-        renderMfa();
-      }
-    }
-  }
-  $("sa-mfa-enroll").onclick = () => submitMfa("mfa_enroll");
-  $("sa-mfa-form").onsubmit = (e) => { e.preventDefault(); submitMfa("mfa_verify"); };
-  $("sa-mfa-cancel").onclick = async () => {
-    const token = mfa && mfa.token;
-    showAuthGate("");
-    if (token) { try { await mfaRequest({ action: "logout" }, token); } catch {} }
-  };
-
   function showAuthGate(errorMsg) {
-    clearMfa();
     $("sa-app").hidden = true; $("sa-auth-gate").hidden = false; state.actor = null;
     state.gateError = errorMsg || ""; state.modal = null;
     renderGateError();
   }
   function showAppShell() {
-    clearMfa();
     $("sa-auth-gate").hidden = true; $("sa-app").hidden = false;
     $("sa-actor-email").textContent = (state.actor && state.actor.email) || DASH;
     renderSessionExpiry();
@@ -995,7 +816,6 @@
     const label = esc(statusLabel(status));
     if (["online","active","connected","paid","published","succeeded","operational","success","actual"].includes(s)) return '<span class="sa-badge sa-badge-ok">' + label + "</span>";
     if (["recently_active","trialing","pending","expiring","queued","processing","partial_data","unconfirmed"].includes(s)) return '<span class="sa-badge sa-badge-warn">' + label + "</span>";
-    if (["suspended","failed","error","denied","cancelled","reauthorization_required","degraded"].includes(s)) return '<span class="sa-badge sa-badge-danger">' + label + "</span>";
     return '<span class="sa-badge sa-badge-muted">' + label + "</span>";
   }
   function kpiCard(label, value, meta, badgeHtml) {
@@ -1153,7 +973,6 @@
       '<p class="sa-card-sub" style="margin-bottom:14px">' + esc(t("sub.desc")) + '</p><form id="sa-sub-form" class="sa-form">' +
       '<label class="sa-field"><span>' + esc(t("sub.plan")) + '</span><select id="sa-sub-plan">' + ["free", "starter", "growth", "business"].map(id => planOption(id, currentPlan)).join("") + "</select></label>" +
       '<label class="sa-field"><span>' + esc(t("sub.status")) + '</span><select id="sa-sub-status">' + ["active", "trialing", "cancelled", "inactive"].map(s => '<option value="' + s + '">' + esc(t("substatus." + s)) + "</option>").join("") + "</select></label>" +
-      '<label class="sa-field"><span>' + esc(t("sub.reason")) + '</span><input id="sa-sub-reason" type="text" required minlength="3" placeholder="' + esc(t("sub.reasonPlaceholder")) + '"></label>' +
       '<div id="sa-modal-err" class="sa-alert sa-alert-error" hidden></div><button type="submit" class="sa-btn sa-btn-primary">' + esc(t("sub.confirm")) + "</button></form>"
     );
     $("sa-sub-form").onsubmit = async (e) => {
@@ -1170,7 +989,6 @@
     showModal(
       '<div class="sa-card-header"><h2 class="sa-card-title">' + esc(suspend ? t("toggle.suspendTitle") : t("toggle.reactivateTitle")) + '</h2><button type="button" class="sa-btn sa-btn-ghost sa-btn-sm" data-sa-close-modal>' + esc(t("common.close")) + "</button></div>" +
       '<p class="sa-card-sub" style="margin-bottom:14px">' + esc(t("toggle.target", { email: email || DASH })) + '</p><form id="sa-suspend-form" class="sa-form">' +
-      '<label class="sa-field"><span>' + esc(t("toggle.reason")) + '</span><input id="sa-suspend-reason" type="text" required minlength="3" placeholder="' + esc(t("toggle.reasonPlaceholder")) + '"></label>' +
       '<div id="sa-modal-err" class="sa-alert sa-alert-error" hidden></div><button type="submit" class="sa-btn ' + (suspend ? "sa-btn-danger" : "sa-btn-primary") + '">' + esc(suspend ? t("toggle.confirmSuspend") : t("toggle.confirmReactivate")) + "</button></form>"
     );
     $("sa-suspend-form").onsubmit = async (e) => {
@@ -1242,9 +1060,6 @@
     showModal(
       '<div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("expense.title")) + '</h2><button type="button" class="sa-btn sa-btn-ghost sa-btn-sm" data-sa-close-modal>' + esc(t("common.close")) + "</button></div>" +
       '<form id="sa-exp-form" class="sa-form"><label class="sa-field"><span>' + esc(t("expense.category")) + '</span><select id="sa-exp-cat">' + ["storage", "infrastructure", "ai_provider", "video_rendering", "payment_fees", "other"].map(c => '<option value="' + c + '">' + esc(t("expcat." + c)) + "</option>").join("") + "</select></label>" +
-      '<label class="sa-field"><span>' + esc(t("expense.provider")) + '</span><input id="sa-exp-provider" required placeholder="' + esc(t("expense.providerPlaceholder")) + '"></label>' +
-      '<label class="sa-field"><span>' + esc(t("expense.amount")) + '</span><input id="sa-exp-amount" type="number" step="0.01" min="0" required></label>' +
-      '<label class="sa-field"><span>' + esc(t("expense.date")) + '</span><input id="sa-exp-date" type="date" value="' + new Date().toISOString().slice(0, 10) + '" required></label>' +
       '<label class="sa-field"><span>' + esc(t("expense.desc")) + '</span><input id="sa-exp-desc" placeholder="' + esc(t("expense.descPlaceholder")) + '"></label>' +
       '<div id="sa-modal-err" class="sa-alert sa-alert-error" hidden></div><button type="submit" class="sa-btn sa-btn-primary">' + esc(t("common.save")) + "</button></form>"
     );
@@ -1307,7 +1122,6 @@
         '<div class="sa-card"><div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("health.social")) + '</h2></div><div class="sa-list">' +
           '<div class="sa-list-row"><span>' + esc(t("health.connected")) + "</span>" + statusBadge("connected") + " <strong>" + esc(fmtNum(sh.connected)) + "</strong></div>" +
           '<div class="sa-list-row"><span>' + esc(t("health.expiring")) + "</span>" + statusBadge("expiring") + " <strong>" + esc(fmtNum(sh.expiring)) + "</strong></div>" +
-          '<div class="sa-list-row"><span>' + esc(t("health.reauth")) + "</span>" + statusBadge("reauthorization_required") + " <strong>" + esc(fmtNum(sh.reauth_required)) + "</strong></div>" +
           '<div class="sa-list-row"><span>' + esc(t("health.errorState")) + "</span>" + statusBadge("error") + " <strong>" + esc(fmtNum(sh.error)) + "</strong></div>" +
         "</div></div>" +
         '<div class="sa-card"><div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("health.workers")) + '</h2></div><div class="sa-list">' +
@@ -1458,7 +1272,6 @@
     errEl.hidden = true; btn.disabled = true;
     try {
       const data = await apiFetch("/.netlify/functions/super-admin-auth", { method: "POST", body: JSON.stringify({ action: "login", email: $("sa-email").value.trim(), password: $("sa-password").value }) });
-      if (data.mfa_required && data.access_token) { $("sa-password").value = ""; showMfa(data, data.access_token); return; }
       if (!data.authorized || !data.access_token) throw new Error("Invalid credentials.");
       saveToken(data.access_token); state.actor = data.user; state.sessionExpiresAt = data.expires_at; $("sa-password").value = ""; showAppShell();
     } catch (err) { state.gateError = err.message || "Invalid credentials."; renderGateError(); }
@@ -1473,7 +1286,7 @@
       const session = await apiFetch("/.netlify/functions/super-admin-auth", { method: "GET" });
       if (session && session.authorized && session.user) { state.actor = session.user; state.sessionExpiresAt = session.session_expires_at || null; showAppShell(); }
       else { saveToken(null); showAuthGate(""); }
-    } catch (err) { if (err && err.mfaHandled) return; saveToken(null); showAuthGate(""); }
+    } catch { saveToken(null); showAuthGate(""); }
   }
   init();
 })();
