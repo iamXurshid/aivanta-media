@@ -17,7 +17,79 @@
     $("cmBulkBar").classList.toggle("is-visible", n > 0);
   }
 
+  // Perf: render the posts table in pages of 50 rows ("Show more") so large
+  // workspaces do not build thousands of rows and listeners at once.
+  const PAGE_SIZE = 50;
+  let visibleCount = PAGE_SIZE;
+  let loadSeq = 0;
+  let tableBound = false;
+
+  function bindTableOnce(wrap) {
+    if (tableBound) return;
+    tableBound = true;
+    wrap.addEventListener("change", e => {
+      const t = e.target;
+      if (t && t.id === "cmSelectAll") {
+        if (t.checked) state.posts.forEach(p => state.selectedIds.add(p.id));
+        else state.selectedIds.clear();
+        renderTable();
+        syncBulkBar();
+        return;
+      }
+      if (t && t.hasAttribute && t.hasAttribute("data-sel")) {
+        const id = t.getAttribute("data-sel");
+        if (t.checked) state.selectedIds.add(id); else state.selectedIds.delete(id);
+        syncBulkBar();
+      }
+    }, true); // capture: programmatic change events do not bubble
+    wrap.addEventListener("click", async e => {
+      const hit = sel => { const el = e.target.closest?.(sel); return el && wrap.contains(el) ? el : null; };
+      if (hit("[data-more-rows]")) { visibleCount += PAGE_SIZE; renderTable(); return; }
+      let el;
+      if ((el = hit("[data-detail]"))) { openDetail(el.getAttribute("data-detail")); return; }
+      if ((el = hit("[data-edit]"))) {
+        const post = state.posts.find(x => x.id === el.getAttribute("data-edit"));
+        if (post) CO.handoffPostToWorkflow(post, "edit");
+        return;
+      }
+      if ((el = hit("[data-resched]"))) {
+        state.rescheduleSingleId = el.getAttribute("data-resched");
+        $("cmSchedTitle").textContent = "Reschedule Post";
+        $("cmStaggerWrap").style.display = "none";
+        $("cmSchedModal").classList.add("is-open");
+        return;
+      }
+      const OPS = { "data-dup": ["duplicate_post", "Post duplicated as draft."], "data-arch": ["archive_post", "Post archived."] };
+      for (const attr of Object.keys(OPS)) {
+        if ((el = hit("[" + attr + "]"))) {
+          try {
+            await CO.apiRequest("/.netlify/functions/content-ops", {
+              method: "POST",
+              body: JSON.stringify({ client_id: state.clientId, action: OPS[attr][0], post_id: el.getAttribute(attr) })
+            });
+            CO.showBanner($("cmBanner"), OPS[attr][1], "success");
+            loadPosts();
+          } catch (err) { CO.showBanner($("cmBanner"), err.message, "error"); }
+          return;
+        }
+      }
+      if ((el = hit("[data-del]"))) {
+        const ok = await CO.confirmAction("Delete post?", "This action cannot be undone.", "Delete post");
+        if (!ok) return;
+        try {
+          await CO.apiRequest("/.netlify/functions/content-ops", {
+            method: "POST",
+            body: JSON.stringify({ client_id: state.clientId, action: "delete_post", post_id: el.getAttribute("data-del") })
+          });
+          CO.showBanner($("cmBanner"), "Post deleted.", "success");
+          loadPosts();
+        } catch (err) { CO.showBanner($("cmBanner"), err.message, "error"); }
+      }
+    });
+  }
+
   function renderTable() {
+    bindTableOnce($("cmContainer"));
     const wrap = $("cmContainer");
     if (!state.posts.length) {
       wrap.innerHTML = `
@@ -43,7 +115,7 @@
             </tr>
           </thead>
           <tbody>
-            ${state.posts.map(p => {
+            ${state.posts.slice(0, visibleCount).map(p => {
               const st = p.effective_status || p.status || "draft";
               const label = CO.STATUS_LABELS[st] || st;
               const checked = state.selectedIds.has(p.id);
@@ -72,60 +144,9 @@
             }).join("")}
           </tbody>
         </table>
-      </div>`;
+      </div>` +
+      (state.posts.length > visibleCount ? `<div style="text-align:center;margin-top:12px"><button type="button" class="co-btn co-btn-sm" data-more-rows>Show more (${state.posts.length - visibleCount} remaining)</button></div>` : "");
 
-    $("cmSelectAll")?.addEventListener("change", e => {
-      if (e.target.checked) state.posts.forEach(p => state.selectedIds.add(p.id));
-      else state.selectedIds.clear();
-      renderTable();
-      syncBulkBar();
-    });
-
-    wrap.querySelectorAll("[data-sel]").forEach(cb => {
-      cb.addEventListener("change", () => {
-        const id = cb.getAttribute("data-sel");
-        if (cb.checked) state.selectedIds.add(id); else state.selectedIds.delete(id);
-        syncBulkBar();
-      });
-    });
-
-    wrap.querySelectorAll("[data-detail]").forEach(el => el.addEventListener("click", () => openDetail(el.getAttribute("data-detail"))));
-    wrap.querySelectorAll("[data-edit]").forEach(el => el.addEventListener("click", () => {
-      const post = state.posts.find(x => x.id === el.getAttribute("data-edit"));
-      if (post) CO.handoffPostToWorkflow(post, "edit");
-    }));
-    wrap.querySelectorAll("[data-resched]").forEach(el => el.addEventListener("click", () => {
-      state.rescheduleSingleId = el.getAttribute("data-resched");
-      $("cmSchedTitle").textContent = "Reschedule Post";
-      $("cmStaggerWrap").style.display = "none";
-      $("cmSchedModal").classList.add("is-open");
-    }));
-    wrap.querySelectorAll("[data-dup]").forEach(el => el.addEventListener("click", async () => {
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "duplicate_post", post_id: el.getAttribute("data-dup") })
-      });
-      CO.showBanner($("cmBanner"), "Post duplicated as draft.", "success");
-      loadPosts();
-    }));
-    wrap.querySelectorAll("[data-arch]").forEach(el => el.addEventListener("click", async () => {
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "archive_post", post_id: el.getAttribute("data-arch") })
-      });
-      CO.showBanner($("cmBanner"), "Post archived.", "success");
-      loadPosts();
-    }));
-    wrap.querySelectorAll("[data-del]").forEach(el => el.addEventListener("click", async () => {
-      const ok = await CO.confirmAction("Delete post?", "This action cannot be undone.", "Delete post");
-      if (!ok) return;
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "delete_post", post_id: el.getAttribute("data-del") })
-      });
-      CO.showBanner($("cmBanner"), "Post deleted.", "success");
-      loadPosts();
-    }));
   }
 
   async function openDetail(postId) {
@@ -170,6 +191,7 @@
       CO.showBanner($("cmBanner"), "Sign in and select a workspace to manage posts.", "info");
       return;
     }
+    const seq = ++loadSeq;
     $("cmContainer").innerHTML = '<div class="co-skeleton" style="height:220px"></div>';
     try {
       const qs = new URLSearchParams({
@@ -183,13 +205,18 @@
         sort: $("cmSort").value
       });
       const data = await CO.apiRequest("/.netlify/functions/content-ops?" + qs.toString());
+      if (seq !== loadSeq) return;
       state.posts = data.posts || [];
+      visibleCount = PAGE_SIZE;
       state.timezone = data.client_timezone || state.timezone;
       renderTable();
       syncBulkBar();
     } catch (err) {
+      if (seq !== loadSeq) return;
       CO.showBanner($("cmBanner"), err.message, "error");
-      $("cmContainer").innerHTML = "";
+      $("cmContainer").innerHTML = '<div class="co-empty"><h3>Could not load posts</h3><p>' + CO.esc(err.message) + '</p><button type="button" class="co-btn co-btn-sm" id="cmRetryBtn">Retry</button></div>';
+      const retry = $("cmRetryBtn");
+      if (retry) retry.onclick = () => loadPosts();
     }
   }
 
@@ -198,7 +225,10 @@
     state.clientId = ctx.clientId;
 
     ["cmSearch", "cmPlatformFilter", "cmStatusFilter", "cmDateFrom", "cmDateTo", "cmSort"].forEach(id => {
-      $(id).addEventListener(id === "cmSearch" ? "input" : "change", () => loadPosts());
+      if (id === "cmSearch") {
+        let t = null;
+        $(id).addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => loadPosts(), 250); });
+      } else $(id).addEventListener("change", () => loadPosts());
     });
 
     $("cmQuickNewBtn").onclick = async () => {

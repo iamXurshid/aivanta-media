@@ -10,8 +10,16 @@
     cursor: new Date(),
     posts: [],
     activePost: null,
-    dragPostId: null
+    dragPostId: null,
+    expandedDays: new Set(),
+    listLimit: 50
   };
+  let loadSeq = 0;
+
+  // Perf: cap DOM per month/week cell and per list page; hidden posts stay reachable
+  // through "+N more" (expands the day) — no post is removed from the data.
+  const CELL_LIMIT = 4;
+  const LIST_PAGE = 50;
 
   function isoDay(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -25,7 +33,7 @@
   function renderItemCard(p) {
     const st = p.effective_status || p.status || "draft";
     const thumb = Array.isArray(p.media) && p.media[0]?.url
-      ? `<img src="${CO.esc(p.media[0].url)}" alt="" style="width:28px;height:28px;border-radius:5px;object-fit:cover;flex-shrink:0">`
+      ? `<img src="${CO.esc(p.media[0].url)}" alt="" loading="lazy" decoding="async" width="28" height="28" style="width:28px;height:28px;border-radius:5px;object-fit:cover;flex-shrink:0">`
       : "";
     return `
       <div class="co-cal-item" draggable="true" data-post-id="${CO.esc(p.id)}">
@@ -40,41 +48,82 @@
       </div>`;
   }
 
+  // Perf: one delegated listener set on the container instead of 3-4 listeners per
+  // post/cell on every re-render (listeners are not re-created, so none pile up).
+  let interactionsBound = false;
   function bindCalendarInteractions() {
+    if (interactionsBound) return;
     const root = $("calContainer");
-    root.querySelectorAll("[data-post-id]").forEach(el => {
-      el.addEventListener("click", () => {
+    if (!root) return;
+    interactionsBound = true;
+    root.addEventListener("click", e => {
+      const more = e.target.closest?.("[data-more-day]");
+      if (more && root.contains(more)) {
+        e.stopPropagation();
+        state.expandedDays.add(more.getAttribute("data-more-day"));
+        renderCalendar();
+        return;
+      }
+      const less = e.target.closest?.("[data-less-day]");
+      if (less && root.contains(less)) {
+        e.stopPropagation();
+        state.expandedDays.delete(less.getAttribute("data-less-day"));
+        renderCalendar();
+        return;
+      }
+      const moreList = e.target.closest?.("[data-list-more]");
+      if (moreList && root.contains(moreList)) {
+        state.listLimit += LIST_PAGE;
+        renderCalendar();
+        return;
+      }
+      const add = e.target.closest?.("[data-add-day]");
+      if (add && root.contains(add)) {
+        e.stopPropagation();
+        openCreateModal(add.getAttribute("data-add-day"));
+        return;
+      }
+      const el = e.target.closest?.("[data-post-id]");
+      if (el && root.contains(el)) {
         const post = state.posts.find(x => x.id === el.getAttribute("data-post-id"));
         if (post) openDetailModal(post);
-      });
-      el.addEventListener("dragstart", e => {
-        state.dragPostId = el.getAttribute("data-post-id");
-        e.dataTransfer?.setData("text/plain", state.dragPostId || "");
-      });
+      }
     });
+    root.addEventListener("dragstart", e => {
+      const el = e.target.closest?.("[data-post-id]");
+      if (!el) return;
+      state.dragPostId = el.getAttribute("data-post-id");
+      e.dataTransfer?.setData("text/plain", state.dragPostId || "");
+    });
+    root.addEventListener("dragover", e => {
+      const cell = e.target.closest?.("[data-day-cell]");
+      if (!cell) return;
+      e.preventDefault();
+      cell.classList.add("is-drag-over");
+    });
+    root.addEventListener("dragleave", e => {
+      const cell = e.target.closest?.("[data-day-cell]");
+      if (cell && !cell.contains(e.relatedTarget)) cell.classList.remove("is-drag-over");
+    });
+    root.addEventListener("drop", async e => {
+      const cell = e.target.closest?.("[data-day-cell]");
+      if (!cell) return;
+      e.preventDefault();
+      cell.classList.remove("is-drag-over");
+      const postId = state.dragPostId || e.dataTransfer?.getData("text/plain");
+      const targetDay = cell.getAttribute("data-day-cell");
+      if (!postId || !targetDay) return;
+      await rescheduleToDay(postId, targetDay);
+    });
+  }
 
-    root.querySelectorAll("[data-day-cell]").forEach(cell => {
-      cell.addEventListener("dragover", e => {
-        e.preventDefault();
-        cell.classList.add("is-drag-over");
-      });
-      cell.addEventListener("dragleave", () => cell.classList.remove("is-drag-over"));
-      cell.addEventListener("drop", async e => {
-        e.preventDefault();
-        cell.classList.remove("is-drag-over");
-        const postId = state.dragPostId || e.dataTransfer?.getData("text/plain");
-        const targetDay = cell.getAttribute("data-day-cell");
-        if (!postId || !targetDay) return;
-        await rescheduleToDay(postId, targetDay);
-      });
-    });
-
-    root.querySelectorAll("[data-add-day]").forEach(btn => {
-      btn.addEventListener("click", e => {
-        e.stopPropagation();
-        openCreateModal(btn.getAttribute("data-add-day"));
-      });
-    });
+  function renderDayItems(key, items) {
+    if (items.length <= CELL_LIMIT || state.expandedDays.has(key)) {
+      return items.map(renderItemCard).join("") +
+        (items.length > CELL_LIMIT ? `<button type="button" class="co-cal-more" data-less-day="${CO.esc(key)}" style="font-size:10px;background:none;border:0;color:var(--co-muted);cursor:pointer;padding:2px 0">Show less</button>` : "");
+    }
+    return items.slice(0, CELL_LIMIT).map(renderItemCard).join("") +
+      `<button type="button" class="co-cal-more" data-more-day="${CO.esc(key)}" aria-label="Show ${items.length - CELL_LIMIT} more posts on ${CO.esc(key)}" style="font-size:10px;background:none;border:0;color:#a78bfa;cursor:pointer;padding:2px 0">+${items.length - CELL_LIMIT} more</button>`;
   }
 
   async function rescheduleToDay(postId, targetDay) {
@@ -110,12 +159,14 @@
         root.innerHTML = '<div class="co-empty"><h3>No scheduled or draft posts</h3><p>Click "+ New post" to schedule content on the calendar.</p></div>';
         return;
       }
+      const listPosts = state.posts.slice(0, state.listLimit);
+      const listRemaining = state.posts.length - listPosts.length;
       root.innerHTML = `
         <div class="co-table-wrap">
           <table class="co-table">
             <thead><tr><th>Date (${CO.esc(state.timezone)})</th><th>Post</th><th>Platforms</th><th>Status</th><th></th></tr></thead>
             <tbody>
-              ${state.posts.map(p => {
+              ${listPosts.map(p => {
                 const st = p.effective_status || p.status || "draft";
                 return `<tr>
                   <td>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Unscheduled"}</td>
@@ -127,7 +178,8 @@
               }).join("")}
             </tbody>
           </table>
-        </div>`;
+        </div>
+        ${listRemaining > 0 ? `<div style="text-align:center;margin-top:12px"><button type="button" class="co-btn co-btn-sm" data-list-more>Show more (${listRemaining} remaining)</button></div>` : ""}`;
       bindCalendarInteractions();
       return;
     }
@@ -186,7 +238,7 @@
                 <span>${date.getDate()}</span>
                 <button type="button" class="co-cal-add" data-add-day="${key}" title="Create post on ${key}">+</button>
               </div>
-              ${items.map(renderItemCard).join("")}
+              ${renderDayItems(key, items)}
             </div>`;
         }).join("")}
       </div>`;
@@ -221,6 +273,7 @@
       CO.showBanner($("calBanner"), "Sign in and select a workspace to view your Content Calendar.", "info");
       return;
     }
+    const seq = ++loadSeq;
     $("calContainer").innerHTML = '<div class="co-skeleton" style="height:320px"></div>';
     try {
       const qs = new URLSearchParams({
@@ -233,7 +286,9 @@
         sort: "scheduled_asc"
       });
       const data = await CO.apiRequest("/.netlify/functions/content-ops?" + qs.toString());
+      if (seq !== loadSeq) return; // stale response from an earlier filter change
       state.posts = data.posts || [];
+      state.listLimit = LIST_PAGE;
       if (data.client_timezone) {
         state.timezone = data.client_timezone;
         if ([...$("calTimezone").options].some(o => o.value === state.timezone)) {
@@ -242,8 +297,11 @@
       }
       renderCalendar();
     } catch (err) {
+      if (seq !== loadSeq) return;
       CO.showBanner($("calBanner"), err.message, "error");
-      $("calContainer").innerHTML = "";
+      $("calContainer").innerHTML = '<div class="co-empty"><h3>Could not load the calendar</h3><p>' + CO.esc(err.message) + '</p><button type="button" class="co-btn co-btn-sm" id="calRetryBtn">Retry</button></div>';
+      const retry = $("calRetryBtn");
+      if (retry) retry.onclick = () => loadCalendar();
     }
   }
 
