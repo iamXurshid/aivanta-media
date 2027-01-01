@@ -15,6 +15,12 @@ const memoryFailures = new Map();
 
 const SECRET_KEY_PATTERN = /(password|passwd|secret|token|apikey|api_key|service_role|authorization|cookie|ciphertext|private_key|credential)/i;
 
+function getSessionMaxAgeSeconds() {
+  const parsed = Number(process.env.SUPER_ADMIN_SESSION_MAX_AGE_SECONDS);
+  if (Number.isFinite(parsed) && parsed >= 300 && parsed <= 86400) return parsed;
+  return DEFAULT_SESSION_MAX_AGE_SECONDS;
+}
+
 function getAuthorizedSuperAdminEmail() {
   const configured = String(process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
   return configured;
