@@ -37,6 +37,7 @@ assert.ok(js.includes('if (event.key === "Escape")') && js.includes('event.key !
 // 4. Single source of truth menu order: WORKFLOW (Create, Edit, Description, Social Networks), ACCOUNT (Profile, AI Usage, Settings), BRAND (Branding), Logout
 const orderedMarkers = [
   'title: "WORKFLOW"',
+  'href: "/ai-chat.html", label: "AIVANTA AI"',
   'href: "/workflow.html?step=create", label: "Create"',
   'href: "/workflow.html?step=edit", label: "Edit"',
   'href: "/workflow.html?step=description", label: "Description"',

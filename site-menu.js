@@ -9,6 +9,7 @@
 
   const ROWS = [
     ["WORKFLOW", "ISH JARAYONI", "РАБОЧИЙ ПРОЦЕСС"],
+    ["AIVANTA AI", "AIVANTA AI", "AIVANTA AI"],
     ["ACCOUNT", "AKKAUNT", "АККАУНТ"],
     ["BRAND", "BREND", "БРЕНД"],
     ["Create", "Yaratish", "Создать"],
@@ -144,6 +145,7 @@
         id: "workflow",
         title: "WORKFLOW",
         items: [
+          { num: "AI", key: "ai-chat", href: "/ai-chat.html", label: "AIVANTA AI", icon: "sparkles", matches: ["/ai-chat.html"] },
           { num: "1", key: "create", href: "/workflow.html?step=create", label: "Create", icon: "plus", matches: ["/workflow.html?step=create", "/creative-studio.html"] },
           { num: "2", key: "edit", href: "/workflow.html?step=edit", label: "Edit", icon: "layers", matches: ["/workflow.html?step=edit"] },
           { num: "3", key: "description", href: "/workflow.html?step=description", label: "Description", icon: "sparkles", matches: ["/workflow.html?step=description"] },
