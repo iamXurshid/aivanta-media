@@ -134,7 +134,19 @@ async function run() {
     }
   };
 
-  // TEST 0: CORS never falls back to a wildcard origin.\n  const authModule = require("../netlify/functions/_shared/super-admin-auth");\n  const previousAllowedOrigin = process.env.AIVANTA_ALLOWED_ORIGIN;\n  delete process.env.AIVANTA_ALLOWED_ORIGIN;\n  const noWildcardCors = authModule.noStoreJson(200, { ok: true });\n  assert.equal(Object.hasOwn(noWildcardCors.headers, "Access-Control-Allow-Origin"), false);\n  process.env.AIVANTA_ALLOWED_ORIGIN = "https://app.example.com";\n  const exactOriginCors = authModule.noStoreJson(200, { ok: true });\n  assert.equal(exactOriginCors.headers["Access-Control-Allow-Origin"], "https://app.example.com");\n  if (previousAllowedOrigin === undefined) delete process.env.AIVANTA_ALLOWED_ORIGIN;\n  else process.env.AIVANTA_ALLOWED_ORIGIN = previousAllowedOrigin;\n\n  // TEST 1: Authorized Super Admin can sign in and redirects to /superadmin.html
+  // TEST 0: CORS never falls back to a wildcard origin.
+  const authModule = require("../netlify/functions/_shared/super-admin-auth");
+  const previousAllowedOrigin = process.env.AIVANTA_ALLOWED_ORIGIN;
+  delete process.env.AIVANTA_ALLOWED_ORIGIN;
+  const noWildcardCors = authModule.noStoreJson(200, { ok: true });
+  assert.equal(Object.hasOwn(noWildcardCors.headers, "Access-Control-Allow-Origin"), false);
+  process.env.AIVANTA_ALLOWED_ORIGIN = "https://app.example.com";
+  const exactOriginCors = authModule.noStoreJson(200, { ok: true });
+  assert.equal(exactOriginCors.headers["Access-Control-Allow-Origin"], "https://app.example.com");
+  if (previousAllowedOrigin === undefined) delete process.env.AIVANTA_ALLOWED_ORIGIN;
+  else process.env.AIVANTA_ALLOWED_ORIGIN = previousAllowedOrigin;
+
+  // TEST 1: Authorized Super Admin can sign in and redirects to /superadmin.html
   resetMemoryBruteForceForTests();
   const loginOk = await handleSuperAdminAuth({
     httpMethod: "POST",
