@@ -791,8 +791,30 @@
       return;
     }
     message("login-msg", "Signing in…");
-    const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    const { data: signInData, error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
     if (error) return message("login-msg", error.message, true);
+    try {
+      const token = signInData?.session?.access_token;
+      if (token) {
+        const saRes = await fetch("/.netlify/functions/super-admin-auth", {
+          method: "GET",
+          headers: { Authorization: "Bearer " + token }
+        });
+        if (saRes.status === 403) {
+          const pending = await saRes.json().catch(() => null);
+          if (pending?.code === "MFA_REQUIRED") {
+            window.location.replace("/superadmin.html");
+            return;
+          }
+        } else if (saRes.ok) {
+          const saData = await saRes.json().catch(() => null);
+          if (saData?.authorized && saData?.redirect_to) {
+            window.location.replace(saData.redirect_to);
+            return;
+          }
+        }
+      }
+    } catch { /* Normal user flow continues uninterrupted */ }
     try { await boot(); } catch (error) { message("login-msg", error.message, true); }
   });
 
