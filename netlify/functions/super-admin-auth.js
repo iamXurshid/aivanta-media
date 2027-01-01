@@ -12,8 +12,7 @@ const {
   writeSuperAdminAudit,
   checkBruteForce,
   recordAuthAttempt,
-  requireSuperAdmin,
-  decodeJwtPayloadUnsafe
+  requireSuperAdmin
 } = require("./_shared/super-admin-auth");
 
 const GENERIC_AUTH_ERROR = "Invalid credentials.";
