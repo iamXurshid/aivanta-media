@@ -5,6 +5,7 @@
 // Missing or unknown context, or a Supabase URL that does not belong to the
 // context's project, blocks all Supabase access (fail closed).
 const { AsyncLocalStorage } = require("async_hooks");
+const { runWithCors, applyCors, corsHeaders } = require("./cors");
 const PROD_REF = "jmeiqyktdzbrcbbrbdtl";
 const TEST_REF = "avzwtwbwzbzsbaknpoxm";
 const CONTEXT_VAR = "AIVANTA_RUNTIME_CONTEXT";
@@ -130,14 +131,17 @@ function blockedResponse(result) {
 function withRuntimeGuard(handler) {
   const guarded = async function (event, context) {
     const previewRequest = isPreviewDeployHost(requestHost(event));
-    return requestScope.run({ previewRequest }, async () => {
+    return requestScope.run({ previewRequest }, () => runWithCors(event, async () => {
       const result = checkRuntimeSupabase(process.env, event);
       if (!result.ok) {
         console.error("[AIVANTA] Supabase runtime guard blocked request:", result.code);
-        return blockedResponse(result);
+        const blocked = blockedResponse(result);
+        return { ...blocked, headers: { ...blocked.headers, ...corsHeaders(event) } };
       }
-      return handler(event, context);
-    });
+      // CORS only controls browser reads. Never reject server-to-server webhooks
+      // or OAuth redirects here; each endpoint retains its own verification.
+      return applyCors(await handler(event, context), event);
+    }));
   };
   return guarded;
 }

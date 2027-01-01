@@ -1,3 +1,4 @@
+const { currentCors } = require("./cors");
 const { assertRuntimeSupabase } = require("./runtime-supabase-guard");
 const { decryptCredentialBundle } = require("./credential-crypto");
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -5,13 +6,12 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const headers = {
   "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": process.env.AIVANTA_ALLOWED_ORIGIN || "*",
   "Access-Control-Allow-Headers": "authorization,content-type",
   "Access-Control-Allow-Methods": "GET,POST,PATCH,OPTIONS"
 };
 
 function json(statusCode, body) {
-  return { statusCode, headers, body: JSON.stringify(body) };
+  return { statusCode, headers: { ...headers, ...currentCors() }, body: JSON.stringify(body) };
 }
 
 function envReady() {
