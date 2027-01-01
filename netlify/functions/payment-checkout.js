@@ -102,7 +102,7 @@ exports.handler = async event => {
       if(!order||order.workspace_id!==workspaceId)return json(404,{error:"Payment order not found."});
       return json(200,{order_code:order.order_code,provider:order.provider,plan_id:order.plan_id,status:order.status,amount_minor:order.amount_minor,currency:order.currency,period_end:order.period_end,paid_at:order.paid_at});
     }
-    const stripe=await stripeAccount();
+    const stripe=isLivePaymentsEnabled()?await stripeAccount():null;
     const available=providerAvailability(stripe);
     if(event.httpMethod==="GET")return json(200,{live_payments_enabled:isLivePaymentsEnabled(),providers:[
       {id:"click",name:"Click",currency:"UZS",available:available.click},
