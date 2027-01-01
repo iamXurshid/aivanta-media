@@ -9,8 +9,7 @@ const {
   writeSuperAdminAudit,
   classifyPresence,
   getAuthorizedSuperAdminEmail,
-  getSessionMaxAgeSeconds,
-  isSuperAdminMfaRequired
+  getSessionMaxAgeSeconds
 } = require("./_shared/super-admin-auth");
 const { computeFinancialReport, minorToMajor, round2, round6 } = require("./_shared/super-admin-finance");
 
@@ -963,12 +962,11 @@ async function dispatchSuperAdminApi(event, deps, trace) {
           brute_force_max_failures: 5,
           brute_force_window_minutes: 15,
           require_app_metadata_flag: process.env.SUPER_ADMIN_REQUIRE_APP_METADATA === "true",
-          require_mfa: isSuperAdminMfaRequired(),
           live_payments_enabled: LIVE_PAYMENTS_ENABLED
         },
         provisioning_checklist: [
           "Provision the configured owner account in Supabase Auth with a strong unique password and confirmed email.",
-          "After TOTP verification, use the owner-only one-time activation control to set app_metadata.super_admin.",
+          "Use the owner-only one-time activation control after password sign-in to set app_metadata.super_admin.",
           "Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set only in server-side Netlify Functions env (never in frontend).",
           "Apply migration 20261228010000_super_admin_control_center.sql after explicit owner review and backup."
         ]
@@ -1013,8 +1011,8 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       }
     }
 
-    // One-time owner bootstrap: only the already-authenticated, MFA-verified
-    // configured owner can grant the server-managed app_metadata flag to themself.
+    // One-time owner bootstrap: only the already-authenticated configured owner
+    // can grant the server-managed app_metadata flag to themself.
     // The target ID is never accepted from the client and existing app metadata is preserved.
     if (action === "bootstrap_owner_super_admin") {
       const configuredOwner = String(deps.authorizedEmail || getAuthorizedSuperAdminEmail()).trim().toLowerCase();
