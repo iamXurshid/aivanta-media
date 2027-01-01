@@ -499,5 +499,6 @@ function createHandler(deps = {}) {
   };
 }
 
-exports.handler = createHandler();
+const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
+exports.handler = withRuntimeGuard(createHandler());
 exports._internals = { createHandler, validateUploadInput, classifyMediaKind, normalizeTags, ALLOWED_MIMES, SIZE_LIMITS };
