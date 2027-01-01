@@ -162,6 +162,7 @@ test("password-only owner cannot read any section or perform mutations", async (
   }
   for (const body of [
     { action: "change_subscription", workspace_id: WS, plan_id: "growth", reason: "test", aal: "aal2" },
+    { action: "bootstrap_owner_super_admin", user_id: OTHER },
     { action: "set_account_status", user_id: OTHER, status: "suspended", reason: "test" },
     { action: "record_expense", category: "other", provider: "test", amount_usd: 1 }
   ]) {
@@ -170,6 +171,17 @@ test("password-only owner cannot read any section or perform mutations", async (
   assert.equal((await login.handleSuperAdminAuth(ev(f.ownerAal1), f.deps)).statusCode, 403);
   assert.equal(f.writes.length, 0);
   assert.ok(f.audits.every(a => a.action === "access.mfa_required" && a.outcome === "denied"));
+});
+
+test("non-owner cannot bootstrap Super Admin even with verified TOTP", async () => {
+  const f = fixture();
+  const r = await api.handleSuperAdminApi(
+    ev(f.otherAal2, "POST", { action: "bootstrap_owner_super_admin", user_id: OWNER }),
+    f.deps
+  );
+  assert.equal(r.statusCode, 403);
+  assert.equal(f.writes.length, 0);
+  assert.ok(f.audits.some(a => a.action === "access.denied" && a.outcome === "denied"));
 });
 
 test("MFA requires verified TOTP and claims bound to the authenticated user", async () => {
