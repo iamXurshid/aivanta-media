@@ -6,8 +6,8 @@ const os = require("node:os");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
-const migPath = path.join(root, "supabase/migrations/202701010001_content_operations_center.sql");
-const rbPath = path.join(root, "supabase/rollback/rollback_202701010001_content_operations_center.sql");
+const migPath = path.join(root, "supabase/migrations/20270101000100_content_operations_center.sql");
+const rbPath = path.join(root, "supabase/rollback/rollback_20270101000100_content_operations_center.sql");
 
 // Always verify static SQL security invariants even if Postgres binary isn't installed in CI
 const migSql = fs.readFileSync(migPath, "utf8");

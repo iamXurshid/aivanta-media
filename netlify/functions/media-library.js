@@ -177,7 +177,7 @@ function createHandler(deps = {}) {
     try {
       return await rest(`brand_assets?client_id=eq.${encodeURIComponent(clientId)}&select=${fullSelect}&order=created_at.desc&limit=500`);
     } catch (err) {
-      // Backward-compatible fallback if 202701010001 migration is not yet applied
+      // Backward-compatible fallback if 20270101000100 migration is not yet applied
       const fallbackSelect = "id,client_id,asset_type,title,status,prompt,storage_path,provider,metadata,created_at,updated_at";
       const rows = await rest(`brand_assets?client_id=eq.${encodeURIComponent(clientId)}&select=${fallbackSelect}&order=created_at.desc&limit=500`);
       return (rows || []).map(r => {
