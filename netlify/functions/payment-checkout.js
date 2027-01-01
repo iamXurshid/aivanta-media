@@ -1,7 +1,7 @@
 "use strict";
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { json, rest, authenticate } = require("./_shared/aivanta");
-const { PLANS, isPaidPlan } = require("./_shared/billing-plans");
+const { PLANS, isPaidPlan, isLivePaymentsEnabled } = require("./_shared/billing-plans");
 const crypto = require("node:crypto");
 
 const SUPPORTED_STRIPE_COUNTRIES = new Set(("AU AT BE BR BG CA CI HR CY CZ DK EE FI FR DE GH GI GR HK HU IN ID IE IT JP KE LV LI LT LU MY MT MX NL NZ NG NO PL PT RO SG SK SI ZA ES SE CH TH AE GB US").split(" "));
@@ -30,6 +30,7 @@ async function stripeAccount() {
     ? account : null;
 }
 function providerAvailability(stripe) {
+  if (!isLivePaymentsEnabled()) return { click: false, payme: false, stripe: false };
   const rateReady = Number(process.env.AIVANTA_USD_UZS_RATE || 0) > 0;
   return {
     click: Boolean(rateReady && process.env.CLICK_SERVICE_ID && process.env.CLICK_MERCHANT_ID && process.env.CLICK_SECRET_KEY),
@@ -103,11 +104,13 @@ exports.handler = async event => {
     }
     const stripe=await stripeAccount();
     const available=providerAvailability(stripe);
-    if(event.httpMethod==="GET")return json(200,{providers:[
+    if(event.httpMethod==="GET")return json(200,{live_payments_enabled:isLivePaymentsEnabled(),providers:[
       {id:"click",name:"Click",currency:"UZS",available:available.click},
       {id:"payme",name:"Payme",currency:"UZS",available:available.payme},
       {id:"stripe",name:"Stripe",currency:"USD",available:available.stripe}
     ]});
+
+    if(event.httpMethod==="POST" && !isLivePaymentsEnabled())return json(503,{error:"Live payments are disabled.",code:"LIVE_PAYMENTS_DISABLED"});
 
     if(event.httpMethod==="POST" && body.action==="cancel_stripe_checkout"){
       const orderCode=String(body.order_code||"");
