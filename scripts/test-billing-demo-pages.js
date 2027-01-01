@@ -43,15 +43,22 @@ ok("pricing and plans expose the Free Brand Profile tier", () => { for (const p 
 ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$99", "$49", "$199", "$99", "$399", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
 ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
 
-ok("global site menu exposes pricing on every public HTML page", () => {
+ok("global site menu exposes plans through Settings on every public HTML page", () => {
   const htmlFiles = fs.readdirSync(".").filter(name => name.endsWith(".html"));
   for (const name of htmlFiles) {
     const html = fs.readFileSync(name, "utf8");
     assert.match(html, /site-menu\.js/, name + " must load the shared menu");
   }
   const menu = fs.readFileSync("site-menu.js", "utf8");
-  assert.match(menu, /\/pricing\.html/);
-  assert.match(menu, /Pricing & plans/);
+  assert.match(menu, /key:\s*"settings",\s*href:\s*"\/settings\.html",\s*label:\s*"Settings"/);
+  const settings = fs.readFileSync("settings.html", "utf8");
+  assert.match(settings, /<a\b[^>]*href="\/plans\.html"[^>]*>/);
+  assert.match(settings, /<a\b[^>]*href="\/subscription\.html"[^>]*>/);
+  const aiUsage = fs.readFileSync("ai-usage.html", "utf8");
+  assert.match(aiUsage, /<a\b[^>]*href="\/plans\.html"[^>]*>/);
+  for (const page of ["settings.html", "ai-usage.html", "plans.html", "subscription.html", "pricing.html"]) {
+    assert.ok(PUBLIC_FILES.includes(page), page + " must be published");
+  }
 });
 ok("plan cards lead to the selected checkout", () => {
   for (const [page, plan] of [["pricing.html", "starter"], ["plans.html", "starter"]]) {
