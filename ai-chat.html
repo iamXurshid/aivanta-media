@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080812">
+  <title>AIVANTA · AIVANTA AI</title>
+  <link rel="stylesheet" href="/marketing-connections.css">
+  <link rel="stylesheet" href="/site-menu.css">
+  <link rel="stylesheet" href="/auth-ui.css">
+  <link rel="stylesheet" href="/marketing-ui.css">
+  <link rel="stylesheet" href="/ai-chat.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/site-menu.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/marketing-studio.html">AI<span>VANTA</span></a>
+  </header>
+
+  <main class="aic-wrap">
+    <section id="login" class="panel aic-login">
+      <div class="eyebrow">AIVANTA AI</div>
+      <h1 id="login-title">Sign in</h1>
+      <p class="muted">Sign in to chat with AIVANTA AI, upload content manually, or configure safe autopilot rules.</p>
+      <form id="login-form" class="form">
+        <label>Email<input id="email" type="email" autocomplete="email" required placeholder="you@company.com"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button id="login-submit" type="submit">Sign in</button>
+      </form>
+      <div class="aic-login-links">
+        <button id="signup-toggle" type="button" class="secondary">New here? Create an account</button>
+        <a class="secondary aic-link-btn" href="/reset-password.html">Forgot password?</a>
+      </div>
+      <p id="login-msg" class="msg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="app" hidden>
+      <div class="aic-hero">
+        <div class="aic-hero-title">
+          <div class="aic-eyebrow-row">
+            <span class="aic-eyebrow">AIVANTA AI</span>
+            <span id="aic-demo-badge" class="aic-badge aic-badge-demo" hidden>Demo / Mock mode</span>
+          </div>
+          <h1>AI Chat & Social Autopilot</h1>
+          <p class="aic-subtitle">Upload and post yourself, or consult AIVANTA AI to plan trends, captions, and schedules under your control.</p>
+        </div>
+
+        <div class="aic-hero-controls">
+          <button id="aic-autopilot-open" type="button" class="aic-pill-btn" aria-haspopup="dialog">
+            <span id="aic-ap-dot" class="aic-dot aic-dot-off" aria-hidden="true"></span>
+            <span id="aic-ap-pill-label">Autopilot: OFF</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="aic-context-bar">
+        <label class="aic-select-wrap"><span>Workspace</span><select id="workspace" aria-label="Workspace"></select></label>
+        <label class="aic-select-wrap"><span>Brand</span><select id="client" aria-label="Brand"></select></label>
+        <div class="aic-mode-switch" role="tablist" aria-label="Working mode">
+          <button id="tab-assistant" type="button" role="tab" aria-selected="true" class="aic-mode-btn is-active" data-mode="assistant">
+            <span class="aic-mode-dot" aria-hidden="true"></span>
+            <span>AI Assistant</span>
+          </button>
+          <button id="tab-manual" type="button" role="tab" aria-selected="false" class="aic-mode-btn" data-mode="manual">
+            <span class="aic-mode-dot" aria-hidden="true"></span>
+            <span>Manual Upload & Post</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- MODE 1: AI ASSISTANT -->
+      <section id="panel-assistant" class="aic-assistant-grid" role="tabpanel" aria-labelledby="tab-assistant">
+        <div class="aic-chat-card">
+          <div class="aic-chat-head">
+            <div>
+              <h2>AIVANTA AI Assistant</h2>
+              <p id="aic-safety-note" class="aic-muted-sm">Autopilot is OFF — every AI-created post is saved as a draft requiring your approval.</p>
+            </div>
+            <button id="aic-clear-chat" type="button" class="aic-ghost-btn">New chat</button>
+          </div>
+
+          <div id="aic-thread" class="aic-thread" aria-live="polite"></div>
+
+          <div class="aic-chips" aria-label="Quick commands">
+            <button type="button" class="aic-chip" data-chip="week_plan">5-post plan for this week</button>
+            <button type="button" class="aic-chip" data-chip="trends">Show trends</button>
+            <button type="button" class="aic-chip" data-chip="caption">Write a caption for this image</button>
+            <button type="button" class="aic-chip" data-chip="schedule">Schedule for tomorrow at 19:00</button>
+          </div>
+
+          <div id="aic-attach-preview" class="aic-attach-preview" hidden></div>
+          <div id="aic-chat-upload" class="aic-upload-list" hidden></div>
+
+          <form id="aic-chat-form" class="aic-composer">
+            <input id="aic-chat-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" hidden>
+            <button id="aic-attach-btn" type="button" class="aic-icon-btn" title="Attach media" aria-label="Attach media">
+              <span aria-hidden="true">+</span>
+            </button>
+            <textarea id="aic-input" rows="2" maxlength="4000" placeholder="Ask AIVANTA AI for ideas, captions, trends, or a weekly plan..."></textarea>
+            <button id="aic-send-btn" type="submit" class="aic-primary-btn">Send</button>
+          </form>
+          <p id="aic-chat-status" class="aic-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <aside class="aic-insights-col" aria-label="Trends and autopilot summary">
+          <section class="aic-side-card">
+            <div class="aic-side-head">
+              <h3>Trending Ideas</h3>
+              <span id="aic-trends-badge" class="aic-badge aic-badge-sample">Sample</span>
+            </div>
+            <p id="aic-trends-notice" class="aic-muted-sm">Sample trends (no external paid API connected). Click any trend to use it in chat.</p>
+            <div id="aic-trends-list" class="aic-trends-list"></div>
+          </section>
+
+          <section class="aic-side-card">
+            <div class="aic-side-head">
+              <h3>Autopilot Guard</h3>
+              <span id="aic-ap-status-badge" class="aic-badge aic-badge-off">OFF</span>
+            </div>
+            <ul id="aic-ap-summary" class="aic-ap-summary"></ul>
+            <button id="aic-autopilot-configure" type="button" class="aic-secondary-btn aic-full-btn">Configure Autopilot</button>
+          </section>
+        </aside>
+      </section>
+
+      <!-- MODE 2: MANUAL UPLOAD & POST -->
+      <section id="panel-manual" class="aic-manual-grid" role="tabpanel" aria-labelledby="tab-manual" hidden>
+        <div class="aic-card">
+          <h2>1. Upload media & write caption</h2>
+          <p class="aic-muted-sm">Upload your photo or video and publish directly through AIVANTA's standard publishing flow.</p>
+
+          <label class="aic-dropzone" for="aic-manual-file">
+            <input id="aic-manual-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" hidden>
+            <span class="aic-drop-title">Drop photo or video here, or click to browse</span>
+            <span id="aic-manual-file-info" class="aic-muted-sm">JPG, PNG, WEBP, MP4 supported</span>
+          </label>
+          <div id="aic-manual-preview" class="aic-manual-preview" hidden></div>
+          <div id="aic-manual-upload" class="aic-upload-list" hidden></div>
+
+          <label class="aic-field">
+            <span>Post title (optional)</span>
+            <input id="aic-manual-title" type="text" maxlength="180" placeholder="Short internal title">
+          </label>
+
+          <label class="aic-field">
+            <span class="aic-field-row">
+              <span>Caption</span>
+              <button id="aic-manual-polish" type="button" class="aic-link-inline">Improve with AI</button>
+            </span>
+            <textarea id="aic-manual-caption" rows="5" maxlength="10000" placeholder="Write your post caption..."></textarea>
+          </label>
+
+          <label class="aic-field">
+            <span>Hashtags</span>
+            <input id="aic-manual-hashtags" type="text" maxlength="400" placeholder="#aivanta #marketing #business">
+          </label>
+        </div>
+
+        <div class="aic-card">
+          <h2>2. Choose networks & time</h2>
+          <p class="aic-muted-sm">Select connected social networks and decide whether to save as a draft, schedule, or publish.</p>
+
+          <div id="aic-manual-networks" class="aic-networks-grid"></div>
+
+          <label class="aic-field">
+            <span>Schedule time (optional)</span>
+            <input id="aic-manual-schedule" type="datetime-local">
+          </label>
+
+          <div class="aic-manual-actions">
+            <button id="aic-manual-draft" type="button" class="aic-secondary-btn">Save as Draft</button>
+            <button id="aic-manual-sched-btn" type="button" class="aic-primary-btn">Schedule Post</button>
+            <button id="aic-manual-pub-btn" type="button" class="aic-accent-btn">Publish Now</button>
+          </div>
+          <p id="aic-manual-status" class="aic-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- AUTOPILOT SETTINGS DIALOG -->
+  <div id="aic-ap-backdrop" class="aic-modal-backdrop" hidden>
+    <div id="aic-ap-dialog" class="aic-modal" role="dialog" aria-modal="true" aria-labelledby="aic-ap-title">
+      <div class="aic-modal-head">
+        <div>
+          <div class="aic-eyebrow">SAFETY CONTROLS</div>
+          <h2 id="aic-ap-title">Autopilot Settings</h2>
+        </div>
+        <button id="aic-ap-close" type="button" class="aic-icon-btn" aria-label="Close">×</button>
+      </div>
+
+      <p class="aic-muted-sm">Autopilot is OFF by default. When OFF, every AI-created post is saved as a draft requiring approval. When ON, AI may only schedule approved categories within your daily limit and outside quiet hours.</p>
+
+      <form id="aic-ap-form" class="aic-ap-form">
+        <label class="aic-toggle-row">
+          <input id="ap-enabled" type="checkbox">
+          <span>Enable Autopilot for this brand</span>
+        </label>
+
+        <label class="aic-field">
+          <span>Maximum posts per day (1–5)</span>
+          <input id="ap-max-day" type="number" min="1" max="5" value="1">
+        </label>
+
+        <fieldset class="aic-fieldset">
+          <legend>Allowed networks</legend>
+          <div id="ap-networks" class="aic-check-grid"></div>
+        </fieldset>
+
+        <fieldset class="aic-fieldset">
+          <legend>Allowed content categories</legend>
+          <div id="ap-categories" class="aic-check-grid"></div>
+        </fieldset>
+
+        <div class="aic-two-col">
+          <label class="aic-field">
+            <span>Quiet hours start (0–23)</span>
+            <input id="ap-quiet-start" type="number" min="0" max="23" value="22">
+          </label>
+          <label class="aic-field">
+            <span>Quiet hours end (0–23)</span>
+            <input id="ap-quiet-end" type="number" min="0" max="23" value="8">
+          </label>
+        </div>
+
+        <p id="aic-ap-rbac-note" class="aic-muted-sm">Only workspace owners and admins can save autopilot settings.</p>
+        <p id="aic-ap-msg" class="aic-status" role="status" aria-live="polite"></p>
+
+        <div class="aic-modal-foot">
+          <button id="aic-ap-cancel" type="button" class="aic-secondary-btn">Cancel</button>
+          <button id="aic-ap-save" type="submit" class="aic-primary-btn">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-preview-config.js"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/marketing-context.js"></script>
+  <script src="/ai-chat.js"></script>
+</body>
+</html>

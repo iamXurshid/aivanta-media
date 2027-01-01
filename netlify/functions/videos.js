@@ -51,4 +51,4 @@ exports.handler = async (event) => {
   }
 };
 
-exports.handler = withRuntimeGuard(withObservability("videos", exports.handler));
+exports.handler = withObservability("videos", withRuntimeGuard(exports.handler));

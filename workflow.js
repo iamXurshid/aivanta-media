@@ -170,6 +170,7 @@
         (s === "social" && state.social.accountIds.length > 0);
       btn.classList.toggle("is-done", done && s !== next);
     });
+    document.querySelectorAll("[data-wf-step]").forEach(btn => btn.setAttribute("aria-selected", String(btn.dataset.wfStep === next)));
     if (pushUrl) {
       const url = new URL(location.href);
       url.searchParams.set("step", next);
