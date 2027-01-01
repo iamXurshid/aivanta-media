@@ -131,3 +131,17 @@ Boshqa ochiq xavflar: migratsiya tarixi mos emas (Production 23, Staging 21 vers
 ## 6. Stage 1 uchun tanlangan birinchi vazifa
 
 **Barcha 16 ta ochiq PR’ni (#336 va #324 dan tashqari) konflikt yechimlari va 6 ta test tuzatishi bilan birlashtirgan, tekshirilgan bitta release PR’ni `main` ga ochish.** Ish limit yangilangandan keyin boshlanadi (2027-yil 3-yanvar, 18:12 Toshkent). Merge va deploy faqat foydalanuvchining alohida ruxsati bilan.
+
+## Yangilanish — 2027-01-01 14:18 (Toshkent)
+
+| Element | Holat | Dalil |
+|---|---|---|
+| Release PR #353 (`release/aivanta-2027-01-01`, `3c104528`) | CI PASS | 18 tekshiruv: 17 success, 1 neutral (Pages changed), 0 fail |
+| Staging migratsiya `20270101000100_content_operations_center` | Qo‘llandi (Staging) | History versiyasi `20270101091713`; RLS, policy, anon ruxsatlari tekshiruvi PASS |
+| Staging migratsiya `20270101124000_ai_chat_and_autopilot` | Qo‘llandi (Staging) | History versiyasi `20270101091720`; RLS, policy, anon ruxsatlari tekshiruvi PASS |
+| Production migratsiyalar | Qo‘llanmagan | Alohida ruxsat kerak |
+| Staging brauzer QA (Content Ops, AI chat) | NOT TESTED | Deploy Preview’da `SUPABASE_SERVICE_ROLE_KEY` bo‘sh (503) |
+
+Eslatma: Staging history versiyalari fayl timestamp’laridan farq qiladi (MCP qo‘llangan vaqtni yozgan); moslashtirish faqat ruxsat bilan.
+
+Keyingi qadamlar: #353 merge (egasi), Netlify preview’ga Staging kaliti (egasi), so‘ng Staging brauzer QA.
