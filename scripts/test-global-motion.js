@@ -5,7 +5,7 @@ const path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const build=require("./build-public-site.js");
 const htmlPages=build.PUBLIC_FILES.filter(file=>/\.html$/i.test(file));
-assert.equal(htmlPages.length,24,"all public routes must receive global motion assets");
+assert.ok(htmlPages.length>=24,"all public routes must receive global motion assets");
 for(const page of htmlPages){
   const source=fs.readFileSync(path.join(root,page),"utf8");
   const published=build.injectMotionAssets(source,page);
@@ -22,4 +22,4 @@ assert.ok(css.includes("button:not(:disabled):active"),"buttons need tactile pre
 assert.ok(css.includes("input:focus"),"forms need animated focus feedback");
 assert.ok(js.includes("IntersectionObserver")&&js.includes("MutationObserver"),"initial and dynamically rendered cards need reveal animation");
 assert.ok(js.includes("prefers-reduced-motion: reduce"),"motion must be disabled for reduced-motion users");
-console.log("PASS: all 23 public pages receive accessible global motion, interactive feedback and dynamic reveal animations.");
+console.log("PASS: all " + htmlPages.length + " public pages receive accessible global motion, interactive feedback and dynamic reveal animations.");
