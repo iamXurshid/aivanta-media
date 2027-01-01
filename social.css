@@ -481,3 +481,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   border-color:rgba(146,114,255,.45);
   color:#fff;
 }
+
+/* The left sidebar was removed; use the freed grid column for content. */
+.social-app{grid-template-columns:minmax(0,1fr) 270px}
+@media(max-width:1120px){.social-app{grid-template-columns:minmax(0,1fr)}}
+
+.social-view-tabs .nav-link{flex:0 0 auto;width:auto;gap:6px;padding:6px 12px;white-space:nowrap}
+@media(max-width:720px){
+  header.topbar.avm-header{flex-wrap:wrap;justify-content:space-between}
+  header.topbar .mobile-brand{white-space:nowrap;flex:0 0 auto}
+  header.topbar .top-actions{display:contents}
+  header.topbar .search-box{order:3;flex:1 1 100%;width:100%;min-width:0}
+  header.topbar .avm-header-controls{order:0;margin-left:auto}
+}
