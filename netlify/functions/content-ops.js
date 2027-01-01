@@ -630,31 +630,47 @@ function createHandler(deps = {}) {
           });
           return json(200, { affected_ids: ownedIds, affected_count: ownedIds.length, status: st });
         }
+        // PostgREST PATCH applies one payload to every matching row.
+        // Group rows by identical payload; always retain the workspace filter.
+        const patchGroups = async patchesByKey => {
+          for (const { ids: groupIds, patch } of patchesByKey.values()) {
+            const groupFilter = groupIds.map(encodeURIComponent).join(",");
+            await rest(`marketing_posts?id=in.(${groupFilter})&client_id=eq.${encodeURIComponent(clientId)}`, {
+              method: "PATCH", body: JSON.stringify(patch)
+            });
+          }
+        };
+        const addPatch = (groups, id, patch) => {
+          const key = JSON.stringify(patch);
+          if (!groups.has(key)) groups.set(key, { ids: [], patch });
+          groups.get(key).ids.push(id);
+        };
+
         if (action === "bulk_schedule") {
           if (!isValidIsoDate(body.scheduled_at)) return json(400, { error: "Valid scheduled_at is required." });
           const baseTime = new Date(body.scheduled_at).getTime();
           const staggerHours = Math.max(0, Math.min(168, Number(body.stagger_hours || 0)));
+          const groups = new Map();
           for (let i = 0; i < ownedIds.length; i++) {
             const iso = new Date(baseTime + i * staggerHours * 3600000).toISOString();
-            await rest(`marketing_posts?id=eq.${encodeURIComponent(ownedIds[i])}&client_id=eq.${encodeURIComponent(clientId)}`, {
-              method: "PATCH", body: JSON.stringify({ scheduled_at: iso, status: "scheduled", updated_at: nowIso })
-            });
+            addPatch(groups, ownedIds[i], { scheduled_at: iso, status: "scheduled", updated_at: nowIso });
           }
+          await patchGroups(groups);
           return json(200, { affected_ids: ownedIds, affected_count: ownedIds.length });
         }
         if (action === "bulk_platforms") {
           const mode = ["add", "remove", "replace"].includes(body.mode) ? body.mode : "replace";
           const platforms = normalizePlatforms(body.platforms);
           if (!platforms.length && mode !== "replace") return json(400, { error: "Select at least one valid platform." });
+          const groups = new Map();
           for (const row of owned) {
             const cur = Array.isArray(row.target_platforms) ? row.target_platforms : [];
             let next = platforms;
             if (mode === "add") next = [...new Set([...cur, ...platforms])];
             else if (mode === "remove") next = cur.filter(p => !platforms.includes(p));
-            await rest(`marketing_posts?id=eq.${encodeURIComponent(row.id)}&client_id=eq.${encodeURIComponent(clientId)}`, {
-              method: "PATCH", body: JSON.stringify({ target_platforms: next, updated_at: nowIso })
-            });
+            addPatch(groups, row.id, { target_platforms: next, updated_at: nowIso });
           }
+          await patchGroups(groups);
           return json(200, { affected_ids: ownedIds, affected_count: ownedIds.length, mode, platforms });
         }
       }

@@ -51,6 +51,7 @@ jobs:
       - name: Test Content Operations Center backend with mocked services
         run: |
           node scripts/test-content-ops-backend.js
+          node scripts/test-content-ops-cls-bulk.js
           node scripts/test-content-ops-quota-wiring.js
       - name: Ensure local PostgreSQL is available
         run: |
