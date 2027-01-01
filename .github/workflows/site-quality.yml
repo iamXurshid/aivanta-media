@@ -102,6 +102,8 @@ on:
       - "netlify/functions/_shared/runtime-supabase-guard.js"
       - "netlify/functions/status.js"
       - "scripts/test-preview-runtime-isolation.js"
+      - "scripts/test-cors-allowlist.js"
+      - "netlify/functions/_shared/cors.js"
       - "scripts/test-function-runtime-positive.js"
       - "netlify/functions/_shared/private-video-storage.js"
       - "netlify/functions/videos.js"
@@ -275,6 +277,7 @@ jobs:
           node --check netlify/functions/_shared/runtime-supabase-guard.js
           node --check netlify/functions/status.js
           node scripts/test-preview-runtime-isolation.js
+          node scripts/test-cors-allowlist.js
           node scripts/test-service-key-guard.js
           node scripts/test-env-isolation-validation.js
           node scripts/test-function-runtime-positive.js
