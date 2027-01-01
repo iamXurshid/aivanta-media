@@ -50,6 +50,9 @@ function injectGlobalNavAssets(html, filename) {
   if (!/<\/head>/i.test(html)) return html;
   let out = html;
   if (!out.includes('/site-menu.css')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_CSS + "\n</head>");
+  if (!out.includes('/site-menu.js') && !out.includes('/i18n.js') && !/(?:src=["']i18n\.js)/.test(out)) {
+    out = out.replace(/<\/head>/i, '  <script src="/i18n.js" defer></script>\n</head>');
+  }
   if (!out.includes('/site-menu.js')) out = out.replace(/<\/head>/i, "  " + SITE_MENU_JS + "\n</head>");
   return out;
 }
@@ -145,5 +148,5 @@ function main() {
   console.log("[AIVANTA] " + OUT_DIR + "/ built with " + published.size + " public files.");
 }
 
-module.exports = { PUBLIC_FILES, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
+module.exports = { PUBLIC_FILES, injectGlobalNavAssets, OUT_DIR, localRefs, injectMotionAssets, injectIconAssets, injectUiPolishAssets };
 if (require.main === module) main();
