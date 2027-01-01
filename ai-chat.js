@@ -66,6 +66,35 @@
     ["Autopilot enabled","Yoqilgan","Включено"],
     ["Autopilot disabled","O‘chirilgan","Выключено"],
     ["Save & Approve", "Saqlash va tasdiqlash", "Сохранить и одобрить"],
+    ["Uploading to private storage… {percent}%","Yopiq xotiraga yuklanmoqda… {percent}%","Загрузка в закрытое хранилище… {percent}%"],
+    ["Checking uploaded media…","Yuklangan fayl tekshirilmoqda…","Проверка загруженного файла…"],
+    ["Upload failed. Try again or remove the file.","Yuklab bo‘lmadi. Qayta urinib ko‘ring yoki faylni olib tashlang.","Не удалось загрузить. Повторите попытку или удалите файл."],
+    ["Uploaded privately. Approve this media before adding it to a post.","Fayl yopiq xotiraga yuklandi. Postga qo‘shishdan oldin uni tasdiqlang.","Файл загружен в закрытое хранилище. Одобрите его перед добавлением в пост."],
+    ["Uploaded privately. Media is ready.","Yopiq xotiraga yuklandi. Fayl tayyor.","Загружено в закрытое хранилище. Файл готов."],
+    ["Upload progress","Yuklash jarayoni","Ход загрузки"],
+    ["Approve media","Mediani tasdiqlash","Одобрить медиа"],
+    ["Retry upload","Qayta yuklash","Повторить загрузку"],
+    ["Remove file","Faylni olib tashlash","Удалить файл"],
+    ["Choose a PNG, JPG, WebP image or MP4 video.","PNG, JPG yoki WebP rasm yoxud MP4 video tanlang.","Выберите изображение PNG, JPG, WebP или видео MP4."],
+    ["Choose a non-empty file up to 100 MB.","Hajmi 100 MB gacha bo‘lgan, bo‘sh bo‘lmagan faylni tanlang.","Выберите непустой файл размером до 100 МБ."],
+    ["Sign in to upload media.","Media yuklash uchun tizimga kiring.","Войдите, чтобы загрузить медиа."],
+    ["Select a brand first.","Avval brendni tanlang.","Сначала выберите бренд."],
+    ["You do not have permission to upload media.","Media yuklash uchun ruxsatingiz yo‘q.","У вас нет разрешения на загрузку медиа."],
+    ["The server rejected this file. Check its type and size, or choose another file.","Server bu faylni rad etdi. Fayl turi va hajmini tekshiring yoki boshqa fayl tanlang.","Сервер отклонил файл. Проверьте его тип и размер или выберите другой файл."],
+    ["You can attach up to 5 files.","Ko‘pi bilan 5 ta fayl biriktirishingiz mumkin.","Можно прикрепить не более 5 файлов."],
+    ["Could not approve media. Try again.","Mediani tasdiqlab bo‘lmadi. Qayta urinib ko‘ring.","Не удалось одобрить медиа. Повторите попытку."],
+    ["Wait for the upload to finish or remove the failed file.","Yuklash tugashini kuting yoki yuklanmagan faylni olib tashlang.","Дождитесь окончания загрузки или удалите файл с ошибкой."],
+    ["Approve the uploaded media first.","Avval yuklangan mediani tasdiqlang.","Сначала одобрите загруженное медиа."],
+    ["JPG, PNG, WEBP, MP4 supported","JPG, PNG, WEBP, MP4 qo‘llab-quvvatlanadi","Поддерживаются JPG, PNG, WEBP, MP4"],
+    ["Selected media preview","Tanlangan media ko‘rinishi","Предпросмотр выбранного медиа"],
+    ["Demo","Sinov","Демо"],
+    ["Please write a caption first.","Avval tavsif yozing.","Сначала напишите описание."],
+    ["Demo: post prepared locally (no real social post sent).","Sinov: post tayyorlandi (ijtimoiy tarmoqqa yuborilmadi).","Демо: пост подготовлен (в соцсети ничего не отправлено)."],
+    ["Select at least one connected social network.","Kamida bitta ulangan ijtimoiy tarmoqni tanlang.","Выберите хотя бы одну подключённую соцсеть."],
+    ["Choose a schedule date & time.","Joylash sanasi va vaqtini tanlang.","Выберите дату и время публикации."],
+    ["Submitting...","Yuborilmoqda…","Отправка…"],
+    ["Saved as draft.","Qoralama sifatida saqlandi.","Сохранено как черновик."],
+    ["Post submitted.","Post yuborildi.","Пост отправлен."],
     ["Demo / Mock mode", "Demo / Sinov rejimi", "Демо / Тестовый режим"]
   ];
 
@@ -295,6 +324,13 @@
       action.scheduled_at ? `<span class="aic-tag">⏰ ${esc(new Date(action.scheduled_at).toLocaleString())}</span>` : ""
     ].join("");
 
+    const cardMediaHtml = (action.media || []).map(m => {
+      const known = uploadedAssets.get(m.asset_id);
+      const status = known ? known.status : m.asset_status;
+      return '<div class="aic-card-media"><span class="aic-tag">📎 ' + esc(m.title || "") + '</span>' +
+        (status === "review" ? '<button type="button" class="aic-secondary-btn aic-btn-sm" data-approve-media="' + esc(m.asset_id) + '">' + esc(t("Approve media")) + '</button>' : '') + '</div>';
+    }).join("");
+
     const planHtml = Array.isArray(action.items) && action.items.length
       ? `<ul class="aic-plan-list">${action.items.map(it => `<li><strong>${esc(it.day)} · ${esc(it.network)} (${esc(it.time)})</strong>: ${esc(it.title)} — ${esc(it.caption)}</li>`).join("")}</ul>`
       : "";
@@ -328,6 +364,7 @@
         ${action.title ? `<h4 class="aic-action-title">${esc(action.title)}</h4>` : ""}
         ${action.caption ? `<p class="aic-action-caption">${esc(action.caption)}</p>` : ""}
         ${planHtml}
+        ${cardMediaHtml}
         ${tagsHtml ? `<div class="aic-tags">${tagsHtml}</div>` : ""}
         ${editBoxHtml}
         ${buttonsHtml}
@@ -354,6 +391,16 @@
         </div>
       `;
     }).join("");
+
+    thread.querySelectorAll("[data-approve-media]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.approveMedia;
+        const asset = uploadedAssets.get(id) || { asset_id: id, clientId: state.selectedClientId, status: "review" };
+        uploadedAssets.set(id, asset);
+        btn.disabled = true;
+        if (!await approveMedia(asset)) btn.disabled = false;
+      });
+    });
 
     thread.querySelectorAll("[data-act]").forEach(btn => {
       btn.addEventListener("click", () => handleActionClick(btn));
@@ -428,6 +475,14 @@
 
     try {
       setStatus("aic-chat-status", "Saving draft...");
+      const actionMedia = Array.isArray(action.media) ? action.media : [];
+      if (actionMedia.some(m => {
+        const known = uploadedAssets.get(m.asset_id);
+        return (known ? known.status : m.asset_status) === "review";
+      })) {
+        setStatus("aic-chat-status", t("Approve the uploaded media first."), true);
+        return;
+      }
       const res = await apiFetch("/.netlify/functions/ai-chat", {
         method: "POST",
         body: JSON.stringify({
@@ -441,7 +496,9 @@
             hashtags: action.hashtags,
             networks: action.networks,
             category: action.category,
-            scheduled_at: action.scheduled_at
+            scheduled_at: action.scheduled_at,
+            content_type: action.content_type || "post",
+            ...(actionMedia.length ? { media: actionMedia.map(m => ({ source: "creative_studio", asset_id: m.asset_id, type: m.type })) } : {})
           }
         })
       });
@@ -457,9 +514,16 @@
   async function sendChatMessage(text) {
     const cleanText = String(text || "").trim();
     if (!cleanText) return;
-    const attachments = state.attachments.slice();
+    const chatUploads = uploadRecords.assistant.slice();
+    if (chatUploads.some(rec => rec.state !== "done" || rec.clientId !== state.selectedClientId)) {
+      setStatus("aic-chat-status", t("Wait for the upload to finish or remove the failed file."), true);
+      return;
+    }
+    const attachments = chatUploads.map(rec => ({ type: rec.asset.type, name: rec.asset.title, asset_id: rec.asset.asset_id }));
+    uploadRecords.assistant = [];
     state.attachments = [];
     renderAttachments();
+    renderUploads();
 
     state.messages.push({ role: "user", content: cleanText, attachments, actions: [] });
     renderThread();
@@ -481,7 +545,7 @@
           client_id: state.selectedClientId,
           locale: lang(),
           message: cleanText,
-          attachments
+          attachments: attachments.map(a => ({ asset_id: a.asset_id }))
         })
       });
       state.messages.push({
@@ -624,76 +688,367 @@
     }
   }
 
+  // Private media uploads: same bucket, client-scoped paths and review flow as Create.
+  const UPLOAD_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4" };
+  const UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
+  const uploadRecords = { manual: [], assistant: [] };
+  const uploadedAssets = new Map();
+  let uploadSequence = 0;
+  let mediaContextVersion = 0;
+
+  function renderUploads() {
+    for (const mode of ["manual", "assistant"]) {
+      const box = $(mode === "manual" ? "aic-manual-upload" : "aic-chat-upload");
+      if (!box) continue;
+      box.hidden = uploadRecords[mode].length === 0;
+      box.innerHTML = uploadRecords[mode].map(rec => {
+        const pending = rec.state === "done" && rec.asset.status === "review";
+        const text = rec.state === "uploading"
+          ? uploadTranslation(rec.progress >= 95 ? "Checking uploaded media…" : "Uploading to private storage… {percent}%", { percent: rec.progress })
+          : rec.state === "error"
+            ? t(rec.error || "Upload failed. Try again or remove the file.")
+            : pending
+              ? t("Uploaded privately. Approve this media before adding it to a post.")
+              : t("Uploaded privately. Media is ready.");
+        return '<div class="aic-upload-item' + (rec.state === "error" ? " is-error" : "") + '" data-upload="' + rec.id + '">' +
+          '<div class="aic-upload-name">' + esc(rec.file.name) + '</div>' +
+          '<div class="aic-upload-text" role="status" aria-live="polite">' + esc(text) + (isDemoMode && rec.state === "done" ? " · " + esc(t("Demo")) : "") + '</div>' +
+          '<progress max="100" value="' + rec.progress + '" aria-label="' + esc(t("Upload progress")) + '"' + (rec.state === "error" ? " hidden" : "") + '></progress>' +
+          '<div class="aic-upload-buttons">' +
+          (pending ? '<button type="button" class="aic-secondary-btn aic-btn-sm" data-upload-op="approve">' + esc(t("Approve media")) + '</button>' : "") +
+          (rec.state === "error" ? '<button type="button" class="aic-secondary-btn aic-btn-sm" data-upload-op="retry">' + esc(t("Retry upload")) + '</button>' : "") +
+          (rec.state !== "uploading" ? '<button type="button" class="aic-ghost-btn aic-btn-sm" data-upload-op="remove">' + esc(t("Remove file")) + '</button>' : "") +
+          '</div></div>';
+      }).join("");
+      box.querySelectorAll("[data-upload-op]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.closest("[data-upload]").dataset.upload);
+          const rec = uploadRecords[mode].find(item => item.id === id);
+          if (!rec) return;
+          if (btn.dataset.uploadOp === "remove") {
+            uploadRecords[mode] = uploadRecords[mode].filter(item => item !== rec);
+            if (mode === "manual") clearManualPreview();
+            renderUploads();
+          } else if (btn.dataset.uploadOp === "retry") {
+            await runUpload(rec, mode);
+          } else if (btn.dataset.uploadOp === "approve") {
+            btn.disabled = true;
+            await approveMedia(rec.asset);
+          }
+        });
+      });
+    }
+    const uploading = uploadRecords.assistant.some(r => r.state === "uploading");
+    $("aic-send-btn").disabled = uploading;
+    $("aic-attach-btn").disabled = uploading;
+    $("aic-manual-file").disabled = uploadRecords.manual.some(r => r.state === "uploading");
+  }
+
+  function uploadTranslation(key, vars = {}) {
+    let value = t(key, vars);
+    for (const [name, replacement] of Object.entries(vars)) value = String(value).replaceAll("{" + name + "}", String(replacement));
+    return value;
+  }
+
+  function clearManualPreview() {
+    if (state.manualPreviewUrl) URL.revokeObjectURL(state.manualPreviewUrl);
+    state.manualPreviewUrl = null;
+    state.manualFile = null;
+    state.manualMediaRef = null;
+    $("aic-manual-preview").hidden = true;
+    $("aic-manual-preview").innerHTML = "";
+    $("aic-manual-file").value = "";
+    $("aic-manual-file-info").textContent = t("JPG, PNG, WEBP, MP4 supported");
+  }
+
+  function mediaReference(asset) {
+    return {
+      source: "creative_studio",
+      asset_id: asset.asset_id,
+      type: asset.type,
+      mime_type: asset.mime_type,
+      title: asset.title
+    };
+  }
+
+  async function transferToPrivateStorage(file, path, onProgress) {
+    const { data, error } = await db.auth.getSession();
+    if (error || !data?.session?.access_token) throw new Error("Sign in to upload media.");
+    state.session = data.session;
+    const base = String(window.AIVANTA_SUPABASE_URL).replace(/\/+$/, "");
+    const url = base + "/storage/v1/object/aivanta-creative-assets/" + path.split("/").map(encodeURIComponent).join("/");
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.setRequestHeader("Authorization", "Bearer " + data.session.access_token);
+      xhr.setRequestHeader("apikey", window.AIVANTA_SUPABASE_KEY);
+      xhr.setRequestHeader("x-upsert", "false");
+      // Multipart upload preserves the file's MIME type, as in the Supabase client.
+      const form = new FormData();
+      form.append("cacheControl", "3600");
+      form.append("", file);
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(94, 5 + Math.round(event.loaded / event.total * 89)));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error("Upload failed. Try again or remove the file."));
+      };
+      xhr.onerror = () => reject(new Error("Upload failed. Try again or remove the file."));
+      xhr.onabort = () => reject(new Error("Upload failed. Try again or remove the file."));
+      xhr.send(form);
+    });
+  }
+
+  async function runUpload(rec, mode) {
+    const version = mediaContextVersion;
+    const current = () => version === mediaContextVersion && rec.clientId === state.selectedClientId && uploadRecords[mode].includes(rec);
+    rec.state = "uploading";
+    rec.error = "";
+    rec.progress = 0;
+    renderUploads();
+    try {
+      const file = rec.file;
+      if (!Object.prototype.hasOwnProperty.call(UPLOAD_TYPES, file.type)) throw new Error("Choose a PNG, JPG, WebP image or MP4 video.");
+      if (!file.size || file.size > UPLOAD_MAX_BYTES) throw new Error("Choose a non-empty file up to 100 MB.");
+      let asset;
+      if (isDemoMode) {
+        rec.progress = 50;
+        renderUploads();
+        await new Promise(resolve => setTimeout(resolve, 150));
+        asset = { id: "demo-asset-" + rec.id, title: file.name, status: "review", metadata: { mime_type: file.type } };
+      } else {
+        if (!state.session || !db) throw new Error("Sign in to upload media.");
+        if (!rec.clientId) throw new Error("Select a brand first.");
+        if (!["owner", "admin", "editor"].includes(state.role)) throw new Error("You do not have permission to upload media.");
+        if (!rec.storedPath) {
+          const prepared = await apiFetch("/.netlify/functions/creative-studio", {
+            method: "POST",
+            body: JSON.stringify({ action: "prepare_media_upload", client_id: rec.clientId, mime_type: file.type, size_bytes: file.size })
+          });
+          if (!current()) return;
+          if (prepared.bucket !== "aivanta-creative-assets" ||
+              typeof prepared.storage_path !== "string" ||
+              !prepared.storage_path.startsWith(rec.clientId + "/uploads/")) {
+            throw new Error("Upload failed. Try again or remove the file.");
+          }
+          rec.progress = 5;
+          renderUploads();
+          await transferToPrivateStorage(file, prepared.storage_path, percent => {
+            if (!current()) return;
+            rec.progress = percent;
+            const box = $(mode === "manual" ? "aic-manual-upload" : "aic-chat-upload");
+            const item = box?.querySelector('[data-upload="' + rec.id + '"]');
+            if (item) {
+              item.querySelector("progress").value = percent;
+              item.querySelector(".aic-upload-text").textContent = uploadTranslation("Uploading to private storage… {percent}%", { percent });
+            }
+          });
+          rec.storedPath = prepared.storage_path;
+        }
+        if (!current()) return;
+        rec.progress = 95;
+        renderUploads();
+        const registered = await apiFetch("/.netlify/functions/creative-studio", {
+          method: "POST",
+          body: JSON.stringify({
+            action: "register_media_upload",
+            client_id: rec.clientId,
+            storage_path: rec.storedPath,
+            title: file.name,
+            mime_type: file.type,
+            size_bytes: file.size
+          })
+        });
+        asset = registered.asset;
+        if (!asset?.id) throw new Error("Upload failed. Try again or remove the file.");
+      }
+      if (!current()) return;
+      rec.asset = {
+        asset_id: asset.id,
+        type: file.type === "video/mp4" ? "video" : "image",
+        mime_type: file.type,
+        title: asset.title || file.name,
+        status: asset.status,
+        clientId: rec.clientId
+      };
+      uploadedAssets.set(asset.id, rec.asset);
+      rec.state = "done";
+      rec.progress = 100;
+      if (mode === "manual") state.manualMediaRef = mediaReference(rec.asset);
+    } catch (err) {
+      if (!current()) return;
+      const known = [
+        "Choose a PNG, JPG, WebP image or MP4 video.",
+        "Choose a non-empty file up to 100 MB.",
+        "Sign in to upload media.",
+        "Select a brand first.",
+        "You do not have permission to upload media."
+      ];
+      rec.state = "error";
+      rec.error = known.includes(err.message) ? err.message
+        : err.status === 413 ? "Choose a non-empty file up to 100 MB."
+        : err.status === 401 ? "Sign in to upload media."
+        : err.status === 403 ? "You do not have permission to upload media."
+        : err.status === 400 ? "The server rejected this file. Check its type and size, or choose another file."
+        : "Upload failed. Try again or remove the file.";
+      // A rejected object must not be reused. Server errors can retry registration.
+      if (err.status >= 400 && err.status < 500) rec.storedPath = null;
+    } finally {
+      if (version === mediaContextVersion) renderUploads();
+    }
+  }
+
+  async function selectUpload(file, mode) {
+    if (!file) return;
+    if (uploadRecords[mode].some(r => r.state === "uploading")) return;
+    if (mode === "assistant" && uploadRecords.assistant.length >= 5) {
+      setStatus("aic-chat-status", t("You can attach up to 5 files."), true);
+      return;
+    }
+    const rec = { id: ++uploadSequence, file, clientId: state.selectedClientId, state: "uploading", progress: 0 };
+    if (mode === "manual") {
+      clearManualPreview();
+      uploadRecords.manual = [rec];
+      state.manualFile = file;
+      $("aic-manual-file-info").textContent = file.name + " (" + Math.round(file.size / 1024) + " KB)";
+      if (Object.prototype.hasOwnProperty.call(UPLOAD_TYPES, file.type)) {
+        const prev = $("aic-manual-preview");
+        const url = URL.createObjectURL(file);
+        state.manualPreviewUrl = url;
+        const media = document.createElement(file.type.startsWith("video/") ? "video" : "img");
+        media.src = url;
+        if (media.tagName === "VIDEO") {
+          media.controls = true;
+          media.muted = true;
+        } else {
+          media.alt = t("Selected media preview");
+        }
+        prev.appendChild(media);
+        prev.hidden = false;
+      }
+    } else {
+      uploadRecords.assistant.push(rec);
+    }
+    await runUpload(rec, mode);
+  }
+
+  async function approveMedia(asset) {
+    try {
+      if (asset.clientId !== state.selectedClientId) throw new Error("Media belongs to another brand.");
+      if (!isDemoMode) {
+        await apiFetch("/.netlify/functions/creative-studio", {
+          method: "PATCH",
+          body: JSON.stringify({ client_id: asset.clientId, asset_id: asset.asset_id, status: "approved" })
+        });
+      }
+      asset.status = "approved";
+      for (const msg of state.messages) {
+        for (const action of msg.actions || []) {
+          for (const media of action.media || []) {
+            if (media.asset_id === asset.asset_id) media.asset_status = "approved";
+          }
+        }
+      }
+      renderUploads();
+      refreshCardMedia();
+      return true;
+    } catch (err) {
+      renderUploads();
+      const target = state.mode === "manual" ? "aic-manual-status" : "aic-chat-status";
+      setStatus(target, t("Could not approve media. Try again."), true);
+      return false;
+    }
+  }
+
+  function refreshCardMedia() {
+    document.querySelectorAll("[data-approve-media]").forEach(btn => {
+      const asset = uploadedAssets.get(btn.dataset.approveMedia);
+      if (asset?.status === "approved") btn.remove();
+    });
+  }
+
+  function resetMediaContext() {
+    mediaContextVersion++;
+    uploadRecords.manual = [];
+    uploadRecords.assistant = [];
+    uploadedAssets.clear();
+    state.attachments = [];
+    clearManualPreview();
+    renderAttachments();
+    renderUploads();
+  }
+
+  let manualSubmitting = false;
   async function submitManualPost(mode) {
+    if (manualSubmitting) return;
     const caption = $("aic-manual-caption").value.trim();
     const title = $("aic-manual-title").value.trim() || "Manual post";
     const hashtags = $("aic-manual-hashtags").value.trim();
-    const fullContent = hashtags ? `${caption}\n\n${hashtags}` : caption;
+    const fullContent = hashtags ? caption + "\n\n" + hashtags : caption;
     const scheduleVal = $("aic-manual-schedule").value;
     const selectedAccounts = [...document.querySelectorAll('input[name="manual-net"]:checked')].map(el => el.value);
+    const upload = uploadRecords.manual[0];
 
     if (!caption) {
-      setStatus("aic-manual-status", "Please write a caption first.", true);
+      setStatus("aic-manual-status", t("Please write a caption first."), true);
       return;
     }
-
+    if (upload && upload.state !== "done") {
+      setStatus("aic-manual-status", t("Wait for the upload to finish or remove the failed file."), true);
+      return;
+    }
+    if (upload && (upload.clientId !== state.selectedClientId || upload.asset.status !== "approved")) {
+      setStatus("aic-manual-status", t("Approve the uploaded media first."), true);
+      return;
+    }
     if (isDemoMode) {
-      setStatus("aic-manual-status", `Demo: ${mode} prepared locally (no real social post sent).`);
+      setStatus("aic-manual-status", t("Demo: post prepared locally (no real social post sent)."));
       return;
     }
 
     try {
-      setStatus("aic-manual-status", "Submitting...");
-      if (mode === "draft") {
-        await apiFetch("/.netlify/functions/ai-chat", {
-          method: "POST",
-          body: JSON.stringify({
-            action: "execute_action",
-            client_id: state.selectedClientId,
-            execution_mode: "approval_draft",
-            action_payload: {
-              type: "create_draft_post",
-              title,
-              caption: fullContent,
-              media: state.manualMediaRef ? [state.manualMediaRef] : []
-            }
-          })
-        });
-        setStatus("aic-manual-status", "Saved as draft.");
-        return;
-      }
-
-      if (!selectedAccounts.length) {
-        setStatus("aic-manual-status", "Select at least one connected social network.", true);
-        return;
-      }
-
       const payload = {
         client_id: state.selectedClientId,
         title,
         content: fullContent,
-        content_type: state.manualFile?.type?.startsWith("video/") ? "video" : "post",
-        social_account_ids: selectedAccounts,
-        media: state.manualMediaRef ? [state.manualMediaRef] : []
+        content_type: state.manualFile?.type === "video/mp4" ? "video" : "post",
+        media: upload ? [mediaReference(upload.asset)] : []
       };
-      if (mode === "schedule") {
-        if (!scheduleVal) {
-          setStatus("aic-manual-status", "Choose a schedule date & time.", true);
+      if (mode === "draft") {
+        payload.intent = "draft";
+      } else {
+        if (!selectedAccounts.length) {
+          setStatus("aic-manual-status", t("Select at least one connected social network."), true);
           return;
         }
-        payload.scheduled_at = new Date(scheduleVal).toISOString();
+        payload.account_ids = selectedAccounts;
+        if (mode === "schedule") {
+          if (!scheduleVal) {
+            setStatus("aic-manual-status", t("Choose a schedule date & time."), true);
+            return;
+          }
+          payload.scheduled_at = new Date(scheduleVal).toISOString();
+        }
       }
+      manualSubmitting = true;
+      setStatus("aic-manual-status", t("Submitting..."));
       const res = await apiFetch("/.netlify/functions/marketing-publisher", {
         method: "POST",
         body: JSON.stringify(payload)
       });
-      setStatus("aic-manual-status", res.message || "Post submitted.");
+      setStatus("aic-manual-status", mode === "draft" ? t("Saved as draft.") : (res.message || t("Post submitted.")));
     } catch (err) {
       setStatus("aic-manual-status", err.message, true);
+    } finally {
+      manualSubmitting = false;
     }
   }
 
   async function loadClientContext(clientId) {
+    if (state.selectedClientId && state.selectedClientId !== clientId) resetMediaContext();
     state.selectedClientId = clientId;
     if (!clientId || isDemoMode) return;
     try {
@@ -815,14 +1170,8 @@
     $("aic-attach-btn").addEventListener("click", () => $("aic-chat-file").click());
     $("aic-chat-file").addEventListener("change", e => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      state.attachments.push({
-        type: file.type.startsWith("video/") ? "video" : "image",
-        name: file.name,
-        ref: ""
-      });
-      renderAttachments();
       e.target.value = "";
+      if (file) selectUpload(file, "assistant");
     });
 
     $("aic-chat-form").addEventListener("submit", e => {
@@ -838,18 +1187,31 @@
 
     $("aic-manual-file").addEventListener("change", e => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      state.manualFile = file;
-      $("aic-manual-file-info").textContent = `${file.name} (${Math.round(file.size / 1024)} KB)`;
-      const prev = $("aic-manual-preview");
-      const url = URL.createObjectURL(file);
-      prev.hidden = false;
-      prev.innerHTML = file.type.startsWith("video/")
-        ? `<video src="${url}" controls muted></video>`
-        : `<img src="${url}" alt="Selected media preview">`;
+      e.target.value = "";
+      if (file) selectUpload(file, "manual");
+    });
+    const dropzone = document.querySelector(".aic-dropzone");
+    dropzone?.addEventListener("dragover", e => { e.preventDefault(); });
+    dropzone?.addEventListener("drop", e => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (file) selectUpload(file, "manual");
     });
 
     $("aic-manual-polish").addEventListener("click", () => {
+      const manualUpload = uploadRecords.manual[0];
+      if (manualUpload && manualUpload.state !== "done") {
+        setStatus("aic-manual-status", t("Wait for the upload to finish or remove the failed file."), true);
+        return;
+      }
+      if (manualUpload && !uploadRecords.assistant.some(r => r.asset?.asset_id === manualUpload.asset.asset_id)) {
+        if (uploadRecords.assistant.length >= 5) {
+          setStatus("aic-manual-status", t("You can attach up to 5 files."), true);
+          return;
+        }
+        uploadRecords.assistant.push({ ...manualUpload, id: ++uploadSequence });
+        renderUploads();
+      }
       const draft = $("aic-manual-caption").value.trim();
       setMode("assistant");
       const prompt = draft
@@ -892,6 +1254,7 @@
       }
     });
     renderAutopilotSummary();
+    renderUploads();
   });
 
   async function boot() {

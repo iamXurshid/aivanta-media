@@ -90,9 +90,10 @@
           </div>
 
           <div id="aic-attach-preview" class="aic-attach-preview" hidden></div>
+          <div id="aic-chat-upload" class="aic-upload-list" hidden></div>
 
           <form id="aic-chat-form" class="aic-composer">
-            <input id="aic-chat-file" type="file" accept="image/*,video/*" hidden>
+            <input id="aic-chat-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" hidden>
             <button id="aic-attach-btn" type="button" class="aic-icon-btn" title="Attach media" aria-label="Attach media">
               <span aria-hidden="true">+</span>
             </button>
@@ -130,11 +131,12 @@
           <p class="aic-muted-sm">Upload your photo or video and publish directly through AIVANTA's standard publishing flow.</p>
 
           <label class="aic-dropzone" for="aic-manual-file">
-            <input id="aic-manual-file" type="file" accept="image/*,video/*" hidden>
+            <input id="aic-manual-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4" hidden>
             <span class="aic-drop-title">Drop photo or video here, or click to browse</span>
             <span id="aic-manual-file-info" class="aic-muted-sm">JPG, PNG, WEBP, MP4 supported</span>
           </label>
           <div id="aic-manual-preview" class="aic-manual-preview" hidden></div>
+          <div id="aic-manual-upload" class="aic-upload-list" hidden></div>
 
           <label class="aic-field">
             <span>Post title (optional)</span>

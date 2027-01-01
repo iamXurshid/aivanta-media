@@ -451,6 +451,7 @@ function runPageAndMigrationTests() {
     esc: v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
     Date
   };
+  cardContext.uploadedAssets = new Map();
   vm.createContext(cardContext);
   vm.runInContext(js.slice(labelStart, labelEnd), cardContext);
   for (const [index, language] of ["en", "uz", "ru"].entries()) {

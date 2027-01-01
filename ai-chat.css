@@ -792,3 +792,14 @@
   .aic-select-wrap select { flex: 1; max-width: none; }
   .aic-networks-grid, .aic-check-grid, .aic-two-col { grid-template-columns: 1fr; }
 }
+
+/* Private upload progress and errors */
+.aic-upload-list { display:flex; flex-direction:column; gap:8px; margin:0 0 12px; min-width:0; }
+.aic-upload-item { padding:12px; border:1px solid var(--aic-border-strong); border-radius:12px; background:rgba(139,92,246,.08); }
+.aic-upload-item.is-error { border-color:rgba(248,113,113,.55); background:rgba(248,113,113,.08); }
+.aic-upload-name { font-size:13px; font-weight:600; color:#fff; overflow-wrap:anywhere; }
+.aic-upload-text { margin-top:4px; font-size:12.5px; color:#d8d2f0; overflow-wrap:anywhere; }
+.aic-upload-item.is-error .aic-upload-text { color:#fca5a5; }
+.aic-upload-item progress { display:block; width:100%; height:7px; margin:10px 0; accent-color:#8b5cf6; }
+.aic-upload-buttons,.aic-card-media { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.aic-card-media { margin:8px 0; overflow-wrap:anywhere; }
