@@ -20,79 +20,6 @@ function getAuthorizedSuperAdminEmail() {
   return configured;
 }
 
-// Super Admin uses email + password by default. MFA is optional and can
-// only be enabled deliberately with SUPER_ADMIN_REQUIRE_MFA=true.
-function isSuperAdminMfaRequired() {
-  return String(process.env.SUPER_ADMIN_REQUIRE_MFA || "").trim().toLowerCase() === "true";
-}
-
-function getTotpFactors(user) {
-  return Array.isArray(user?.factors)
-    ? user.factors.filter(f => f && f.factor_type === "totp" && typeof f.id === "string")
-    : [];
-}
-
-function hasVerifiedSuperAdminMfa(user, payload, nowSeconds) {
-  if (!user || !payload || payload.sub !== user.id || payload.aal !== "aal2") return false;
-  if (payload.role !== "authenticated") return false;
-  if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp) || payload.exp <= nowSeconds) return false;
-  const usedTotp = Array.isArray(payload.amr) && payload.amr.some(a => a && (a.method === "totp" || a === "totp"));
-  return usedTotp && getTotpFactors(user).some(f => f.status === "verified");
-}
-
-function getSessionMaxAgeSeconds() {
-  const parsed = Number(process.env.SUPER_ADMIN_SESSION_MAX_AGE_SECONDS);
-  if (Number.isFinite(parsed) && parsed >= 300 && parsed <= 86400) return parsed;
-  return DEFAULT_SESSION_MAX_AGE_SECONDS;
-}
-
-function noStoreJson(statusCode, body, extraHeaders = {}) {
-  return {
-    statusCode,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store, no-cache, must-revalidate, private",
-      "Pragma": "no-cache",
-      "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "DENY",
-      "Referrer-Policy": "no-referrer",
-      ...(String(process.env.AIVANTA_ALLOWED_ORIGIN || "").trim()
-        ? { "Access-Control-Allow-Origin": String(process.env.AIVANTA_ALLOWED_ORIGIN).trim() }
-        : {}),
-      "Access-Control-Allow-Headers": "authorization,content-type",
-      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      ...extraHeaders
-    },
-    body: JSON.stringify(body)
-  };
-}
-
-function sha256Hex(value) {
-  return crypto.createHash("sha256").update(String(value || "")).digest("hex");
-}
-
-function extractClientIp(event) {
-  const headers = event?.headers || {};
-  const forwarded = headers["x-nf-client-connection-ip"]
-    || headers["X-Nf-Client-Connection-Ip"]
-    || headers["x-forwarded-for"]
-    || headers["X-Forwarded-For"]
-    || headers["client-ip"]
-    || "unknown";
-  return String(forwarded).split(",")[0].trim() || "unknown";
-}
-
-function extractUserAgent(event) {
-  const headers = event?.headers || {};
-  return String(headers["user-agent"] || headers["User-Agent"] || "").slice(0, 240);
-}
-
-function extractBearerToken(event) {
-  const raw = event?.headers?.authorization || event?.headers?.Authorization || "";
-  const match = /^Bearer\s+(.+)$/i.exec(String(raw).trim());
-  return match ? match[1].trim() : "";
-}
-
 function decodeJwtPayloadUnsafe(token) {
   const parts = String(token || "").split(".");
   if (parts.length !== 3) return null;
@@ -263,7 +190,7 @@ async function defaultFetchSupabaseUser(token) {
   return await response.json();
 }
 
-async function requireSuperAdmin(event, deps = {}, options = {}) {
+async function requireSuperAdmin(event, deps = {}) {
   const isEnvReady = deps.envReady ? deps.envReady() : envReady();
   if (!isEnvReady) {
     return { error: noStoreJson(503, { error: "Server database configuration is missing." }) };
@@ -326,30 +253,6 @@ async function requireSuperAdmin(event, deps = {}, options = {}) {
     return { error: noStoreJson(401, { error: "Super Admin session lifetime exceeded. Please sign in again." }) };
   }
 
-  if (isSuperAdminMfaRequired() && !hasVerifiedSuperAdminMfa(user, jwtPayload, nowSeconds)) {
-    const verified = Array.isArray(user.factors) && user.factors.some(f => f && f.status === "verified");
-    const totp = getTotpFactors(user).find(f => f.status === "verified");
-    const pending = { mfa_required: true, mfa_enrolled: verified, factor_id: totp ? totp.id : null };
-    if (options.allowPendingMfa !== true) {
-      await writeSuperAdminAudit({
-        actor_user_id: user.id,
-        actor_email: user.email || "unknown",
-        action: "access.mfa_required",
-        target_type: "super_admin_api",
-        target_id: event?.path || null,
-        outcome: "denied",
-        ip_hash: ipHash,
-        user_agent: userAgent,
-        metadata: { method: event?.httpMethod || "GET" }
-      }, deps);
-      return { error: noStoreJson(403, {
-        error: "Two-factor authentication required.",
-        code: "MFA_REQUIRED",
-        ...pending
-      }) };
-    }
-  }
-
   const sessionExpiresAt = jwtPayload?.exp
     ? new Date(Math.min(jwtPayload.exp, startedAt + maxAge) * 1000).toISOString()
     : new Date((nowSeconds + maxAge) * 1000).toISOString();
@@ -391,8 +294,5 @@ module.exports = {
   recordAuthAttempt,
   resetMemoryBruteForceForTests,
   requireSuperAdmin,
-  isSuperAdminMfaRequired,
-  getTotpFactors,
-  hasVerifiedSuperAdminMfa,
   classifyPresence
 };
