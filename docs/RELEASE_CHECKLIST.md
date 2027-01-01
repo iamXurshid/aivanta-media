@@ -62,3 +62,21 @@
 - Restored nine Uzbek and Russian translation entries from PR #321 that were lost when syncing PR #323 with `main`. The affected text is still used on social, registration, plans, and pricing pages.
 - Local `node scripts/test-site-i18n-coverage.mjs`: **PASS** (9 phrases in Uzbek, Russian, and English). This test runs in CI.
 - CI for this fix, Deploy Preview browser QA, and production: **NOT TESTED**. No merge, production deployment, or database change.
+
+## PR #335 CI test fixes — 2027-01-01
+
+- Local branch `fix/pr335-ci-tests`, based on PR #335 commit `d6d175d80701d4e978b34a4abe5261570e442cde`. Test-only changes; the requested burger navigation is unchanged.
+- Global icons and global motion: local **PASS** for 27 pages on this branch and 31 pages on `feat/content-operations-center`.
+- Billing demo pages: local **PASS**, 39/39, verifying access to plans through Settings and AI Usage.
+- YouTube Analytics: the fixed mock token expired at `2027-01-01T00:00:00Z`; the fixture now expires one hour after the test runs. Local **PASS**.
+- Local public build and publish-output check: **PASS**, 78 files.
+- CI for this fix, Deploy Preview for this fix, and production: **NOT TESTED**. Earlier CI for PR #335 at `d6d175d8` failed in `syntax-and-contract` and `syntax-and-billing-tests`.
+- No merge, production deployment, or database change.
+
+## Content Operations Center test fixes — 2027-01-01
+
+- PR #335 at `b700149519ecca7f35c214c254a450fe771a338a`: GitHub Actions CI **PASS**; Netlify Deploy Preview build **PASS**. Deploy Preview browser QA and production are not established by these checks.
+- Local branch `fix/content-ops-ci-tests`, based on `feat/content-operations-center` at `df23ff9a0e0a3903c87a194b192c48919b10f49a`.
+- Carried over the four test fixes from PR #335. Local **PASS**: billing demo pages (39/39), global icons (31 pages), global motion (31 pages), YouTube Analytics (mocked).
+- Updated the AI quota release test so later unrelated migrations do not fail it, while retaining ordering and release-function checks. Local **PASS**: 166 checks, mocked APIs.
+- CI for these Content Operations Center fixes, Deploy Preview, and production: **NOT TESTED**. No merge, production deployment, or database change.
