@@ -3,6 +3,16 @@
 - PR: #324, `feat/super-admin-control-center`. Boshlang‘ich head: `7a83fd172c8ab425ebf0f7a0efc8d5b4defba980`.
 - PR **draft** holatida qolishi kerak. Merge yoki production deploy qilinmagan.
 
+## 2027-01-01 current status
+
+- Tekshirilgan PR head: `d79809776bfaac97a6f7c3f5489d2de497dba8a7`.
+- GitHub Actions: **8/8 workflow PASS** — Marketing OS, Content Operations, DB governance, shared navigation, product quality, plan usage, Newsroom va publish-worker lease regression.
+- Netlify Deploy Preview: **success**, `https://deploy-preview-324--aivanta-news.netlify.app`. Bu Production deploy emas.
+- PR #324: Draft, open, mergeable; `main` dan ortda qolmagan. Merge qilinmadi.
+- Ushbu tekshiruvda Production yoki Staging bazasiga SQL/migratsiya yuborilmadi; Supabase Auth metadata yoki TOTP faktorlariga o‘zgartirish kiritilmadi.
+- Qolgan release gate: Staging’da migratsiyani alohida tasdiq bilan qo‘llash va RLS/ACL’ni tekshirish; egasining haqiqiy TOTP enrollment/verification’i; Auth metadata bootstrap; Deploy Preview’da autentifikatsiyalangan PC/mobil browser QA. Bular bajarilmaguncha PR Draft qoladi.
+- CI va Deploy Preview muvaffaqiyati haqiqiy Supabase Auth/MFA sinovining o‘rnini bosmaydi.
+
 ## 2026-12-29 release-gate qayta tekshiruvi
 
 - Tekshirilgan PR head: `fff27e02266bdfac1c1b220c0ad020d89b00f994`.
@@ -34,14 +44,14 @@ PR hozircha merge qilishga tayyor emas. Yangi commitdagi CI va Deploy Preview al
 | 7 | Low | 8 soatlik sessiya token yangilanganda o‘zgaradigan `iat` bo‘yicha hisoblanardi. | `amr` dagi dastlabki autentifikatsiya vaqti ham hisobga olinadi. |
 | 8 | Medium | Login cheklovi atomar emas va anonim so‘rovlar audit yozuvlarini ko‘paytirishi mumkin. Email bo‘yicha 5 ta xato egasini 15 daqiqaga vaqtincha to‘sadi. | Qoldiq xavf. |
 | 9 | Low | Birinchi ulash xavfi: administrator TOTP ulamaguncha, faqat parolni bilgan odam o‘z autentifikatorini ulashi mumkin. | Relizdan oldin egasi TOTP’ni o‘zi ulashi tavsiya etiladi. |
-| 10 | Medium (funksional) | 3 ta o‘qish so‘rovi lokal sxemada mavjud bo‘lmagan ustunlarni tanlaydi. | Tuzatilmagan; quyida. |
+| 10 | Medium (funksional) | 3 ta o‘qish so‘rovi sxemaga mos kelmasligi mumkin edi. | Statik auditda 2 ta alias/ustun noto‘g‘ri talqin qilingan; `video_generation_batches` so‘rovi `client_id` ga tuzatildi. Staging PostgREST query QA hali release gate. |
 
 ## 1. Autentifikatsiya
 
 - `super-admin-api` OPTIONS’dan tashqari har bir so‘rovda birinchi bo‘lib `requireSuperAdmin` ni chaqiradi.
 - `super-admin-auth` GET mavjud sessiyani shu funksiya bilan tekshiradi. POST login parolni Supabase Auth’ga yuboradi va foydalanuvchini yana tekshiradi. Logout va yangi MFA amallari ham serverda tekshiriladi.
 - Server Bearer tokenni Supabase `GET /auth/v1/user` orqali tekshiradi. JWT faqat muddatni rad etish uchun oldindan o‘qiladi; `aal` va `amr` faqat shu token Supabase tomonidan tasdiqlangach ishlatiladi.
-- Egasi `SUPER_ADMIN_EMAIL` dagi email bilan aniqlanadi; u bo‘lmasa koddagi standart egasi emaili ishlatiladi. Email tasdiqlangan bo‘lishi kerak, bloklangan akkaunt rad etiladi. `SUPER_ADMIN_REQUIRE_APP_METADATA=true` bo‘lsa, server boshqaradigan `app_metadata.super_admin` ham talab qilinadi; bu qo‘shimcha tekshiruv default holatda o‘chiq.
+- Egasi faqat `SUPER_ADMIN_EMAIL` dagi aniq email bilan aniqlanadi; o‘zgaruvchi bo‘lmasa hech kim superadmin sifatida ruxsat olmaydi (fail closed). Email tasdiqlangan bo‘lishi kerak, bloklangan akkaunt rad etiladi. `SUPER_ADMIN_REQUIRE_APP_METADATA=true` bo‘lsa, server boshqaradigan `app_metadata.super_admin` ham talab qilinadi; bu qo‘shimcha tekshiruv default holatda o‘chiq.
 - `user_metadata`, so‘rov tanasi yoki UI’dagi bayroq superadmin huquqini bermaydi. Workspace owner yoki legacy `admin_users` a’zosi ham bu tekshiruvdan o‘tmaydi.
 - `bootstrap_owner_super_admin` alohida UI tugmasi emas; u faqat himoyalangan API action. Uni ishlatishdan oldin `SUPER_ADMIN_EMAIL` aniq sozlangan, `SUPER_ADMIN_REQUIRE_APP_METADATA` o‘chiq, egasining TOTP faktori verified va sessiyasi `aal2` bo‘lishi shart. Egasi o‘z sessiyasi bilan `POST /.netlify/functions/super-admin-api` ga `{ "action": "bootstrap_owner_super_admin" }` yuboradi; server target user ID’ni token egasidan oladi va mijoz yuborgan `user_id` ni ishlatmaydi. Auth Admin’da `app_metadata.super_admin=true` tasdiqlangandan keyingina `SUPER_ADMIN_REQUIRE_APP_METADATA=true` yoqiladi va egasi qayta autentifikatsiya qilinadi. Flag’ni oldindan yoqish bootstrap action’ni ham bloklaydi.
 - `/superadmin.html` statik sahifa bo‘lib, unda himoyalangan ma’lumot yo‘q. Ma’lumot faqat himoyalangan API’dan olinadi.
@@ -107,11 +117,12 @@ Rollback fayli bu PR’da yo‘q. Jadvallarni o‘chirish audit va moliyaviy ma�
 |---|---|
 | Build va publish output tekshiruvi | PASS |
 | `scripts/test-super-admin-security-and-finance.js` | 15/15 PASS; owner fixture endi aal2 |
-| `scripts/test-super-admin-mfa.js` | 13/13 PASS |
-| `scripts/test-superadmin-i18n.js` | 2680 tekshiruv PASS, har bir tilda 388 kalit |
+| `scripts/test-super-admin-mfa.js` | 15/15 PASS |
+| `scripts/test-superadmin-i18n.js` | 2765 tekshiruv PASS, har bir tilda 397 kalit |
 | Yangi MFA UI, lokal Chrome, mock API | 12/12 PASS: PC 1536 va mobil 360, UZ/RU/EN, ulash va tasdiqlash |
 | To‘liq lokal to‘plam | 93 tadan 83 PASS, 10 FAIL |
-| Real Supabase MFA, yangi commit CI va Deploy Preview | Bu hujjat yozilayotganda NOT TESTED |
+| Real Supabase MFA | NOT TESTED — haqiqiy egasi TOTP enrollment/verification’i alohida bajarilishi kerak. |
+| 2027-01-01 current head CI / Deploy Preview | 8/8 workflow PASS; Deploy Preview success (Production emas). |
 
 To‘liq to‘plamdagi 9 ta FAIL avval `main` da ham bo‘lgan: admin billing reconciliation, creative studio, draft card actions, draft submission, marketing self-signup, onboarding non-admin, payment callback safety, payment statement import, social media brand assets constraint. 10-tasi `test-reset-password-page.js`: lokal 8842 portni parallel jarayon egallagan (EADDRINUSE); qayta tekshiruv ham shu sababdan FAIL. Bu test o‘zgartirilmagan.
 
