@@ -17,6 +17,18 @@
   };
   const DICT = {
     en: {
+      "err.providerRequired": "A provider is required.",
+      "err.reasonRequired": "An audit reason of at least 3 characters is required.",
+      "err.userIdRequired": "A user ID is required.",
+      "err.workspaceRequired": "A workspace is required.",
+      "health.connected": "Connected",
+      "health.expiring": "Expiring tokens",
+      "health.reauth": "Reauthorization required",
+      "health.errorState": "Error state",
+      "sub.reason": "Audit reason (required)",
+      "sub.reasonPlaceholder": "e.g. Owner-approved manual plan change",
+      "toggle.reason": "Confirmation reason (required)",
+      "toggle.reasonPlaceholder": "Enter a clear reason for the audit log",
       "err.auditUnavailable": "The audit log is unavailable. The request was stopped.",
       "err.auditIncomplete": "The change was applied, but the audit record could not be completed. Refresh the page before trying again.",
       "err.serverFailed": "The request could not be completed. Try again.",
