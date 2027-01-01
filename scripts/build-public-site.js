@@ -28,13 +28,7 @@ function injectObservabilityAsset(html, filename) {
   if (html.includes('src="/observability-client.js"')) return html;
   return html.replace(/<\/head>/i, "  " + OBSERVABILITY_JS + "\n</head>");
 }
-const OBSERVABILITY_JS = '<script src="/observability-client.js" defer></script>';
-function injectObservabilityAsset(html, filename) {
-  if (!/\.html$/i.test(filename)) return html;
-  if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject observability asset; missing </head> in " + filename);
-  if (html.includes('src="/observability-client.js"')) return html;
-  return html.replace(/<\/head>/i, "  " + OBSERVABILITY_JS + "\n</head>");
-}
+
 function injectUiPolishAssets(html, filename) {
   if (!/\.html$/i.test(filename)) return html;
   if (!/<\/head>/i.test(html)) throw new Error("[AIVANTA] Cannot inject UI polish assets; missing </head> in " + filename);

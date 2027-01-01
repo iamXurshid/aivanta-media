@@ -19,7 +19,7 @@ async function test(name, fn) {
 
 // Fake secrets assembled at runtime so the repository never contains key-shaped literals.
 const FAKE = {
-  jwt: ["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIiwicmVmIjoiYWJjIn0", "c2lnbmF0dXJlMTIzNDU2Nzg5"].join("."),
+  jwt: ["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIiwicmVmIjoiam1laXF5a3RkemJyY2JicmJkdGwifQ", "c2lnbmF0dXJlMTIzNDU2Nzg5"].join("."),
   sbSecret: "sb_" + "secret_" + "AbCdEf1234567890",
   stripe: "sk_" + "live_" + "51H8xYzAbCdEfGhIjKl",
   google: "AIza" + "SyA1234567890abcdefghijklmnopqrstuv",
