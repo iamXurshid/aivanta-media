@@ -12,7 +12,9 @@ const ALLOWED_MIME = {
   "image/webp": { ext: "webp", type: "image", assetType: "social_image" },
   "video/mp4": { ext: "mp4", type: "video", assetType: "social_video" }
 };
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+// Netlify buffered function requests are capped at 6 MB; Base64 adds ~30% overhead.
+// Keep the raw file below 4 MB so JSON + Base64 stays safely under the platform limit.
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 // Live brand_assets constraints (read 2026-12-21): asset_type allows only
 // logo, logo_variant, brandbook, social_template, banner, product_image, ad_creative, font, other;
 // status allows only brief, queued, generating, review, approved, rejected, failed, archived.
@@ -261,7 +263,7 @@ exports.handler = async (event) => {
         const stripped = base64Input.replace(/^data:[^;]+;base64,/i, "");
         const buffer = Buffer.from(stripped, "base64");
         if (!buffer.length || buffer.length > MAX_UPLOAD_BYTES) {
-          return json(400, { error: "Uploaded file must be non-empty and under 10 MB." });
+          return json(400, { error: "Uploaded file must be non-empty and no larger than 4 MB for this upload method." });
         }
         if (!contentMatchesMime(buffer, mimeType)) {
           return json(400, { error: "Uploaded file content does not match the declared type (" + mimeType + ")." });
