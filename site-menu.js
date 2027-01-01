@@ -502,6 +502,22 @@
     renderHomeAccount(user);
   }
 
+  // Perf: renderAccount() runs on startup, pageshow and storage events. Share one
+  // in-flight/recent plan-usage request per access token instead of refetching.
+  const PLAN_USAGE_TTL_MS = 30000;
+  let planUsageCache = null; // { token, at, promise }
+  function fetchPlanUsage(token) {
+    const now = Date.now();
+    if (planUsageCache && planUsageCache.token === token && now - planUsageCache.at < PLAN_USAGE_TTL_MS) return planUsageCache.promise;
+    const promise = fetch("/.netlify/functions/plan-usage-summary", {
+      headers: { Authorization: "Bearer " + token }
+    }).then(async response => ({ ok: response.ok, payload: await response.json() }));
+    const entry = { token, at: now, promise };
+    planUsageCache = entry;
+    promise.then(r => { if (!r.ok && planUsageCache === entry) planUsageCache = null; }, () => { if (planUsageCache === entry) planUsageCache = null; });
+    return promise;
+  }
+
   async function loadPlanUsage(user) {
     const box = document.getElementById("avm-plan-usage");
     if (!box || !user?.accessToken) return;
@@ -511,11 +527,8 @@
     }
     box.innerHTML = '<small>Plan & monthly usage</small><span>Loading your plan…</span>';
     try {
-      const response = await fetch("/.netlify/functions/plan-usage-summary", {
-        headers: { Authorization: "Bearer " + user.accessToken }
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Usage unavailable");
+      const { ok, payload } = await fetchPlanUsage(user.accessToken);
+      if (!ok) throw new Error(payload.error || "Usage unavailable");
       const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : [];
       if (!workspaces.length) {
         box.innerHTML = '<small>Plan & monthly usage</small><span>No workspace subscription found.</span><a href="/plans.html">View plans ↗</a>';
