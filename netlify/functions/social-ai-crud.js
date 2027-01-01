@@ -470,7 +470,7 @@ exports.handler = async (event) => {
         model = "Rules-based fallback";
       }
 
-      const updatedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId), {
+      const updatedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
         method: "PATCH",
         body: JSON.stringify({
           title: nextTitle,
@@ -479,7 +479,8 @@ exports.handler = async (event) => {
         }),
         prefer: "return=representation"
       });
-      const updated = updatedRows?.[0] || { ...existing, title: nextTitle, content: nextContent };
+      const updated = updatedRows?.[0];
+      if (!updated) return json(409, { error: "Draft changed while it was being updated. Reload it and try again." });
       await audit(user.id, "marketing.ai_crud.draft_updated", "marketing_post", postId, {
         client_id: clientId,
         model,

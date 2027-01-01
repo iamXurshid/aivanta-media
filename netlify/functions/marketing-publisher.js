@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { canPublish, eq } = require("./_shared/post-approval");
 const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
 
@@ -203,7 +204,7 @@ exports.handler = async (event) => {
       }
       const media = await normalizePostMedia(draft.client_id, body.media);
       if (action === "update_draft") {
-        await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
+        await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&status=eq.draft&approval_status=eq.pending", { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
         await audit(user.id, "marketing.draft.updated", "marketing_post", postId, { client_id: draft.client_id });
         return json(200, { ok: true, action, message: "Draft updated." });
       }
@@ -249,7 +250,7 @@ exports.handler = async (event) => {
           method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publications)
         });
         try {
-          await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft", {
+          await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft&approval_status=eq.pending", {
             method: "PATCH",
             body: JSON.stringify({
               title, content, content_type: contentType, campaign_id: campaignId, media,
@@ -285,8 +286,8 @@ exports.handler = async (event) => {
       const account = await rest("social_accounts?id=eq." + encodeURIComponent(publication.social_account_id) +
         "&client_id=eq." + encodeURIComponent(publication.client_id) + "&select=status&limit=1");
       if (account?.[0]?.status !== "connected") return json(409, { error: "Reconnect this social account before retrying." });
-      const post = await rest("marketing_posts?id=eq." + encodeURIComponent(publication.post_id) + "&select=approval_status&limit=1");
-      if (!["approved", "not_required"].includes(post?.[0]?.approval_status)) return json(409, { error: "Post approval is required before retrying." });
+      const post = await rest("marketing_posts?id=eq." + encodeURIComponent(publication.post_id) + "&client_id=eq." + encodeURIComponent(publication.client_id) + "&select=approval_status&limit=1");
+      if (!canPublish({ approval_status: post?.[0]?.approval_status, approval_required: Boolean(access.approval_required) })) return json(409, { error: "Post approval is required before retrying." });
       await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId), {
         method: "PATCH",
         body: JSON.stringify({ status: "queued", next_attempt_at: null, last_error_code: null, last_error_message: null, updated_at: new Date().toISOString() }),
@@ -297,7 +298,7 @@ exports.handler = async (event) => {
     }
     if (!postId) return json(400, { error: "post_id is required." });
     const found = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
-      "&select=id,client_id,status,approval_status&limit=1");
+      "&select=id,client_id,status,approval_status,updated_at&limit=1");
     const post = found?.[0];
     const access = post && await membership(post.client_id, user.id, true);
     if (!post || !access) return json(404, { error: "Post not found or access denied." });
@@ -305,10 +306,13 @@ exports.handler = async (event) => {
 
     if (action === "approve") {
       if (post.approval_status !== "pending") return json(409, { error: "This post is not awaiting approval." });
-      await rest("marketing_posts?id=eq." + encodeURIComponent(postId), {
+      const approvedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
+        "&client_id=eq." + encodeURIComponent(post.client_id) + "&approval_status=eq.pending" +
+        (post.updated_at ? eq("updated_at", post.updated_at) : ""), {
         method: "PATCH", body: JSON.stringify({ approval_status: "approved", status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
-        prefer: "return=minimal"
+        prefer: "return=representation"
       });
+      if (!Array.isArray(approvedRows) || approvedRows.length !== 1) return json(409, { error: "Post changed before approval. Review it again." });
       await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=eq.awaiting_approval", {
         method: "PATCH", body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() }), prefer: "return=minimal"
       });

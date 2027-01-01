@@ -148,7 +148,7 @@ async function attachAssetToDraft(clientId, postId, asset, mediaType, mimeType) 
     : { source: "social_media_url", social_asset_id: asset.id, type: mediaType, mime_type: mimeType, url: asset.public_url, title: asset.title || null };
   const filtered = existing.filter(item => !refersToAsset(item, asset.id));
   const nextMedia = [...filtered, nextRef].slice(0, 10);
-  await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId), {
+  await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
     method: "PATCH",
     body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
     prefer: "return=minimal"
@@ -166,7 +166,7 @@ async function detachAssetFromDraft(clientId, postId, assetId) {
   }
   const existing = Array.isArray(draft.media) ? draft.media : [];
   const nextMedia = existing.filter(item => !refersToAsset(item, assetId));
-  await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId), {
+  await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
     method: "PATCH",
     body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
     prefer: "return=minimal"
@@ -439,7 +439,7 @@ exports.handler = async (event) => {
       for (const draft of drafts || []) {
         if (Array.isArray(draft.media) && draft.media.some(item => refersToAsset(item, assetId))) {
           const nextMedia = draft.media.filter(item => !refersToAsset(item, assetId));
-          await rest("marketing_posts?id=eq." + encodeURIComponent(draft.id) + "&client_id=eq." + encodeURIComponent(clientId), {
+          await rest("marketing_posts?id=eq." + encodeURIComponent(draft.id) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
             method: "PATCH",
             body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
             prefer: "return=minimal"
