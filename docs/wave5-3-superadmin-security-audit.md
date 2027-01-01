@@ -6,12 +6,18 @@
 ## 2027-01-01 current status
 
 - Runtime CI’dan keyingi commitlar faqat ushbu release-gate hujjatini yangiladi; runtime kod o‘zgarmagan.
+- 2027-01-01 Supabase read-only tekshiruvi: ulangan loyihalar `aivanta-media-test` (`avzwtwbwzbzsbaknpoxm`) va `aivanta-media` (`jmeiqyktdzbrcbbrbdtl`). Alohida nomlangan staging loyihasi connector ro‘yxatida yo‘q.
+- `aivanta-media-test` migration history’da `20261228010000 / super_admin_control_center` bor; unda to‘rtta jadval mavjud va barchasida RLS yoqilgan. Demak test loyiha bu migratsiyani oldindan olgan; ushbu tekshiruvda qo‘llanmagan.
+- Production’da ushbu to‘rtta jadval mavjud emas; production migration history’da Super Admin migratsiyasi yo‘q. Hech qanday Production SQL bajarilmadi.
+- Test DB ACL: `anon` barcha to‘rtta jadvalda SELECT/INSERT/UPDATE/DELETE/TRUNCATE huquqisiz. `authenticated` faqat `user_presence` uchun SELECT/INSERT/UPDATE olgan; SELECT policy faqat o‘z user_id’sini ko‘rsatadi, INSERT/UPDATE esa o‘z user_id va workspace membership’ni tekshiradi. Qolgan uch jadvalda authenticated policy ham, grant ham yo‘q.
+- Least-privilege kamchiligi: `service_role` da `super_admin_auth_attempts`, `platform_operational_expenses` va `user_presence` uchun ortiqcha DELETE/TRUNCATE (va tegishli boshqa) huquqlar bor. Kodda auth attempts va expenses faqat SELECT/INSERT ishlatadi; presence esa SELECT va upsert (INSERT/UPDATE) ishlatadi. `super_admin_audit_logs` allaqachon SELECT/INSERT bilan cheklangan. Bu client exposure emas (service_role server-side bypass rol), ammo keyingi migration’da privilege’larni toraytirish kerak.
+- Supabase Security Issues: ikkala loyihada ham critical security finding yo‘q. Warning’lar: 5 ta authenticated role chaqira oladigan SECURITY DEFINER RPC va Auth leaked-password protection o‘chiq. Bular project-wide hardening item’lari; ushbu auditda o‘zgartirilmadi.
 - Runtime kod tekshirilgan head: `d79809776bfaac97a6f7c3f5489d2de497dba8a7`.
 - GitHub Actions: **8/8 workflow PASS** — Marketing OS, Content Operations, DB governance, shared navigation, product quality, plan usage, Newsroom va publish-worker lease regression.
 - Netlify Deploy Preview: **success**, `https://deploy-preview-324--aivanta-news.netlify.app`. Bu Production deploy emas.
 - PR #324: Draft, open, mergeable; `main` dan ortda qolmagan. Merge qilinmadi.
 - Ushbu tekshiruvda Production yoki Staging bazasiga SQL/migratsiya yuborilmadi; Supabase Auth metadata yoki TOTP faktorlariga o‘zgartirish kiritilmadi.
-- Qolgan release gate: Staging’da migratsiyani alohida tasdiq bilan qo‘llash va RLS/ACL’ni tekshirish; egasining haqiqiy TOTP enrollment/verification’i; Auth metadata bootstrap; Deploy Preview’da autentifikatsiyalangan PC/mobil browser QA. Bular bajarilmaguncha PR Draft qoladi.
+- Qolgan release gate: `aivanta-media-test` rasmiy Staging sifatida tasdiqlanganmi aniqlash; yuqoridagi service_role grant’larini toraytiruvchi follow-up migration va RLS testlarini tayyorlash (hech qayerga apply qilinmagan); egasining haqiqiy TOTP enrollment/verification’i; Auth metadata bootstrap; Deploy Preview’da autentifikatsiyalangan PC/mobil browser QA. Bular bajarilmaguncha PR Draft qoladi.
 - CI va Deploy Preview muvaffaqiyati haqiqiy Supabase Auth/MFA sinovining o‘rnini bosmaydi.
 
 ## 2026-12-29 release-gate qayta tekshiruvi
