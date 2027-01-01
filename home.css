@@ -524,3 +524,26 @@ body.ph{background:radial-gradient(ellipse 80% 40% at 50% -10%,#2b2150 0,transpa
 .ph .hero-cta{display:flex}
 @media(max-width:760px){.ph .steps{grid-template-columns:repeat(2,minmax(0,1fr))}.ph .flow{padding:26px}}
 @media(max-width:480px){.ph .steps{grid-template-columns:minmax(0,1fr)}.ph .cta h2{font-size:30px}.ph footer{gap:10px;flex-direction:column}}
+
+/* Desktop hero: preview cards occupy their own rows and never cover the workflow content. */
+@media(min-width:1100px){
+  .ph-stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:0;min-width:0}
+  .ph-stage > .workflow-card{grid-column:1;grid-row:2;min-width:0}
+  .ph-stage > .ph-float-post{
+    position:relative;inset:auto;grid-column:1;grid-row:1;justify-self:end;
+    display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto auto;
+    align-items:center;column-gap:12px;width:min(100%,340px);padding:10px;
+  }
+  .ph-stage > .ph-float-post .ph-post-img{grid-column:1;grid-row:1 / span 2;height:64px;font-size:22px}
+  .ph-stage > .ph-float-post .ph-post-head{grid-column:2;grid-row:1;margin:0 0 5px;min-width:0}
+  .ph-stage > .ph-float-post .ph-post-lines{grid-column:2;grid-row:2;margin:0}
+  .ph-stage > .ph-float-ai{position:relative;inset:auto;grid-column:1;grid-row:3;justify-self:start;max-width:100%}
+}
+@media(min-width:1100px) and (prefers-reduced-motion:no-preference){
+  .ph-stage > .ph-float-post{animation:phFloatSmall 7s ease-in-out infinite}
+  .ph-stage > .ph-float-ai{animation:phFloatSmall 8s ease-in-out infinite reverse}
+}
+@keyframes phFloatSmall{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media(min-width:1100px) and (prefers-reduced-motion:reduce){
+  .ph-stage > .ph-float{animation:none!important}
+}

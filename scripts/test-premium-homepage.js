@@ -73,3 +73,30 @@ assert.deepEqual(missing, [], "homepage strings missing UZ/RU translations: " + 
 assert.ok(texts.size > 120, "expected the long homepage to contain many translatable strings");
 
 console.log("PASS: premium homepage structure, burger-only header, plan prices and UZ/RU/EN translations (" + texts.size + " strings checked).");
+
+// 7. Demo translations and non-overlapping desktop hero layout.
+{
+  const demoRows = [];
+  const sourceHtml = read("index.html");
+  const ds = sourceHtml.indexOf('<section class="preview wrap av-demo"');
+  assert.ok(ds >= 0, "demo section exists");
+  const demoHtml = sourceHtml.slice(ds, sourceHtml.indexOf("</section>", ds));
+  for (const m of demoHtml.matchAll(/>([^<>]+)</g)) demoRows.push(norm(m[1]));
+  const jsSource = js.slice(js.indexOf("const views={"), js.indexOf("  // The dynamic demo"));
+  for (const m of jsSource.matchAll(/>([^<>\x60]+)</g)) {
+    const t = norm(m[1]);
+    if (t && !t.includes("${") && !t.includes("'") && !/[?{}]/.test(t)) demoRows.push(t);
+  }
+  demoRows.push("Overview", "Content calendar", "AI agents", "Analytics", "Previous month", "Next month",
+    "e.g. Three simple ways to grow your business on social media…", "Sample audience reach chart",
+    "{name} demo account connected. No real account was accessed.",
+    "Previewing December {day}. Sample calendar event details are shown above.",
+    "{name} opened in preview mode.", "Sample {format} idea generated. Ready for your review.");
+  const proper = new Set(["AI", "VANTA", "AIVANTA", "Acme Studio", "Alex Morgan", "Instagram", "TikTok", "Telegram", "YouTube", "Facebook", "Threads"]);
+  const missingDemo = [...new Set(demoRows)].filter(t => /[A-Za-z]{2,}/.test(t) && !proper.has(t) && !(dict.get(t) && dict.get(t)[1] && dict.get(t)[2]));
+  assert.deepEqual(missingDemo, [], "demo strings missing UZ/RU translations: " + missingDemo.join(" | "));
+  assert.ok(js.includes('window.addEventListener("aivanta:languagechange",translateDemo)'), "demo must update when the language changes");
+  assert.ok(/@media\(min-width:1100px\)\{[\s\S]*\.ph-stage\{display:grid/.test(css), "desktop hero cards must use a separate-row grid");
+  assert.ok(/\.ph-stage > \.ph-float-post\{\s*position:relative/.test(css), "desktop hero post card must stay in normal flow");
+  console.log("PASS: interactive demo translations and desktop hero layout.");
+}
