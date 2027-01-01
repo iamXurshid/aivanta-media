@@ -47,25 +47,6 @@
         <button id="sa-login-btn" type="submit" class="sa-btn sa-btn-primary sa-btn-full" data-sa-i18n="gate.submit">Sign in to Control Center</button>
       </form>
 
-      <section id="sa-mfa" class="sa-form" aria-labelledby="sa-mfa-heading" hidden>
-        <h1 id="sa-mfa-heading" class="sa-auth-heading" data-sa-i18n="mfa.heading">Two-factor authentication</h1>
-        <p id="sa-mfa-desc" class="sa-auth-desc" data-sa-i18n="mfa.enrollDesc"></p>
-        <button id="sa-mfa-enroll" type="button" class="sa-btn sa-btn-primary sa-btn-full" data-sa-i18n="mfa.enroll">Connect authenticator app</button>
-        <div id="sa-mfa-setup" class="sa-mfa-setup" hidden>
-          <img id="sa-mfa-qr" class="sa-mfa-qr" alt="" data-sa-i18n-aria="mfa.qr">
-          <div class="sa-field"><span data-sa-i18n="mfa.secret">Setup key</span><code id="sa-mfa-secret" class="sa-mfa-secret"></code></div>
-        </div>
-        <form id="sa-mfa-form" class="sa-form" novalidate autocomplete="off" hidden>
-          <label class="sa-field">
-            <span data-sa-i18n="mfa.code">Six-digit code</span>
-            <input id="sa-mfa-code" name="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-          </label>
-          <button id="sa-mfa-verify" type="submit" class="sa-btn sa-btn-primary sa-btn-full" data-sa-i18n="mfa.verify">Verify code</button>
-        </form>
-        <div id="sa-mfa-error" class="sa-alert sa-alert-error" role="alert" hidden></div>
-        <button id="sa-mfa-cancel" type="button" class="sa-btn sa-btn-ghost sa-btn-full" data-sa-i18n="mfa.cancel">Sign out and return</button>
-      </section>
-
       <div class="sa-auth-footer">
         <span data-sa-i18n="gate.notice">Public registration is disabled. All access attempts are logged.</span>
       </div>
