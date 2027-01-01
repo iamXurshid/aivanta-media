@@ -751,6 +751,29 @@
     $("user-label").textContent = session.user.email || "Marketing workspace";
     $("workspace").innerHTML = workspaces.map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreWorkspace($("workspace"),workspaces,session.user.id);
     await loadWorkspace();
+    startPresenceHeartbeat();
+  }
+
+  let presenceTimer = null;
+  function sendPresencePing() {
+    if (!session?.access_token || document.visibilityState === "hidden") return;
+    fetch("/.netlify/functions/user-presence", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + session.access_token,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        workspace_id: $("workspace")?.value || null,
+        path: location.pathname,
+        client_kind: window.innerWidth <= 760 ? "mobile" : "web"
+      })
+    }).catch(() => {});
+  }
+  function startPresenceHeartbeat() {
+    sendPresencePing();
+    if (presenceTimer) clearInterval(presenceTimer);
+    presenceTimer = setInterval(sendPresencePing, 180000);
   }
 
   const onboarding = window.AIVANTA_MARKETING_ONBOARDING;
