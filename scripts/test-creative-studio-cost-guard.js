@@ -46,7 +46,8 @@ async function main() {
       });
     }
     if (url.includes("/storage/v1/object/sign/")) {
-      return jsonRes({ signedURL: "/object/sign/aivanta-creative-assets/mock.png?token=abc" });
+      const signedPath = url.split("/storage/v1/object/sign/")[1].split("?")[0];
+      return jsonRes({ signedURL: "/object/sign/" + signedPath + "?token=abc" });
     }
     if (url.includes("/storage/v1/object/aivanta-creative-assets/")) {
       return jsonRes({ Key: "aivanta-creative-assets/mock.png" }, 200);
