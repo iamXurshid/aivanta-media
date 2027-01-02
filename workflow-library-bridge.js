@@ -19,6 +19,7 @@
       banner.innerHTML = `<span>📎 Media Library asset attached: <b>${CO.esc(asset.title || asset.id)}</b> (${CO.esc(asset.mime_type || asset.media_kind || "media")})</span><a href="/media-library.html" style="color:#c4b5fd;font-size:12px">Open Media Library</a>`;
     }
     window.__AIVANTA_SELECTED_LIBRARY_MEDIA__ = asset;
+    window.dispatchEvent(new CustomEvent("aivanta:library-media-selected", { detail: asset }));
   }
 
   function applyPostHandoff(post) {
