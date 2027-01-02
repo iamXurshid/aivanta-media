@@ -46,9 +46,9 @@ function safeSecretEquals(candidate, configured) {
 // Temporary owner-only access: the Netlify secret is checked server-side, then
 // Supabase issues a normal session through an admin-generated, non-emailed magic link.
 async function defaultTemporaryPasswordSignIn(email) {
-  const baseUrl = String(process.env.SUPABASE_URL || "").replace(/\\/+$/, "");
+  const baseUrl = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-  const apiKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "";
+  const apiKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || serviceKey;
   if (!baseUrl || !serviceKey || !apiKey) return { ok: false, data: null };
 
   const adminResponse = await fetch(baseUrl + "/auth/v1/admin/generate_link", {
