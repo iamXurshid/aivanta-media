@@ -102,6 +102,8 @@ async function startDistributionRun() {
       body: JSON.stringify({
         workspace_id: workspaceId, agent_id: agentId,
         trigger_type: "schedule", status: "running",
+        started_at: new Date().toISOString(),
+        worker_id: "github-actions:social-publish",
         provider: "platform-api", model: "native-platform-apis",
         input_summary: { workflow: "social-video-distribution" }
       })
