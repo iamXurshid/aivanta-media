@@ -10,7 +10,7 @@ assert.match(migration, /for update/i);
 assert.match(migration, /provider = 'manual_admin_verified'/);
 assert.match(migration, /status = 'active'/);
 assert.match(migration, /grant execute on function public\.aivanta_admin_activate_subscription[\s\S]*to service_role/i);
-assert.match(endpoint, /authorize\(event\)/);
+assert.match(endpoint, /requireSuperAdmin\(event\)/);
 assert.match(endpoint, /rpc\/aivanta_admin_activate_subscription/);
 assert.match(endpoint, /duplicate_payment_reference/);
 assert.match(endpoint, /billing\.subscription\.manually_activated/);
