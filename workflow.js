@@ -432,8 +432,12 @@
     }
     if (box) box.innerHTML = '<p class="wf-muted">Loading connected social accounts…</p>';
     try {
-      const p = await api("social-account-manager", "GET", null, "?client_id=" + encodeURIComponent(clientId));
-      accountsCache = Array.isArray(p.accounts) ? p.accounts : [];
+      const workspaceId = $("workspace")?.value || state.workspaceId;
+      if (!workspaceId) throw new Error("Select a workspace before loading connected accounts.");
+      const p = await api("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
+      // The account manager endpoint is workspace-scoped; show only accounts
+      // belonging to the brand currently selected in this workflow.
+      accountsCache = (Array.isArray(p.accounts) ? p.accounts : []).filter(account => account.client_id === clientId);
       renderSocialAccounts();
     } catch (err) {
       if (box) box.innerHTML = '<p class="wf-status is-error">' + esc(err.message) + '</p>';
