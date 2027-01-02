@@ -495,7 +495,7 @@ async function run() {
   else process.env.SUPER_ADMIN_TEMP_PASSWORD = previousTemporaryPassword;
 
   const superAdminHtml = fs.readFileSync(path.join(ROOT, "superadmin.html"), "utf8");
-  assert.match(superAdminHtml, /id="sa-email"[^>]*value="xurshid@aivanta\\.com"[^>]*readonly/,
+  assert.ok(superAdminHtml.includes('id="sa-email" name="email" type="email" required autocomplete="username" value="xurshid@aivanta.com" readonly'),
     "Owner email must be prefilled and read-only in the login UI");
   assert.ok(!superAdminHtml.includes("SUPER_ADMIN_TEMP_PASSWORD") && !superAdminHtml.includes("demo2026"),
     "Temporary password must never be exposed in public HTML");
