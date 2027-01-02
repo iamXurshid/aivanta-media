@@ -10,8 +10,9 @@ exports.config = { schedule: "*/5 * * * *" };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function updateRun(id, patch) {
-  const rows = await rest(`agent_runs?id=eq.${encodeURIComponent(id)}&status=eq.running&select=id,status`, {
+async function updateRun(id, startedAt, patch) {
+  if (!id || !startedAt) throw new Error("Agent run attempt token is required for state updates.");
+  const rows = await rest(`agent_runs?id=eq.${encodeURIComponent(id)}&status=eq.running&started_at=eq.${encodeURIComponent(startedAt)}&select=id,status`, {
     method: "PATCH", body: JSON.stringify(patch),
     prefer: "return=representation"
   });
@@ -129,7 +130,7 @@ async function executeClaim(claim) {
 
   try {
     const usage = payload.usageMetadata || {};
-    const persisted = await updateRun(run.id, {
+    const persisted = await updateRun(run.id, run.started_at, {
       status: "succeeded", output_summary: { text: output },
       input_tokens: inputTokens, output_tokens: outputTokens,
       total_tokens: Number(usage.totalTokenCount || inputTokens + outputTokens),
@@ -169,7 +170,7 @@ exports.handler = async () => {
         "AI_COST_OUTCOME_UNCERTAIN", "AI_COST_UNCERTAIN_MARK_FAILED", "GEMINI_PROVIDER_REJECTED"
       ].includes(error.code);
       const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
-      await updateRun(claim.run.id, {
+      await updateRun(claim.run.id, claim.run.started_at, {
         status: retry ? "queued" : "failed",
         error_code: error.code || (error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED"),
         error_message: String(error.message || "Agent execution failed.").slice(0, 1000),
