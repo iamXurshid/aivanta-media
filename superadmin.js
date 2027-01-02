@@ -1117,7 +1117,7 @@
         '<div class="sa-kpi-grid">' +
           kpiCard(t("ai.queued"), fmtNum(runs.queued), t("ai.sampleNote")) +
           kpiCard(t("ai.running"), fmtNum(runs.running), runs.stale_running ? statusBadge("warn") + " " + esc(t("ai.staleWarning", { count: fmtNum(runs.stale_running) })) : "") +
-          kpiCard(t("ai.failed24h"), fmtNum(runs.failed_24h), statusBadge(Number(runs.failed_24h || 0) > 0 ? "warn" : "ok")) +
+          kpiCard(t("ai.failed24h"), fmtNum(runs.failed_24h), t("ai.sampleNote"), statusBadge(Number(runs.failed_24h || 0) > 0 ? "warn" : "ok")) +
           kpiCard(t("ai.avgDuration"), durationText(runs.average_duration_ms), t("ai.sampleNote")) +
         "</div>" +
         (Number(runs.stale_running || 0) > 0 ? '<div class="sa-alert sa-alert-warn" style="margin-top:14px">' + esc(t("ai.staleWarning", { count: fmtNum(runs.stale_running) })) + '</div>' : "") +
