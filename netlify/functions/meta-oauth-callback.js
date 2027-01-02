@@ -82,7 +82,9 @@ async function upsertAccount({ clientId, userId, platform, externalId, name, han
       connected_by: userId, connected_at: new Date().toISOString(), updated_at: new Date().toISOString()
     })
   });
-  return rows?.[0];
+  const saved = rows?.[0];
+  if (!saved?.id) throw new Error("Connected social account could not be confirmed as saved.");
+  return saved;
 }
 exports.handler = async event => {
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });

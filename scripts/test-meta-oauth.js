@@ -41,6 +41,8 @@ assert.match(callback, /me\/accounts/);
 assert.match(callback, /instagram_business_account/);
 assert.match(cryptoHelper, /aes-256-gcm/);
 assert.match(callback, /access_token_ciphertext/);
+assert.match(callback, /if \(!saved\?\.id\) throw new Error\("Connected social account could not be confirmed as saved\."\)/);
+assert.match(callback, /await upsertAccount\([\s\S]*?connectedCount\+\+/);
 assert.match(callback, /Cache-Control.*no-store/);
 assert.match(callback, /Referrer-Policy.*no-referrer/);
 assert.match(callback, /\/me\?fields=user_id,username/);
