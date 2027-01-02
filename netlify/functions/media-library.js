@@ -182,7 +182,9 @@ function createHandler(deps = {}) {
           if (!row?.path || row?.error || !signed) continue;
           out.set(row.path, signed.startsWith("http") ? signed : `${base}/storage/v1${signed}`);
         }
-        return out;
+        // Some Storage deployments return a partial (or empty) batch response
+        // without failing the request. Fall back for paths that were not signed.
+        if (out.size === clean.length) return out;
       }
     } catch {
       // fall through to per-path signing
