@@ -1,7 +1,8 @@
 "use strict";
 const crypto = require("node:crypto");
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { json, rest } = require("./_shared/aivanta");
+const { requireSuperAdmin, writeSuperAdminAudit } = require("./_shared/super-admin-auth");
 
 const PROVIDERS = new Set(["click", "payme", "stripe"]);
 const STATUSES = new Set(["paid", "pending", "failed", "cancelled", "refunded"]);
@@ -59,7 +60,8 @@ function normalizeRow(row, provider, index) {
 
 
 
-async function syncClickPaymentStatuses(userId) {
+async function syncClickPaymentStatuses(auth) {
+  const userId = auth.user.id;
   const merchantUserId = process.env.CLICK_MERCHANT_USER_ID || "";
   const secret = process.env.CLICK_SECRET_KEY || "";
   const serviceId = process.env.CLICK_SERVICE_ID || "";
@@ -162,7 +164,7 @@ async function syncClickPaymentStatuses(userId) {
   }
   const counts = { matched: 0, unmatched: 0, amount_mismatch: 0, currency_mismatch: 0, provider_mismatch: 0 };
   for (const row of records) counts[row.match_status]++;
-  await audit(userId, "billing.statement.click_synced", "payment_statement", batchId, {
+  await writeSuperAdminAudit({ actor_user_id: userId, actor_email: auth.user.email, action: "billing.statement.click_synced", target_type: "payment_statement", target_id: batchId, outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: {
     transactions_checked: transactions.length, rows_saved: savedCount, errors: errors.length, match_counts: counts
   });
   return { statusCode: 200, body: { ok: true, provider: "click", batch_id: batchId,
@@ -170,7 +172,8 @@ async function syncClickPaymentStatuses(userId) {
     note: "Click payment status was read only. No AIVANTA payment or subscription state was changed." } };
 }
 
-async function syncStripeCheckoutSessions(userId) {
+async function syncStripeCheckoutSessions(auth) {
+  const userId = auth.user.id;
   const secret = process.env.STRIPE_SECRET_KEY || "";
   if (!secret) return { statusCode: 503, body: { error: "STRIPE_SECRET_KEY is not configured; Stripe sync is unavailable." } };
   const orders = await rest("aivanta_payment_orders?provider=eq.stripe&provider_checkout_id=not.is.null&select=id,order_code,provider_checkout_id,amount_minor,currency,status&order=created_at.desc&limit=50");
@@ -231,7 +234,7 @@ async function syncStripeCheckoutSessions(userId) {
   }
   const counts = { matched: 0, unmatched: 0, amount_mismatch: 0, currency_mismatch: 0, provider_mismatch: 0 };
   for (const row of records) counts[row.match_status]++;
-  await audit(userId, "billing.statement.stripe_synced", "payment_statement", batchId, {
+  await writeSuperAdminAudit({ actor_user_id: userId, actor_email: auth.user.email, action: "billing.statement.stripe_synced", target_type: "payment_statement", target_id: batchId, outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: {
     orders_checked: (orders || []).length, rows_saved: inserted, errors: errors.length, match_counts: counts
   });
   return { statusCode: 200, body: {
@@ -245,7 +248,7 @@ exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (!["GET", "POST"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
   try {
-    const auth = await authorize(event);
+    const auth = await requireSuperAdmin(event);
     if (auth.error) return auth.error;
     if (event.httpMethod === "GET") {
       const rows = await rest("aivanta_payment_statement_lines?select=id,provider,external_transaction_id,order_code,amount_minor,currency,provider_status,occurred_at,match_status,matched_payment_order_id,import_batch_id,created_at&order=created_at.desc&limit=100");
@@ -260,11 +263,11 @@ exports.handler = async event => {
       return json(400, { error: "Send a JSON body containing provider and csv." });
     }
     if (body.action === "sync_click") {
-      const result = await syncClickPaymentStatuses(auth.user.id);
+      const result = await syncClickPaymentStatuses(auth);
       return json(result.statusCode, result.body);
     }
     if (body.action === "sync_stripe") {
-      const result = await syncStripeCheckoutSessions(auth.user.id);
+      const result = await syncStripeCheckoutSessions(auth);
       return json(result.statusCode, result.body);
     }
     const provider = String(body.provider || "").toLowerCase();
@@ -310,9 +313,9 @@ exports.handler = async event => {
     }
     const counts = { matched: 0, unmatched: 0, amount_mismatch: 0, currency_mismatch: 0, provider_mismatch: 0 };
     for (const row of records) counts[row.match_status]++;
-    await audit(auth.user.id, "billing.statement.imported", "payment_statement", batchId, {
+    await writeSuperAdminAudit({ actor_user_id: auth.user.id, actor_email: auth.user.email, action: "billing.statement.imported", target_type: "payment_statement", target_id: batchId, outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: {
       provider, rows_received: records.length, rows_inserted: inserted, match_counts: counts
-    });
+    } });
     return json(200, { ok: true, batch_id: batchId, provider, rows_received: records.length,
       rows_inserted: inserted, duplicates_skipped: records.length - inserted, match_counts: counts,
       note: "Imported statement rows are evidence only. No payment or subscription state was changed." });
