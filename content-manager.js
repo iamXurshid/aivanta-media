@@ -220,6 +220,35 @@
     }
   }
 
+  function askQuickDraftTitle() {
+    let dialog = $("cmQuickDraftDialog");
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.id = "cmQuickDraftDialog";
+      dialog.style.cssText = "width:min(440px,calc(100vw - 32px));border:1px solid rgba(167,139,250,.35);border-radius:14px;padding:22px;background:#111321;color:#f3f4ff;box-shadow:0 24px 80px rgba(0,0,0,.5)";
+      dialog.innerHTML = `
+        <form method="dialog" style="display:grid;gap:14px">
+          <h2 style="margin:0;font-size:18px">Create quick draft</h2>
+          <label for="cmQuickDraftTitle" style="display:grid;gap:7px;font-size:13px;color:#cbd5e1">Post title
+            <input id="cmQuickDraftTitle" required maxlength="180" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #41435b;border-radius:8px;background:#090b14;color:#fff">
+          </label>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" id="cmQuickDraftCancel" class="co-btn">Cancel</button>
+            <button type="submit" value="save" class="co-btn co-btn-primary">Create draft</button>
+          </div>
+        </form>`;
+      document.body.appendChild(dialog);
+      dialog.querySelector("#cmQuickDraftCancel").addEventListener("click", () => dialog.close("cancel"));
+    }
+    const input = dialog.querySelector("#cmQuickDraftTitle");
+    input.value = "";
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "save" ? input.value.trim() : ""), { once: true });
+      dialog.showModal();
+      input.focus();
+    });
+  }
+
   async function init() {
     const ctx = await CO.resolveClientContext();
     state.clientId = ctx.clientId;
@@ -232,14 +261,18 @@
     });
 
     $("cmQuickNewBtn").onclick = async () => {
-      const title = prompt("Draft post title:");
-      if (!title || !title.trim()) return;
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "create_post", title: title.trim(), status: "draft", target_platforms: ["instagram"] })
-      });
-      CO.showBanner($("cmBanner"), "Draft created.", "success");
-      loadPosts();
+      const title = await askQuickDraftTitle();
+      if (!title) return;
+      try {
+        await CO.apiRequest("/.netlify/functions/content-ops", {
+          method: "POST",
+          body: JSON.stringify({ client_id: state.clientId, action: "create_post", title, status: "draft", target_platforms: ["instagram"] })
+        });
+        CO.showBanner($("cmBanner"), "Draft created.", "success");
+        loadPosts();
+      } catch (err) {
+        CO.showBanner($("cmBanner"), err.message, "error");
+      }
     };
 
     $("cmDetailClose").onclick = () => $("cmDetailModal").classList.remove("is-open");
