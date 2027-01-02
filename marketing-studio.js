@@ -389,7 +389,7 @@
         (item.status === "failed" ? '<br><button class="secondary" data-action="retry" data-id="' + esc(item.id) + '">Retry delivery</button>' : '') +
         '</small></div></div>').join("");
       const draftActions = post.status === "draft" ? '<button data-draft-edit="' + esc(post.id) + '">Edit draft</button><button class="danger" data-draft-delete="' + esc(post.id) + '">Delete</button>' : "";
-      const isArchived = String(post.status || post.effective_status || "").toLowerCase() === "archived";
+      const isArchived = String(post.effective_status || post.status || "").toLowerCase() === "archived";
       const approve = post.approval_status === "pending" && !isArchived
         ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>'
         : "";
