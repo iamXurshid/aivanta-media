@@ -1,6 +1,7 @@
 "use strict";
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { json, rest } = require("./_shared/aivanta");
+const { requireSuperAdmin, writeSuperAdminAudit } = require("./_shared/super-admin-auth");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MODEL_ID = /^[A-Za-z0-9._:-]{1,160}$/;
@@ -14,6 +15,20 @@ function noStoreJson(statusCode, payload) {
 function numberIn(value, min, max) {
   const n = Number(value);
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+async function auditCostAdmin(auth, action, targetType, targetId, metadata = {}) {
+  return writeSuperAdminAudit({
+    actor_user_id: auth.user.id,
+    actor_email: auth.user.email,
+    action,
+    target_type: targetType,
+    target_id: targetId,
+    outcome: "success",
+    ip_hash: auth.ipHash,
+    user_agent: auth.userAgent,
+    metadata
+  });
 }
 
 async function fetchAllRows(path, order, pageSize = 500, maxPages = 100, fetchRows = rest) {
@@ -40,7 +55,7 @@ exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return noStoreJson(200, { ok: true });
   if (!["GET", "POST"].includes(event.httpMethod)) return noStoreJson(405, { error: "Method not allowed." });
   try {
-    const auth = await authorize(event);
+    const auth = await requireSuperAdmin(event);
     if (auth.error) return auth.error;
 
     if (event.httpMethod === "GET") {
@@ -96,7 +111,7 @@ exports.handler = async (event) => {
       });
       const result = Array.isArray(settled) ? settled[0] : settled;
       if (!result?.ok) return noStoreJson(409, { error: "The provider charge could not be reconciled; the reservation remains held." });
-      await audit(auth.user.id, "ai_cost.uncertain_event_reconciled", "workspace_ai_cost_event", referenceKey, {
+      await auditCostAdmin(auth, "ai_cost.uncertain_event_reconciled", "workspace_ai_cost_event", referenceKey, {
         workspace_id: workspaceId, actual_usd: actualUsd, input_tokens: inputTokens, output_tokens: outputTokens
       });
       return noStoreJson(200, { ok: true, actual_usd: actualUsd });
@@ -112,7 +127,7 @@ exports.handler = async (event) => {
         method: "POST", prefer: "resolution=merge-duplicates,return=representation",
         body: JSON.stringify({ workspace_id: workspaceId, monthly_budget_usd: amount, currency: "USD", enabled: body.enabled, updated_at: new Date().toISOString() })
       });
-      await audit(auth.user.id, "ai_cost.budget_updated", "workspace", workspaceId, { monthly_budget_usd: amount, enabled: body.enabled });
+      await auditCostAdmin(auth, "ai_cost.budget_updated", "workspace", workspaceId, { monthly_budget_usd: amount, enabled: body.enabled });
       return noStoreJson(200, { ok: true, budget: rows?.[0] || null });
     }
 
@@ -132,7 +147,7 @@ exports.handler = async (event) => {
         p_max_output: maxOutput, p_enabled: body.enabled, p_effective_from: effectiveFrom.toISOString()
       }) });
       const rate = Array.isArray(saved) ? saved[0] : saved;
-      await audit(auth.user.id, "ai_cost.model_rate_version_created", "ai_provider_model_rate", provider + ":" + model,
+      await auditCostAdmin(auth, "ai_cost.model_rate_version_created", "ai_provider_model_rate", provider + ":" + model,
         { input_cost_per_1m_usd: inputRate, output_cost_per_1m_usd: outputRate, max_output_tokens: maxOutput, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
       return noStoreJson(200, { ok: true, rate });
     }
@@ -158,7 +173,7 @@ exports.handler = async (event) => {
         p_enabled: body.enabled, p_effective_from: effectiveFrom.toISOString()
       }) });
       const videoRate = Array.isArray(saved) ? saved[0] : saved;
-      await audit(auth.user.id, "ai_cost.elevenlabs_video_rate_version_created", "elevenlabs_video_cost_rate",
+      await auditCostAdmin(auth, "ai_cost.elevenlabs_video_rate_version_created", "elevenlabs_video_cost_rate",
         model + ":" + resolution + ":" + duration + ":" + body.generate_audio,
         { estimated_usd: estimatedUsd, billing_basis: billingBasis, source_reference: sourceReference || null, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
       return noStoreJson(200, { ok: true, video_rate: videoRate });
@@ -181,7 +196,7 @@ exports.handler = async (event) => {
           p_actual_usd: actualUsd, p_input_tokens: 0, p_output_tokens: 0 }) });
       const result = Array.isArray(settled) ? settled[0] : settled;
       if (!result?.ok) return noStoreJson(409, { error: "The provider charge could not be reconciled; the reservation remains held." });
-      await audit(auth.user.id, "ai_cost.elevenlabs_video_event_reconciled", "workspace_ai_cost_event", referenceKey,
+      await auditCostAdmin(auth, "ai_cost.elevenlabs_video_event_reconciled", "workspace_ai_cost_event", referenceKey,
         { workspace_id: workspaceId, actual_usd: actualUsd });
       return noStoreJson(200, { ok: true, actual_usd: actualUsd });
     }
@@ -205,7 +220,7 @@ exports.handler = async (event) => {
         p_source: sourceReference || null, p_enabled: body.enabled, p_effective_from: effectiveFrom.toISOString()
       }) });
       const ttsRate = Array.isArray(saved) ? saved[0] : saved;
-      await audit(auth.user.id, "ai_cost.elevenlabs_tts_rate_version_created", "elevenlabs_tts_cost_rate",
+      await auditCostAdmin(auth, "ai_cost.elevenlabs_tts_rate_version_created", "elevenlabs_tts_cost_rate",
         model + ":" + outputFormat, { usd_per_1000_characters: rate, billing_basis: billingBasis, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
       return noStoreJson(200, { ok: true, tts_rate: ttsRate });
     }
@@ -230,7 +245,7 @@ exports.handler = async (event) => {
         p_effective_from: effectiveFrom.toISOString()
       }) });
       const renderRate = Array.isArray(saved) ? saved[0] : saved;
-      await audit(auth.user.id, "ai_cost.video_render_rate_version_created", "video_render_cost_rate",
+      await auditCostAdmin(auth, "ai_cost.video_render_rate_version_created", "video_render_cost_rate",
         runnerLabel + ":" + renderMode, { usd_per_runner_minute: usdPerMinute,
           estimated_runner_minutes_per_output_minute: runtimeFactor, billing_basis: billingBasis, enabled: body.enabled, effective_from: effectiveFrom.toISOString() });
       return noStoreJson(200, { ok: true, render_rate: renderRate });
