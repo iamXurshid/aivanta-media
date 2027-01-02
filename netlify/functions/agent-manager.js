@@ -4,6 +4,13 @@ const { requireFeatureAccess } = require("./_shared/usage-limits");
 
 const MODULES = new Set(["newsroom", "studio", "distribution", "analytics", "trust", "earn"]);
 const STATUSES = new Set(["draft", "active", "paused", "retired"]);
+async function requireWorkspaceAdmin(workspaceId, userId) {
+  const memberships = await rest("workspace_members?workspace_id=eq." +
+    encodeURIComponent(workspaceId) + "&user_id=eq." + encodeURIComponent(userId) +
+    "&select=role&limit=1");
+  return ["owner", "admin"].includes(memberships?.[0]?.role);
+}
+
 
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(200, { ok: true });
@@ -40,6 +47,9 @@ exports.handler = async (event) => {
     if (event.httpMethod === "POST" && body.action === "create_agent") {
       const required = ["workspace_id", "name", "agent_key", "module"];
       if (required.some((key) => !String(body[key] || "").trim())) return json(400, { error: "Workspace, name, key and module are required." });
+      if (!(await requireWorkspaceAdmin(String(body.workspace_id), user.id))) {
+        return json(403, { error: "Workspace owner or admin access is required." });
+      }
       await requireFeatureAccess(String(body.workspace_id), "custom_ai_agents");
       if (!MODULES.has(body.module)) return json(400, { error: "Invalid agent module." });
       const name = String(body.name).trim().slice(0, 100);
@@ -90,7 +100,15 @@ exports.handler = async (event) => {
       if (body.max_retries !== undefined) patch.max_retries = Math.min(5, Math.max(0, Number(body.max_retries)));
       if (body.timeout_seconds !== undefined) patch.timeout_seconds = Math.min(300, Math.max(10, Number(body.timeout_seconds)));
       patch.updated_at = new Date().toISOString();
-      const rows = await rest(`ai_agents?id=eq.${encodeURIComponent(body.id)}&select=id,workspace_id,name,agent_key,module,description,provider,model,config,status,max_retries,timeout_seconds,updated_at`, {
+      const existingRows = await rest("ai_agents?id=eq." + encodeURIComponent(body.id) +
+        "&select=id,workspace_id&limit=1");
+      const existing = existingRows?.[0];
+      if (!existing) return json(404, { error: "Agent not found." });
+      if (!(await requireWorkspaceAdmin(existing.workspace_id, user.id))) {
+        return json(403, { error: "Workspace owner or admin access is required." });
+      }
+      await requireFeatureAccess(existing.workspace_id, "custom_ai_agents");
+      const rows = await rest(`ai_agents?id=eq.${encodeURIComponent(body.id)}&workspace_id=eq.${encodeURIComponent(existing.workspace_id)}&select=id,workspace_id,name,agent_key,module,description,provider,model,config,status,max_retries,timeout_seconds,updated_at`, {
         method: "PATCH", body: JSON.stringify(patch)
       });
       if (!rows?.length) return json(404, { error: "Agent not found." });
@@ -105,6 +123,9 @@ exports.handler = async (event) => {
       const agents = await rest(`ai_agents?id=eq.${encodeURIComponent(body.agent_id)}&select=id,workspace_id,status,provider,model,max_retries&limit=1`);
       const agent = agents?.[0];
       if (!agent) return json(404, { error: "Agent not found." });
+      if (!(await requireWorkspaceAdmin(agent.workspace_id, user.id))) {
+        return json(403, { error: "Workspace owner or admin access is required." });
+      }
       await requireFeatureAccess(agent.workspace_id, "custom_ai_agents");
       if (agent.status !== "active") return json(409, { error: "Activate this agent before queuing a task." });
       const runs = await rest("agent_runs", {
@@ -126,6 +147,9 @@ exports.handler = async (event) => {
       const runs = await rest(`agent_runs?id=eq.${encodeURIComponent(body.run_id)}&select=id,workspace_id,agent_id,status&limit=1`);
       const run = runs?.[0];
       if (!run) return json(404, { error: "Agent run not found." });
+      if (!(await requireWorkspaceAdmin(run.workspace_id, user.id))) {
+        return json(403, { error: "Workspace owner or admin access is required." });
+      }
       if (!["queued", "running"].includes(run.status)) {
         return json(409, { error: "Only queued or running tasks can be cancelled." });
       }
