@@ -248,6 +248,14 @@ function databaseRules() {
     assert.ok(sql.indexOf("revoke all on function") < sql.lastIndexOf(name), name + " has explicit access rules");
   }
   assert.match(sql, /revoke insert, update, delete on public\.ai_chat_messages/);
+  const privateHelpers = fs.readFileSync(path.join(root, "supabase/migrations/20270102110000_private_social_rls_helpers.sql"), "utf8");
+  assert.match(privateHelpers, /create schema if not exists private/);
+  assert.match(privateHelpers, /create or replace function private\\.aivanta_social_blocked_with/);
+  assert.match(privateHelpers, /create or replace function private\\.aivanta_social_can_interact/);
+  assert.match(privateHelpers, /grant execute on function private\\.aivanta_social_blocked_with\\(uuid\\) to authenticated/);
+  assert.match(privateHelpers, /grant execute on function private\\.aivanta_social_can_interact\\(uuid, uuid\\) to authenticated/);
+  assert.match(privateHelpers, /drop function if exists public\\.aivanta_social_can_interact/);
+  assert.match(privateHelpers, /drop function if exists public\\.aivanta_social_blocked_with/);
   const social = fs.readFileSync(path.join(root, "social.js"), "utf8");
   assert.doesNotMatch(social, /from\('social_profiles'\)\.select\('\*'\)|split\('@'\)/, "the page reads listed fields and does not use the email as a name");
 }
