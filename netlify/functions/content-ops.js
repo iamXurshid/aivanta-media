@@ -517,7 +517,9 @@ function createHandler(deps = {}) {
           media: Array.isArray(body.media) ? body.media.slice(0, 10) : [],
           platform_variants: body.platform_variants && typeof body.platform_variants === "object" ? body.platform_variants : {},
           content_type: contentType,
-          status: scheduledAt && status === "draft" ? "scheduled" : status,
+          // A scheduled_at value is metadata on a draft until the user explicitly
+          // chooses the Scheduled status. Never silently promote a draft.
+          status,
           approval_status: status === "approved" ? "approved" : "pending",
           scheduled_at: scheduledAt,
           hashtags: normalizeHashtags(body.hashtags),
