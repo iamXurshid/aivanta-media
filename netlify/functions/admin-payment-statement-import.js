@@ -166,7 +166,7 @@ async function syncClickPaymentStatuses(auth) {
   for (const row of records) counts[row.match_status]++;
   await writeSuperAdminAudit({ actor_user_id: userId, actor_email: auth.user.email, action: "billing.statement.click_synced", target_type: "payment_statement", target_id: batchId, outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: {
     transactions_checked: transactions.length, rows_saved: savedCount, errors: errors.length, match_counts: counts
-  });
+  } });
   return { statusCode: 200, body: { ok: true, provider: "click", batch_id: batchId,
     transactions_checked: transactions.length, rows_synced: savedCount, errors, match_counts: counts,
     note: "Click payment status was read only. No AIVANTA payment or subscription state was changed." } };
@@ -236,7 +236,7 @@ async function syncStripeCheckoutSessions(auth) {
   for (const row of records) counts[row.match_status]++;
   await writeSuperAdminAudit({ actor_user_id: userId, actor_email: auth.user.email, action: "billing.statement.stripe_synced", target_type: "payment_statement", target_id: batchId, outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: {
     orders_checked: (orders || []).length, rows_saved: inserted, errors: errors.length, match_counts: counts
-  });
+  } });
   return { statusCode: 200, body: {
     ok: true, batch_id: batchId, provider: "stripe", orders_checked: (orders || []).length,
     rows_synced: inserted, errors, match_counts: counts,
