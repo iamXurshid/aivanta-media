@@ -1,6 +1,43 @@
 name: AIVANTA AI cost guard core
 on:
-  pull_request:
+  push:
+    branches:
+      - main
+    paths:
+      - "netlify/functions/_shared/ai-cost-guard.js"
+      - "netlify/functions/ai-cost-management.js"
+      - "netlify/functions/agent-worker.js"
+      - "netlify/functions/brand-os.js"
+      - "netlify/functions/marketing-content.js"
+      - "scripts/test-marketing-content.js"
+      - "netlify/functions/brand-strategy.js"
+      - "netlify/functions/marketing-copilot.js"
+      - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-marketing-ai-cost-guard.js"
+      - "scripts/test-marketing-copilot.js"
+      - "scripts/test-social-ai-crud.js"
+      - "netlify/functions/creative-studio.js"
+      - "netlify/functions/video-batch-worker.js"
+      - "automation/video-render-worker.mjs"
+      - "scripts/test-video-render-worker-recovery.js"
+      - "admin.html"
+      - "admin.js"
+      - "admin.css"
+      - "docs/ai-provider-cost-guard.md"
+      - "scripts/test-video-render-cost-guard.js"
+      - "supabase/migrations/20261225131300_video_render_cost_rates.sql"
+      - "scripts/test-creative-studio-cost-guard.js"
+      - "supabase/migrations/20261225131000_workspace_ai_cost_guard.sql"
+      - "supabase/migrations/20261225131100_ai_cost_settlement_serialization.sql"
+      - "supabase/migrations/20261225131200_elevenlabs_video_cost_rates.sql"
+      - "scripts/test-elevenlabs-video-cost-guard.js"
+      - "scripts/test-ai-cost-management.js"
+      - "scripts/test-ai-provider-cost-guard.js"
+      - "scripts/test-ai-cost-settlement-serialization.js"
+      - ".github/workflows/ai-cost-guard-core.yml"
+  workflow_dispatch:
+permissions:
+  contents: read  pull_request:
     paths:
       - "netlify/functions/_shared/ai-cost-guard.js"
       - "netlify/functions/ai-cost-management.js"
