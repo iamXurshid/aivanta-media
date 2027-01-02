@@ -199,35 +199,12 @@
     const urlClient = new URLSearchParams(location.search).get("client_id");
     const saved = localStorage.getItem("aivanta_active_client_id");
     const token = getSessionToken();
-    const sb = getSupabaseClient();
-
-    // Validate URL and remembered selections against the signed-in user's RLS scope.
-    // A stale/deleted brand ID must not poison every Content Operations page.
-    const preferred = urlClient || saved;
-    if (preferred && sb && token) {
-      try {
-        const { data } = await sb.from("workspace_clients")
-          .select("id,name,timezone")
-          .eq("id", preferred)
-          .limit(1);
-        if (data?.[0]?.id) {
-          localStorage.setItem("aivanta_active_client_id", data[0].id);
-          return { clientId: data[0].id, token, client: data[0] };
-        }
-        if (saved) localStorage.removeItem("aivanta_active_client_id");
-      } catch {
-        // Let the server make the final authorization decision if the client-side
-        // lookup is temporarily unavailable.
-        if (urlClient) return { clientId: urlClient, token };
-        if (saved) return { clientId: saved, token };
-      }
-    } else if (urlClient) {
+    if (urlClient) {
       localStorage.setItem("aivanta_active_client_id", urlClient);
       return { clientId: urlClient, token };
-    } else if (saved && !sb) {
-      return { clientId: saved, token };
     }
-
+    if (saved) return { clientId: saved, token };
+    const sb = getSupabaseClient();
     if (sb && token) {
       try {
         const { data } = await sb.from("workspace_clients").select("id,name,timezone").limit(1);
