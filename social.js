@@ -462,7 +462,10 @@ async function deleteOwnPost(id,button){
     if(post){
       // Files go first: storage only lets the author see them while the post exists.
       const files=[...new Set([post.media_path,post.media_url,post.media_thumbnail_url].map(socialMediaPathFromValue).filter(path=>path&&path.startsWith(state.user.id+'/')))];
-      if(files.length)await socialClient.storage.from('aivanta-social').remove(files);
+      if(files.length){
+        const {error:mediaError}=await socialClient.storage.from('aivanta-social').remove(files);
+        if(mediaError)throw mediaError;
+      }
       const {error}=await own().delete().eq('id',id).eq('author_id',state.user.id);
       if(error)throw error;
     }
