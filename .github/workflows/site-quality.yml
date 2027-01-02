@@ -215,6 +215,8 @@ on:
       - "agents.html"
       - "agents.js"
       - "scripts/test-agent-manager-flow.js"
+      - "scripts/test-agent-run-recovery.js"
+      - "supabase/migrations/20270102020000_agent_run_recovery.sql"
       - "netlify/functions/agent-worker.js"
       - "netlify/functions/agent-manager.js"
       - "platform.html"
@@ -346,6 +348,7 @@ jobs:
           node --check netlify/functions/agent-manager.js
           node --check netlify/functions/agent-worker.js
           node scripts/test-agent-manager-flow.js
+          node scripts/test-agent-run-recovery.js
           node --check netlify/functions/instagram-insights.js
           node --check netlify/functions/meta-oauth-start.js
           node --check netlify/functions/meta-oauth-callback.js
