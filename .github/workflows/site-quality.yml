@@ -237,6 +237,7 @@ on:
       - "scripts/test-draft-card-actions.js"
       - "scripts/test-marketing-self-signup.js"
       - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-social-media-security.js"
       - "netlify/functions/social-moderation.js"
       - "netlify/functions/social-messages.js"
       - "scripts/test-social-ai-crud.js"
