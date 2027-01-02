@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const migration = fs.readFileSync(
-  path.join(__dirname, "../supabase/migrations/20270102010000_restrict_public_schema_default_table_grants.sql"),
+  path.join(__dirname, "../supabase/migrations/20270102013414_restrict_postgres_public_default_table_grants.sql"),
   "utf8"
 );
 
