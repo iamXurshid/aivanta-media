@@ -258,8 +258,8 @@ function databaseRules() {
   assert.match(privateHelpers, /drop function if exists public\.aivanta_social_blocked_with/);
   const workspaceHelpers = fs.readFileSync(path.join(root, "supabase/migrations/20270102120000_private_workspace_rls_helpers.sql"), "utf8");
   for (const name of ["aivanta_is_workspace_member", "aivanta_is_client_member", "aivanta_is_conversation_member"]) {
-    assert.match(workspaceHelpers, new RegExp("create or replace function private\\\\." + name));
-    assert.match(workspaceHelpers, new RegExp("drop function public\\\\." + name));
+    assert.ok(workspaceHelpers.includes("create or replace function private." + name), name + " is created in private schema");
+    assert.ok(workspaceHelpers.includes("drop function public." + name), name + " public RPC is removed");
   }
   assert.match(workspaceHelpers, /alter policy "members can read their workspaces"/);
   assert.match(workspaceHelpers, /alter policy "client members read video batches"/);
