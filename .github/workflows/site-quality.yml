@@ -452,6 +452,7 @@ jobs:
           node scripts/test-draft-card-actions.js
           node scripts/test-marketing-self-signup.js
           node scripts/test-redesign-and-onboarding.js
+          node scripts/test-release-journeys.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js

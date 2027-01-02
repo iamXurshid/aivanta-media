@@ -53,6 +53,17 @@ const between = (source, start, end) => {
 // 5. Browser dialogs go through the translator.
 assert.match(read("i18n.js"), /\["alert", "confirm", "prompt"\]\.forEach/);
 
+// 5b. Each translation keeps the placeholders of its English text, in the same order for numbers.
+{
+  const rows = [...read("i18n.js").matchAll(/^\s*(\["(?:[^"\\]|\\.)*"\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*"(?:[^"\\]|\\.)*"\s*\]),?$/gm)].map(match => JSON.parse(match[1]));
+  assert.ok(rows.length > 2000, "translation rows were not found");
+  const marks = text => (text.match(/\{\w+\}/g) || []).sort().join();
+  for (const [en, uz, ru] of rows) {
+    assert.ok(uz.trim() && ru.trim(), "empty translation: " + en);
+    assert.ok(marks(en) === marks(uz) && marks(en) === marks(ru), "placeholders differ: " + en);
+  }
+}
+
 // 6. Links into the home page lead to sections that exist.
 {
   const home = read("index.html");

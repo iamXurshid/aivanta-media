@@ -241,6 +241,16 @@ async function runCdp() {
       return r.result?.value;
     };
 
+    // Pages render after their data arrives, so wait for the expected state instead of a fixed time.
+    const evalUntil = async (expr, isReady, timeoutMs = 8000) => {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const value = await evalJs(expr).catch(() => undefined);
+        if (isReady(value) || Date.now() > deadline) return value;
+        await new Promise(r => setTimeout(r, 100));
+      }
+    };
+
     const navigate = async (pagePath, width, height) => {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width <= 768 });
       await send("Page.navigate", { url: baseUrl + pagePath });
@@ -272,56 +282,57 @@ async function runCdp() {
 
     // 1. Media Library E2E (1440px Desktop)
     await navigate("/media-library.html", 1440, 900);
-    assert.equal(await evalJs('document.querySelectorAll(".co-media-card").length'), 2, "Media Library should render 2 mock assets");
+    assert.equal(await evalUntil('document.querySelectorAll(".co-media-card").length', v => v === 2), 2, "Media Library should render 2 mock assets");
     await evalJs('document.querySelector("[data-open-preview]").click()');
     await new Promise(r => setTimeout(r, 250));
-    assert.equal(await evalJs('document.getElementById("mlPreviewModal").classList.contains("is-open")'), true, "Preview modal must open");
+    assert.equal(await evalUntil('document.getElementById("mlPreviewModal").classList.contains("is-open")', v => v === true), true, "Preview modal must open");
     await evalJs('document.getElementById("mlDuplicateBtn").click()');
     await new Promise(r => setTimeout(r, 400));
-    assert.equal(await evalJs('document.querySelectorAll(".co-media-card").length'), 3, "Duplicate should add 3rd asset");
-    assert.ok(await evalJs('Boolean(document.querySelector(".avm-toggle"))'), "Burger menu toggle must exist on media-library.html");
+    assert.equal(await evalUntil('document.querySelectorAll(".co-media-card").length', v => v === 3), 3, "Duplicate should add 3rd asset");
+    assert.ok(await evalUntil('Boolean(document.querySelector(".avm-toggle"))', Boolean), "Burger menu toggle must exist on media-library.html");
     await snap("media-library-desktop-1440.png");
 
     // 2. Content Management + Bulk Operations E2E (1440px Desktop)
     await navigate("/content-manager.html", 1440, 900);
-    assert.equal(await evalJs('document.querySelectorAll("tbody tr").length'), 3, "Content Manager should render 3 posts");
+    assert.equal(await evalUntil('document.querySelectorAll("tbody tr").length', v => v === 3), 3, "Content Manager should render 3 posts");
     await evalJs('document.querySelectorAll("[data-sel]").forEach((cb,i)=>{ if(i<2){ cb.checked=true; cb.dispatchEvent(new Event("change")); } })');
     await new Promise(r => setTimeout(r, 200));
-    assert.equal(await evalJs('document.getElementById("cmBulkBar").classList.contains("is-visible")'), true, "Bulk bar must appear on multi-select");
+    assert.equal(await evalUntil('document.getElementById("cmBulkBar").classList.contains("is-visible")', v => v === true), true, "Bulk bar must appear on multi-select");
     await snap("content-manager-bulk-1440.png");
     await evalJs('document.querySelector("[data-detail]").click()');
     await new Promise(r => setTimeout(r, 350));
-    assert.equal(await evalJs('document.getElementById("cmDetailModal").classList.contains("is-open")'), true, "Post detail modal must open");
+    assert.equal(await evalUntil('document.getElementById("cmDetailModal").classList.contains("is-open")', v => v === true), true, "Post detail modal must open");
 
     // 3. Content Calendar E2E (Month / Week / Day / List)
     await navigate("/content-calendar.html", 1440, 900);
-    assert.ok((await evalJs('document.querySelectorAll(".co-cal-cell").length')) >= 28, "Month view must render calendar cells");
+    assert.ok((await evalUntil('document.querySelectorAll(".co-cal-cell").length', v => v >= 28)) >= 28, "Month view must render calendar cells");
     await snap("content-calendar-month-1440.png");
     await evalJs('document.querySelector(\'[data-cal-view="week"]\').click()');
     await new Promise(r => setTimeout(r, 200));
-    assert.equal(await evalJs('document.querySelectorAll(".co-cal-cell").length'), 7, "Week view must render 7 cells");
+    assert.equal(await evalUntil('document.querySelectorAll(".co-cal-cell").length', v => v === 7), 7, "Week view must render 7 cells");
     await evalJs('document.querySelector(\'[data-cal-view="list"]\').click()');
     await new Promise(r => setTimeout(r, 200));
-    assert.equal(await evalJs('document.querySelectorAll("tbody tr").length'), 3, "List view must render 3 posts");
+    assert.equal(await evalUntil('document.querySelectorAll("tbody tr").length', v => v === 3), 3, "List view must render 3 posts");
 
     // 4. Content Planner + AI Draft Plan E2E
     await navigate("/content-planner.html", 1440, 900);
+    assert.ok(await evalUntil('Boolean(document.getElementById("cpSamplePromptBtn")?.onclick)', Boolean), "Planner buttons must be ready");
     await evalJs('document.getElementById("cpSamplePromptBtn").click()');
     await evalJs('document.getElementById("cpGenerateAiBtn").click()');
     await new Promise(r => setTimeout(r, 500));
-    assert.equal(await evalJs('document.querySelectorAll("#cpPlansList article").length'), 1, "AI Plan generator must render 1 draft plan card");
+    assert.equal(await evalUntil('document.querySelectorAll("#cpPlansList article").length', v => v === 1), 1, "AI Plan generator must render 1 draft plan card");
     await snap("content-planner-ai-1440.png");
 
     // 5. Dashboard real-data integration E2E
     await navigate("/marketing-studio.html", 1440, 900);
-    const dashText = await evalJs('document.getElementById("coDashboardSection")?.innerText || ""');
+    const dashText = await evalUntil('document.getElementById("coDashboardSection")?.innerText || ""', v => Boolean(v) && v.includes("Jami kontent"));
     // The default language is Uzbek, so the section is checked by its Uzbek labels.
     assert.ok(dashText.includes("KONTENT MARKAZI") && dashText.includes("Jami kontent"), "Dashboard must render Content Operations Overview");
     await snap("dashboard-content-ops-1440.png");
 
     // 6. Workflow regression + Pick from Media Library button
     await navigate("/workflow.html?step=create", 1440, 900);
-    assert.ok(await evalJs('Boolean(document.getElementById("wfPickLibraryBtn"))'), "Workflow must have Pick from Media Library button");
+    assert.ok(await evalUntil('Boolean(document.getElementById("wfPickLibraryBtn"))', Boolean), "Workflow must have Pick from Media Library button");
     const attachedMediaId = await evalJs(`
       (() => {
         window.dispatchEvent(new CustomEvent("aivanta:library-media-selected", {
