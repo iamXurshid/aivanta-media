@@ -250,8 +250,13 @@ async function processOne(){
    }
   }
   console.error("Video render failed:",error.message);
-  await patchRenderAssetWithLease({job:ownedJob,assetId:outputAssetId,supabase,data:{status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}}}).catch(()=>[]);
-  await patchRenderJobWithLease({job:ownedJob,supabase,data:{status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()}});
+  try{
+   await patchRenderAssetWithLease({job:ownedJob,assetId:outputAssetId,supabase,data:{status:"failed",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id,job_id:job.id,render_status:"failed",scene_count:job.request.scene_count,duration_seconds:job.request.duration_seconds,error:String(error.message).slice(0,500)}}});
+  }catch(assetFailure){console.error("Could not persist failed render asset state; job failure will still be recorded:",assetFailure.message);}
+  try{
+   const failedJobUpdates=await patchRenderJobWithLease({job:ownedJob,supabase,data:{status:"failed",provider_status:"failed",error_message:String(error.message).slice(0,500),completed_at:new Date().toISOString()}});
+   if(!failedJobUpdates?.length)console.warn("Render job failure state was not updated because this worker no longer owns the running attempt.");
+  }catch(jobFailure){console.error("Could not persist failed render job state; stale-job recovery will reconcile it:",jobFailure.message);}
  }finally{
   if(directory)await fs.rm(directory,{recursive:true,force:true});
  }
