@@ -225,6 +225,20 @@ async function databaseErrorsAndMessages() {
   } finally { globalThis.fetch = realFetch; }
 }
 
+
+function assetApprovalRoles() {
+  const brand = fs.readFileSync(path.join(root, "netlify/functions/brand-os.js"), "utf8");
+  const creative = fs.readFileSync(path.join(root, "netlify/functions/creative-studio.js"), "utf8");
+  for (const [name, source] of [["Brand OS", brand], ["Creative Studio", creative]]) {
+    assert.match(source, /APPROVER_ROLES\s*=\s*new Set\(\["owner",\s*"admin"\]\)/,
+      name + " must limit approval roles to owners and admins");
+    assert.match(source, /if\(!APPROVER_ROLES\.has\(client\.role\)\)return json\(403/,
+      name + " must deny editor approval before changing asset status");
+    assert.match(source, /return role\?\{\.\.\.c,role\}:null/,
+      name + " must retain the authenticated workspace role for authorization");
+  }
+}
+
 function databaseRules() {
   const sql = fs.readFileSync(path.join(root, "supabase/migrations/20270102060000_social_privacy_and_review_rules.sql"), "utf8");
   const grant = /grant select \(([^)]+)\) on public\.social_profiles to authenticated/.exec(sql)[1];
@@ -245,6 +259,7 @@ function databaseRules() {
   await storedFiles();
   await editorRules();
   await databaseErrorsAndMessages();
+  assetApprovalRoles();
   databaseRules();
   console.log("Review and access rule tests passed.");
 })().catch(error => { console.log(error); process.exitCode = 1; });
