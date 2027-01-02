@@ -171,6 +171,15 @@
     }
   };
 
+  function requireSelectedClient(statusId = "aic-chat-status") {
+    const clientId = String(state.selectedClientId || "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientId)) {
+      setStatus(statusId, t("Select a brand before using this feature."), true);
+      return "";
+    }
+    return clientId;
+  }
+
   async function apiFetch(path, options = {}) {
     const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
     if (state.session?.access_token) headers.Authorization = "Bearer " + state.session.access_token;
@@ -461,6 +470,7 @@
     }
 
     // Approve -> save draft (or autopilot if enabled and eligible)
+    if (!isDemoMode && !requireSelectedClient("aic-chat-status")) return;
     if (isDemoMode) {
       action.status = "approved";
       action.executed_mode = "draft";
@@ -514,6 +524,7 @@
   async function sendChatMessage(text) {
     const cleanText = String(text || "").trim();
     if (!cleanText) return;
+    if (!isDemoMode && !requireSelectedClient("aic-chat-status")) return;
     const chatUploads = uploadRecords.assistant.slice();
     if (chatUploads.some(rec => rec.state !== "done" || rec.clientId !== state.selectedClientId)) {
       setStatus("aic-chat-status", t("Wait for the upload to finish or remove the failed file."), true);
@@ -656,6 +667,11 @@
 
   async function saveAutopilotSettings(e) {
     e.preventDefault();
+    if (!isDemoMode && !requireSelectedClient("aic-ap-msg")) return;
+    if (!isDemoMode && !state.canManageAutopilot) {
+      setStatus("aic-ap-msg", t("Only workspace owners and admins can save autopilot settings."), true);
+      return;
+    }
     const next = {
       enabled: $("ap-enabled").checked,
       max_posts_per_day: Math.max(1, Math.min(5, Number.parseInt($("ap-max-day").value, 10) || 1)),
@@ -984,6 +1000,7 @@
   let manualSubmitting = false;
   async function submitManualPost(mode) {
     if (manualSubmitting) return;
+    if (!isDemoMode && !requireSelectedClient("aic-manual-status")) return;
     const caption = $("aic-manual-caption").value.trim();
     const title = $("aic-manual-title").value.trim() || "Manual post";
     const hashtags = $("aic-manual-hashtags").value.trim();
@@ -1049,8 +1066,8 @@
 
   async function loadClientContext(clientId) {
     if (state.selectedClientId && state.selectedClientId !== clientId) resetMediaContext();
-    state.selectedClientId = clientId;
-    if (!clientId || isDemoMode) return;
+    state.selectedClientId = String(clientId || "").trim();
+    if (!state.selectedClientId || isDemoMode) return;
     try {
       const data = await apiFetch(`/.netlify/functions/ai-chat?client_id=${encodeURIComponent(clientId)}&locale=${encodeURIComponent(lang())}`);
       state.role = data.role || "viewer";
@@ -1065,6 +1082,8 @@
       renderManualNetworks();
       renderThread();
     } catch (err) {
+      state.selectedClientId = "";
+      state.accounts = [];
       setStatus("aic-chat-status", err.message, true);
     }
   }
@@ -1227,7 +1246,29 @@
     $("aic-manual-sched-btn").addEventListener("click", () => submitManualPost("schedule"));
     $("aic-manual-pub-btn").addEventListener("click", () => submitManualPost("publish"));
 
-    $("client").addEventListener("change", e => loadClientContext(e.target.value));
+    $("client").addEventListener("change", e => {
+      if (state.session?.user?.id) {
+        window.AIVANTA_MARKETING_CONTEXT?.rememberClient(state.session.user.id, $("workspace").value, e.target.value);
+      }
+      loadClientContext(e.target.value);
+    });
+    $("workspace").addEventListener("change", async e => {
+      if (!state.session?.access_token) return;
+      state.selectedClientId = "";
+      resetMediaContext();
+      try {
+        const ctx = await window.AIVANTA_MARKETING_CONTEXT.load(db, state.session, e.target.value);
+        state.workspaces = ctx.workspaces || state.workspaces;
+        state.clients = ctx.clients || [];
+        $("client").innerHTML = state.clients.map(client => `<option value="${esc(client.id)}">${esc(client.name)}</option>`).join("") || '<option value="">No brand</option>';
+        if (ctx.clientId) $("client").value = ctx.clientId;
+        await loadClientContext(ctx.clientId);
+      } catch (err) {
+        state.selectedClientId = "";
+        $("client").innerHTML = '<option value="">No brand</option>';
+        setStatus("aic-chat-status", err.message, true);
+      }
+    });
     $("workspace").addEventListener("change", async e => {
       const workspaceId = e.target.value;
       if (!workspaceId || !state.session?.access_token) return;
