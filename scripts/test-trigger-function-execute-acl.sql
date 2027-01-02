@@ -55,7 +55,7 @@ GRANT SELECT, UPDATE ON public.social_posts_acl_fixture, public.social_profiles_
 TO authenticated;
 
 -- Apply the exact production migration after trigger creation.
-\ir ../supabase/migrations/20270102000000_restrict_trigger_function_execute.sql
+\ir ../supabase/migrations/20270102084218_restrict_trigger_function_execute.sql
 
 DO $$
 DECLARE fn regprocedure;
