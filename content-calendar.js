@@ -356,8 +356,16 @@
     $("calCreateCancel").onclick = closeCreate;
     $("calCreateSave").onclick = async () => {
       const title = $("calNewTitle").value.trim();
-      if (!title) return;
+      if (!title) {
+        CO.showBanner($("calBanner"), "Enter a post title before saving.", "error");
+        $("calNewTitle").focus();
+        return;
+      }
       const platforms = [...$("calNewPlatforms").querySelectorAll("input:checked")].map(i => i.value);
+      if (!platforms.length) {
+        CO.showBanner($("calBanner"), "Select at least one platform.", "error");
+        return;
+      }
       const dt = $("calNewDate").value;
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",
