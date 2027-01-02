@@ -21,8 +21,9 @@ const { BUCKET } = require("./_shared/creative-media");
 // Such a path is rejected and nothing is deleted.
 function isStrictSocialStoragePath(clientId, path) {
   const value = String(path || "");
-  const prefix = String(clientId) + "/social-media/";
-  if (!value.startsWith(prefix)) return false;
+  // Small files are stored by the server in social-media/, larger ones by the browser in uploads/.
+  const prefix = ["/social-media/", "/uploads/"].map(folder => String(clientId) + folder).find(p => value.startsWith(p));
+  if (!prefix) return false;
   const name = value.slice(prefix.length);
   return /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9]+)?$/.test(name);
 }

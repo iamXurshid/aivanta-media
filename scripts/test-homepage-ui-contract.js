@@ -14,7 +14,7 @@ const start = html.indexOf('<ul class="channel-list">');
 const end = html.indexOf("</ul>", start);
 assert.ok(start >= 0 && end > start, "homepage channel list must exist");
 const channels = html.slice(start, end);
-const channelCount = channels.split("<li>").length - 1;
+const channelCount = channels.split("<li ").length - 1;
 
 assert.ok(html.includes('<meta name="viewport"'), "homepage must keep a mobile viewport");
 assert.ok(html.includes('class="skip-link"'), "homepage must keep a keyboard skip link");
@@ -23,7 +23,9 @@ assert.ok(html.includes("> PREVIEW</span>"), "static workflow illustration must 
 assert.ok(!html.includes("workflow-check"), "illustrative workflow steps must not imply real connected-account completion");
 assert.ok(!html.includes("three-scene.js") && !html.includes("hero-orb") && !html.includes('class="orb"'), "homepage must not load the heavy 3D hero");
 assert.ok(!html.includes("LinkedIn"), "homepage must not advertise unsupported LinkedIn publishing");
-assert.ok(html.includes("<b>7</b><span>social platforms supported</span>"), "homepage platform count must match current supported destinations");
+assert.ok(!/<b>7<\/b>|7 social platforms supported/.test(html), "the homepage must not promise all seven networks as open");
+assert.equal((channels.match(/<em>(Open|Coming soon)<\/em>/g) || []).length, 7, "every network must say whether it is open");
+assert.equal((channels.match(/class="is-soon"/g) || []).length, (channels.match(/<em>Coming soon<\/em>/g) || []).length, "a network that is not open must look that way");
 assert.equal(channelCount, 7, "homepage must show exactly seven supported social platforms");
 for (const platform of ["Instagram", "Facebook", "YouTube", "TikTok", "Telegram", "Threads", "X"]) {
   assert.ok(channels.includes(platform), "homepage channel list missing " + platform);
@@ -35,7 +37,6 @@ for (const forbidden of ["perspective:", "rotateX(", "rotateY(", "transform-styl
 for (const breakpoint of ["980px", "760px", "480px"]) assert.ok(css.includes("@media(max-width:" + breakpoint + ")"), "missing responsive breakpoint " + breakpoint);
 assert.ok(css.includes("prefers-reduced-motion:reduce"), "homepage must respect reduced-motion preferences");
 assert.ok(!menu.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, LinkedIn"), "translated FAQ must not advertise LinkedIn");
-assert.ok(i18n.includes("7 social platforms supported"), "localized platform count must be seven");
 assert.ok(!i18n.includes("8 social platforms supported"), "stale eight-platform translation must be removed");
 assert.ok(menu.includes("From idea to approved publishing"), "workflow preview translation source missing");
 console.log("PASS: homepage is 2D, responsive, accessible, and lists the current seven supported platforms.");

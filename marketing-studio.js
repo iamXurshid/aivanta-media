@@ -179,7 +179,7 @@
   }
   function syncWorkspaceShell(){
     if(session?.user && !window.__AIVANTA_ONBOARDING_CHECKED__){window.__AIVANTA_ONBOARDING_CHECKED__=true;window.AIVANTA_ONBOARDING?.maybeStart({user:session.user,db,accounts,posts});}
-    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",clientId:$("client")?.value||"",posts,publications,accounts,campaigns,strategyCalendar,analytics:analyticsSummary,loadState:dashboardLoadState,loadError:dashboardLoadError});
+    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",clientId:$("client")?.value||"",brandProfile:selectedClient()?.brand_profile||null,posts,publications,accounts,campaigns,strategyCalendar,analytics:analyticsSummary,loadState:dashboardLoadState,loadError:dashboardLoadError});
   }
   async function loadWorkspaceAgents(){
     const root=$("av-agents-board");
@@ -217,14 +217,16 @@
   // The endpoint reports server configuration for support. Customers only need to
   // know what works and what they can do about it.
   function readinessItems(data) {
-    const service = (label, ready) => ({
-      label, status: ready ? "ok" : "error",
-      detail: ready ? "Ready to use." : "Temporarily unavailable. Please contact AIVANTA support."
-    });
+    const plan = data.plan_access || {};
+    const service = (label, ready, inPlan) => !ready
+      ? { label, status: "error", detail: "Temporarily unavailable. Please contact AIVANTA support." }
+      : inPlan === false
+        ? { label, status: "warning", detail: "Not included in your current plan." }
+        : { label, status: "ok", detail: "Ready to use." };
     const items = [
-      service("AI writing", data.ai_drafts_configured),
-      service("Post publishing", data.publishing_storage_ready),
-      service("Creative Studio", data.creative_storage_ready),
+      service("AI writing", data.ai_drafts_configured, plan.ai),
+      service("Post publishing", data.publishing_storage_ready, plan.publishing),
+      service("Creative Studio", data.creative_storage_ready, plan.images),
       Number(data.supported_connected_accounts_count) > 0
         ? { label: "Connected channels", status: "ok", detail: "Your channels are connected." }
         : { label: "Connected channels", status: "warning", detail: "Connect at least one channel before you publish." }
@@ -310,6 +312,7 @@
     }
     renderCreativeAssets();
   }
+  const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
   async function uploadComposerMedia() {
     const client = selectedClient();
     const file = $("composer-media-file")?.files?.[0];
@@ -317,7 +320,7 @@
     if (!file) throw new Error("Choose an image or MP4 video first.");
     const allowed = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp","video/mp4":"mp4"};
     if (!allowed[file.type]) throw new Error("Choose a PNG, JPG, WebP image or MP4 video.");
-    if (!file.size || file.size > 4 * 1024 * 1024) throw new Error("File must be 4 MB or smaller in Social Media Manager uploads.");
+    if (!file.size || file.size > MAX_MEDIA_BYTES) throw new Error("File must be smaller than 100 MB.");
     const button = $("composer-media-upload");
     button.disabled = true;
     message("composer-media-upload-msg", "Uploading securely to this client's private media library…");
@@ -775,9 +778,8 @@
     clients = data.clients || []; accounts = data.accounts || [];
     $("client").innerHTML = clients.map(client => '<option value="' + esc(client.id) + '">' + esc(client.name) + '</option>').join("");window.AIVANTA_MARKETING_CONTEXT?.restoreClient($("client"),clients,session.user.id);window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session.user.id,$("workspace").value);window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session.user.id,$("workspace").value,$("client").value);
     renderAccounts();
-    await loadCampaigns();
-    await loadStrategyCalendar();
-    syncAiCrudAccountSelectors(); await Promise.all([loadPosts(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]);
+    syncAiCrudAccountSelectors();
+    await Promise.all([loadCampaigns(), loadStrategyCalendar(), loadPosts(), loadAnalytics(), loadCreativeAssets(), loadSocialMedia()]);
     syncWorkspaceShell();
   }
   async function boot() {
@@ -826,6 +828,7 @@
 
   const onboarding = window.AIVANTA_MARKETING_ONBOARDING;
   let authMode = "signin";
+  const wantsSignup = new URLSearchParams(location.search).get("signup") === "1";
   function showOnboarding() {
     $("login").hidden = true; $("app").hidden = true;
     if ($("onboarding")) $("onboarding").hidden = false;
@@ -838,6 +841,7 @@
     $("password").autocomplete = authMode === "signup" ? "new-password" : "current-password";
     message("login-msg", "");
   }
+  if (wantsSignup) setAuthMode("signup");
   if ($("signup-toggle")) $("signup-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
   if ($("forgot-password")) $("forgot-password").addEventListener("click", async () => {
     message("login-msg", "Sending password reset email…");
@@ -906,7 +910,8 @@
       window.AIVANTA_ONBOARDING?.markNewSignup(session?.user?.id || "pending");
       window.__AIVANTA_ONBOARDING_CHECKED__ = false;
       $("onboarding").hidden = true;
-      await boot();
+      // First step of a new customer: 5 questions about the brand.
+      location.assign("/brand-strategy.html?start=1");
     } catch (error) { message("onboarding-msg", error.message, true); }
     finally { if (button) button.disabled = false; }
   });
@@ -1161,6 +1166,7 @@
     if (!client) return message("sm-msg", "Select a client first.", true);
     const btn = $("sm-submit"); btn.disabled = true;
     message("sm-msg", "Saving media asset…");
+    let uploadedPath = "";
     try {
       const fileInput = $("sm-file");
       const file = fileInput?.files?.[0];
@@ -1174,26 +1180,26 @@
       if (file) {
         const allowedMimeTypes = new Set(["image/png", "image/jpeg", "image/webp", "video/mp4"]);
         if (!allowedMimeTypes.has(file.type)) throw new Error("Choose a PNG, JPG, WebP image or MP4 video.");
-        if (!file.size || file.size > 4 * 1024 * 1024) {
-          throw new Error("File must be 4 MB or smaller. Reduce the file size before uploading.");
-        }
-        payload.mime_type = file.type;
-        payload.file_base64 = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = () => reject(new Error("Could not read selected file."));
-          reader.readAsDataURL(file);
-        });
+        if (!file.size || file.size > MAX_MEDIA_BYTES) throw new Error("File must be smaller than 100 MB.");
+        if (!payload.title) throw new Error("Media title is required.");
+        const extension = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4" }[file.type];
+        const path = client.id + "/uploads/" + crypto.randomUUID() + "." + extension;
+        const { error } = await db.storage.from("aivanta-creative-assets").upload(path, file, { cacheControl: "3600", contentType: file.type, upsert: false });
+        if (error) throw error;
+        uploadedPath = path;
+        Object.assign(payload, { mime_type: file.type, size_bytes: file.size, storage_path: path });
       } else {
         payload.media_url = $("sm-url").value.trim();
         if (!/^https:\/\/\S+$/i.test(payload.media_url)) throw new Error("Choose a file or paste a link that starts with https://.");
       }
       const res = await call("social-media-manager", "POST", payload);
+      uploadedPath = "";
       $("sm-title").value = ""; $("sm-url").value = ""; $("sm-alt").value = ""; $("sm-caption").value = "";
       if (fileInput) fileInput.value = "";
       message("sm-msg", res.message || "Media saved.");
       await loadSocialMedia();
     } catch (error) {
+      if (uploadedPath) await db.storage.from("aivanta-creative-assets").remove([uploadedPath]).catch(() => {});
       message("sm-msg", error.message, true);
     } finally { btn.disabled = false; }
   });

@@ -73,6 +73,8 @@ async function withCreativePreviews(clientId, posts) {
   }));
 }
 
+const TARGET_PLATFORMS = new Set(["instagram", "facebook", "telegram", "tiktok", "youtube", "threads", "x"]);
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (!["GET", "POST", "PATCH"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
@@ -116,8 +118,10 @@ exports.handler = async (event) => {
           if (!campaign?.[0]) return json(400, { error: "Selected campaign does not belong to this client." });
         }
         const media = await normalizePostMedia(clientId, body.media);
+        const targets = Array.isArray(body.target_platforms)
+          ? [...new Set(body.target_platforms.map(p => String(p).toLowerCase()))].filter(p => TARGET_PLATFORMS.has(p)) : [];
         const rows = await rest("marketing_posts", { method: "POST", headers: { Prefer: "return=representation" },
-          body: JSON.stringify({ client_id: clientId, campaign_id: campaignId, title, content, media, content_type: contentType, status: "draft", approval_status: "pending", created_by: user.id }) });
+          body: JSON.stringify({ client_id: clientId, campaign_id: campaignId, title, content, media, content_type: contentType, status: "draft", approval_status: "pending", created_by: user.id, ...(targets.length ? { target_platforms: targets } : {}) }) });
         const saved = rows?.[0];
         if (!saved) throw new Error("Draft could not be saved.");
         await audit(user.id, "marketing.draft.created", "marketing_post", saved.id, { client_id: clientId });

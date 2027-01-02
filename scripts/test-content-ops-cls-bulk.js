@@ -19,14 +19,15 @@ const B = "c2220000-0000-0000-0000-000000000002";
 const id = n => "e1110000-0000-0000-0000-" + String(n).padStart(12, "0");
 
 async function run() {
-  let posts, patches, role;
+  let posts, patches, role, connected;
   function reset(r = "owner") {
     role = r;
     patches = [];
+    connected = ["instagram", "tiktok"];
     posts = [
-      { id: id(1), client_id: A, target_platforms: ["instagram"] },
-      { id: id(2), client_id: A, target_platforms: ["instagram"] },
-      { id: id(3), client_id: A, target_platforms: ["tiktok"] },
+      { id: id(1), client_id: A, target_platforms: ["instagram"], content: "One" },
+      { id: id(2), client_id: A, target_platforms: ["instagram"], content: "Two" },
+      { id: id(3), client_id: A, target_platforms: ["tiktok"], content: "Three" },
       { id: id(4), client_id: B, target_platforms: ["instagram"] }
     ];
   }
@@ -38,6 +39,11 @@ async function run() {
       return [{ id: c, workspace_id: c }];
     }
     if (table === "workspace_members") return role ? [{ role }] : [];
+    if (table === "social_accounts") {
+      assert.equal(params.get("client_id"), "eq." + A, "workspace filter required");
+      return connected.map(platform => ({ platform }));
+    }
+    if (table === "marketing_publications") return [];
     assert.equal(table, "marketing_posts");
     assert.equal(params.get("client_id"), "eq." + A, "workspace filter required");
     const ids = params.get("id");
@@ -62,7 +68,7 @@ async function run() {
     body: JSON.stringify({ client_id: A, post_ids: posts.map(p => p.id), ...body })
   });
   const foreignUntouched = () => assert.deepEqual(posts[3], { id: id(4), client_id: B, target_platforms: ["instagram"] });
-  const start = "2027-01-08T10:00:00.000Z";
+  const start = "2099-01-08T10:00:00.000Z";
 
   reset();
   let res = await call({ action: "bulk_schedule", scheduled_at: start });
@@ -79,7 +85,7 @@ async function run() {
   res = await call({ action: "bulk_schedule", scheduled_at: start, stagger_hours: 2 });
   assert.equal(res.statusCode, 200, res.body);
   assert.deepEqual(posts.slice(0, 3).map(p => p.scheduled_at), [
-    "2027-01-08T10:00:00.000Z", "2027-01-08T12:00:00.000Z", "2027-01-08T14:00:00.000Z"
+    "2099-01-08T10:00:00.000Z", "2099-01-08T12:00:00.000Z", "2099-01-08T14:00:00.000Z"
   ]);
   foreignUntouched();
 
@@ -110,6 +116,52 @@ async function run() {
   assert.equal(res.statusCode, 200, res.body);
   assert.equal(patches.length, 1);
   assert.ok(posts.slice(0, 3).every(p => p.target_platforms.length === 0));
+
+  // Scheduling is refused for the whole selection when one post is not ready.
+  const refused = async (body, pattern) => {
+    res = await call(body);
+    assert.equal(res.statusCode, 400, res.body);
+    assert.match(JSON.parse(res.body).error, pattern);
+    assert.equal(patches.length, 0, "nothing may change when scheduling is refused");
+  };
+  reset();
+  await refused({ action: "bulk_schedule", scheduled_at: "2020-01-01T10:00:00.000Z" }, /future date/);
+  reset(); connected = ["instagram"];
+  await refused({ action: "bulk_schedule", scheduled_at: start }, /Connect an account/);
+  reset(); posts[0].content = "  ";
+  await refused({ action: "bulk_schedule", scheduled_at: start }, /post text/);
+  reset(); posts[1].target_platforms = [];
+  await refused({ action: "bulk_schedule", scheduled_at: start }, /at least one platform/);
+  reset();
+  await refused({ action: "bulk_status", status: "scheduled" }, /future date/);
+  reset(); posts.slice(0, 3).forEach(p => { p.scheduled_at = start; });
+  res = await call({ action: "bulk_status", status: "scheduled" });
+  assert.equal(res.statusCode, 200, res.body);
+
+  // Single posts follow the same rules, drafts only need a date that has not passed.
+  const one = body => call({ post_ids: undefined, post_id: id(1), title: "T", ...body });
+  reset(); await refusedOne({ action: "reschedule_post", scheduled_at: "2020-01-01T10:00:00.000Z", keep_status: true }, /future date/);
+  reset(); connected = []; posts[0].status = "draft"; await refusedOne({ action: "reschedule_post", scheduled_at: start }, /Connect an account/);
+  reset(); connected = []; posts[0].status = "draft";
+  res = await one({ action: "reschedule_post", scheduled_at: start, keep_status: true });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(posts[0].status, "draft", "moving a draft keeps it a draft");
+  reset(); await refusedOne({ action: "create_post", status: "draft", scheduled_at: "2020-01-01T10:00:00.000Z" }, /future date/);
+  reset(); await refusedOne({ action: "create_post", status: "scheduled", scheduled_at: start, target_platforms: ["instagram"], content: "" }, /post text/);
+  reset(); await refusedOne({ action: "create_post", status: "scheduled", scheduled_at: start, target_platforms: ["youtube"], content: "x" }, /Connect an account/);
+  reset(); await refusedOne({ action: "update_post", status: "scheduled", scheduled_at: "2020-01-01T10:00:00.000Z" }, /future date/);
+  // An old post with a past date can still be edited and returned to draft.
+  reset(); Object.assign(posts[0], { status: "archived", approval_status: "approved", scheduled_at: "2020-01-01T10:00:00.000Z" });
+  res = await one({ action: "update_post", status: "draft", scheduled_at: "2020-01-01T10:00:00.000Z", content: "New" });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(posts[0].status, "draft");
+  assert.equal(posts[0].approval_status, "pending", "a post returned to draft needs approval again");
+  async function refusedOne(body, pattern) {
+    res = await one(body);
+    assert.equal(res.statusCode, 400, res.body);
+    assert.match(JSON.parse(res.body).error, pattern);
+    assert.equal(patches.length, 0);
+  }
 
   reset("viewer");
   res = await call({ action: "bulk_schedule", scheduled_at: start });

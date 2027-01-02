@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/billing.css">
   <link rel="stylesheet" href="/site-menu.css">
   <script src="/site-menu.js" defer></script>
+  <script src="/pricing.js" defer></script>
 </head>
 <body>
   <header class="wrap">
@@ -23,33 +24,28 @@
 
   <main class="wrap legal billing">
     <p class="billing-back"><a href="/settings.html">← <span>Back to Settings</span></a></p>
-    <p class="eyebrow">AIVANTA · PRICING · DEMO</p>
-    <h1>Pricing & plans</h1>
-    <div class="demo-banner" role="note"><b>Secure checkout.</b> The payment methods that are open today are shown at checkout.</div>
-    <p class="lead">Choose the AIVANTA plan that fits your team. Checkout shows the exact invoice amount before you continue to the selected payment provider.</p>
-
-
-    <h2>Plans and pricing</h2>
-    <p class="proposal-label">USD reference pricing. Activation is charged on the first invoice; renewals are monthly. Local provider totals are converted using the configured merchant FX quote.</p>
+    <p class="eyebrow">AIVANTA · PRICING</p>
+    <h1>Start free. Upgrade when you are ready.</h1>
+    <p class="lead">Try AI writing and plan your content for free. Choose a paid plan when you need images, videos and automatic publishing.</p>
     <div class="plan-grid">
-      <article class="plan free-plan"><small>FREE · START HERE</small><h3>Free</h3><p class="price">$0 <span>/ forever</span></p><p><b>No activation fee</b></p><ul><li>1 editable Brand Profile</li><li>Save business details and brand basics</li><li>Upload an existing logo or create a local SVG logo</li><li>Customize logo colors and typography</li><li>Download SVG and PNG</li><li>AI strategy generation and publishing require a paid plan</li></ul><a class="btn" href="/brand-strategy.html">Create free brand</a></article>
-
-      <article class="plan"><small>STARTER</small><h3>Starter</h3><p class="price">$49 <span>/ month</span></p><p><b>$99 activation</b></p><ul><li>10 AI videos / month</li><li>50 AI images / month</li><li>30 Stories / month</li><li>AI copywriter</li><li>Content strategy</li><li>Social media agent</li><li>1 brand</li></ul><a class="btn" href="/checkout.html?plan=starter">Choose Starter</a></article>
-      <article class="plan featured"><small>GROWTH</small><h3>Growth</h3><p class="price">$99 <span>/ month</span></p><p><b>$199 activation</b></p><ul><li>30 AI videos / month</li><li>150 AI images / month</li><li>90 Stories / month</li><li>All marketing agents</li><li>Competitor analysis</li><li>Automated social publishing</li><li>Analytics and reports</li><li>3 brands</li></ul><a class="btn" href="/checkout.html?plan=growth">Choose Growth</a></article>
-      <article class="plan"><small>BUSINESS</small><h3>Business</h3><p class="price">$249 <span>/ month</span></p><p><b>$399 activation</b></p><ul><li>80 AI videos / month</li><li>400 AI images / month</li><li>240 Stories / month</li><li>All AI agents</li><li>Advanced analytics</li><li>Multi-account management</li><li>10 brands</li><li>Priority AI generation</li></ul><a class="btn" href="/checkout.html?plan=business">Choose Business</a></article>
+      <article class="plan free-plan"><small>FREE · START HERE</small><h3>Free</h3><p class="price">$0 <span>/ forever</span></p><ul><li>10 AI texts / month</li><li>Drafts, content plan and calendar</li><li>1 brand</li><li>Logo, colors and fonts</li><li>Download SVG and PNG</li></ul><p class="plan-note">AI images, videos and publishing are in the paid plans.</p><a class="btn" href="/marketing-studio.html?signup=1">Create free account</a></article>
+      <article class="plan"><small>STARTER</small><h3 data-no-translate>Starter</h3><p class="price" data-usd="49">$49 <span>/ month</span></p><ul><li>100 AI texts / month</li><li>50 AI images / month</li><li>30 Stories / month</li><li>10 AI videos / month</li><li>Content strategy</li><li>1 brand</li></ul><p class="plan-note">You post the finished content yourself. Publishing from AIVANTA starts with Growth.</p><a class="btn" data-plan="starter" href="/checkout.html?plan=starter">Join the waitlist</a></article>
+      <article class="plan featured"><small>GROWTH · RECOMMENDED</small><h3 data-no-translate>Growth</h3><p class="price" data-usd="99">$99 <span>/ month</span></p><ul><li>Automated social publishing</li><li>Analytics and reports</li><li>400 AI texts / month</li><li>150 AI images / month</li><li>90 Stories / month</li><li>30 AI videos / month</li><li>Competitor analysis</li><li>3 brands</li></ul><a class="btn" data-plan="growth" href="/checkout.html?plan=growth">Join the waitlist</a></article>
+      <article class="plan"><small>BUSINESS</small><h3 data-no-translate>Business</h3><p class="price" data-usd="249">$249 <span>/ month</span></p><ul><li>Everything in Growth</li><li>One post to several accounts at once</li><li>1200 AI texts / month</li><li>400 AI images / month</li><li>240 Stories / month</li><li>80 AI videos / month</li><li>Advanced analytics</li><li>Custom AI agents</li><li>10 brands</li></ul><a class="btn" data-plan="business" href="/checkout.html?plan=business">Join the waitlist</a></article>
     </div>
-    <h2>Monthly usage limits</h2>
-    <p class="lead">Free includes one editable Brand Profile. AI generation, scheduled publishing and AI media quotas require a paid plan.</p>
-    <div class="table-wrap"><table><thead><tr><th>Included</th><th>Free</th><th>Starter</th><th>Growth</th><th>Business</th></tr></thead><tbody>
-      <tr><td>AI videos</td><td>0</td><td>10</td><td>30</td><td>80</td></tr>
+    <h2>Compare the plans</h2>
+    <div class="table-wrap"><table><thead><tr><th>Included</th><th>Free</th><th data-no-translate>Starter</th><th data-no-translate>Growth</th><th data-no-translate>Business</th></tr></thead><tbody>
+      <tr><td>Monthly price</td><td>$0</td><td>$49</td><td>$99</td><td>$249</td></tr>
+      <tr><td>AI texts per month</td><td>10</td><td>100</td><td>400</td><td>1200</td></tr>
       <tr><td>AI images</td><td>0</td><td>50</td><td>150</td><td>400</td></tr>
       <tr><td>Stories</td><td>0</td><td>30</td><td>90</td><td>240</td></tr>
+      <tr><td>AI videos</td><td>0</td><td>10</td><td>30</td><td>80</td></tr>
+      <tr><td>Publishing to social networks</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
+      <tr><td>One post to several accounts at once</td><td>—</td><td>—</td><td>—</td><td>✓</td></tr>
+      <tr><td>Analytics and reports</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
       <tr><td>Brands</td><td>1</td><td>1</td><td>3</td><td>10</td></tr>
-      <tr><td>Activation (one-time)</td><td>$0</td><td>$99</td><td>$199</td><td>$399</td></tr>
-      <tr><td>Monthly subscription</td><td>$0</td><td>$49</td><td>$99</td><td>$249</td></tr>
     </tbody></table></div>
-    <p class="notice-box">The exact invoice total is shown before redirecting to the selected payment provider. Monthly renewals are not automatically charged in this release.</p>
-
+    <p class="notice-box">No activation fee. Online payment is not open yet: join the waitlist and we will write to you when it opens. Monthly renewals are not charged automatically.</p>
     <p class="legal-nav"><a href="/terms.html">Terms of Service</a> · <a href="/">Back to homepage</a></p>
   </main>
 

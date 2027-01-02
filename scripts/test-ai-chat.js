@@ -409,11 +409,9 @@ function runPageAndMigrationTests() {
   assert.ok(js.includes("AIVANTA_I18N?.register"), "ai-chat.js must register translations with AIVANTA_I18N");
   assert.ok(css.includes("--aic-violet"), "ai-chat.css must use AIVANTA black/violet theme tokens");
 
-  // Burger menu has AIVANTA AI as first item in WORKFLOW
-  const wfIdx = menuJs.indexOf('title: "WORKFLOW"');
-  const aiIdx = menuJs.indexOf('href: "/ai-chat.html", label: "AIVANTA AI"');
-  const createIdx = menuJs.indexOf('href: "/workflow.html?step=create", label: "Create"');
-  assert.ok(wfIdx > 0 && aiIdx > wfIdx && aiIdx < createIdx, "AIVANTA AI must be the first item of WORKFLOW in site-menu.js");
+  // The assistant is in the CREATE group, once
+  assert.equal(menuJs.split('href: "/ai-chat.html"').length, 2, "the AI assistant must be in the menu exactly once");
+  assert.ok(menuJs.indexOf('title: "CREATE"') < menuJs.indexOf('href: "/ai-chat.html"'), "the AI assistant belongs to CREATE");
 
   // Migration version convention and ordering
   const migrations = fs.readdirSync(path.join(root, "supabase/migrations")).filter(f => f.endsWith(".sql")).sort();

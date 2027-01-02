@@ -9,7 +9,12 @@ const ok = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 for (const p of pages) {
   const html = fs.readFileSync(p + ".html", "utf8");
   ok(p + ": in public allowlist", () => assert.ok(PUBLIC_FILES.includes(p + ".html")));
-  if (["billing","upgrade"].includes(p)) ok(p + ": demo notice", () => assert.match(html, /Demo \/ test mode\./));
+  ok(p + ": customers never see a demo label", () => assert.doesNotMatch(html, />[^<]*\bDEMO\b[^<]*</i));
+  if (p === "billing") ok(p + ": shows the workspace plan and says that payment is closed", () => {
+    assert.match(html, /data-plan-name/);
+    assert.match(html, /Online payment is not open yet/);
+    assert.doesNotMatch(html, /No plan \(demo\)/);
+  });
   if (p === "subscription") ok(p + ": authenticated lifecycle controls", () => {
     assert.match(html, /subscription.js/);
     assert.match(html, /cancel-subscription/);
@@ -22,7 +27,11 @@ for (const p of pages) {
     assert.match(html, /checkout.js/);
     assert.doesNotMatch(html, /card-number|<input[^>]+name="card/i);
   });
-  else if (["pricing","plans"].includes(p)) ok(p + ": secure checkout notice", () => assert.match(html, /Secure checkout|SECURE CHECKOUT/));
+  else if (["pricing","plans"].includes(p)) ok(p + ": says that payment is closed and there is no activation fee", () => {
+    assert.match(html, /Online payment is not open yet/);
+    assert.match(html, /No activation fee/);
+    assert.doesNotMatch(html, /\$(199|399)\b|Most popular/i);
+  });
   ok(p + ": noindex", () => assert.match(html, /noindex,nofollow/));
   if (p !== "checkout" && p !== "subscription") ok(p + ": no payment form", () => assert.doesNotMatch(html, /<form|<input|card-number/i));
   if (["billing","upgrade"].includes(p)) ok(p + ": buttons disabled", () => {
@@ -39,8 +48,8 @@ ok("billing admin page and script are published", () => {
   assert.ok(PUBLIC_FILES.includes("billing-admin.html"));
   assert.ok(PUBLIC_FILES.includes("billing-admin.js"));
 });
-ok("pricing and plans expose the Free Brand Profile tier", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["Free", "$0"]) assert.ok(html.includes(token), token); assert.match(html, /AI (?:strategy )?generation and publishing (?:not included|require a paid plan)/i); assert.match(html, /(?:Create free brand|Open free Brand Profile)/i); assert.match(html, /1(?: editable)? Brand Profile/); } });
-ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$99", "$49", "$199", "$99", "$399", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
+ok("pricing and plans expose the Free Brand Profile tier", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["Free", "$0"]) assert.ok(html.includes(token), token); assert.match(html, /AI images, videos and publishing are in the paid plans/i); assert.match(html, /Create free account/); assert.match(html, /<li>1 brand<\/li>/); } });
+ok("pricing and plans show the new three-tier catalog", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["$49", "$99", "$249", "Starter", "Growth", "Business"]) assert.ok(html.includes(token), token); } });
 ok("pricing and plans show exact usage limits", () => { for (const p of ["pricing", "plans"]) { const html = fs.readFileSync(p + ".html", "utf8"); for (const token of ["10 AI videos", "50 AI images", "30 Stories", "30 AI videos", "150 AI images", "90 Stories", "80 AI videos", "400 AI images", "240 Stories"]) assert.ok(html.includes(token), token); } });
 
 ok("global site menu exposes pricing on every public HTML page", () => {

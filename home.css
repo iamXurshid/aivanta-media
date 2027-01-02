@@ -574,3 +574,14 @@ body.ph{background:radial-gradient(ellipse 80% 40% at 50% -10%,#2b2150 0,transpa
   .ph .workflow-step>*{text-align:left}
   .ph .ph-float-ai>*{text-align:left}
 }
+
+/* Landing: short order of blocks */
+.hero-note{margin:16px 0 0!important;color:#b9b6cb;font-size:14px!important;max-width:52ch}
+.ph-four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ph-use article b{color:#e6deff}
+.ph-use article p+p{margin-top:10px}
+.channel-list em{font-style:normal;font-size:12px;font-weight:600;color:#7ee8b4}
+.channel-list .is-soon{opacity:.72}
+.channel-list .is-soon em{color:#c9c6da}
+@media(max-width:980px){.ph-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.ph-four{grid-template-columns:1fr}}

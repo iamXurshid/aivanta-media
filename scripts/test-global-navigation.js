@@ -34,20 +34,23 @@ assert.ok(css.includes(".avm-hidden-nav{display:none!important}"), "legacy inlin
 assert.ok(css.includes(".avm-panel.is-open") && css.includes(".avm-overlay.is-open"), "drawer and overlay need explicit open states");
 assert.ok(js.includes('if (event.key === "Escape")') && js.includes('event.key !== "Tab"'), "menu must support Escape and keyboard focus trapping");
 
-// 4. Single source of truth menu order: WORKFLOW (Create, Edit, Description, Social Networks), ACCOUNT (Profile, AI Usage, Settings), BRAND (Branding), Logout
+// 4. Single source of truth menu order: brand, create, content, channels and results, account, Logout
 const orderedMarkers = [
-  'title: "WORKFLOW"',
-  'href: "/ai-chat.html", label: "AIVANTA AI"',
-  'href: "/workflow.html?step=create", label: "Create"',
-  'href: "/workflow.html?step=edit", label: "Edit"',
-  'href: "/workflow.html?step=description", label: "Description"',
-  'href: "/workflow.html?step=social", label: "Social Networks"',
+  'href: "/marketing-studio.html", label: "Home"',
+  'href: "/brand-strategy.html", label: "Brand strategy"',
+  'href: "/brand-os.html", label: "Branding"',
+  'href: "/workflow.html?step=goal", label: "Create post"',
+  'href: "/ai-chat.html", label: "AI Assistant"',
+  'href: "/content-planner.html", label: "Content plan"',
+  'href: "/content-calendar.html", label: "Calendar"',
+  'href: "/content-manager.html", label: "Posts"',
+  'href: "/media-library.html", label: "Media Library"',
+  'href: "/marketing-connections.html", label: "Channels"',
+  'href: "/marketing-studio.html#analytics", label: "Results"',
   'title: "ACCOUNT"',
   'href: "/profile.html", label: "Profile"',
-  'href: "/ai-usage.html", label: "AI Usage"',
+  'href: "/plans.html", label: "Plans & billing"',
   'href: "/settings.html", label: "Settings"',
-  'title: "BRAND"',
-  'href: "/brand-os.html", label: "Branding"',
   'label: "Logout"'
 ];
 let prevIdx = -1;
@@ -79,10 +82,10 @@ function mutateMenu(change) {
   return js.slice(0, start) + "const NAV_CONFIG = " + JSON.stringify(config) + ";\n  " + js.slice(end);
 }
 for (const [name, changed] of [
-  ["duplicate CONTENT group", mutateMenu(c => c.groups.splice(1, 0, structuredClone(c.groups[3])))],
-  ["CONTENT group before BRAND", mutateMenu(c => c.groups.splice(2, 0, c.groups.pop()))],
-  ["missing Content Operations item", mutateMenu(c => c.groups[3].items.splice(2, 1))],
-  ["duplicate destination", mutateMenu(c => { c.groups[3].items[2].href = c.groups[3].items[1].href; })],
+  ["duplicate CONTENT group", mutateMenu(c => c.groups.splice(1, 0, structuredClone(c.groups[2])))],
+  ["ACCOUNT group before CONTENT", mutateMenu(c => c.groups.splice(2, 0, c.groups.pop()))],
+  ["missing content item", mutateMenu(c => c.groups[2].items.splice(2, 1))],
+  ["duplicate destination", mutateMenu(c => { c.groups[2].items[2].href = c.groups[2].items[1].href; })],
   ["separate Dashboard group", js.replace('    const lang = el(', '    const extra = el("div", { class: "avm-group avm-dashboard-sections" });\n    const lang = el(')]
 ]) assert.ok(checkNavigationMenu(changed, "site-menu.js").length > 0, "navigation contract must reject " + name);
 assert.ok(checkNavigationMenu('window.AIVANTA_NAV_CONFIG = {};', "future-page.html").length > 0);
@@ -144,15 +147,14 @@ for (const f of PUBLIC_FILES.filter(f => f.endsWith(".html"))) {
 // 9. Menu order, billing sub-items, and translations in Uzbek, Russian and English.
 const navConfig = readNavigationConfig(js);
 const allMenuItems = [...navConfig.groups.flatMap(g => [...g.items]), navConfig.logoutItem];
-const numbered = allMenuItems.filter(i => i.num !== undefined && /^\d+$/.test(i.num)); // "AI" (AIVANTA AI) is unnumbered; 1-9 stay exact
-assert.deepEqual(numbered.map(i => i.num), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-const accountGroup = navConfig.groups.find(g => g.id === "account");
-const settingsItem = accountGroup.items.find(i => i.key === "settings");
-assert.ok(settingsItem && settingsItem.children, "Settings must contain billing sub-items");
-assert.deepEqual([...settingsItem.children].map(c => [c.href, c.label]), [
-  ["/plans.html", "Plans & billing"],
-  ["/subscription.html", "Subscription"]
-], "billing must be available as sub-items under ACCOUNT > Settings");
+const labels = allMenuItems.flatMap(i => [i.label, ...[...(i.children || [])].map(c => c.label)]);
+assert.equal(new Set(labels).size, labels.length, "a menu item must appear only once");
+assert.equal(labels.filter(l => /workflow|edit|description/i.test(l)).length, 0, "the steps of a post belong inside Create post");
+const plansItem = navConfig.groups.find(g => g.id === "account").items.find(i => i.key === "plans");
+assert.deepEqual([...plansItem.children].map(c => [c.href, c.label]), [
+  ["/subscription.html", "Subscription"],
+  ["/ai-usage.html", "AI Usage"]
+], "subscription and AI usage must be available under ACCOUNT > Plans & billing");
 
 const rowsStart = js.indexOf("const ROWS = [");
 const rowsEnd = js.indexOf("\n  ];", rowsStart);
@@ -168,7 +170,7 @@ for (const label of menuLabels) {
   const row = menuDictionary.get(label);
   assert.ok(row && row.length === 3 && row.every(v => typeof v === "string" && v.trim()), "menu label needs EN/UZ/RU translations: " + label);
   // Brand names that are identical in every language are exempt from the Cyrillic check.
-  if (label !== "AIVANTA AI") assert.match(row[2], /[А-Яа-яЁё]/, "menu label needs Russian translation: " + label);
+  if (label !== "Creative Studio") assert.match(row[2], /[А-Яа-яЁё]/, "menu label needs Russian translation: " + label);
 }
 for (const phrase of ["Plans & billing", "Back to Settings", "Billing preview", "Upgrade preview", "Explore the demo using the controls above"]) {
   const i18n = fs.readFileSync(path.join(root, "i18n.js"), "utf8");

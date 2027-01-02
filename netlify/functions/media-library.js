@@ -142,6 +142,8 @@ function createHandler(deps = {}) {
     return { ...client, role };
   }
 
+  // Paths that Storage reported as "not found": the record exists, the file does not.
+  const missingPaths = new Set();
   async function signStoragePath(storagePath, download = false) {
     if (!storagePath || !supabaseUrl || !serviceKey) return null;
     const encoded = storagePath.split("/").map(encodeURIComponent).join("/");
@@ -155,7 +157,13 @@ function createHandler(deps = {}) {
       },
       body: JSON.stringify({ expiresIn: 3600, ...(download ? { download: true } : {}) })
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const reason = await res.text?.().catch(() => "") || "";
+      if (res.status === 404 || /not.?found/i.test(reason)) missingPaths.add(storagePath);
+      console.error("Media preview could not be signed:", res.status, String(reason).slice(0, 120));
+      return null;
+    }
+    missingPaths.delete(storagePath);
     const data = await res.json().catch(() => ({}));
     const url = data?.signedURL || data?.signedUrl;
     return url ? (url.startsWith("http") ? url : `${base}/storage/v1${url}`) : null;
@@ -327,7 +335,8 @@ function createHandler(deps = {}) {
         const signedMap = await signStoragePaths(items.filter(a => a.storage_path && signIds.has(a.id)).map(a => a.storage_path));
         const enriched = items.map(a => ({
           ...a,
-          preview_url: a.storage_path && signIds.has(a.id) ? (signedMap.get(a.storage_path) || null) : null
+          preview_url: a.storage_path && signIds.has(a.id) ? (signedMap.get(a.storage_path) || null) : null,
+          file_missing: Boolean(a.storage_path && signIds.has(a.id) && !signedMap.get(a.storage_path) && missingPaths.has(a.storage_path))
         }));
 
         const totalBytes = (rawAssets || []).reduce((acc, a) => acc + (Number(a.file_size_bytes || a.metadata?.file_size_bytes || 0) || 0), 0);

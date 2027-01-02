@@ -202,7 +202,7 @@ async function run() {
       title: "Scheduled draft regression",
       content: "Must remain a draft",
       status: "draft",
-      scheduled_at: "2027-01-08T14:00:00.000Z",
+      scheduled_at: "2099-01-08T14:00:00.000Z",
       target_platforms: ["instagram"]
     })
   });
@@ -215,7 +215,7 @@ async function run() {
   // 6. Content Ops: reschedule, duplicate, bulk operations
   const reschedRes = await opsHandler({
     httpMethod: "POST",
-    body: JSON.stringify({ client_id: CLIENT_A, action: "reschedule_post", post_id: POST_A1, scheduled_at: "2027-01-08T14:00:00Z" })
+    body: JSON.stringify({ client_id: CLIENT_A, action: "reschedule_post", post_id: POST_A1, scheduled_at: "2099-01-08T14:00:00Z" })
   });
   assert.equal(reschedRes.statusCode, 200);
   assert.equal(JSON.parse(reschedRes.body).post.status, "scheduled");

@@ -4,6 +4,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
 const { BUCKET, signedAssetUrl } = require("./_shared/creative-media");
+const { verifyUserMediaUpload } = require("./_shared/creative-upload");
 
 const WRITE_ROLES = new Set(["owner", "admin", "editor"]);
 const ALLOWED_MIME = {
@@ -62,8 +63,9 @@ function contentMatchesMime(buffer, mimeType) {
 // Such a path is rejected and nothing is deleted.
 function isStrictSocialStoragePath(clientId, path) {
   const value = String(path || "");
-  const prefix = String(clientId) + "/social-media/";
-  if (!value.startsWith(prefix)) return false;
+  // Small files are stored by the server in social-media/, larger ones by the browser in uploads/.
+  const prefix = ["/social-media/", "/uploads/"].map(folder => String(clientId) + folder).find(p => value.startsWith(p));
+  if (!prefix) return false;
   const name = value.slice(prefix.length);
   return /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9]+)?$/.test(name);
 }
@@ -279,7 +281,14 @@ exports.handler = async (event) => {
       let assetType = "social_image";
       let resolvedMime = mimeType;
 
-      if (base64Input) {
+      if (body.storage_path) {
+        const stored = await verifyUserMediaUpload(clientId, body);
+        if (stored.existing) return json(409, { error: "This upload is already registered with different media details." });
+        storagePath = stored.path;
+        resolvedMime = stored.mime;
+        mediaType = ALLOWED_MIME[stored.mime].type;
+        assetType = ALLOWED_MIME[stored.mime].assetType;
+      } else if (base64Input) {
         const mimeInfo = ALLOWED_MIME[mimeType];
         if (!mimeInfo) return json(400, { error: "Supported upload MIME types are image/png, image/jpeg, image/webp, and video/mp4." });
         const stripped = base64Input.replace(/^data:[^;]+;base64,/i, "");

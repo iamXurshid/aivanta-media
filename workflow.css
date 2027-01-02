@@ -11,7 +11,7 @@
 .wf-autosave i{width:7px;height:7px;border-radius:50%;background:#66e0a3;display:inline-block}
 
 /* Stepper */
-.wf-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.wf-stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:22px}
 .wf-step-btn{display:flex;align-items:center;justify-content:flex-start;min-width:0;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(16,15,28,.75);color:#b8b4cf;text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
 .wf-step-btn:hover{border-color:rgba(146,114,255,.35);color:#fff}
 .wf-step-btn.is-active{border-color:#9272ff;background:rgba(146,114,255,.16);color:#fff}
@@ -122,6 +122,7 @@
 
 @media(max-width:960px){
   .wf-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wf-step-btn:last-child{grid-column:1/-1}
   .wf-source-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wf-editor-layout,.wf-grid-2{grid-template-columns:1fr}
 }
@@ -152,3 +153,11 @@
 label.wf-account-card,label.wf-mode-opt{flex-direction:row;align-items:flex-start}
 .wf-account-card>input,.wf-mode-opt>input{flex:0 0 auto;width:20px;height:20px;min-height:0;margin:1px 0 0}
 .wf-account-card>div,.wf-mode-opt>:not(input){flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+
+/* Step 1: goal and network */
+.wf-legend{display:block;margin-bottom:8px;font-weight:600;color:#d9d2ff}
+#wf-panel-goal .wf-chip{min-height:44px;padding:10px 16px}
+#wf-panel-goal .wf-field{margin-bottom:20px}
+.wf-review{display:grid;gap:6px;margin:14px 0;padding:14px 16px;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:rgba(16,15,28,.75)}
+.wf-review p{margin:0;color:#cfcbe0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.wf-review b{color:#fff}

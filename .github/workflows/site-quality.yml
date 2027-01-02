@@ -319,6 +319,7 @@ jobs:
           node scripts/test-social-ai-crud.js
           node --check billing-admin.js
           node --check checkout.js
+          node --check pricing.js
           node --check platform.js
           node scripts/test-auth-first-paint.js
           node scripts/test-marketing-ux-flow.js
@@ -418,6 +419,7 @@ jobs:
         run: |
           set -e
           node --check netlify/functions/payment-checkout.js
+          node --check netlify/functions/plan-waitlist.js
           node --check netlify/functions/click-payment.js
           node --check netlify/functions/payme-payment.js
           node --check netlify/functions/stripe-webhook.js
@@ -451,6 +453,7 @@ jobs:
           node scripts/test-social-media-brand-assets-constraint.js
           node scripts/test-draft-card-actions.js
           node scripts/test-marketing-self-signup.js
+          node scripts/test-first-steps-flow.js
           node scripts/test-redesign-and-onboarding.js
           node scripts/test-release-journeys.js
       - name: Check publish output contains only public website files
@@ -462,10 +465,13 @@ jobs:
           grep -q 'AIVANTA — Your AI Marketing Team' index.html
           grep -q 'src="/i18n.js"' index.html
           grep -q 'lang="uz"' index.html
-          grep -q 'creative-studio.html' index.html
-          grep -q 'marketing-connections.html' index.html
-          grep -q 'marketing-studio.html' index.html
-          grep -q 'brand-os.html' index.html
+          grep -q 'src="/site-menu.js"' index.html
+          grep -q '/marketing-studio.html?signup=1' index.html
+          # The homepage has one button; the other pages are reached through the shared menu.
+          grep -q '"/creative-studio.html"' site-menu.js
+          grep -q '"/marketing-connections.html"' site-menu.js
+          grep -q '"/brand-strategy.html"' site-menu.js
+          grep -q '"/brand-os.html"' site-menu.js
           grep -q 'from = "/article.html"' netlify.toml
           grep -q 'to = "/marketing-studio.html"' netlify.toml
       - name: Confirm public newsroom endpoints are paused

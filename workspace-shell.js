@@ -104,12 +104,16 @@
     const scheduled = publications.some(p =>
       Boolean(p.scheduled_at) || ["queued", "awaiting_approval", "publishing", "scheduled", "published"].includes(String(p.status || "").toLowerCase())
     ) || posts.some(p => ["scheduled", "published", "queued"].includes(String(p.status || "").toLowerCase()));
-    const tracked = hasVisitedResults() || publications.some(p => String(p.status || "").toLowerCase() === "published");
+    const published = publications.some(p => String(p.status || "").toLowerCase() === "published") ||
+      posts.some(p => String(p.status || "").toLowerCase() === "published");
+    const profile = snapshot.brandProfile || {};
+    const branded = Boolean(String(profile.description || "").trim() && String(profile.target_audience || "").trim());
     const steps = [
-      { id: "connect", done: connected, title: "Connect a social account", desc: "Link Instagram, TikTok, Facebook, YouTube, or Telegram.", cta: "Connect", href: "/marketing-connections.html", icon: "link" },
-      { id: "create", done: created, title: "Create your first content", desc: "Write a post, story, or upload a video for your audience.", cta: "Create post", tab: "content", focus: "content-composer", icon: "plus" },
-      { id: "schedule", done: scheduled, title: "Set a publish time", desc: "Pick a date and time so AIVANTA publishes automatically.", cta: "Open schedule", tab: "calendar", icon: "calendar" },
-      { id: "results", done: tracked, title: "Track your results", desc: "Review views, engagement, and what performs best.", cta: "View results", tab: "analytics", icon: "chart" }
+      { id: "brand", done: branded, title: "Describe your brand", desc: "Answer 5 short questions. AI relies on these answers.", cta: "Answer", href: "/brand-strategy.html?start=1", icon: "palette" },
+      { id: "create", done: created, title: "Create your first AI post", desc: "Choose a goal and a network, and the text is written for them.", cta: "Create post", href: "/workflow.html?step=goal", icon: "sparkles" },
+      { id: "connect", done: connected, title: "Connect a social network", desc: "Connect the account where the post should appear.", cta: "Connect", href: "/marketing-connections.html", icon: "link" },
+      { id: "schedule", done: scheduled, title: "Schedule or publish", desc: "Approve the post and choose the time.", cta: "Open schedule", tab: "calendar", icon: "calendar" },
+      { id: "results", done: published && hasVisitedResults(), title: "See the results", desc: published ? "Your post is published. See how it performs." : "Results appear after the first publication.", cta: "View results", tab: "analytics", icon: "chart" }
     ];
     const doneCount = steps.filter(s => s.done).length;
     return { steps, doneCount, total: steps.length, allDone: doneCount === steps.length };
@@ -145,7 +149,7 @@
         '<div>' +
           '<span class="av-view-eyebrow">QUICK START</span>' +
           '<h3>Getting started with AIVANTA</h3>' +
-          '<p>Complete these 4 simple steps to launch your social media workflow.</p>' +
+          '<p>Follow these 5 steps in order.</p>' +
         '</div>' +
         '<div class="av-gs-head-right">' +
           '<span class="av-gs-pill">' + doneCount + ' / ' + total + '</span>' +

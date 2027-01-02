@@ -46,8 +46,8 @@ if (htmlFiles.includes("superadmin.html")) {
 }
 
 const required = [
-  "Billing (Demo) — AIVANTA", "Pricing (Demo) — AIVANTA", "Plans (Demo) — AIVANTA",
-  "Checkout (Demo) — AIVANTA", "Upgrade (Demo) — AIVANTA", "Subscription (Demo) — AIVANTA",
+  "Billing — AIVANTA", "Pricing — AIVANTA", "Plans — AIVANTA",
+  "Checkout — AIVANTA", "Upgrade — AIVANTA", "Subscription — AIVANTA",
   "Demo / test mode.", "Billing status", "Plans and pricing", "Monthly usage limits",
   "Checkout is disabled", "Subscription status", "This page is a preview."
 ];
@@ -74,9 +74,9 @@ const preservedTranslations = [
     "Создавая аккаунт, вы соглашаетесь с"
   ],
   [
-    "AIVANTA · PLANS · DEMO",
-    "AIVANTA · TARIFLAR · DEMO",
-    "AIVANTA · ТАРИФЫ · ДЕМО"
+    "AIVANTA · PLANS",
+    "AIVANTA · TARIFLAR",
+    "AIVANTA · ТАРИФЫ"
   ],
   [
     "Secure checkout.",

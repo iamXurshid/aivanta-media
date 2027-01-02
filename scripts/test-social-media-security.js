@@ -32,9 +32,10 @@ assert.match(manager, /const MAX_UPLOAD_BYTES = 4 \* 1024 \* 1024;/);
 const socialUploadStart = marketingStudio.indexOf('if ($("social-media-form"))');
 const socialUploadEnd = marketingStudio.indexOf('if ($("sm-list"))', socialUploadStart);
 const socialUpload = marketingStudio.slice(socialUploadStart, socialUploadEnd);
-assert.ok(socialUpload.includes("allowedMimeTypes.has(file.type)"), "social media upload must validate MIME type before Base64 encoding");
-assert.ok(socialUpload.includes("file.size > 4 * 1024 * 1024"), "social media upload must reject oversized files in the browser");
-assert.ok(socialUpload.indexOf("file.size > 4 * 1024 * 1024") < socialUpload.indexOf("reader.readAsDataURL(file)"), "size check must run before Base64 encoding");
+assert.ok(socialUpload.includes("allowedMimeTypes.has(file.type)"), "social media upload must validate MIME type before uploading");
+assert.ok(socialUpload.includes("file.size > MAX_MEDIA_BYTES") && marketingStudio.includes("MAX_MEDIA_BYTES = 100 * 1024 * 1024"), "social media upload must reject oversized files in the browser");
+assert.ok(socialUpload.indexOf("file.size > MAX_MEDIA_BYTES") < socialUpload.indexOf(".upload(path, file"), "size check must run before the upload starts");
+assert.match(manager, /verifyUserMediaUpload\(clientId, body\)/, "the server must verify a file that the browser uploaded");
 
 assert.match(accountManager, /const updated = updatedRows\?\.\[0\];\s*if \(!updated\) return json\(409/);
 assert.doesNotMatch(accountManager, /updatedRows\?\.\[0\] \|\| \{ \.\.\.account, \.\.\.patch \}/);

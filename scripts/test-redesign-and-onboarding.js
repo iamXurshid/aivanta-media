@@ -17,13 +17,11 @@ for (const file of ["marketing-studio.html", "marketing-studio.js", "workspace-s
 // 2. Clean everyday-language navigation & admin/demo separation in site-menu.js
 const siteMenu = read("site-menu.js");
 for (const item of [
-  'href: "/workflow.html?step=create", label: "Create"',
-  'href: "/workflow.html?step=edit", label: "Edit"',
-  'href: "/workflow.html?step=description", label: "Description"',
-  'href: "/workflow.html?step=social", label: "Social Networks"',
+  'href: "/workflow.html?step=goal", label: "Create post"',
   'href: "/profile.html", label: "Profile"',
   'href: "/ai-usage.html", label: "AI Usage"',
   'href: "/settings.html", label: "Settings"',
+  'href: "/brand-strategy.html", label: "Brand strategy"',
   'href: "/brand-os.html", label: "Branding"'
 ]) {
   assert.ok(siteMenu.includes(item), "site-menu.js missing redesigned nav item: " + item);
@@ -180,10 +178,11 @@ assert.equal(reloadSandbox.AIVANTA_ONBOARDING.shouldAutoOpen({ user: skippedFlow
 // 5. Home Getting Started checklist contract in workspace-shell.js
 const ws = read("workspace-shell.js");
 for (const phrase of [
-  "Connect a social account",
-  "Create your first content",
-  "Set a publish time",
-  "Track your results",
+  "Describe your brand",
+  "Create your first AI post",
+  "Connect a social network",
+  "Schedule or publish",
+  "See the results",
   "All setup steps completed",
   "Replay tutorial"
 ]) {

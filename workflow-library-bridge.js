@@ -63,9 +63,9 @@
         return;
       }
       grid.innerHTML = assets.slice(0, 24).map(a => `
-        <button type="button" data-pick-asset="${CO.esc(a.id)}" style="text-align:left;background:#14172b;border:1px solid rgba(167,139,250,0.25);border-radius:10px;padding:8px;color:#f3f4ff;cursor:pointer">
+        <button type="button" data-pick-asset="${CO.esc(a.id)}" ${a.file_missing ? "disabled" : ""} style="text-align:left;background:#14172b;border:1px solid rgba(167,139,250,0.25);border-radius:10px;padding:8px;color:#f3f4ff;cursor:pointer">
           <div style="height:90px;background:#07070f;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px">
-            ${a.preview_url && String(a.mime_type || "").startsWith("video/") ? `<video src="${CO.esc(a.preview_url)}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>` : a.preview_url && !String(a.mime_type || "").startsWith("audio/") ? `<img src="${CO.esc(a.preview_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : "📎"}
+            ${a.preview_url && String(a.mime_type || "").startsWith("video/") ? `<video src="${CO.esc(a.preview_url)}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>` : a.preview_url && !String(a.mime_type || "").startsWith("audio/") ? `<img src="${CO.esc(a.preview_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : a.file_missing ? '<small style="padding:6px;text-align:center">File is missing. Upload it again.</small>' : "📎"}
           </div>
           <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${CO.esc(a.title)}</div>
         </button>`).join("");

@@ -113,7 +113,7 @@ const ok = () => { checks++; };
   // horizontal link list may exist, so admin pages cannot leak through one.
   assert.doesNotMatch(menu, /const desktopLinks = \[/, "no separate tablet/desktop horizontal navigation (burger menu only)"); ok();
   assert.doesNotMatch(menu, /href:\s*["']\/?(agents|platform)(\.html)?["']/, "burger menu must not link normal users to admin-only pages"); ok();
-  assert.match(read("index.html"), /id="modules"/, "homepage module anchor used by the platform overview link exists"); ok();
+  assert.match(read("index.html"), /id="platform"/, "homepage platform anchor exists"); ok();
 
   console.log("PASS: Brand Strategy/Brand OS signup and admin-link checks (" + checks + "/" + checks + ")");
 })().catch(e => { console.error(e); process.exit(1); });

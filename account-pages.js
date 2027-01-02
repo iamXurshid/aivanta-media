@@ -49,6 +49,12 @@
 
     $("pf-form").addEventListener("submit", async e => {
       e.preventDefault();
+      if (!$("pf-name-input").value.trim()) {
+        $("pf-status").className = "ac-status is-error";
+        $("pf-status").textContent = "Enter your name.";
+        $("pf-name-input").focus();
+        return;
+      }
       const btn = $("pf-save-btn");
       btn.disabled = true;
       $("pf-status").textContent = "Saving profile…";

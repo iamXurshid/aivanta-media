@@ -103,7 +103,9 @@
       const isAud = String(a.mime_type || "").startsWith("audio/") || a.media_kind === "audio";
       const thumbHtml = a.preview_url && !isAud
         ? (isVid ? `<video src="${CO.esc(a.preview_url)}" muted playsinline preload="metadata" width="320" height="200"></video>` : `<img src="${CO.esc(a.preview_url)}" alt="${CO.esc(a.title)}" loading="lazy" decoding="async" width="320" height="200">`)
-        : `<div style="font-size:28px">${isAud ? "🎵" : isVid ? "🎬" : "🖼️"}</div>`;
+        : a.file_missing
+          ? `<div class="co-media-missing" role="note"><span aria-hidden="true">⚠️</span><small>File is missing. Upload it again.</small></div>`
+          : `<div style="font-size:28px">${isAud ? "🎵" : isVid ? "🎬" : "🖼️"}</div>`;
       const dims = a.width && a.height ? `${a.width}×${a.height}` : "";
       const dur = a.duration_seconds ? CO.formatDuration(a.duration_seconds) : "";
       return `
@@ -215,7 +217,7 @@
       else if (isAud) box.innerHTML = `<audio src="${CO.esc(asset.preview_url)}" controls style="width:90%"></audio>`;
       else box.innerHTML = `<img src="${CO.esc(asset.preview_url)}" alt="${CO.esc(asset.title)}" style="max-width:100%;max-height:360px;object-fit:contain">`;
     } else {
-      box.innerHTML = '<div style="color:var(--co-muted);padding:32px">No preview available</div>';
+      box.innerHTML = '<div style="color:var(--co-muted);padding:32px">' + (asset.file_missing ? "File is missing. Upload it again." : "No preview available") + '</div>';
     }
     $("mlPreviewMeta").innerHTML = `
       <span class="co-plat">${CO.esc(asset.media_kind.replace("_", " "))}</span>

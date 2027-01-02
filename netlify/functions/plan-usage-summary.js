@@ -19,6 +19,13 @@ async function fetchAllRows(path, order, pageSize = 500, maxPages = 100, fetchRo
   throw new Error("Usage query exceeded the safe pagination ceiling; refusing to show partial totals.");
 }
 
+// Free has no billing period, so its monthly allowance follows the calendar month.
+function usagePeriodStart(subscription, now = new Date()) {
+  if (subscription.plan_id !== "free") return subscription.current_period_start;
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  return Date.parse(subscription.current_period_start) > Date.parse(month) ? subscription.current_period_start : month;
+}
+
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "GET") return json(405, { error: "Method not allowed." });
@@ -43,7 +50,7 @@ exports.handler = async event => {
       const plan = PLANS[subscription.plan_id] || null;
       const [events, brands] = await Promise.all([
         fetchAllRows("workspace_usage_events?workspace_id=eq." + encodeURIComponent(id) +
-          "&created_at=gte." + encodeURIComponent(subscription.current_period_start) +
+          "&created_at=gte." + encodeURIComponent(usagePeriodStart(subscription)) +
           "&select=id,metric,units", "id.asc", 500, 100),
         fetchAllRows("workspace_clients?workspace_id=eq." + encodeURIComponent(id) + "&select=id", "id.asc", 100, 100)
       ]);
@@ -77,7 +84,7 @@ exports.handler = async event => {
 };
 
 // Export the pure paging helper for deterministic tests; the request handler remains guarded.
-exports.__test = { fetchAllRows };
+exports.__test = { fetchAllRows, usagePeriodStart };
 
 // Runtime context guard: blocks Supabase access unless runtime and project match.
 exports.handler = withRuntimeGuard(exports.handler);

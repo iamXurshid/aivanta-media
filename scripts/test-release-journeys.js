@@ -64,6 +64,22 @@ assert.match(read("i18n.js"), /\["alert", "confirm", "prompt"\]\.forEach/);
   }
 }
 
+// 5c. A schedule written only inside a function file is not registered, so netlify.toml must list it too.
+{
+  const toml = read("netlify.toml");
+  const waiting = new Set(["video-batch-worker"]); // Submits paid clips: the owner decides when to switch it on.
+  const dir = path.join(root, "netlify/functions");
+  let checked = 0;
+  for (const file of fs.readdirSync(dir).filter(name => name.endsWith(".js"))) {
+    const schedule = fs.readFileSync(path.join(dir, file), "utf8").match(/exports\.config\s*=\s*\{\s*schedule:\s*"([^"]+)"/)?.[1];
+    const name = path.basename(file, ".js");
+    if (!schedule || waiting.has(name)) continue;
+    checked++;
+    assert.ok(toml.includes(`[functions."${name}"]\n  schedule = "${schedule}"`), name + " is not registered in netlify.toml with its schedule");
+  }
+  assert.ok(checked >= 6, "scheduled functions were not found");
+}
+
 // 6. Links into the home page lead to sections that exist.
 {
   const home = read("index.html");

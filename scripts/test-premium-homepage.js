@@ -10,8 +10,8 @@ const html = read("index.html");
 const css = read("home.css");
 const js = read("home.js");
 
-// 1. Long informative structure: every planned section exists, in order.
-const order = ["top", "platform", "how-it-works", "create", "schedule", "branding", "workspace-demo", "modules", "channels", "ai-assistant", "for-whom", "pricing", "faq", "your-account"];
+// 1. One decision per section, in the order a new customer asks: what, for whom, how, show me, why, where, price, questions.
+const order = ["top", "for-whom", "how-it-works", "workspace-demo", "platform", "channels", "pricing", "faq"];
 let prev = -1;
 for (const id of order) {
   const idx = html.indexOf('id="' + id + '"');
@@ -21,7 +21,11 @@ for (const id of order) {
 assert.ok(/<section class="cta wrap ph-final"/.test(html), "final CTA section missing");
 assert.ok(/<footer class="wrap ph-footer"/.test(html), "footer missing");
 assert.equal((html.match(/<h1[\s>]/g) || []).length, 1, "homepage must have exactly one h1");
-assert.ok(html.includes('href="/marketing-connections.html">Create free account'), "primary hero CTA must lead to account creation");
+assert.equal((html.match(/href="\/marketing-studio\.html\?signup=1">Create free account/g) || []).length >= 2, true, "the hero and the final button must open the sign-up form");
+assert.ok(!html.includes('href="/marketing-connections.html">Create free account'), "the sign-up button must not open the connections page");
+const how = html.slice(html.indexOf('id="how-it-works"'), html.indexOf("</section>", html.indexOf('id="how-it-works"')));
+assert.equal((how.match(/<li class="step">/g) || []).length, 4, "the homepage explains the product in 4 steps");
+assert.ok(/AI[^<]*publishing[^<]*paid|paid plan/i.test(html), "the homepage must say what is paid");
 
 // 2. Burger-only navigation: header has only the brand; shared site-menu assets are loaded, not forked.
 const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
@@ -70,7 +74,7 @@ for (const m of body.matchAll(/aria-label="([^"]+)"/g)) texts.add(norm(m[1]));
 const skip = new Set(["AI", "VANTA", "AIVANTA", "IG", "Instagram", "Facebook", "YouTube", "TikTok", "Telegram", "Threads", "Space Grotesk", "FAQ"]);
 const missing = [...texts].filter(t => !skip.has(t) && !(dict.get(t) && dict.get(t)[1] && dict.get(t)[2]));
 assert.deepEqual(missing, [], "homepage strings missing UZ/RU translations: " + missing.join(" | "));
-assert.ok(texts.size > 120, "expected the long homepage to contain many translatable strings");
+assert.ok(texts.size > 70, "expected the long homepage to contain many translatable strings");
 
 console.log("PASS: premium homepage structure, burger-only header, plan prices and UZ/RU/EN translations (" + texts.size + " strings checked).");
 

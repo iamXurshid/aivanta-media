@@ -8,18 +8,12 @@
   window.__AIVANTA_MENU__ = true;
 
   const ROWS = [
-    ["WORKFLOW", "ISH JARAYONI", "РАБОЧИЙ ПРОЦЕСС"],
     ["AIVANTA AI", "AIVANTA AI", "AIVANTA AI"],
     ["CONTENT", "KONTENT", "КОНТЕНТ"],
     ["Calendar", "Kalendar", "Календарь"],
-    ["Dashboard posts and drafts", "Boshqaruv panelidagi postlar va qoralamalar", "Публикации и черновики на панели"],
-    ["Dashboard schedule and campaigns", "Boshqaruv panelidagi reja va kampaniyalar", "Расписание и кампании на панели"],
     ["Content Calendar", "Kontent kalendari", "Календарь контента"],
     ["Media Library", "Media kutubxona", "Медиатека"],
-    ["Content Management", "Kontent boshqaruvi", "Управление контентом"],
-    ["Content Planning", "Kontent rejalashtirish", "Планирование контента"],
     ["ACCOUNT", "AKKAUNT", "АККАУНТ"],
-    ["BRAND", "BREND", "БРЕНД"],
     ["Create", "Yaratish", "Создать"],
     ["Edit", "Tahrirlash", "Редактировать"],
     ["Description", "Tavsif", "Описание"],
@@ -30,6 +24,15 @@
     ["Branding", "Brending", "Брендинг"],
     ["Logout", "Chiqish", "Выйти"],
     ["Dashboard", "Boshqaruv paneli", "Панель управления"],
+    ["START", "BOSHLASH", "НАЧАЛО"],
+    ["CREATE", "YARATISH", "СОЗДАНИЕ"],
+    ["CHANNELS AND RESULTS", "KANALLAR VA NATIJALAR", "КАНАЛЫ И РЕЗУЛЬТАТЫ"],
+    ["Brand strategy", "Brend strategiyasi", "Бренд-стратегия"],
+    ["Create post", "Post yaratish", "Создать пост"],
+    ["Content plan", "Kontent reja", "Контент-план"],
+    ["Campaigns and publishing queue", "Kampaniyalar va nashr navbati", "Кампании и очередь публикаций"],
+    ["Posts", "Postlar", "Посты"],
+    ["Channels", "Kanallar", "Каналы"],
     ["Main menu", "Asosiy menyu", "Основное меню"],
     ["More", "Qo‘shimcha", "Дополнительно"],
     ["Home", "Bosh sahifa", "Главная"],
@@ -150,55 +153,58 @@
   const NAV_CONFIG = {
     groups: [
       {
-        id: "workflow",
-        title: "WORKFLOW",
+        id: "start",
+        title: "START",
         items: [
-          { num: "AI", key: "ai-chat", href: "/ai-chat.html", label: "AIVANTA AI", icon: "sparkles", matches: ["/ai-chat.html"] },
-          { num: "1", key: "create", href: "/workflow.html?step=create", label: "Create", icon: "plus", matches: ["/workflow.html?step=create", "/creative-studio.html"] },
-          { num: "2", key: "edit", href: "/workflow.html?step=edit", label: "Edit", icon: "layers", matches: ["/workflow.html?step=edit"] },
-          { num: "3", key: "description", href: "/workflow.html?step=description", label: "Description", icon: "sparkles", matches: ["/workflow.html?step=description"] },
-          { num: "4", key: "social", href: "/workflow.html?step=social", label: "Social Networks", icon: "link", matches: ["/workflow.html?step=social", "/marketing-connections.html"] }
+          { key: "dashboard", href: "/marketing-studio.html", label: "Home", icon: "home", matches: ["/marketing-studio.html"], dashboardSection: "overview" },
+          { key: "brand-strategy", href: "/brand-strategy.html", label: "Brand strategy", icon: "compass", matches: ["/brand-strategy.html"] },
+          { key: "branding", href: "/brand-os.html", label: "Branding", icon: "palette", matches: ["/brand-os.html"] }
         ]
       },
       {
-        id: "account",
-        title: "ACCOUNT",
+        id: "create",
+        title: "CREATE",
         items: [
-          { num: "5", key: "profile", href: "/profile.html", label: "Profile", icon: "user", matches: ["/profile.html"] },
-          { num: "6", key: "ai-usage", href: "/ai-usage.html", label: "AI Usage", icon: "chart", matches: ["/ai-usage.html"] },
-          { num: "7", key: "settings", href: "/settings.html", label: "Settings", icon: "settings", matches: ["/settings.html"], children: [
-            { href: "/plans.html", label: "Plans & billing", matches: ["/plans.html", "/pricing.html", "/checkout.html"] },
-            { href: "/subscription.html", label: "Subscription", matches: ["/subscription.html"] }
-          ] }
-        ]
-      },
-      {
-        id: "brand",
-        title: "BRAND",
-        items: [
-          { num: "8", key: "branding", href: "/brand-os.html", label: "Branding", icon: "palette", matches: ["/brand-os.html", "/brand-strategy.html"] }
+          { key: "create", href: "/workflow.html?step=goal", label: "Create post", icon: "plus", matches: ["/workflow.html"], children: [
+            { href: "/creative-studio.html", label: "Creative Studio", matches: ["/creative-studio.html"] }
+          ] },
+          { key: "ai-chat", href: "/ai-chat.html", label: "AI Assistant", icon: "sparkles", matches: ["/ai-chat.html"] }
         ]
       },
       {
         id: "content",
         title: "CONTENT",
         items: [
-          { key: "dashboard", href: "/marketing-studio.html", label: "Dashboard", icon: "grid", matches: ["/marketing-studio.html"], dashboardSection: "overview" },
+          { key: "content-planner", href: "/content-planner.html", label: "Content plan", icon: "layers", matches: ["/content-planner.html"] },
           { key: "content-calendar", href: "/content-calendar.html", label: "Calendar", icon: "calendar", matches: ["/content-calendar.html"], children: [
-            { href: "/marketing-studio.html#calendar", label: "Dashboard schedule and campaigns", dashboardSection: "calendar" }
+            { href: "/marketing-studio.html#calendar", label: "Campaigns and publishing queue", dashboardSection: "calendar" }
           ] },
-          { key: "media-library", href: "/media-library.html", label: "Media Library", icon: "layers", matches: ["/media-library.html"] },
-          { key: "content-manager", href: "/content-manager.html", label: "Content Management", icon: "layers", matches: ["/content-manager.html"], children: [
-            { href: "/marketing-studio.html#content", label: "Dashboard posts and drafts", dashboardSection: "content" }
-          ] },
-          { key: "content-planner", href: "/content-planner.html", label: "Content Planning", icon: "sparkles", matches: ["/content-planner.html"] },
-          { key: "ai-assistant", href: "/marketing-studio.html#agents", label: "AI Assistant", icon: "sparkles", dashboardSection: "agents" },
-          { key: "social-accounts", href: "/marketing-studio.html#social", label: "Social accounts", icon: "link", dashboardSection: "social" },
+          { key: "content-manager", href: "/content-manager.html", label: "Posts", icon: "layers", matches: ["/content-manager.html"] },
+          { key: "media-library", href: "/media-library.html", label: "Media Library", icon: "layers", matches: ["/media-library.html"] }
+        ]
+      },
+      {
+        id: "channels",
+        title: "CHANNELS AND RESULTS",
+        items: [
+          { key: "channels", href: "/marketing-connections.html", label: "Channels", icon: "link", matches: ["/marketing-connections.html"] },
           { key: "results", href: "/marketing-studio.html#analytics", label: "Results", icon: "chart", dashboardSection: "analytics" }
+        ]
+      },
+      {
+        id: "account",
+        title: "ACCOUNT",
+        items: [
+          { key: "profile", href: "/profile.html", label: "Profile", icon: "user", matches: ["/profile.html"] },
+          { key: "plans", href: "/plans.html", label: "Plans & billing", icon: "card", matches: ["/plans.html", "/pricing.html", "/checkout.html"], children: [
+            { href: "/subscription.html", label: "Subscription", matches: ["/subscription.html"] },
+            { href: "/ai-usage.html", label: "AI Usage", matches: ["/ai-usage.html"] }
+          ] },
+          { key: "settings", href: "/settings.html", label: "Settings", icon: "settings", matches: ["/settings.html"] }
         ]
       }
     ],
-    logoutItem: { num: "9", key: "logout", label: "Logout", icon: "logout" }
+    logoutItem: { key: "logout", label: "Logout", icon: "logout" }
   };
 
   window.AIVANTA_NAV_CONFIG = NAV_CONFIG;
@@ -287,7 +293,7 @@
     const path = (location.pathname.endsWith("/index.html") ? "/" : location.pathname) || "/";
     const params = new URLSearchParams(location.search);
     if (path.endsWith("/workflow.html")) {
-      const step = (params.get("step") || "create").toLowerCase();
+      const step = (params.get("step") || "goal").toLowerCase();
       return "/workflow.html?step=" + step;
     }
     return path;
@@ -563,7 +569,6 @@
       if (user) {
         foot.innerHTML =
           '<button type="button" class="avm-logout-btn" id="avm-signout">' +
-            '<span class="avm-num" aria-hidden="true">9</span>' +
             '<span class="avm-ico" data-av-icon="logout" aria-hidden="true"></span>' +
             '<span data-avm-logout-label data-no-translate>' + esc(logoutLabel()) + '</span>' +
           '</button>';
@@ -592,6 +597,12 @@
     return promise;
   }
 
+  // Pages that name the current plan take it from the same answer as the menu.
+  function showCurrentPlan(workspace) {
+    document.querySelectorAll("[data-plan-name]").forEach(el => { el.textContent = String(workspace.plan_id || "—").toUpperCase(); });
+    document.querySelectorAll("[data-plan-note]").forEach(el => { el.textContent = workspace.status === "active" || workspace.unlimited ? "Active plan" : workspace.status === "trialing" ? "Trial" : "Plan inactive"; });
+  }
+
   async function loadPlanUsage(user) {
     const box = document.getElementById("avm-plan-usage");
     if (!box || !user?.accessToken) return;
@@ -608,6 +619,7 @@
         box.innerHTML = '<small>Plan & monthly usage</small><span>No workspace subscription found.</span><a href="/plans.html">View plans ↗</a>';
         return;
       }
+      showCurrentPlan(workspaces[0]);
       box.replaceChildren();
       if (workspaces.length > 1) {
         const select = document.createElement("select");
@@ -623,6 +635,7 @@
         box.append(select, content);
         const draw = workspace => {
           content.replaceChildren();
+          showCurrentPlan(workspace);
           renderWorkspaceInto(workspace, content);
         };
         select.addEventListener("change", () => draw(workspaces[Number(select.value)]));
@@ -689,6 +702,10 @@
 
   /* Homepage account card: same local-session rule, links only to the user's own workspace pages. */
   function renderHomeAccount(user) {
+    document.querySelectorAll("[data-signup-cta]").forEach(link => {
+      link.href = user ? "/marketing-studio.html" : "/marketing-studio.html?signup=1";
+      link.textContent = user ? "Open my account" : "Create free account";
+    });
     const card = document.getElementById("home-account");
     if (!card) return;
     const state = card.querySelector("[data-home-account-state]");
@@ -699,7 +716,7 @@
       actions.innerHTML = '<a class="btn primary" href="/workflow.html?step=create">Create</a><a class="btn" href="/marketing-studio.html">Open my account</a>';
     } else {
       state.textContent = "You are not signed in";
-      actions.innerHTML = '<a class="btn primary" href="/marketing-connections.html">Sign in to connect your accounts</a><a class="btn" href="/marketing-connections.html">Create account</a>';
+      actions.innerHTML = '<a class="btn primary" href="/marketing-studio.html">Sign in</a><a class="btn" href="/marketing-studio.html?signup=1">Create account</a>';
     }
   }
 

@@ -29,46 +29,46 @@
           body: "Bu yerda bugungi vazifalaringiz, ulangan sahifalar holati va keyingi foydali qadamlar bir qarashda ko‘rinadi."
         },
         {
-          id: "social",
-          icon: "link",
-          title: "Ijtimoiy tarmoqlarni ulash",
-          body: "Instagram, TikTok, Facebook, YouTube, Telegram va boshqa akkauntlaringizni bir necha klikda bog‘lang. Har bir ulanish xavfsiz saqlanadi."
-        },
-        {
-          id: "create",
-          icon: "plus",
-          title: "Kontent yaratish",
-          body: "Post, story, video yoki dizaynni tez tayyorlang. Matn yozing, rasm yoki video yuklang va bir nechta tarmoqqa birdaniga moslang."
+          id: "brand",
+          icon: "palette",
+          title: "Brendingizni tasvirlang",
+          body: "Birinchi qadam: brendingiz haqidagi 5 ta qisqa savolga javob bering. AI matnlarni shu javoblarga qarab yozadi."
         },
         {
           id: "ai",
           icon: "sparkles",
-          title: "AI yordamchi",
-          body: "G‘oya topish, chiroyli matn yozish yoki haftalik kontent rejasini tuzishda qiynalsangiz, AI yordamchi siz uchun tayyor takliflar beradi."
+          title: "Birinchi AI post",
+          body: "Ikkinchi qadam: maqsad va tarmoqni tanlang, AI matn va xeshteglarni yozib beradi. Bepul tarifda oyiga 10 ta AI matn bor."
+        },
+        {
+          id: "create",
+          icon: "plus",
+          title: "Tahrirlash va media",
+          body: "Matnni o‘zgartiring, rasm yoki video qo‘shing. Tanlangan tarmoqqa mos o‘lcham oldindan belgilanadi."
+        },
+        {
+          id: "social",
+          icon: "link",
+          title: "Ijtimoiy tarmoqni ulash",
+          body: "Uchinchi qadam: post chiqadigan akkauntni ulang. Ulanadigan tarmoqlar Ulanishlar sahifasida ko‘rinadi."
         },
         {
           id: "schedule",
           icon: "calendar",
-          title: "Rejalashtirish",
-          body: "Tayyor postlarni kerakli kun va soatga belgilab qo‘ying. Barcha rejalashtirilgan kontentlaringiz bitta qulay taqvimda turadi."
-        },
-        {
-          id: "autopublish",
-          icon: "send",
-          title: "Avtomatik joylashtirish",
-          body: "Siz tasdiqlagan postlar belgilangan vaqtda tanlangan ijtimoiy tarmoqlarga avtomatik joylanadi. Nashrdan oldin nazorat doim sizda."
+          title: "Rejalashtirish yoki nashr",
+          body: "To‘rtinchi qadam: postni tasdiqlab, vaqtini tanlang yoki darhol nashr qiling. Nashr Growth tarifidan boshlanadi."
         },
         {
           id: "results",
           icon: "chart",
-          title: "Natijalar va statistika",
-          body: "Ko‘rishlar, faollik va qaysi postlar eng yaxshi ishlaganini aniq raqamlarda kuzating va keyingi kontentingizni yanada kuchaytiring."
+          title: "Natijalar",
+          body: "Oxirgi qadam: birinchi nashrdan keyin ko‘rishlar va faollikni shu yerda kuzatasiz."
         },
         {
           id: "finish",
           icon: "checkCircle",
-          title: "Hammasi tayyor!",
-          body: "Endi birinchi ijtimoiy tarmog‘ingizni ulang va ilk postingizni yarating. Xohlagan vaqtda ushbu qo‘llanmani Bosh sahifa yoki Sozlamalardan qayta ochishingiz mumkin."
+          title: "Endi boshlaymiz",
+          body: "Birinchi qadam brend haqidagi 5 ta savol. Bu qo‘llanmani Bosh sahifa yoki Sozlamalardan istalgan vaqtda qayta ochishingiz mumkin."
         }
       ]
     },
@@ -93,46 +93,46 @@
           body: "Здесь собраны ваши текущие задачи, статус подключённых страниц и простые следующие шаги для быстрого старта."
         },
         {
-          id: "social",
-          icon: "link",
-          title: "Подключение соцсетей",
-          body: "Подключите Instagram, TikTok, Facebook, YouTube, Telegram и другие площадки в пару кликов — все доступы защищены."
-        },
-        {
-          id: "create",
-          icon: "plus",
-          title: "Создание контента",
-          body: "Готовьте посты, сторис, видео и визуалы в одном месте. Добавляйте текст и медиа и сразу адаптируйте под нужные площадки."
+          id: "brand",
+          icon: "palette",
+          title: "Опишите свой бренд",
+          body: "Первый шаг: ответьте на 5 коротких вопросов о бренде. AI пишет тексты по этим ответам."
         },
         {
           id: "ai",
           icon: "sparkles",
-          title: "AI-помощник",
-          body: "Нужны идеи, тексты или план публикаций? AI-помощник подскажет готовые варианты и сэкономит время каждый день."
+          title: "Первый AI-пост",
+          body: "Второй шаг: выберите цель и соцсеть, AI напишет текст и хэштеги. В бесплатном тарифе 10 AI-текстов в месяц."
+        },
+        {
+          id: "create",
+          icon: "plus",
+          title: "Правки и медиа",
+          body: "Измените текст, добавьте изображение или видео. Размер под выбранную соцсеть уже будет выбран."
+        },
+        {
+          id: "social",
+          icon: "link",
+          title: "Подключение соцсети",
+          body: "Третий шаг: подключите аккаунт, где должен выйти пост. Доступные соцсети видны на странице «Подключения»."
         },
         {
           id: "schedule",
           icon: "calendar",
-          title: "Планирование публикаций",
-          body: "Назначайте удобную дату и время для каждого поста. Все запланированные материалы видны в одном понятном расписании."
-        },
-        {
-          id: "autopublish",
-          icon: "send",
-          title: "Автоматическая публикация",
-          body: "Одобренные вами посты выходят в выбранные соцсети точно по расписанию. Вы всегда сохраняете полный контроль перед выходом."
+          title: "Расписание или публикация",
+          body: "Четвёртый шаг: одобрите пост и выберите время или опубликуйте сразу. Публикация доступна с тарифа Growth."
         },
         {
           id: "results",
           icon: "chart",
-          title: "Результаты и статистика",
-          body: "Отслеживайте просмотры, вовлечённость и эффективность публикаций, чтобы понимать, какой контент работает лучше всего."
+          title: "Результаты",
+          body: "Последний шаг: после первой публикации здесь видны просмотры и активность."
         },
         {
           id: "finish",
           icon: "checkCircle",
-          title: "Всё готово к старту!",
-          body: "Подключите первую соцсеть и создайте свой первый пост. Вернуться к этому обучению можно в любой момент с Главной или из Настроек."
+          title: "Начнём",
+          body: "Первый шаг — 5 вопросов о бренде. Это руководство всегда можно открыть снова на Главной или в Настройках."
         }
       ]
     },
@@ -157,46 +157,46 @@
           body: "See today’s work, connected accounts, and clear next steps at a glance so you always know what to do next."
         },
         {
-          id: "social",
-          icon: "link",
-          title: "Connect social accounts",
-          body: "Link your Instagram, TikTok, Facebook, YouTube, Telegram, and other accounts in a few clicks. Your connections stay private and secure."
-        },
-        {
-          id: "create",
-          icon: "plus",
-          title: "Create content",
-          body: "Prepare posts, stories, videos, or designs in minutes. Write captions, attach media, and tailor them for every platform."
+          id: "brand",
+          icon: "palette",
+          title: "Describe your brand",
+          body: "Step one: answer 5 short questions about your brand. AI writes the texts from these answers."
         },
         {
           id: "ai",
           icon: "sparkles",
-          title: "AI Assistant",
-          body: "Need post ideas, captions, or a weekly plan? Your AI Assistant drafts ready-to-use suggestions whenever you need help."
+          title: "Your first AI post",
+          body: "Step two: choose a goal and a network, and AI writes the text and hashtags. The Free plan has 10 AI texts a month."
+        },
+        {
+          id: "create",
+          icon: "plus",
+          title: "Edit and media",
+          body: "Change the text, add an image or a video. The size for the chosen network is already selected."
+        },
+        {
+          id: "social",
+          icon: "link",
+          title: "Connect a social network",
+          body: "Step three: connect the account where the post should appear. The Connections page shows which networks are open."
         },
         {
           id: "schedule",
           icon: "calendar",
-          title: "Schedule ahead",
-          body: "Pick the exact date and time for each post. Keep your drafts and planned posts organized in one simple schedule."
-        },
-        {
-          id: "autopublish",
-          icon: "send",
-          title: "Auto-publishing",
-          body: "Once you approve a post, AIVANTA publishes it automatically on time. Nothing goes live without your approval."
+          title: "Schedule or publish",
+          body: "Step four: approve the post and choose the time, or publish it at once. Publishing starts with the Growth plan."
         },
         {
           id: "results",
           icon: "chart",
-          title: "Results & statistics",
-          body: "Track views, engagement, and top-performing posts in clear numbers so you can grow faster every week."
+          title: "Results",
+          body: "Last step: after the first publication you see views and engagement here."
         },
         {
           id: "finish",
           icon: "checkCircle",
-          title: "You’re all set!",
-          body: "Connect your first social account and publish your first post. You can replay this guide anytime from Home or Settings."
+          title: "Let’s start",
+          body: "The first step is 5 questions about your brand. You can open this guide again from Home or Settings at any time."
         }
       ]
     }
@@ -206,11 +206,11 @@
   const STEP_TARGETS = [
     null, // 1. Welcome (centered)
     ["#av-getting-started", '[data-workspace-tab="overview"]', ".av-overview-kpis"], // 2. Home
-    ['[data-workspace-tab="social"]', 'a[href="/marketing-connections.html"]'], // 3. Social accounts
-    ['#marketing-quick-actions .primary-action', 'a[href="/creative-studio.html"]', '[data-workspace-tab="content"]'], // 4. Create content
-    ['[data-workspace-tab="agents"]', "#copilot-panel", 'a[href="/marketing-studio.html#copilot-panel"]'], // 5. AI Assistant
-    ['[data-workspace-tab="calendar"]', '#calendar', 'a[href="/marketing-studio.html#calendar"]'], // 6. Schedule
-    ["#publishing-readiness", "#publishing-workflow", '[data-workspace-tab="content"]'], // 7. Auto-publishing
+    ['[data-gs-step="brand"]', "#av-getting-started"], // 3. Brand
+    ['[data-gs-step="create"]', '#marketing-quick-actions .primary-action'], // 4. First AI post
+    ['[data-workspace-tab="content"]', '#marketing-quick-actions .primary-action'], // 5. Edit and media
+    ['[data-workspace-tab="social"]', 'a[href="/marketing-connections.html"]'], // 6. Social network
+    ['[data-workspace-tab="calendar"]', '#calendar', 'a[href="/marketing-studio.html#calendar"]'], // 7. Schedule or publish
     ['[data-workspace-tab="analytics"]', 'a[href="/marketing-studio.html#analytics"]'], // 8. Results
     null // 9. Finish (centered)
   ];

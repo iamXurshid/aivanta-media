@@ -7,24 +7,25 @@ function isLivePaymentsEnabled() {
 }
 const LIVE_PAYMENTS_ENABLED = isLivePaymentsEnabled();
 
+// activation_usd: one-time fee on the first invoice. It is 0 while AIVANTA sells without an activation fee.
 const PLANS = Object.freeze({
   free: Object.freeze({
     id: "free", name: "FREE", activation_usd: 0, monthly_usd: 0,
-    limits: Object.freeze({ monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 0, brands: 1 }),
-    features: Object.freeze(["1 Brand Profile", "Free local SVG logo editor", "Custom logo colors and typography", "SVG and PNG downloads"])
+    limits: Object.freeze({ monthly_videos: 0, monthly_images: 0, monthly_stories: 0, monthly_ai_requests: 10, brands: 1 }),
+    features: Object.freeze(["1 Brand Profile", "10 AI texts per month", "Free local SVG logo editor", "Custom logo colors and typography", "SVG and PNG downloads"])
   }),
   starter: Object.freeze({
-    id: "starter", name: "STARTER", activation_usd: 99, monthly_usd: 49,
+    id: "starter", name: "STARTER", activation_usd: 0, monthly_usd: 49,
     limits: Object.freeze({ monthly_videos: 10, monthly_images: 50, monthly_stories: 30, monthly_ai_requests: 100, brands: 1 }),
     features: Object.freeze(["AI copywriter", "Content strategy", "Social media agent"])
   }),
   growth: Object.freeze({
-    id: "growth", name: "GROWTH", activation_usd: 199, monthly_usd: 99,
+    id: "growth", name: "GROWTH", activation_usd: 0, monthly_usd: 99,
     limits: Object.freeze({ monthly_videos: 30, monthly_images: 150, monthly_stories: 90, monthly_ai_requests: 400, brands: 3 }),
     features: Object.freeze(["All marketing agents", "Competitor analysis", "Automated social publishing", "Analytics and reports"])
   }),
   business: Object.freeze({
-    id: "business", name: "BUSINESS", activation_usd: 399, monthly_usd: 249,
+    id: "business", name: "BUSINESS", activation_usd: 0, monthly_usd: 249,
     limits: Object.freeze({ monthly_videos: 80, monthly_images: 400, monthly_stories: 240, monthly_ai_requests: 1200, brands: 10 }),
     features: Object.freeze(["All AI agents", "Advanced analytics", "Multi-account management", "Priority AI generation"])
   })
@@ -33,7 +34,7 @@ const PLANS = Object.freeze({
 
 const PLAN_ORDER = Object.freeze(["free", "starter", "growth", "business"]);
 const FEATURE_REQUIREMENTS = Object.freeze({
-  ai_generation: Object.freeze({ minimum_plan: "starter", label: "AI generation" }),
+  ai_generation: Object.freeze({ minimum_plan: "free", label: "AI generation" }),
   social_publishing: Object.freeze({ minimum_plan: "growth", label: "Automated social publishing" }),
   marketing_analytics: Object.freeze({ minimum_plan: "growth", label: "Marketing analytics and reports" }),
   competitor_analysis: Object.freeze({ minimum_plan: "growth", label: "Competitor analysis" }),
@@ -98,6 +99,6 @@ function previewPlanChange(fromPlanId, toPlanId, daysRemainingInCycle = 0, cycle
   };
 }
 
-function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0 && plan.activation_usd > 0); }
+function isPaidPlan(planId) { const plan = getPlan(planId); return Boolean(plan && plan.monthly_usd > 0); }
 
 module.exports = { LIVE_PAYMENTS_ENABLED, isLivePaymentsEnabled, PLANS, PLAN_ORDER, FEATURE_REQUIREMENTS, METRIC_FEATURES, getPlan, isPaidPlan, recommendedPlanFor, checkUsageAllowance, previewPlanChange };

@@ -104,6 +104,8 @@ function check(ok, label) { if (ok) pass++; else { fail++; failures.push(label);
 
 console.log("Functions: " + all.length + " total, " + guarded.length + " guarded.");
 // OAuth callbacks are intentionally unavailable outside production (oauth-site-url.js).
+// These answer a bare GET, or a POST without valid data, before they need the database.
+const EARLY_ANSWER = ["click-payment.js", "payme-payment.js", "stripe-webhook.js", "plan-waitlist.js"];
 const OAUTH_PROD_ONLY = new Set(["meta-oauth-callback.js", "youtube-oauth-callback.js"]);
 const reached = {};
 for (const [ctx, url] of POSITIVE) {
@@ -118,12 +120,12 @@ for (const [ctx, url] of POSITIVE) {
         !/^runtime_|^supabase_url_|^preview_points|^production_points/.test(String(x.guardCode || "")));
     let ok = !r.crash && !blocked &&
       (hosts.has(host) && [...hosts].every((h) => h === host || !/supabase\.co$/.test(h)) ||
-       (["click-payment.js", "payme-payment.js", "stripe-webhook.js"].includes(f) && earlyRefusal));
+       (EARLY_ANSWER.includes(f) && earlyRefusal));
     if (!ok && ctx !== "production" && OAUTH_PROD_ONLY.has(f)) {
       const closed = !r.crash && r.results.length === 2 && r.results.every((x) => x.calls.length === 0) && r.results.some((x) => x.status === 503 && x.guardCode === "oauth_not_available_outside_production");
       if (closed) { ok = true; console.log("  note: " + ctx + " " + f + " passed the guard, then refused by design (oauth_not_available_outside_production), 0 fetch calls"); }
     }
-    if (ok && !hosts.has(host) && ["click-payment.js", "payme-payment.js", "stripe-webhook.js"].includes(f)) console.log("  note: " + ctx + " " + f + " passed the runtime guard and returned an intentional early payment/config response before any Supabase call");
+    if (ok && !hosts.has(host) && EARLY_ANSWER.includes(f)) console.log("  note: " + ctx + " " + f + " passed the runtime guard and returned an intentional early payment/config response before any Supabase call");
     check(ok, ctx + " " + f + " crash=" + !!r.crash + " blocked=" + blocked + " hosts=" + [...hosts].join(","));
     if (ok) n++;
   }

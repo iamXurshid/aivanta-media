@@ -44,6 +44,22 @@ function isValidIsoDate(v) {
   return !Number.isNaN(d.getTime());
 }
 
+function isFutureDate(v, now = Date.now()) {
+  return isValidIsoDate(v) && new Date(v).getTime() > now;
+}
+
+const PAST_DATE_ERROR = "Choose a future date and time.";
+
+// A post may be marked as scheduled only when it could really be published at that time.
+// Returns the reason it cannot, or an empty string.
+function scheduleProblem(post, platforms, connectedPlatforms, now = Date.now()) {
+  if (!isFutureDate(post.scheduled_at, now)) return PAST_DATE_ERROR;
+  if (!clean(post.content)) return "Add the post text before scheduling.";
+  if (!platforms.length) return "Select at least one platform before scheduling.";
+  if (platforms.some(p => !connectedPlatforms.has(p))) return "Connect an account for every selected platform before scheduling.";
+  return "";
+}
+
 function isValidTimezone(tz) {
   try {
     Intl.DateTimeFormat("en-US", { timeZone: tz });
@@ -510,6 +526,32 @@ function createHandler(deps = {}) {
       const client = await getClient(clientId, user.id, true);
       if (!client) return json(403, { error: "Editor access to this workspace is required." });
 
+      // Platforms come from the post itself and from deliveries already created for it in Workflow.
+      const findScheduleProblems = async posts => {
+        const ids = posts.map(p => p.id).filter(isUuid);
+        const [accounts, deliveries] = await Promise.all([
+          rest(`social_accounts?client_id=eq.${encodeURIComponent(clientId)}&status=eq.connected&select=platform`),
+          ids.length
+            ? rest(`marketing_publications?client_id=eq.${encodeURIComponent(clientId)}&post_id=in.(${ids.map(encodeURIComponent).join(",")})&status=in.(queued,awaiting_approval)&select=post_id,platform`)
+            : []
+        ]);
+        const connected = new Set((accounts || []).map(a => a.platform));
+        const problems = new Map();
+        for (const post of posts) {
+          const platforms = [...new Set([
+            ...normalizePlatforms(post.target_platforms),
+            ...(deliveries || []).filter(d => d.post_id === post.id).map(d => d.platform)
+          ])];
+          const problem = scheduleProblem(post, platforms, connected);
+          if (problem) problems.set(post.id, problem);
+        }
+        return problems;
+      };
+      const notReady = (problems, total = 1) => json(400, {
+        error: [...problems.values()][0], code: "SCHEDULE_NOT_READY",
+        blocked_ids: [...problems.keys()].filter(Boolean), blocked_count: problems.size, selected_count: total
+      });
+
       if (action === "update_timezone") {
         const tz = clean(body.timezone, 80);
         if (!tz || !isValidTimezone(tz)) return json(400, { error: "Valid IANA timezone is required." });
@@ -525,6 +567,7 @@ function createHandler(deps = {}) {
         const contentType = VALID_CONTENT_TYPES.has(body.content_type) ? body.content_type : "post";
         const scheduledAt = body.scheduled_at ? (isValidIsoDate(body.scheduled_at) ? new Date(body.scheduled_at).toISOString() : null) : null;
         if (body.scheduled_at && !scheduledAt) return json(400, { error: "Invalid scheduled_at date." });
+        if (scheduledAt && !isFutureDate(scheduledAt)) return json(400, { error: PAST_DATE_ERROR, code: "SCHEDULE_NOT_READY" });
         if (status === "approved" && !APPROVER_ROLES.has(client.role)) {
           return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
         }
@@ -545,6 +588,10 @@ function createHandler(deps = {}) {
           content_plan_id: isUuid(body.content_plan_id) ? body.content_plan_id : null,
           created_by: user.id
         };
+        if (status === "scheduled") {
+          const problems = await findScheduleProblems([payload]);
+          if (problems.size) return notReady(problems);
+        }
         const inserted = await rest("marketing_posts", { method: "POST", body: JSON.stringify(payload) });
         await audit(user.id, "content_ops.create_post", "marketing_posts", inserted?.[0]?.id, { client_id: clientId, status: payload.status });
         return json(201, { post: inserted?.[0] });
@@ -564,6 +611,8 @@ function createHandler(deps = {}) {
             return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
           }
           patch.status = body.status;
+          // A post that returns to draft is edited and reviewed from the start.
+          if (body.status === "draft") patch.approval_status = "pending";
         }
         if (body.hashtags !== undefined) patch.hashtags = normalizeHashtags(body.hashtags);
         if (body.target_platforms !== undefined) patch.target_platforms = normalizePlatforms(body.target_platforms);
@@ -574,6 +623,18 @@ function createHandler(deps = {}) {
             patch.scheduled_at = new Date(body.scheduled_at).toISOString();
           } else {
             return json(400, { error: "Invalid scheduled_at date." });
+          }
+        }
+        if (patch.scheduled_at || patch.status === "scheduled") {
+          const rows = await rest(`marketing_posts?id=eq.${encodeURIComponent(postId)}&client_id=eq.${encodeURIComponent(clientId)}&select=id,content,status,scheduled_at,target_platforms&limit=1`);
+          const current = rows?.[0];
+          if (!current) return json(404, { error: "Post not found in this workspace." });
+          const moved = patch.scheduled_at && new Date(patch.scheduled_at).getTime() !== new Date(current.scheduled_at || 0).getTime();
+          if (moved && !isFutureDate(patch.scheduled_at)) return json(400, { error: PAST_DATE_ERROR, code: "SCHEDULE_NOT_READY" });
+          const next = { ...current, ...patch };
+          if (next.status === "scheduled" && (patch.status === "scheduled" || moved)) {
+            const problems = await findScheduleProblems([next]);
+            if (problems.size) return notReady(problems);
           }
         }
         const updated = await rest(
@@ -590,9 +651,15 @@ function createHandler(deps = {}) {
           return json(400, { error: "Valid post_id and scheduled_at ISO timestamp are required." });
         }
         const iso = new Date(body.scheduled_at).toISOString();
-        const existing = await rest(`marketing_posts?id=eq.${encodeURIComponent(postId)}&client_id=eq.${encodeURIComponent(clientId)}&select=id,status&limit=1`);
+        if (!isFutureDate(iso)) return json(400, { error: PAST_DATE_ERROR, code: "SCHEDULE_NOT_READY" });
+        const existing = await rest(`marketing_posts?id=eq.${encodeURIComponent(postId)}&client_id=eq.${encodeURIComponent(clientId)}&select=id,status,content,target_platforms&limit=1`);
         if (!existing?.length) return json(404, { error: "Post not found in this workspace." });
-        const nextStatus = ["draft", "in_progress", "approved", "scheduled"].includes(existing[0].status) ? "scheduled" : existing[0].status;
+        // Moving a draft to another calendar day keeps it a draft.
+        const nextStatus = !body.keep_status && ["draft", "in_progress", "approved", "scheduled"].includes(existing[0].status) ? "scheduled" : existing[0].status;
+        if (nextStatus === "scheduled") {
+          const problems = await findScheduleProblems([{ ...existing[0], scheduled_at: iso }]);
+          if (problems.size) return notReady(problems);
+        }
         const updated = await rest(
           `marketing_posts?id=eq.${encodeURIComponent(postId)}&client_id=eq.${encodeURIComponent(clientId)}`,
           { method: "PATCH", body: JSON.stringify({ scheduled_at: iso, status: nextStatus, updated_at: new Date().toISOString() }) }
@@ -655,7 +722,7 @@ function createHandler(deps = {}) {
         const ids = Array.isArray(body.post_ids) ? body.post_ids.map(x => clean(x, 64)).filter(isUuid).slice(0, 100) : [];
         if (!ids.length) return json(400, { error: "Select at least one valid post." });
         const filter = ids.map(encodeURIComponent).join(",");
-        const owned = await rest(`marketing_posts?id=in.(${filter})&client_id=eq.${encodeURIComponent(clientId)}&select=id,target_platforms`);
+        const owned = await rest(`marketing_posts?id=in.(${filter})&client_id=eq.${encodeURIComponent(clientId)}&select=id,content,scheduled_at,target_platforms`);
         const ownedIds = (owned || []).map(r => r.id);
         if (!ownedIds.length) return json(404, { error: "No matching posts found in this workspace." });
         const ownedFilter = ownedIds.map(encodeURIComponent).join(",");
@@ -678,8 +745,12 @@ function createHandler(deps = {}) {
           if (st === "approved" && !APPROVER_ROLES.has(client.role)) {
             return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
           }
+          if (st === "scheduled") {
+            const problems = await findScheduleProblems(owned);
+            if (problems.size) return notReady(problems, ownedIds.length);
+          }
           await rest(`marketing_posts?id=in.(${ownedFilter})&client_id=eq.${encodeURIComponent(clientId)}`, {
-            method: "PATCH", body: JSON.stringify({ status: st, updated_at: nowIso })
+            method: "PATCH", body: JSON.stringify({ status: st, ...(st === "draft" ? { approval_status: "pending" } : {}), updated_at: nowIso })
           });
           return json(200, { affected_ids: ownedIds, affected_count: ownedIds.length, status: st });
         }
@@ -702,6 +773,8 @@ function createHandler(deps = {}) {
         if (action === "bulk_schedule") {
           if (!isValidIsoDate(body.scheduled_at)) return json(400, { error: "Valid scheduled_at is required." });
           const baseTime = new Date(body.scheduled_at).getTime();
+          const problems = await findScheduleProblems(owned.map(p => ({ ...p, scheduled_at: body.scheduled_at })));
+          if (problems.size) return notReady(problems, ownedIds.length);
           const staggerHours = Math.max(0, Math.min(168, Number(body.stagger_hours || 0)));
           const groups = new Map();
           for (let i = 0; i < ownedIds.length; i++) {
@@ -834,11 +907,17 @@ function createHandler(deps = {}) {
         });
 
         const createdPosts = [];
+        let keptAsDrafts = 0;
         if (body.create_drafts !== false && Array.isArray(plan.plan_items)) {
           for (const item of plan.plan_items.slice(0, 60)) {
             // Plan dates and times are written in the brand's own timezone.
             const sched = planItemTimeToIso(item.scheduled_date, item.scheduled_time, client.timezone);
-            const postStatus = body.schedule_items ? "scheduled" : "draft";
+            // Items that are not ready to be scheduled are still created, as drafts.
+            let postStatus = "draft";
+            if (body.schedule_items) {
+              const problems = await findScheduleProblems([{ content: clean(item.caption_idea, 10000), scheduled_at: sched, target_platforms: [item.platform] }]);
+              if (problems.size) keptAsDrafts++; else postStatus = "scheduled";
+            }
             const ins = await rest("marketing_posts", {
               method: "POST",
               body: JSON.stringify({
@@ -859,7 +938,7 @@ function createHandler(deps = {}) {
           }
         }
         await audit(user.id, "content_ops.approve_plan", "content_plans", planId, { client_id: clientId, created_posts: createdPosts.length });
-        return json(200, { plan: updated?.[0], created_posts: createdPosts });
+        return json(200, { plan: updated?.[0], created_posts: createdPosts, kept_as_drafts: keptAsDrafts });
       }
 
       if (action === "delete_plan") {
@@ -883,6 +962,7 @@ exports._internals = {
   createHandler,
   summarizeOverview,
   deriveEffectivePostStatus,
+  scheduleProblem,
   buildDeterministicPlanItems,
   normalizeGeneratedPlanItems,
   isValidPlanDate,

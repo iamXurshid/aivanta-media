@@ -680,10 +680,10 @@ function createHandler(deps = {}) {
         });
       } catch (err) {
         const status = err?.statusCode || err?.status || (["COST_BUDGET_EXCEEDED", "PLAN_LIMIT_REACHED"].includes(err?.code) ? 402 : 502);
-        return json(status, { error: err?.message || "AI generation failed.", code: err?.code || "AI_ERROR" });
+        return json(status, { error: err?.message || "AI generation failed.", code: err?.code || "AI_ERROR", ...(err?.upgrade ? { upgrade: err.upgrade } : {}) });
       }
 
-      const reply = clean(rawAi?.reply || "", 4000) || "Tayyor.";
+      const reply = clean(rawAi?.reply || "", 4000) || { uz: "Tayyor.", en: "Done.", ru: "Готово." }[locale];
       const actions = sanitizeAiActions(rawAi?.actions);
       if (attachments.length) {
         const media = attachments.map(a => ({

@@ -41,7 +41,7 @@
       <div class="wf-top">
         <div class="wf-top-title">
           <div class="wf-eyebrow">AIVANTA WORKFLOW</div>
-          <h1>Create → Edit → Description → Social Networks</h1>
+          <h1>Create a post in 5 steps</h1>
         </div>
         <div class="wf-meta-bar">
           <button id="wf-reset-draft" type="button" class="wf-btn danger">New workflow</button>
@@ -55,28 +55,65 @@
       </div>
 
       <div class="wf-stepper" role="tablist" aria-label="Workflow steps">
-        <button type="button" role="tab" aria-selected="true" aria-controls="wf-panel-create" class="wf-step-btn is-active" data-wf-step="create">
+        <button type="button" role="tab" aria-selected="true" aria-controls="wf-panel-goal" class="wf-step-btn is-active" data-wf-step="goal">
           <span class="wf-step-num">1</span>
+          <span class="wf-step-info"><b>Goal and network</b><small>What the post is for and where</small></span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-create" class="wf-step-btn" data-wf-step="create">
+          <span class="wf-step-num">2</span>
           <span class="wf-step-info"><b>Create</b><small>Upload or generate media</small></span>
         </button>
         <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-edit" class="wf-step-btn" data-wf-step="edit">
-          <span class="wf-step-num">2</span>
+          <span class="wf-step-num">3</span>
           <span class="wf-step-info"><b>Edit</b><small>Video & image editing</small></span>
         </button>
         <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-description" class="wf-step-btn" data-wf-step="description">
-          <span class="wf-step-num">3</span>
+          <span class="wf-step-num">4</span>
           <span class="wf-step-info"><b>Description</b><small>Caption, hashtags & tone</small></span>
         </button>
         <button type="button" role="tab" aria-selected="false" aria-controls="wf-panel-social" class="wf-step-btn" data-wf-step="social">
-          <span class="wf-step-num">4</span>
-          <span class="wf-step-info"><b>Social Networks</b><small>Accounts, publish & schedule</small></span>
+          <span class="wf-step-num">5</span>
+          <span class="wf-step-info"><b>Review and publish</b><small>Account, time and approval</small></span>
         </button>
       </div>
 
-      <!-- STEP 1: CREATE -->
-      <section class="wf-step-panel is-active" id="wf-panel-create" data-wf-panel="create">
+      <!-- STEP 1: GOAL AND NETWORK -->
+      <section class="wf-step-panel is-active" id="wf-panel-goal" data-wf-panel="goal">
         <div class="wf-card">
-          <h2>1. Create or upload media</h2>
+          <h2>1. Goal and network</h2>
+          <p class="wf-muted">Choose them first: the text, the tone and the image size are prepared for this network.</p>
+          <div class="wf-field"><span class="wf-legend" id="wf-objective-label">What is this post for?</span>
+            <div class="wf-chip-row" id="wf-objective-chips" role="group" aria-labelledby="wf-objective-label">
+              <button type="button" class="wf-chip" data-objective="sell">Sell a product or service</button>
+              <button type="button" class="wf-chip" data-objective="announce">Share news</button>
+              <button type="button" class="wf-chip" data-objective="teach">Give useful advice</button>
+              <button type="button" class="wf-chip" data-objective="engage">Talk with followers</button>
+            </div>
+          </div>
+          <div class="wf-field"><span class="wf-legend" id="wf-platform-label">Where will it appear?</span>
+            <div class="wf-chip-row" id="wf-platform-chips" role="group" aria-labelledby="wf-platform-label"></div>
+            <p class="wf-muted" id="wf-platform-hint" style="margin:8px 0 0"></p>
+          </div>
+          <div class="wf-field"><span class="wf-legend" id="wf-format-label">Image or video size</span>
+            <div class="wf-chip-row" id="wf-format-chips" role="group" aria-labelledby="wf-format-label">
+              <button type="button" class="wf-chip" data-format="1:1">1:1 Square</button>
+              <button type="button" class="wf-chip" data-format="4:5">4:5 Portrait</button>
+              <button type="button" class="wf-chip" data-format="9:16">9:16 Story / Reel</button>
+              <button type="button" class="wf-chip" data-format="16:9">16:9 Landscape</button>
+            </div>
+          </div>
+          <div class="wf-field"><label for="wf-goal-topic">What is the post about?</label><textarea id="wf-goal-topic" rows="2" maxlength="600" placeholder="For example: 20% off all shoes this weekend"></textarea></div>
+          <p id="wf-goal-status" class="wf-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="wf-nav-footer">
+          <button type="button" class="wf-btn" data-wf-next="create">Next: image or video →</button>
+          <button type="button" class="wf-btn primary" id="wf-goal-write">Write the text with AI ✦</button>
+        </div>
+      </section>
+      <!-- STEP 2: CREATE -->
+      <section class="wf-step-panel" id="wf-panel-create" data-wf-panel="create">
+        <div class="wf-card">
+          <h2>2. Create or upload media</h2>
           <p class="wf-muted">Choose how to start: upload your own video/image or generate with AI. Both paths continue seamlessly into Edit.</p>
 
           <div class="wf-source-tabs" role="tablist" aria-label="Create source">
@@ -151,15 +188,15 @@
         </div>
 
         <div class="wf-nav-footer">
-          <a class="wf-btn" href="/marketing-studio.html">← Dashboard</a>
+          <button type="button" class="wf-btn" data-wf-prev="goal">← Back: Goal and network</button>
           <button type="button" class="wf-btn primary" data-wf-next="edit">Next: Edit →</button>
         </div>
       </section>
 
-      <!-- STEP 2: EDIT -->
+      <!-- STEP 3: EDIT -->
       <section class="wf-step-panel" id="wf-panel-edit" data-wf-panel="edit">
         <div class="wf-card">
-          <h2>2. Edit media</h2>
+          <h2>3. Edit media</h2>
           <p class="wf-muted">Refine your AI-generated or uploaded image or video before writing the description.</p>
 
           <div id="wf-edit-empty" class="wf-notice" hidden>
@@ -239,10 +276,10 @@
         </div>
       </section>
 
-      <!-- STEP 3: DESCRIPTION -->
+      <!-- STEP 4: DESCRIPTION -->
       <section class="wf-step-panel" id="wf-panel-description" data-wf-panel="description">
         <div class="wf-card">
-          <h2>3. Description & hashtags</h2>
+          <h2>4. Description & hashtags</h2>
           <p class="wf-muted">Generate an AI caption with your chosen tone of voice, or write and refine your post description manually.</p>
 
           <div class="wf-editor-layout">
@@ -296,18 +333,19 @@
 
         <div class="wf-nav-footer">
           <button type="button" class="wf-btn" data-wf-prev="edit">← Back: Edit</button>
-          <button type="button" class="wf-btn primary" data-wf-next="social">Next: Social Networks →</button>
+          <button type="button" class="wf-btn primary" data-wf-next="social">Next: Review and publish →</button>
         </div>
       </section>
 
-      <!-- STEP 4: SOCIAL NETWORKS -->
+      <!-- STEP 5: REVIEW AND PUBLISH -->
       <section class="wf-step-panel" id="wf-panel-social" data-wf-panel="social">
         <div class="wf-card">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div><h2>4. Social Networks</h2><p class="wf-muted" style="margin:0">Select connected accounts, configure platform settings, and save, schedule, or publish.</p></div>
+            <div><h2>5. Review and publish</h2><p class="wf-muted" style="margin:0">Check the post, choose the account, then save, schedule or publish it.</p></div>
             <div style="display:flex;gap:8px"><button id="wf-refresh-accounts" type="button" class="wf-btn">Refresh accounts</button><a class="wf-btn" href="/marketing-connections.html">Manage connections ↗</a></div>
           </div>
 
+          <div id="wf-review" class="wf-review"></div>
           <div id="wf-accounts-list" class="wf-accounts-grid"><p class="wf-muted">Loading connected social accounts…</p></div>
           <div id="wf-platform-settings" class="wf-platform-settings"></div>
 

@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 "use strict";
 
 const { json, rest, authenticate, envReady } = require("./_shared/aivanta");
+const { getPlan, PLAN_ORDER, FEATURE_REQUIREMENTS } = require("./_shared/billing-plans");
 
 const TABLES = [
   ["workspaces", "Agency workspaces", "core", "id"],
@@ -30,6 +31,21 @@ function accountIsHealthy(account) {
   return String(account.status || "connected").toLowerCase() === "connected" &&
     !accountIsExpired(account) &&
     !CREDENTIAL_ERROR.test(String(account.last_error_code || ""));
+}
+
+// What the workspace plan allows. A configured provider is not enough to call a feature ready.
+async function planAccess(workspaceId) {
+  const rows = await rest("workspace_subscriptions?workspace_id=eq." + encodeURIComponent(workspaceId) +
+    "&select=plan_id,status&limit=1");
+  const subscription = rows?.[0] || {};
+  if (subscription.plan_id === "internal" && subscription.status === "grandfathered") return { ai: true, images: true, publishing: true };
+  const plan = ["active", "trialing"].includes(subscription.status) || subscription.plan_id === "free" ? getPlan(subscription.plan_id) : null;
+  const level = PLAN_ORDER.indexOf(plan?.id);
+  return {
+    ai: Boolean(plan?.limits.monthly_ai_requests),
+    images: Boolean(plan?.limits.monthly_images),
+    publishing: level >= PLAN_ORDER.indexOf(FEATURE_REQUIREMENTS.social_publishing.minimum_plan)
+  };
 }
 
 exports.handler = async event => {
@@ -126,7 +142,10 @@ exports.handler = async event => {
     const failingChecks = checks.filter(item => item.status !== "ok" && item.status !== "warning");
     const overallReady = aiDraftsConfigured && publishingStorageReady && creativeStorageReady && videoReady && supportedConnectedAccountsCount > 0 && failingChecks.length === 0;
 
+    const plan = await planAccess(client.workspace_id).catch(() => null);
+
     return json(200, {
+      plan_access: plan,
       ok: overallReady,
       status: overallReady ? "ready" : "needs_attention",
       ai_drafts_configured: aiDraftsConfigured,

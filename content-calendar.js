@@ -133,7 +133,7 @@
     try {
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "reschedule_post", post_id: postId, scheduled_at: iso })
+        body: JSON.stringify({ client_id: state.clientId, action: "reschedule_post", post_id: postId, scheduled_at: iso, keep_status: true })
       });
       CO.showBanner($("calBanner"), `Post moved to ${targetDay}.`, "success");
       loadCalendar();
@@ -252,7 +252,7 @@
     $("calNewCaption").value = "";
     $("calNewDate").value = day + "T10:00";
     CO.modalError($("calCreateModal"), "");
-    $("calOpenWorkflowLink").href = "/workflow.html?step=create&date=" + encodeURIComponent(day);
+    $("calOpenWorkflowLink").href = "/workflow.html?step=goal&date=" + encodeURIComponent(day);
     $("calCreateModal").classList.add("is-open");
   }
 
@@ -412,7 +412,8 @@
             client_id: state.clientId,
             action: "reschedule_post",
             post_id: state.activePost.id,
-            scheduled_at: scheduledAt
+            scheduled_at: scheduledAt,
+            keep_status: true
           })
         });
         $("calDetailModal").classList.remove("is-open");
