@@ -10,6 +10,8 @@ assert.match(worker,/patchRenderJobWithLease\(\{job:ownedJob,supabase,data:\{sta
 assert.match(worker,/if\(!completedJobUpdates\?\.length\)throw new Error/,"completion must verify that the running job was actually updated");
 assert.match(worker,/patchRenderAssetWithLease\(\{job:ownedJob,assetId:outputAssetId,supabase,data:\{[\s\S]*?status:"review"/,"successful asset writes must use the atomic job-lease RPC");
 assert.match(worker,/patchRenderAssetWithLease\(\{job:ownedJob,assetId:outputAssetId,supabase,data:\{status:"failed"/,"failed asset writes must use the atomic job-lease RPC");
+assert.match(worker,/Could not persist failed render asset state; job failure will still be recorded/,"asset failure persistence errors must not skip the job terminal-state update");
+assert.match(worker,/Could not persist failed render job state; stale-job recovery will reconcile it/,"job terminal-state persistence errors must be logged for stale recovery");
 assert.match(assetLease,/rpc\/aivanta_patch_video_render_asset_with_lease/,"asset updates must use the database transaction RPC");
 assert.match(lease,/renderJobLeaseFilter\(job\)/,"all updates must apply the exact attempt filter");
 assert.match(lease,/return "&status=eq\.running&started_at=eq\."\s*\+\s*encodeURIComponent\(job\.started_at\)/,"attempt filter must require running status and exact started_at");
