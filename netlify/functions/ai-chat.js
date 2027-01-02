@@ -679,7 +679,7 @@ function createHandler(deps = {}) {
           attachments
         });
       } catch (err) {
-        const status = err?.statusCode || (["COST_BUDGET_EXCEEDED", "PLAN_LIMIT_REACHED"].includes(err?.code) ? 402 : 502);
+        const status = err?.statusCode || err?.status || (["COST_BUDGET_EXCEEDED", "PLAN_LIMIT_REACHED"].includes(err?.code) ? 402 : 502);
         return json(status, { error: err?.message || "AI generation failed.", code: err?.code || "AI_ERROR" });
       }
 
