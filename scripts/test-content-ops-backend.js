@@ -223,6 +223,22 @@ async function run() {
   assert.equal(bulkPlatRes.statusCode, 200);
   assert.equal(JSON.parse(bulkPlatRes.body).affected_count, 2);
 
+  // Empty content plans must be rejected rather than approved with zero posts.
+  const emptyPlanRes = await opsHandler({
+    httpMethod: "POST",
+    body: JSON.stringify({
+      client_id: CLIENT_A,
+      action: "create_plan",
+      period_type: "weekly",
+      start_date: "2027-01-04",
+      end_date: "2027-01-10",
+      title: "Empty plan regression",
+      plan_items: []
+    })
+  });
+  assert.equal(emptyPlanRes.statusCode, 400);
+  assert.match(JSON.parse(emptyPlanRes.body).error, /at least one post/i);
+
   // 7. AI Content Planning (mocked, NO paid calls, draft only until approved!)
   const aiPlanRes = await opsHandler({
     httpMethod: "POST",
