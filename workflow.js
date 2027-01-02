@@ -1022,6 +1022,11 @@
       }
       let res;
       if (state.editingPostId) {
+        const editMedia = state.media?.id
+          ? (state.media.source === "existing"
+            ? state.originalMedia
+            : [{ creative_asset_id: state.media.id, type: state.media.kind === "video" ? "video" : "image" }, ...state.originalMedia.slice(1)])
+          : [];
         res = await api("content-ops", "POST", {
           client_id: clientId,
           action: "update_post",
@@ -1029,7 +1034,7 @@
           title: payload.title,
           content: fullContent,
           content_type: state.media?.kind === "video" ? "reel" : state.originalContentType,
-          media,
+          media: editMedia,
           hashtags: state.description.hashtags || [],
           target_platforms: state.originalPlatforms
         });
