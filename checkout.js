@@ -45,7 +45,10 @@
     $("payment-providers").querySelectorAll("[data-provider]:not(:disabled)").forEach(el=>el.addEventListener("click",()=>selectProvider(el.dataset.provider)));
     const closed=!methods.some(p=>p.available);
     $("checkout-waitlist").hidden=!closed;$("create-payment").hidden=closed;
-    $("checkout-waitlist").querySelector("a").href="/pricing.html?join="+encodeURIComponent($("checkout-plan").value);
+    const waitlistLink=$("checkout-waitlist").querySelector("a");
+    const syncWaitlistPlan=()=>{waitlistLink.href="/pricing.html?join="+encodeURIComponent($("checkout-plan").value);};
+    syncWaitlistPlan();
+    $("checkout-plan").addEventListener("change",syncWaitlistPlan);
     if(closed)message("Online payment is not open yet. Your current plan keeps working, and nothing will be charged.",true);
     else message("Choose any available provider. Your workspace will be activated only after its verified payment callback.");
   }
