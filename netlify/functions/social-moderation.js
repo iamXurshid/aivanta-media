@@ -38,8 +38,11 @@ exports.handler=async event=>{
    if(!await admin(user.id))return json(403,{error:"Administrator access required."});
    const id=String(input.report_id||""),status=String(input.status||"");
    if(!UUID.test(id)||!["reviewing","actioned","dismissed"].includes(status))return json(400,{error:"Invalid moderation update."});
-   await rest("social_reports?id=eq."+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status,reviewed_by:user.id,reviewed_at:new Date().toISOString()}),prefer:"return=minimal"});
-   await audit(user.id,"social_report.status_changed","social_report",id,{status});return json(200,{ok:true});
+   const updated=await rest("social_reports?id=eq."+encodeURIComponent(id)+"&status=neq."+status,{
+    method:"PATCH",body:JSON.stringify({status,reviewed_by:user.id,reviewed_at:new Date().toISOString()}),prefer:"return=representation"
+   });
+   if(!Array.isArray(updated)||updated.length!==1)return json(409,{error:"Report changed or was already reviewed. Refresh the moderation queue."});
+   await audit(user.id,"social_report.status_changed","social_report",id,{status});return json(200,{ok:true,report:updated[0]});
   }
   return json(405,{error:"Method not allowed."});
  }catch(error){console.error("Social moderation error:",error.message);return json(error.status||500,{error:error.status?error.message:"Moderation request failed."});}
