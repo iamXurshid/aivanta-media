@@ -10,7 +10,7 @@ const build = fs.readFileSync("scripts/build-public-site.js", "utf8");
 const workflow = fs.readFileSync(".github/workflows/plan-usage-quality.yml", "utf8");
 const migration = fs.readFileSync("supabase/migrations/202612220015_payment_reconciliation_incidents.sql", "utf8");
 
-assert.match(api, /authorize\(event\)/, "billing reads and manual scans must require administrator authorization");
+assert.match(api, /requireSuperAdmin\(event\)/, "global billing reads and scans must require true Super Admin authorization");
 assert.match(api, /event\.httpMethod === "POST"/, "manual scan must be an explicit POST action");
 assert.match(api, /body\.action !== "scan"/, "only the reconciliation scan action may write");
 assert.match(api, /scanPayments\(auth\.user\.id\)/, "manual scan must use shared scan logic and audit the admin actor");
