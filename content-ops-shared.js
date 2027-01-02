@@ -476,7 +476,7 @@
       try {
         // RLS returns only brands of the signed-in user's workspaces, so a brand
         // remembered from another account is never reused.
-        const { data, error } = await sb.from("workspace_clients").select("id,name,timezone").order("created_at", { ascending: true }).limit(200);
+        const { data, error } = await sb.from("workspace_clients").select("id,name,timezone").order("created_at", { ascending: false }).limit(200);
         if (!error && Array.isArray(data)) {
           const client = data.find(row => row.id === wanted) || data[0];
           if (!client) return { clientId: "", token };

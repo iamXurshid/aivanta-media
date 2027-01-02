@@ -234,7 +234,7 @@ function assetApprovalRoles() {
       name + " must limit approval roles to owners and admins");
     assert.match(source, /if\(!APPROVER_ROLES\.has\(client\.role\)\)return json\(403/,
       name + " must deny editor approval before changing asset status");
-    assert.match(source, /return role\?\{\.\.\.c,role\}:null/,
+    assert.match(source, /return role(&&[^?]+)?\?\{\.\.\.c,role\}:null/,
       name + " must retain the authenticated workspace role for authorization");
   }
 }

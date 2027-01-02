@@ -3,7 +3,8 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const puppeteer = require("/workspace/aivanta-readiness2/tools/node_modules/puppeteer-core");
+// Set PUPPETEER_CORE_PATH when the package is not installed next to the project.
+const puppeteer = require(process.env.PUPPETEER_CORE_PATH || "puppeteer-core");
 
 const ROOT = path.resolve(__dirname, "..");
 const mime = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css" };
@@ -130,7 +131,7 @@ async function submitNewPassword(page) {
       const p = await open(browser, "/reset-password.html#access_token=mock&type=recovery", { session: SESSION, update: { data: null, error: { message: "New password should be different from the old password." } } }, "PASSWORD_RECOVERY");
       await submitNewPassword(p);
       const s = await state(p);
-      rec("password update failure", !s.updateHidden && !s.formHidden && s.updateErr && /different from the old password/.test(s.updateMsg) && s.doneHidden, "msg='" + s.updateMsg + "'");
+      rec("password update failure", !s.updateHidden && !s.formHidden && s.updateErr && /different from the old password|eskisidan boshqacha/.test(s.updateMsg) && s.doneHidden, "msg='" + s.updateMsg + "'");
       await p.close();
     }
     {

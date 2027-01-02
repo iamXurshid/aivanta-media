@@ -163,6 +163,7 @@
     replaceSparkles(root);
   }
   function replaceDecorativeGlyphs(root) {
+    if (!root) return; // the text was already taken off the page
     const doc = root.ownerDocument || document;
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
@@ -186,6 +187,7 @@
     });
   }
   function replaceSparkles(root) {
+    if (!root) return;
     const doc = root.ownerDocument || document;
     const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];

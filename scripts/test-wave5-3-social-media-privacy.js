@@ -106,8 +106,8 @@ function post(visibility, extra = {}) {
 
   await test("social.js inline parser behaves exactly like the shared module", () => {
     const src = fs.readFileSync(path.join(root, "social.js"), "utf8");
-    const start = src.indexOf("  const socialMediaPathFromValue=value=>{");
-    const end = src.indexOf("  const thumbnailPathFromUrl=socialMediaPathFromValue;");
+    const start = src.indexOf("const socialMediaPathFromValue=value=>{");
+    const end = src.indexOf("async function hydratePosts(posts){");
     assert.ok(start > 0 && end > start, "inline parser not found");
     const ctx = { URL, decodeURIComponent };
     vm.createContext(ctx);

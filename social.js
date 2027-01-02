@@ -33,6 +33,30 @@ window.__aivantaSocialReady=true;
 $('accountButton').addEventListener('click',async()=>{if(state.user){if(confirm('Sign out of AIVANTA?'))await socialClient.auth.signOut()}else $('authEmail').focus()});
 async function boot(){const{data:{session}}=await socialClient.auth.getSession();state.user=session?.user||null;$('authCard').hidden=!!state.user;$('socialContent').hidden=!state.user;document.querySelector('.right-rail').hidden=!state.user;const mobileNav=document.querySelector('.mobile-nav');if(mobileNav)mobileNav.hidden=!state.user;document.documentElement.classList.add('aivanta-auth-ready');if(!state.user){$('profileMini').innerHTML='';return}await ensureProfile();await loadCreatorPreferences();maybeShowOnboarding();$('accountButton').textContent=initials(state.profile.display_name);$('composerAvatar').textContent=initials(state.profile.display_name);renderMiniProfile();const startupTasks=await Promise.allSettled([loadStories(),loadFeed(),loadNotifications()]);
   startupTasks.forEach((task,index)=>{if(task.status==='rejected')console.error('AIVANTA startup task failed:',index,task.reason)});const params=new URLSearchParams(location.search),target=params.get('u'),postId=params.get('p');if(target)await openProfile(target);else if(postId){const{data:post}=await socialClient.from('social_posts').select('*').eq('id',postId).maybeSingle();if(post){const[hydrated]=await hydratePosts([post]);$('feed').innerHTML=postCard(hydrated,false);bindPostActions()}}}
+// Wave 5.3 compatibility: accept a bare path, storage://aivanta-social/<path>, or an old
+// full Storage URL (/object/public/, /object/sign/, /object/authenticated/). Never returns
+// a public URL; the path is always exchanged for a signed URL. Mirrors
+// netlify/functions/_shared/social-media-privacy.js (checked by scripts/test-wave5-3-social-media-privacy.js).
+const socialMediaPathFromValue=value=>{
+  if(typeof value!=='string')return null;
+  let v=value.trim();
+  if(!v)return null;
+  const ref='storage://aivanta-social/';
+  let path=null;
+  if(v.startsWith(ref))path=v.slice(ref.length);
+  else if(/^https?:\/\//i.test(v)){
+    let url;try{url=new URL(v)}catch{return null}
+    const m=url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign|authenticated)\/aivanta-social\/(.+)$/);
+    if(!m)return null;
+    path=m[1];
+  }else if(v.includes('://'))return null;
+  else path=v.replace(/^\/+/,'');
+  try{path=decodeURIComponent(path)}catch{return null}
+  path=path.split('?')[0];
+  if(!path||path.length>1024||path.includes('\\')||path.includes('\0'))return null;
+  if(path.split('/').some(p=>p===''||p==='.'||p==='..'))return null;
+  return path;
+};
 async function hydratePosts(posts){
   if(!posts.length)return [];
   const authorIds=[...new Set(posts.map(post=>post.author_id).filter(Boolean))];
@@ -45,30 +69,6 @@ async function hydratePosts(posts){
     if(!path)return null;
     const {data,error}=await socialClient.storage.from('aivanta-social').createSignedUrl(path,3600);
     return error?null:data?.signedUrl||null;
-  };
-  // Wave 5.3 compatibility: accept a bare path, storage://aivanta-social/<path>, or an old
-  // full Storage URL (/object/public/, /object/sign/, /object/authenticated/). Never returns
-  // a public URL; the path is always exchanged for a signed URL. Mirrors
-  // netlify/functions/_shared/social-media-privacy.js (checked by scripts/test-wave5-3-social-media-privacy.js).
-  const socialMediaPathFromValue=value=>{
-    if(typeof value!=='string')return null;
-    let v=value.trim();
-    if(!v)return null;
-    const ref='storage://aivanta-social/';
-    let path=null;
-    if(v.startsWith(ref))path=v.slice(ref.length);
-    else if(/^https?:\/\//i.test(v)){
-      let url;try{url=new URL(v)}catch{return null}
-      const m=url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign|authenticated)\/aivanta-social\/(.+)$/);
-      if(!m)return null;
-      path=m[1];
-    }else if(v.includes('://'))return null;
-    else path=v.replace(/^\/+/,'');
-    try{path=decodeURIComponent(path)}catch{return null}
-    path=path.split('?')[0];
-    if(!path||path.length>1024||path.includes('\\')||path.includes('\0'))return null;
-    if(path.split('/').some(p=>p===''||p==='.'||p==='..'))return null;
-    return path;
   };
   const thumbnailPathFromUrl=socialMediaPathFromValue;
   // Optional server signing (visibility checked server-side). Off unless explicitly enabled,
@@ -154,8 +154,9 @@ function navigate(view){if(!state.user||!state.profile){if($('authGate'))$('auth
 bindViewButtons();
 document.querySelectorAll('[data-feed]').forEach(b=>b.addEventListener('click',()=>{state.feed=b.dataset.feed;document.querySelectorAll('[data-feed]').forEach(x=>x.classList.toggle('active',x===b));state.view='home';loadFeed(true,true)}));
 $('feedTabs').addEventListener('click',e=>{if(e.target.closest('[data-feed]'))state.view='home'});
+document.addEventListener('click',event=>{const avatar=event.target.closest('.post-card .post-avatar[data-profile]');if(avatar?.dataset.profile)openProfile(avatar.dataset.profile)});
 function openComposer(type){if(!state.user||!state.profile){if($('authGate'))$('authGate').hidden=false;message('authMessage','Please sign in to create a post.');if($('authEmail'))$('authEmail').focus();return;}$('postForm').reset();$('postType').value=type||'text';syncComposerFields();message('postMessage','');$('composerDialog').showModal()}
-$('openComposer')?.addEventListener('click',()=>openComposer());$('composerPrompt').addEventListener('click',()=>openComposer());$('mobileCreate').addEventListener('click',()=>openComposer());$('quickPhoto').addEventListener('click',()=>openComposer('photo'));$('quickVideo').addEventListener('click',()=>openComposer('reel'));document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+$('openComposer')?.addEventListener('click',()=>openComposer());$('composerAvatar').addEventListener('click',()=>navigate('profile'));$('composerPrompt').addEventListener('click',()=>openComposer());$('mobileCreate').addEventListener('click',()=>openComposer());$('quickPhoto').addEventListener('click',()=>openComposer('photo'));$('quickVideo').addEventListener('click',()=>openComposer('reel'));document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $('postType').addEventListener('change',syncComposerFields);
 function clearMediaStudio(){if(state.mediaPreviewUrl)URL.revokeObjectURL(state.mediaPreviewUrl);state.mediaPreviewUrl=null;state.coverBlob=null;state.coverUrl=null;$('mediaStudio').hidden=true;$('mediaImagePreview').hidden=true;$('mediaVideoPreview').hidden=true;$('mediaVideoPreview').removeAttribute('src');$('mediaImagePreview').src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';$('mediaPreviewEmpty').hidden=false;$('coverTools').hidden=true;$('coverStatus').textContent='Move the slider to choose a frame.'}
 function syncComposerFields(){const t=$('postType').value;$('mediaField').hidden=!['photo','reel','video'].includes(t);$('mediaStudio').hidden=true;$('postTitleWrap').hidden=!['article','video'].includes(t);$('sourceField').hidden=t!=='article';$('postMedia').accept=t==='photo'?'image/jpeg,image/png,image/webp,image/gif':'video/mp4,video/webm,video/quicktime';$('mediaHint').textContent=t==='photo'?'JPG, PNG, WebP or GIF · up to 100 MB.':t==='reel'?'MP4, WebM or MOV · vertical 9:16 recommended · up to 100 MB.':'MP4, WebM or MOV · up to 100 MB.'}
@@ -277,7 +278,7 @@ function rankRecommendedPosts(posts,signals){
     return {...post,_recommendationScore:followBoost+creatorAffinity+formatAffinity+popularity+freshness-seenPenalty};
   });
   const ranked=[];
-  while(remaining.length&&ranked.length<remaining.length){
+  while(remaining.length){
     remaining.sort((a,b)=>b._recommendationScore-a._recommendationScore);
     const next=remaining.shift();ranked.push(next);
     // Small creator-diversity penalty: avoid a feed dominated by one account.
@@ -450,8 +451,26 @@ function bindReelPlayers(){
   });
 }
 
-function postCard(p,liked=false){const author=p.social_profiles||{},type=String(p.post_type||'post');let media='';if(p.media_url){if(p.media_mime?.startsWith('video/'))media='<video class="post-media '+(type==='video'?'long-video':'video')+'" src="'+esc(p.media_url)+'" '+(p.media_thumbnail_url?'poster="'+esc(p.media_thumbnail_url)+'" ':'')+'controls playsinline preload="none"></video>';else media='<img class="post-media" src="'+esc(p.media_url)+'" alt="" loading="lazy">'}const title=p.title?'<h3 class="post-title">'+esc(p.title)+'</h3>':'';const safeSource=safeHttpUrl(p.source_url);const source=safeSource?'<a class="post-source" href="'+esc(safeSource)+'" target="_blank" rel="noopener noreferrer" data-i18n-ui>Open source ↗</a>':'';return '<article class="post-card" data-post="'+p.id+'"><div class="post-head"><button class="post-avatar" data-profile="'+esc(author.username||'')+'">'+esc(initials(author.display_name))+'</button><div class="post-author"><strong><a href="'+profileUrl(author.username||'')+'">'+esc(author.display_name||'AIVANTA Creator')+'</a> '+(author.is_verified?'✦':'')+'</strong><span>@'+esc(author.username||'creator')+' · <time data-i18n-ui>'+timeAgo(p.published_at)+'</time></span></div><span class="post-more" data-i18n-ui>'+esc(type.toUpperCase())+'</span></div>'+title+(p.body?'<div class="post-copy">'+esc(p.body)+'</div>':'')+media+source+'<div class="post-actions"><button class="post-action '+(liked?'active':'')+'" data-action="like" data-id="'+p.id+'"><span>♥</span> '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'"><span>♡</span> '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'" data-i18n-ui><span>↗</span> Share</button><button class="post-action" data-action="bookmark" data-id="'+p.id+'"><span>▤</span></button><button class="post-action" data-action="report-post" data-id="'+p.id+'" data-i18n-ui>Report</button></div></article>'}
-function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='report-post'){const reason=prompt('Why are you reporting this post? (spam, harassment, misinformation, other)');if(!reason)return;try{const {data:{session}}=await socialClient.auth.getSession();const response=await fetch('/.netlify/functions/social-moderation',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({action:'report',target_type:'post',target_id:id,reason})});const result=await response.json();if(!response.ok)throw new Error(result.error||'Report failed.');b.textContent='Reported';b.disabled=true;}catch(error){alert(error.message)}}else if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(actionError(result.error));return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n;if(!exists)recordRecommendationEvent(id,'like')}else if(action==='comments'){openComments(id)}else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);recordRecommendationEvent(id,'share');b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(actionError(r.error));else{b.classList.toggle('active',!data);if(!data)recordRecommendationEvent(id,'save')}}})})}
+function postCard(p,liked=false){const author=p.social_profiles||{},type=String(p.post_type||'post');let media='';if(p.media_url){if(p.media_mime?.startsWith('video/'))media='<video class="post-media '+(type==='video'?'long-video':'video')+'" src="'+esc(p.media_url)+'" '+(p.media_thumbnail_url?'poster="'+esc(p.media_thumbnail_url)+'" ':'')+'controls playsinline preload="none"></video>';else media='<img class="post-media" src="'+esc(p.media_url)+'" alt="" loading="lazy">'}const title=p.title?'<h3 class="post-title">'+esc(p.title)+'</h3>':'';const safeSource=safeHttpUrl(p.source_url);const source=safeSource?'<a class="post-source" href="'+esc(safeSource)+'" target="_blank" rel="noopener noreferrer" data-i18n-ui>Open source ↗</a>':'';return '<article class="post-card" data-post="'+p.id+'"><div class="post-head"><button class="post-avatar" data-profile="'+esc(author.username||'')+'">'+esc(initials(author.display_name))+'</button><div class="post-author"><strong><a href="'+profileUrl(author.username||'')+'">'+esc(author.display_name||'AIVANTA Creator')+'</a> '+(author.is_verified?'✦':'')+'</strong><span>@'+esc(author.username||'creator')+' · <time data-i18n-ui>'+timeAgo(p.published_at)+'</time></span></div><span class="post-more" data-i18n-ui>'+esc(type.toUpperCase())+'</span></div>'+title+(p.body?'<div class="post-copy">'+esc(p.body)+'</div>':'')+media+source+'<div class="post-actions"><button class="post-action '+(liked?'active':'')+'" data-action="like" data-id="'+p.id+'"><span>♥</span> '+(p.like_count||0)+'</button><button class="post-action" data-action="comments" data-id="'+p.id+'"><span>♡</span> '+(p.comment_count||0)+'</button><button class="post-action" data-action="share" data-id="'+p.id+'" data-i18n-ui><span>↗</span> Share</button><button class="post-action" data-action="bookmark" data-id="'+p.id+'"><span>▤</span></button>'+(p.author_id===state.user?.id?'<button class="post-action" data-action="delete-post" data-id="'+p.id+'" data-i18n-ui>Delete</button>':'<button class="post-action" data-action="report-post" data-id="'+p.id+'" data-i18n-ui>Report</button>')+'</div></article>'}
+async function deleteOwnPost(id,button){
+  if(!confirm('Delete this post? This cannot be undone.'))return;
+  button.disabled=true;
+  try{
+    const own=()=>socialClient.from('social_posts');
+    const {data:post,error:readError}=await own().select('media_path,media_url,media_thumbnail_url').eq('id',id).eq('author_id',state.user.id).maybeSingle();
+    if(readError)throw readError;
+    if(post){
+      // Files go first: storage only lets the author see them while the post exists.
+      const files=[...new Set([post.media_path,post.media_url,post.media_thumbnail_url].map(socialMediaPathFromValue).filter(path=>path&&path.startsWith(state.user.id+'/')))];
+      if(files.length)await socialClient.storage.from('aivanta-social').remove(files);
+      const {error}=await own().delete().eq('id',id).eq('author_id',state.user.id);
+      if(error)throw error;
+    }
+    state.forYouCandidates=state.forYouCandidates.filter(item=>item.id!==id);
+    document.querySelectorAll('[data-post="'+CSS.escape(id)+'"]').forEach(card=>card.remove());
+  }catch(error){button.disabled=false;alert(actionError(error))}
+}
+function bindPostActions(){document.querySelectorAll('[data-action]').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',async()=>{const id=b.dataset.id,action=b.dataset.action;if(action==='report-post'){const reason=prompt('Why are you reporting this post? (spam, harassment, misinformation, other)');if(!reason)return;try{const {data:{session}}=await socialClient.auth.getSession();const response=await fetch('/.netlify/functions/social-moderation',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({action:'report',target_type:'post',target_id:id,reason})});const result=await response.json();if(!response.ok)throw new Error(result.error||'Report failed.');b.textContent='Reported';b.disabled=true;}catch(error){alert(error.message)}}else if(action==='delete-post'){await deleteOwnPost(id,b)}else if(action==='like'){const exists=b.classList.contains('active');const result=exists?await socialClient.from('social_likes').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_likes').insert({post_id:id,user_id:state.user.id});if(result.error){alert(actionError(result.error));return}b.classList.toggle('active',!exists);const n=Math.max(0,Number(b.textContent.match(/\d+/)?.[0]||0)+(exists?-1:1));b.innerHTML='<span>♥</span> '+n;if(!exists)recordRecommendationEvent(id,'like')}else if(action==='comments'){openComments(id)}else if(action==='share'){const url=location.origin+'/social.html?p='+id;await navigator.clipboard?.writeText(url);recordRecommendationEvent(id,'share');b.textContent='Link copied'}else if(action==='bookmark'){const{data}=await socialClient.from('social_bookmarks').select('post_id').eq('post_id',id).eq('user_id',state.user.id).maybeSingle();const r=data?await socialClient.from('social_bookmarks').delete().eq('post_id',id).eq('user_id',state.user.id):await socialClient.from('social_bookmarks').insert({post_id:id,user_id:state.user.id});if(r.error)alert(actionError(r.error));else{b.classList.toggle('active',!data);if(!data)recordRecommendationEvent(id,'save')}}})})}
 let activeCommentPost=null;async function openComments(id){activeCommentPost=id;$('commentsDialog').showModal();$('commentsList').innerHTML='<div class="loading-card">Loading comments…</div>';const{data,error}=await socialClient.from('social_comments').select('*').eq('post_id',id).eq('status','published').order('created_at',{ascending:true}).limit(100);const comments=data||[];const ids=[...new Set(comments.map(c=>c.author_id))];const{data:authors}=ids.length?await socialClient.from('social_profiles').select('user_id,display_name').in('user_id',ids):{data:[]};const byId=new Map((authors||[]).map(a=>[a.user_id,a]));$('commentsList').innerHTML=error?'<div class="empty-card">Could not load comments.</div>':comments.map(c=>'<div class="comment-item"><div class="post-avatar">'+esc(initials(byId.get(c.author_id)?.display_name))+'</div><div class="comment-body"><small>'+esc(byId.get(c.author_id)?.display_name||'Creator')+' · '+timeAgo(c.created_at)+'</small>'+esc(c.body)+'</div></div>').join('')||'<div class="empty-card">No comments yet. Start the conversation.</div>'}
 $('commentForm').addEventListener('submit',async e=>{e.preventDefault();const body=$('commentInput').value.trim();if(!body||!activeCommentPost)return;const{error}=await socialClient.from('social_comments').insert({post_id:activeCommentPost,author_id:state.user.id,body});if(error){alert(actionError(error));return}recordRecommendationEvent(activeCommentPost,'comment');$('commentInput').value='';await openComments(activeCommentPost);await loadFeed(true)});
 async function openProfile(username){

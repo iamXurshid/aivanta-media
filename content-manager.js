@@ -124,7 +124,7 @@
               const checked = state.selectedIds.has(p.id);
               return `
                 <tr>
-                  <td class="co-cell-check"><input type="checkbox" data-sel="${CO.esc(p.id)}" ${checked ? "checked" : ""} aria-label="Select ${CO.esc(p.title)}"></td>
+                  <td class="co-cell-check"><input type="checkbox" data-sel="${CO.esc(p.id)}" ${checked ? "checked" : ""} aria-label="${CO.esc(CO.t("Select {title}", { title: p.title }))}"></td>
                   <td class="co-cell-title">
                     <div style="font-weight:600;cursor:pointer" data-detail="${CO.esc(p.id)}">${CO.esc(p.title || "(Untitled)")}</div>
                     <div class="co-cell-text">${CO.esc(p.content || "")}</div>

@@ -926,6 +926,8 @@
     generateCopilotDraft(button.dataset.copilotGenerate || "", button).catch(error => message("copilot-message", error.message, true));
   });
   $("create-campaign").addEventListener("click", () => {
+    // The campaign form lives on the calendar tab, so that tab opens first.
+    window.AIVANTA_WORKSPACE_SHELL?.showFromHash?.("#campaign-panel");
     $("campaign-name").focus();
     $("campaign-form").scrollIntoView({ behavior: "smooth", block: "center" });
   });

@@ -74,7 +74,12 @@ global.fetch = async (input, options = {}) => {
   if (url.includes("/rest/v1/brand_assets")) {
     const id = eq(url, "id"), cid = eq(url, "client_id");
     if (method === "GET") return J(assets.filter(a => (!id || a.id === id) && (!cid || a.client_id === cid)));
-    if (method === "DELETE") { assets = assets.filter(a => !(a.id === id && (!cid || a.client_id === cid))); return new Response(null, { status: 204 }); }
+    if (method === "DELETE") {
+      // The handlers ask for the removed rows back (Prefer: return=representation).
+      const removed = assets.filter(a => a.id === id && (!cid || a.client_id === cid));
+      assets = assets.filter(a => !removed.includes(a));
+      return J(removed);
+    }
   }
   return J({ error: "unexpected " + url }, 500);
 };

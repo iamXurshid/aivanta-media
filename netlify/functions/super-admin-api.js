@@ -290,7 +290,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
           active_workspaces: activeWorkspaces,
           inactive_workspaces: inactiveWorkspaces,
           total_connected_social_accounts: socialAccountsRes.data.filter(a => a.status === "connected").length,
-          total_social_accounts: socialAccountsRes.data.length,
+          total_social_accounts: socialAccountsRes.data.filter(a => a.status !== "disconnected").length,
           total_scheduled_posts: scheduledPosts,
           successful_publications: successfulPubs,
           failed_publications: failedPubs,
@@ -367,6 +367,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       const clientToWs = new Map(clientsRes.data.map(c => [c.id, c.workspace_id]));
       const accountsPerWs = new Map();
       for (const a of socialAccountsRes.data) {
+        if (a.status === "disconnected") continue;
         const wsId = clientToWs.get(a.client_id);
         if (wsId) accountsPerWs.set(wsId, (accountsPerWs.get(wsId) || 0) + 1);
       }
@@ -573,6 +574,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
       const clientToWs = new Map(clientsRes.data.map(c => [c.id, c.workspace_id]));
       const accCounts = new Map();
       for (const a of accRes.data) {
+        if (a.status === "disconnected") continue;
         const w = clientToWs.get(a.client_id);
         if (w) accCounts.set(w, (accCounts.get(w) || 0) + 1);
       }

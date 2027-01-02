@@ -166,7 +166,7 @@ async function getClientAccess(clientId, userId, write = false) {
 async function loadTenantContext(clientId) {
   const [accounts, posts, campaigns] = await Promise.all([
     rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
-      "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,status,auth_method,credential_label,token_expires_at,last_verified_at,last_error_code&order=platform.asc"),
+      "&status=neq.disconnected&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,status,auth_method,credential_label,token_expires_at,last_verified_at,last_error_code&order=platform.asc"),
     rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
       "&select=id,client_id,campaign_id,title,content,content_type,status,approval_status,created_at,updated_at&order=created_at.desc&limit=20"),
     rest("marketing_campaigns?client_id=eq." + encodeURIComponent(clientId) +

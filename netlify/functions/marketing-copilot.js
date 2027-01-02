@@ -57,7 +57,7 @@ exports.handler = async event => {
       rest("marketing_campaigns?client_id=eq." + encodeURIComponent(clientId) + "&select=id,name,objective,brief,status,start_at,end_at&order=created_at.desc&limit=12"),
       rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=id,campaign_id,title,content_type,status,approval_status,created_at&order=created_at.desc&limit=60"),
       rest("marketing_publications?client_id=eq." + encodeURIComponent(clientId) + "&created_at=gte." + encodeURIComponent(since) + "&select=post_id,platform,status,created_at,published_at,last_error_message&order=created_at.desc&limit=120"),
-      rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) + "&select=id,platform,account_name,account_handle,status,token_expires_at,last_verified_at&order=platform.asc").catch(() => [])
+      rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) + "&status=neq.disconnected&select=id,platform,account_name,account_handle,status,token_expires_at,last_verified_at&order=platform.asc").catch(() => [])
     ]);
     const connectedAccounts = (Array.isArray(accountRows) ? accountRows : []).map(({ id, platform, account_name, account_handle, status, token_expires_at, last_verified_at }) => ({
       id, platform, account_name, account_handle, status,

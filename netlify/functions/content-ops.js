@@ -430,7 +430,7 @@ function createHandler(deps = {}) {
         const [posts, publications, accounts] = await Promise.all([
           listPostsSafe(clientId),
           rest(`marketing_publications?client_id=eq.${encodeURIComponent(clientId)}&select=id,post_id,social_account_id,platform,status,scheduled_at,published_at,permalink,last_error_code,last_error_message,attempt_count&order=created_at.desc&limit=1000`),
-          rest(`social_accounts?client_id=eq.${encodeURIComponent(clientId)}&select=id,platform,account_name,account_handle,status&order=platform.asc`)
+          rest(`social_accounts?client_id=eq.${encodeURIComponent(clientId)}&status=neq.disconnected&select=id,platform,account_name,account_handle,status&order=platform.asc`)
         ]);
 
         const pubByPost = new Map();
