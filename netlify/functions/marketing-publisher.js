@@ -192,7 +192,13 @@ exports.handler = async (event) => {
       if (!draft || !access || draft.status !== "draft" || draft.approval_status !== "pending") return json(404, { error: "Editable draft not found." });
       if (action === "submit_draft") await requireFeatureAccess(access.workspace_id, "social_publishing");
       if (action === "delete_draft") {
-        await rest("marketing_posts?id=eq." + encodeURIComponent(postId), { method: "DELETE", prefer: "return=minimal" });
+        const deleted = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
+          "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft&approval_status=eq.pending", {
+          method: "DELETE", prefer: "return=representation"
+        });
+        if (!Array.isArray(deleted) || deleted.length !== 1) {
+          return json(409, { error: "Draft changed before it could be deleted. Refresh and try again." });
+        }
         await audit(user.id, "marketing.draft.deleted", "marketing_post", postId, { client_id: draft.client_id });
         return json(200, { ok: true, action });
       }
@@ -208,7 +214,15 @@ exports.handler = async (event) => {
       }
       const media = await normalizePostMedia(draft.client_id, body.media);
       if (action === "update_draft") {
-        await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&status=eq.draft&approval_status=eq.pending", { method: "PATCH", body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, updated_at: new Date().toISOString() }), prefer: "return=minimal" });
+        const updatedDrafts = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
+          "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft&approval_status=eq.pending", {
+          method: "PATCH",
+          body: JSON.stringify({ title, content, content_type: contentType, campaign_id: campaignId, media, updated_at: new Date().toISOString() }),
+          prefer: "return=representation"
+        });
+        if (!Array.isArray(updatedDrafts) || updatedDrafts.length !== 1) {
+          return json(409, { error: "Draft changed before the update could be saved. Refresh and try again." });
+        }
         await audit(user.id, "marketing.draft.updated", "marketing_post", postId, { client_id: draft.client_id });
         return json(200, { ok: true, action, message: "Draft updated." });
       }
@@ -254,7 +268,7 @@ exports.handler = async (event) => {
           method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publications)
         });
         try {
-          await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft&approval_status=eq.pending", {
+          const transitioned = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(draft.client_id) + "&status=eq.draft&approval_status=eq.pending", {
             method: "PATCH",
             body: JSON.stringify({
               title, content, content_type: contentType, campaign_id: campaignId, media,
@@ -262,8 +276,11 @@ exports.handler = async (event) => {
               approval_status: needsApproval ? "pending" : "not_required",
               updated_at: new Date().toISOString()
             }),
-            prefer: "return=minimal"
+            prefer: "return=representation"
           });
+          if (!Array.isArray(transitioned) || transitioned.length !== 1) {
+            throw new Error("Draft changed before submission could be completed.");
+          }
         } catch (patchError) {
           const createdIds = (created || []).map(row => row?.id).filter(Boolean);
           if (createdIds.length) {
@@ -292,11 +309,13 @@ exports.handler = async (event) => {
       if (account?.[0]?.status !== "connected") return json(409, { error: "Reconnect this social account before retrying." });
       const post = await rest("marketing_posts?id=eq." + encodeURIComponent(publication.post_id) + "&client_id=eq." + encodeURIComponent(publication.client_id) + "&select=approval_status&limit=1");
       if (!canPublish({ approval_status: post?.[0]?.approval_status, approval_required: Boolean(access.approval_required) })) return json(409, { error: "Post approval is required before retrying." });
-      await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId), {
+      const retried = await rest("marketing_publications?id=eq." + encodeURIComponent(publicationId) +
+        "&client_id=eq." + encodeURIComponent(publication.client_id) + "&status=eq.failed", {
         method: "PATCH",
         body: JSON.stringify({ status: "queued", next_attempt_at: null, last_error_code: null, last_error_message: null, updated_at: new Date().toISOString() }),
-        prefer: "return=minimal"
+        prefer: "return=representation"
       });
+      if (!Array.isArray(retried) || retried.length !== 1) return json(409, { error: "Publication changed before retry could be queued. Refresh and try again." });
       await audit(user.id, "marketing.publication.retry_queued", "marketing_publication", publicationId, { client_id: publication.client_id });
       return json(200, { ok: true, action: "retry" });
     }
@@ -324,23 +343,29 @@ exports.handler = async (event) => {
         method: "PATCH", body: JSON.stringify({ status: "queued", updated_at: new Date().toISOString() }), prefer: "return=minimal"
       });
     } else if (action === "reject") {
-      await rest("marketing_posts?id=eq." + encodeURIComponent(postId), {
-        method: "PATCH", body: JSON.stringify({ approval_status: "rejected", status: "rejected", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      const rejectedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
+        "&client_id=eq." + encodeURIComponent(post.client_id) + "&approval_status=eq.pending", {
+        method: "PATCH", body: JSON.stringify({ approval_status: "rejected", status: "rejected", updated_at: new Date().toISOString() }), prefer: "return=representation"
       });
-      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=eq.awaiting_approval", {
+      if (!Array.isArray(rejectedRows) || rejectedRows.length !== 1) return json(409, { error: "Post changed before rejection. Review it again." });
+      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(post.client_id) + "&status=eq.awaiting_approval", {
         method: "PATCH", body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }), prefer: "return=minimal"
       });
     } else if (action === "cancel") {
-      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=in.(queued,awaiting_approval)", {
-        method: "PATCH", body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      const cancelled = await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) +
+        "&client_id=eq." + encodeURIComponent(post.client_id) + "&status=in.(queued,awaiting_approval)", {
+        method: "PATCH", body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }), prefer: "return=representation"
       });
+      if (!Array.isArray(cancelled) || !cancelled.length) return json(409, { error: "There are no queued publications left to cancel." });
     } else if (action === "schedule") {
       const when = new Date(body.scheduled_at);
       if (!body.scheduled_at || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) return json(400, { error: "Choose a future schedule time." });
       if (post.approval_status === "rejected") return json(409, { error: "Rejected content cannot be scheduled." });
-      await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) + "&status=in.(queued,awaiting_approval)", {
-        method: "PATCH", body: JSON.stringify({ scheduled_at: when.toISOString(), updated_at: new Date().toISOString() }), prefer: "return=minimal"
+      const scheduled = await rest("marketing_publications?post_id=eq." + encodeURIComponent(postId) +
+        "&client_id=eq." + encodeURIComponent(post.client_id) + "&status=in.(queued,awaiting_approval)", {
+        method: "PATCH", body: JSON.stringify({ scheduled_at: when.toISOString(), updated_at: new Date().toISOString() }), prefer: "return=representation"
       });
+      if (!Array.isArray(scheduled) || !scheduled.length) return json(409, { error: "There are no queued publications left to schedule." });
     } else return json(400, { error: "Unsupported action." });
 
     await audit(user.id, "marketing.post." + action, "marketing_post", postId, { client_id: post.client_id });
