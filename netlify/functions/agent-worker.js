@@ -158,7 +158,8 @@ async function executeClaim(claim) {
     });
     // A user may cancel a running task while Gemini is responding. Keep the
     // cancelled state; the provider cost has already been settled above. 
-    if (!persisted) return;
+    if (!persisted) return "state_changed";
+    return "succeeded";
   } catch (error) {
     // Cost is already settled; do not send this same logical attempt to Gemini again.
     error.code = "AI_COST_ALREADY_SETTLED";
@@ -168,7 +169,7 @@ async function executeClaim(claim) {
 
 exports.handler = async () => {
   const invocationStartedAt = Date.now();
-  const stats = { processed: 0, succeeded: 0, failed: 0, requeued: 0, stateUpdateFailed: 0 };
+  const stats = { processed: 0, succeeded: 0, stateChanged: 0, failed: 0, requeued: 0, stateUpdateFailed: 0 };
   logWorkerEvent("invocation_started");
 
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -199,11 +200,12 @@ exports.handler = async () => {
     });
 
     try {
-      await executeClaim(claim);
-      stats.succeeded++;
+      const outcome = await executeClaim(claim);
+      if (outcome === "succeeded") stats.succeeded++;
+      else stats.stateChanged++;
       logWorkerEvent("run_execution_finished", {
         run_id: runId,
-        outcome: "success_or_cancelled",
+        outcome,
         duration_ms: Date.now() - runStartedAt
       });
     } catch (error) {
