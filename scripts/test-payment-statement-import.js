@@ -6,7 +6,7 @@ const page = fs.readFileSync("billing-admin.html", "utf8");
 const client = fs.readFileSync("billing-admin.js", "utf8");
 const migration = fs.readFileSync("supabase/migrations/202612220016_payment_statement_imports.sql", "utf8");
 const workflow = fs.readFileSync(".github/workflows/plan-usage-quality.yml", "utf8");
-assert.match(endpoint, /authorize\(event\)/, "statement import must require admin authorization");
+assert.match(endpoint, /requireSuperAdmin\(event\)/, "statement import and provider sync must require true Super Admin authorization");
 assert.match(endpoint, /MAX_BYTES = 1024 \* 1024/, "CSV upload must be size-bounded");
 assert.match(endpoint, /MAX_ROWS = 500/, "CSV row count must be bounded");
 assert.match(endpoint, /parseCsv/, "CSV must be parsed server-side");
