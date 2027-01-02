@@ -194,6 +194,8 @@ async function run() {
   assert.equal(scheduledDraftRes.statusCode, 201);
   assert.equal(JSON.parse(scheduledDraftRes.body).post.status, "draft",
     "A draft must not be promoted to scheduled just because scheduled_at is set");
+  // Keep the fixture count stable for the overview aggregation assertions below.
+  db.marketing_posts = db.marketing_posts.filter(p => p.title !== "Scheduled draft regression");
 
   // 6. Content Ops: reschedule, duplicate, bulk operations
   const reschedRes = await opsHandler({
