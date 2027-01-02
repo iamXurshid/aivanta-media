@@ -389,7 +389,10 @@
         (item.status === "failed" ? '<br><button class="secondary" data-action="retry" data-id="' + esc(item.id) + '">Retry delivery</button>' : '') +
         '</small></div></div>').join("");
       const draftActions = post.status === "draft" ? '<button data-draft-edit="' + esc(post.id) + '">Edit draft</button><button class="danger" data-draft-delete="' + esc(post.id) + '">Delete</button>' : "";
-      const approve = post.approval_status === "pending" ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>' : "";
+      const isArchived = String(post.status || post.effective_status || "").toLowerCase() === "archived";
+      const approve = post.approval_status === "pending" && !isArchived
+        ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>'
+        : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
       return '<article class="post-card"><div class="section-head"><span class="status">' + esc(postStatusLabel(post)) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
         '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
@@ -905,8 +908,12 @@
       catch (error) { message("campaign-msg", error.message, true); statusButton.disabled = false; }
     } else if (useButton) {
       $("campaign").value = useButton.dataset.campaignUse;
-      $("title").focus();
-      message("compose-msg", "Campaign selected for the next post.");
+      // Campaigns live on the Calendar tab; move the user to the Composer tab
+      // and scroll the actual form into view instead of focusing a hidden field.
+      window.AIVANTA_WORKSPACE_SHELL?.show("content", { scroll: true, targetId: "content-composer" });
+      $("content-composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      $("title").focus({ preventScroll: true });
+      message("compose-msg", "Campaign selected. You can now create its post.");
     }
   });
   $("ai-draft").addEventListener("click", () => generateAiDraft().catch(error => message("compose-msg", error.message, true)));
