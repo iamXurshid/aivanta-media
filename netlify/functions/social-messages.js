@@ -41,7 +41,23 @@ exports.handler=async event=>{
       }
       const created=await rest("social_conversations",{method:"POST",body:JSON.stringify({created_by:user.id}),headers:{"Prefer":"return=representation"}});
       const conversation=created?.[0]; if(!conversation)throw new Error("Could not create conversation.");
-      await rest("social_conversation_members",{method:"POST",body:JSON.stringify([{conversation_id:conversation.id,user_id:user.id},{conversation_id:conversation.id,user_id:target}]),headers:{"Prefer":"return=minimal"}});
+      let added;
+      try {
+        added=await rest("social_conversation_members",{
+          method:"POST",
+          body:JSON.stringify([{conversation_id:conversation.id,user_id:user.id},{conversation_id:conversation.id,user_id:target}]),
+          headers:{"Prefer":"return=representation"}
+        });
+      } catch (error) {
+        await rest("social_conversation_members?conversation_id=eq."+encodeURIComponent(conversation.id),{method:"DELETE",prefer:"return=minimal"}).catch(()=>{});
+        await rest("social_conversations?id=eq."+encodeURIComponent(conversation.id)+"&created_by=eq."+encodeURIComponent(user.id),{method:"DELETE",prefer:"return=minimal"}).catch(()=>{});
+        throw error;
+      }
+      if(!Array.isArray(added)||added.length!==2) {
+        await rest("social_conversation_members?conversation_id=eq."+encodeURIComponent(conversation.id),{method:"DELETE",prefer:"return=minimal"}).catch(()=>{});
+        await rest("social_conversations?id=eq."+encodeURIComponent(conversation.id)+"&created_by=eq."+encodeURIComponent(user.id),{method:"DELETE",prefer:"return=minimal"}).catch(()=>{});
+        return json(503,{error:"Conversation could not be initialized. Please try again."});
+      }
       return json(201,{conversation_id:conversation.id});
     }
     if(event.httpMethod==="POST" && input.action==="send") {
@@ -49,13 +65,23 @@ exports.handler=async event=>{
       if(!uuid.test(String(id||""))||!text||text.length>4000)return json(400,{error:"Message must be 1–4000 characters."});
       if(!await isMember(id,user.id))return json(403,{error:"You are not a participant in this conversation."});
       const inserted=await rest("social_messages",{method:"POST",body:JSON.stringify({conversation_id:id,sender_id:user.id,body:text}),headers:{"Prefer":"return=representation"}});
-      await rest("social_conversations?id=eq."+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({last_message_at:new Date().toISOString()}),headers:{"Prefer":"return=minimal"}});
-      return json(201,{message:inserted?.[0]||null});
+      if(!inserted?.[0])throw new Error("Message could not be saved.");
+      let conversationUpdated=true;
+      try {
+        const updated=await rest("social_conversations?id=eq."+encodeURIComponent(id),{
+          method:"PATCH",body:JSON.stringify({last_message_at:new Date().toISOString()}),prefer:"return=representation"
+        });
+        conversationUpdated=Array.isArray(updated)&&updated.length===1;
+      } catch { conversationUpdated=false; }
+      return json(201,{message:inserted[0],conversation_updated:conversationUpdated});
     }
     if(event.httpMethod==="PATCH" && input.action==="read") {
       const id=input.conversation_id;
       if(!uuid.test(String(id||""))||!await isMember(id,user.id))return json(403,{error:"Conversation not available."});
-      await rest("social_conversation_members?conversation_id=eq."+encodeURIComponent(id)+"&user_id=eq."+encodeURIComponent(user.id),{method:"PATCH",body:JSON.stringify({last_read_at:new Date().toISOString()}),headers:{"Prefer":"return=minimal"}});
+      const updated=await rest("social_conversation_members?conversation_id=eq."+encodeURIComponent(id)+"&user_id=eq."+encodeURIComponent(user.id),{
+        method:"PATCH",body:JSON.stringify({last_read_at:new Date().toISOString()}),prefer:"return=representation"
+      });
+      if(!Array.isArray(updated)||updated.length!==1)return json(409,{error:"Conversation membership changed. Reload and try again."});
       return json(200,{ok:true});
     }
     return json(405,{error:"Method not allowed."});
