@@ -323,6 +323,10 @@ exports.handler = async (event) => {
         })
       });
       const asset = rows?.[0];
+      if (!asset) {
+        if (storagePath) await deleteFromStorage(storagePath);
+        throw new Error("Media asset could not be saved.");
+      }
       const postId = clean(body.post_id, 80);
       if (asset && postId) {
         await attachAssetToDraft(clientId, postId, asset, mediaType, resolvedMime);
