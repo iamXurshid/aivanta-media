@@ -26,16 +26,22 @@
  }
  const freeLogoCache=new Map();
  const freeLogoEdits=new Map();
+ function freeLogoColors(asset){
+  const identity=window.__brandOsIdentity||{},edit=freeLogoEdits.get(asset.id)||{};
+  const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(x=>String(x.hex||"").trim()).filter(x=>/^#[0-9a-f]{6}$/i.test(x)): [];
+  return {primary:edit.primary||palette[0]||"#2457D6",accent:edit.accent||palette[1]||"#19B7A5",ink:edit.ink||"#14213D"};
+ }
+ function freeLogoShape(asset){
+  const variant=(asset.title||"").toLowerCase();
+  return (freeLogoEdits.get(asset.id)||{}).shape||(variant.includes("monogram")?"monogram":variant.includes("icon")?"icon":"mark");
+ }
  function makeFreeLogoSvg(asset){
   const identity=window.__brandOsIdentity||{};
   const edit=freeLogoEdits.get(asset.id)||{};
   const name=String(edit.name||identity.brand_name||current()?.brand_profile?.business_name||"Brand").trim();
   const words=name.split(/\s+/).filter(Boolean);
   const initials=(words.length>1?words.slice(0,2).map(w=>w[0]):[...name].slice(0,2)).join("").toUpperCase().replace(/[^A-Z0-9]/g,"")||"B";
-  const palette=Array.isArray(identity.color_palette)?identity.color_palette.map(x=>String(x.hex||"").trim()).filter(x=>/^#[0-9a-f]{6}$/i.test(x)): [];
-  const primary=edit.primary||palette[0]||"#2457D6",accent=edit.accent||palette[1]||"#19B7A5",ink=edit.ink||"#14213D";
-  const variant=(asset.title||"").toLowerCase();
-  const shape=edit.shape|| (variant.includes("monogram")?"monogram":variant.includes("icon")?"icon":"mark");
+  const {primary,accent,ink}=freeLogoColors(asset),shape=freeLogoShape(asset);
   const font=edit.font||"Arial";
   const fontFamily=font==="Georgia"?"Georgia,serif":font==="Trebuchet MS"?"Trebuchet MS,sans-serif":"Arial,sans-serif";
   const safeName=name.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -57,7 +63,8 @@
    img.src=url;
    let actions=card.querySelector(".free-logo-actions");
    if(!actions){actions=document.createElement("div");actions.className="free-logo-actions review-actions";card.appendChild(actions);}
-   actions.innerHTML='<div class="logo-editor" data-editor-id="'+esc(asset.id)+'"><label>Brand name<input class="logo-edit-name" data-asset-id="'+esc(asset.id)+'" value="'+esc((freeLogoEdits.get(asset.id)||{}).name||window.__brandOsIdentity?.brand_name||current()?.brand_profile?.business_name||"Brand")+'" maxlength="48"></label><label>Mark style<select class="logo-edit-shape" data-asset-id="'+esc(asset.id)+'"><option value="mark">Geometric mark</option><option value="monogram">Monogram</option><option value="icon">Icon</option></select></label><label>Typography<select class="logo-edit-font" data-asset-id="'+esc(asset.id)+'"><option>Arial</option><option>Georgia</option><option>Trebuchet MS</option></select></label><label>Primary color<input type="color" class="logo-edit-primary" data-asset-id="'+esc(asset.id)+'" value="'+((freeLogoEdits.get(asset.id)||{}).primary||primary)+'"></label><label>Accent color<input type="color" class="logo-edit-accent" data-asset-id="'+esc(asset.id)+'" value="'+((freeLogoEdits.get(asset.id)||{}).accent||accent)+'"></label><label>Text color<input type="color" class="logo-edit-ink" data-asset-id="'+esc(asset.id)+'" value="'+((freeLogoEdits.get(asset.id)||{}).ink||ink)+'"></label></div><button type="button" class="save-free-svg" data-asset-id="'+esc(asset.id)+'">Save to Brand Assets ✓</button><button type="button" class="download-free-svg secondary" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
+   const {primary,accent,ink}=freeLogoColors(asset);
+   actions.innerHTML='<div class="logo-editor" data-editor-id="'+esc(asset.id)+'"><label>Brand name<input class="logo-edit-name" data-asset-id="'+esc(asset.id)+'" value="'+esc((freeLogoEdits.get(asset.id)||{}).name||window.__brandOsIdentity?.brand_name||current()?.brand_profile?.business_name||"Brand")+'" maxlength="48"></label><label>Mark style<select class="logo-edit-shape" data-asset-id="'+esc(asset.id)+'"><option value="mark">Geometric mark</option><option value="monogram">Monogram</option><option value="icon">Icon</option></select></label><label>Typography<select class="logo-edit-font" data-asset-id="'+esc(asset.id)+'"><option>Arial</option><option>Georgia</option><option>Trebuchet MS</option></select></label><label>Primary color<input type="color" class="logo-edit-primary" data-asset-id="'+esc(asset.id)+'" value="'+primary+'"></label><label>Accent color<input type="color" class="logo-edit-accent" data-asset-id="'+esc(asset.id)+'" value="'+accent+'"></label><label>Text color<input type="color" class="logo-edit-ink" data-asset-id="'+esc(asset.id)+'" value="'+ink+'"></label></div><button type="button" class="save-free-svg" data-asset-id="'+esc(asset.id)+'">Save to Brand Assets ✓</button><button type="button" class="download-free-svg secondary" data-asset-id="'+esc(asset.id)+'">Download SVG ↓</button><button type="button" class="download-free-png secondary" data-asset-id="'+esc(asset.id)+'">Download PNG ↓</button>';
   }
  }
  function downloadFreeLogo(assetId,format){

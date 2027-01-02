@@ -29,6 +29,9 @@
     if (!Number.isFinite(parsed.getTime())) return "—";
     return window.AIVANTA_I18N?.formatDate?.(parsed) || parsed.toLocaleString();
   }
+  function text(key, vars) {
+    return window.AIVANTA_I18N?.t?.(key, vars) || key.replace(/\{(\w+)\}/g, (whole, name) => vars[name] ?? whole);
+  }
   function render(sub, notifications) {
     $("subscription-details").hidden = false;
     $("subscription-plan").textContent = String(sub.plan_id || "—").toUpperCase();
@@ -36,7 +39,7 @@
     $("subscription-period").textContent = sub.plan_id === "free" ? "No billing period · Free forever" : date(sub.current_period_start) + " — " + date(sub.current_period_end);
     $("subscription-grace").textContent = sub.status === "past_due" ? date(sub.grace_period_end) : "Not applicable";
     $("subscription-cancel-state").textContent = sub.plan_id === "free" ? "Free plan · no cancellation or renewal required." : sub.cancel_at_period_end
-      ? "Cancellation scheduled. Access remains available until " + date(sub.current_period_end) + "."
+      ? text("Cancellation scheduled. Access remains available until {date}.", { date: date(sub.current_period_end) })
       : "No cancellation is scheduled.";
     $("cancel-subscription").hidden = !(!sub.cancel_at_period_end && sub.status === "active" && new Date(sub.current_period_end) > new Date() && sub.plan_id !== "free" && !["internal", "free"].includes(sub.plan_id));
     $("reinstate-subscription").hidden = !(sub.cancel_at_period_end && sub.status === "active" && new Date(sub.current_period_end) > new Date());

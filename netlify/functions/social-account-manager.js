@@ -188,7 +188,7 @@ exports.handler = async (event) => {
       const accounts = [];
       for (const clientId of clientIds) {
         const rows = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
-          "&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,scopes,status,auth_method,credential_format,credential_label,token_expires_at,last_verified_at,last_error_code,connected_at,updated_at&order=platform.asc");
+          "&status=neq.disconnected&select=id,client_id,platform,external_account_id,account_name,account_handle,account_url,avatar_url,scopes,status,auth_method,credential_format,credential_label,token_expires_at,last_verified_at,last_error_code,connected_at,updated_at&order=platform.asc");
         accounts.push(...(rows || []).map(safeAccount));
       }
       return json(200, { clients, accounts });
@@ -597,7 +597,7 @@ exports.handler = async (event) => {
       const client = await clientAccess(clientId, user.id, true);
       if (!client) return json(403, { error: "Client access denied. Workspace editor role or higher is required." });
       const existingAccounts = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) +
-        "&select=id,platform,external_account_id&limit=20");
+        "&status=neq.disconnected&select=id,platform,external_account_id&limit=20");
       const externalIdCandidate = cleanText(body.external_account_id, 200);
       const platformCandidate = String(body.platform || "").toLowerCase();
       const isNewAccount = !(existingAccounts || []).some(row => String(row.platform).toLowerCase() === platformCandidate && String(row.external_account_id) === externalIdCandidate);
@@ -652,9 +652,28 @@ exports.handler = async (event) => {
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&select=id,client_id,platform&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
-      const deleted = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&client_id=eq." + encodeURIComponent(account.client_id), {
+      const accountFilter = "social_accounts?id=eq." + encodeURIComponent(accountId) + "&client_id=eq." + encodeURIComponent(account.client_id);
+      const deleted = await rest(accountFilter, {
         method: "DELETE",
         prefer: "return=representation"
+      }).catch(error => {
+        if (!["23001", "23503"].includes(error.databaseCode)) throw error;
+        // Posts already sent through this account keep their history, so the row stays:
+        // the stored tokens are erased and the account is marked as disconnected.
+        return rest(accountFilter, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "disconnected",
+            access_token_ciphertext: encrypt({ disconnected: true }),
+            refresh_token_ciphertext: null,
+            token_expires_at: null,
+            refresh_expires_at: null,
+            scopes: [],
+            last_error_code: null,
+            updated_at: new Date().toISOString()
+          }),
+          prefer: "return=representation"
+        });
       });
       if (!Array.isArray(deleted) || deleted.length !== 1) {
         return json(409, { error: "Connected account changed before it could be disconnected. Refresh and try again." });

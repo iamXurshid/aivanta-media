@@ -999,6 +999,7 @@
       '<p class="sa-card-sub" style="margin-bottom:14px">' + esc(t("sub.desc")) + '</p><form id="sa-sub-form" class="sa-form">' +
       '<label class="sa-field"><span>' + esc(t("sub.plan")) + '</span><select id="sa-sub-plan">' + ["free", "starter", "growth", "business"].map(id => planOption(id, currentPlan)).join("") + "</select></label>" +
       '<label class="sa-field"><span>' + esc(t("sub.status")) + '</span><select id="sa-sub-status">' + ["active", "trialing", "cancelled", "inactive"].map(s => '<option value="' + s + '">' + esc(t("substatus." + s)) + "</option>").join("") + "</select></label>" +
+      '<label class="sa-field"><span>' + esc(t("sub.reason")) + '</span><input id="sa-sub-reason" type="text" required minlength="3" placeholder="' + esc(t("sub.reasonPlaceholder")) + '"></label>' +
       '<div id="sa-modal-err" class="sa-alert sa-alert-error" hidden></div><button type="submit" class="sa-btn sa-btn-primary">' + esc(t("sub.confirm")) + "</button></form>"
     );
     $("sa-sub-form").onsubmit = async (e) => {
@@ -1015,6 +1016,7 @@
     showModal(
       '<div class="sa-card-header"><h2 class="sa-card-title">' + esc(suspend ? t("toggle.suspendTitle") : t("toggle.reactivateTitle")) + '</h2><button type="button" class="sa-btn sa-btn-ghost sa-btn-sm" data-sa-close-modal>' + esc(t("common.close")) + "</button></div>" +
       '<p class="sa-card-sub" style="margin-bottom:14px">' + esc(t("toggle.target", { email: email || DASH })) + '</p><form id="sa-suspend-form" class="sa-form">' +
+      '<label class="sa-field"><span>' + esc(t("toggle.reason")) + '</span><input id="sa-suspend-reason" type="text" required minlength="3" placeholder="' + esc(t("toggle.reasonPlaceholder")) + '"></label>' +
       '<div id="sa-modal-err" class="sa-alert sa-alert-error" hidden></div><button type="submit" class="sa-btn ' + (suspend ? "sa-btn-danger" : "sa-btn-primary") + '">' + esc(suspend ? t("toggle.confirmSuspend") : t("toggle.confirmReactivate")) + "</button></form>"
     );
     $("sa-suspend-form").onsubmit = async (e) => {
@@ -1086,6 +1088,9 @@
     showModal(
       '<div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("expense.title")) + '</h2><button type="button" class="sa-btn sa-btn-ghost sa-btn-sm" data-sa-close-modal>' + esc(t("common.close")) + "</button></div>" +
       '<form id="sa-exp-form" class="sa-form"><label class="sa-field"><span>' + esc(t("expense.category")) + '</span><select id="sa-exp-cat">' + ["storage", "infrastructure", "ai_provider", "video_rendering", "payment_fees", "other"].map(c => '<option value="' + c + '">' + esc(t("expcat." + c)) + "</option>").join("") + "</select></label>" +
+      '<label class="sa-field"><span>' + esc(t("expense.provider")) + '</span><input id="sa-exp-provider" required placeholder="' + esc(t("expense.providerPlaceholder")) + '"></label>' +
+      '<label class="sa-field"><span>' + esc(t("expense.amount")) + '</span><input id="sa-exp-amount" type="number" step="0.01" min="0" required></label>' +
+      '<label class="sa-field"><span>' + esc(t("expense.date")) + '</span><input id="sa-exp-date" type="date" value="' + new Date().toISOString().slice(0, 10) + '" required></label>' +
       '<label class="sa-field"><span>' + esc(t("expense.desc")) + '</span><input id="sa-exp-desc" placeholder="' + esc(t("expense.descPlaceholder")) + '"></label>' +
       '<div id="sa-modal-err" class="sa-alert sa-alert-error" hidden></div><button type="submit" class="sa-btn sa-btn-primary">' + esc(t("common.save")) + "</button></form>"
     );

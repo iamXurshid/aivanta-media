@@ -182,8 +182,8 @@ exports.handler = async event => {
         }
         if(result)break;
       }
-      if(!result){if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);return json(lastStatus===429?429:502,{error:"AI "+part+" bo‘limini to‘liq JSON formatida yarata olmadi. Oxirgi sabab: "+lastMessage.slice(0,180)});}
-      if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"Kontent kalendari bo‘limi to‘liq emas. Qayta urinib ko‘ring."});
+      if(!result){if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);console.error("AIVANTA strategy part failed:",part,lastStatus,lastMessage);return json(lastStatus===429?429:502,{error:"AI could not finish this part of the strategy. Please try again."});}
+      if(range&&(!Array.isArray(result.calendar_30_days)||result.calendar_30_days.length!==5||result.calendar_30_days.some((x,i)=>Number(x.day)!==range[0]+i)))return json(502,{error:"This part of the content calendar is incomplete. Please try again."});
       return json(200,{part,result,model:usedModel});
     }
     if (body.action === "save_generated_strategy" && event.httpMethod === "POST") {
@@ -278,14 +278,14 @@ exports.handler = async event => {
         if (!usedModel) {
           if(!providerDispatched)await releaseUsage(client.workspace_id,"monthly_ai_requests",aiRequestKey);
           console.error("AIVANTA strategy provider exhausted fallback models:",lastProviderStatus,lastProviderMessage);
-          return json(lastProviderStatus===429?429:503,{error:"AI strategiya xizmati hozir band. Bir necha daqiqadan keyin qayta urinib ko‘ring. Zaxira modellar ham vaqtincha javob bermadi."});
+          return json(lastProviderStatus===429?429:503,{error:"The AI strategy service is busy. Please try again in a few minutes."});
         }
       } finally { clearTimeout(timer); }
       const raw=(payload.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
       let strategy;
       try { strategy=parseModelJson(raw); } catch(error) {
         console.error("AIVANTA full strategy JSON parse failed:",error.message,"finishReason:",payload.candidates?.[0]?.finishReason);
-        return json(502,{error:"AI strategiyani to‘liq JSON formatida qaytarmadi. Qayta urinib ko‘ring."});
+        return json(502,{error:"AI did not return a complete strategy. Please try again."});
       }
       if(!Array.isArray(strategy.calendar_30_days)||strategy.calendar_30_days.length!==30) {
         return json(502,{error:"AI did not return a complete 30-day calendar. Please generate again."});

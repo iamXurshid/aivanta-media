@@ -72,6 +72,7 @@ async function rawRest(path, options = {}) {
     const error = new Error(publicDatabaseMessage(response.status, databaseCode, databaseMessage));
     error.status = response.status;
     error.databaseMessage = databaseMessage;
+    error.databaseCode = databaseCode;
     logger.category("db_connection_failure", "db.request_rejected", {
       target, method: options.method || "GET", error_status: response.status,
       error_code: databaseCode || undefined,

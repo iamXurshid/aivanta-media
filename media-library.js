@@ -110,7 +110,7 @@
         <article class="co-media-card ${checked ? "is-selected" : ""}" data-asset-id="${CO.esc(a.id)}">
           <div class="co-media-thumb" data-open-preview="${CO.esc(a.id)}">
             ${thumbHtml}
-            <input type="checkbox" class="co-media-check" data-select-id="${CO.esc(a.id)}" ${checked ? "checked" : ""} aria-label="Select ${CO.esc(a.title)}">
+            <input type="checkbox" class="co-media-check" data-select-id="${CO.esc(a.id)}" ${checked ? "checked" : ""} aria-label="${CO.esc(CO.t("Select {title}", { title: a.title }))}">
             <button type="button" class="co-media-fav ${a.is_favorite ? "is-fav" : ""}" data-fav-id="${CO.esc(a.id)}" title="Favorite">★</button>
           </div>
           <div class="co-media-body">

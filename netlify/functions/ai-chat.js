@@ -546,7 +546,7 @@ function createHandler(deps = {}) {
       const [autopilotRes, trends, accounts] = await Promise.all([
         loadAutopilot(access.client.workspace_id, access.client.id),
         trendsProvider.getTrends({ locale, limit: 5 }),
-        dbRest("social_accounts?client_id=eq." + encodeURIComponent(access.client.id) + "&select=id,platform,account_name,status").catch(() => [])
+        dbRest("social_accounts?client_id=eq." + encodeURIComponent(access.client.id) + "&status=neq.disconnected&select=id,platform,account_name,status").catch(() => [])
       ]);
 
       let messages = [];
@@ -822,7 +822,7 @@ function createHandler(deps = {}) {
       let accounts = [];
       if (requestedAccountIds.length) {
         const allClientAccounts = await dbRest(
-          "social_accounts?client_id=eq." + encodeURIComponent(access.client.id) + "&select=id,platform,status"
+          "social_accounts?client_id=eq." + encodeURIComponent(access.client.id) + "&status=neq.disconnected&select=id,platform,status"
         );
         const byId = new Map((allClientAccounts || []).map(a => [String(a.id), a]));
         for (const id of requestedAccountIds) {
