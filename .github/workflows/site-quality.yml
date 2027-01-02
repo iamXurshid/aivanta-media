@@ -370,6 +370,7 @@ jobs:
           node --check netlify/functions/_shared/super-admin-finance.js
           node --check netlify/functions/user-presence.js
           node scripts/test-super-admin-security-and-finance.js
+          node scripts/test-superadmin-i18n.js
           node scripts/test-default-public-privileges.js
           node scripts/test-super-admin-mfa.js
           node scripts/test-service-key-guard.js
