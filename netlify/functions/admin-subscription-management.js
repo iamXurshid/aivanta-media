@@ -1,6 +1,7 @@
 "use strict";
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { json, rest } = require("./_shared/aivanta");
+const { requireSuperAdmin, writeSuperAdminAudit } = require("./_shared/super-admin-auth");
 
 const PLAN_IDS = new Set(["starter", "growth", "business"]);
 
@@ -14,7 +15,7 @@ exports.handler = async event => {
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
 
   try {
-    const auth = await authorize(event);
+    const auth = await requireSuperAdmin(event);
     if (auth.error) return auth.error;
 
     const body = parseBody(event);
@@ -54,13 +55,14 @@ exports.handler = async event => {
           : "Subscription activation was rejected.", code: reason });
     }
 
-    await audit(auth.user.id, "billing.subscription.manually_activated",
-      "workspace_subscription", workspaceId, {
+    await writeSuperAdminAudit({ actor_user_id: auth.user.id, actor_email: auth.user.email,
+      action: "billing.subscription.manually_activated", target_type: "workspace_subscription", target_id: workspaceId,
+      outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: {
         event_id: activation.event_id,
         plan_id: planId,
         payment_reference: paymentReference,
         period_end: periodEnd.toISOString()
-      });
+      } });
 
     return json(200, { ok: true, activation,
       message: "Subscription activated from administrator-confirmed payment evidence." });
