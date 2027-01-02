@@ -61,7 +61,7 @@ assert.match(socialAiCrud, /const deletedRows = await rest\([\s\S]*?metadata->>s
 assert.match(socialMessages, /headers:\{"Prefer":"return=representation"\}[\s\S]*?if\(!Array\.isArray\(added\)\|\|added\.length!==2\)/);
 assert.match(manager, /const updatedRows = await rest\([\s\S]*?status=eq\.draft&approval_status=eq\.pending[\s\S]*?prefer: "return=representation"[\s\S]*?updatedRows\.length !== 1/);
 assert.match(manager, /const patchedRows = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!updated\) return json\(409/);
-assert.match(manager, /const deleted = await rest\([\s\S]*?method: "DELETE",[\s\S]*?prefer: "return=representation"[\s\S]*?deleted\.length !== 1/);
+assert.match(manager, /const asset = rows\\?\\.\\[0\\];\\s*if \\(!asset\\) \\{[\\s\\S]*?throw new Error\\("Media asset could not be saved\\."\\)/);\nassert.match(manager, /const deleted = await rest\([\s\S]*?method: "DELETE",[\s\S]*?prefer: "return=representation"[\s\S]*?deleted\.length !== 1/);
 assert.match(manager, /storage_cleanup_pending: storageCleanupPending/);
 assert.match(manager, /const detached = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?detached\.length !== 1/);
 assert.match(socialMessages, /if\(!inserted\?\.\[0\]\)throw new Error\("Message could not be saved\."/);
