@@ -184,6 +184,10 @@
       "ai.tokens": "Total tokens", "ai.tokensMeta": "In: {input} · Out: {output}",
       "ai.agentsMeta": "Total cost events: {count}",
       "ai.breakdown": "Cost breakdown by provider and model",
+      "ai.runMonitoring": "AI Agent execution monitoring", "ai.runMonitoringMeta": "Latest 100 runs · live database state",
+      "ai.queued": "Queued now", "ai.running": "Running now", "ai.failed24h": "Failed in 24 hours", "ai.avgDuration": "Average execution time",
+      "ai.staleWarning": "{count} run(s) have been running for over 20 minutes.", "ai.runTable": "Recent AI Agent runs",
+      "ai.runId": "Run", "ai.agent": "Agent", "ai.attempts": "Attempts", "ai.duration": "Duration", "ai.runCost": "Cost", "ai.errorCode": "Error code", "ai.sampleNote": "Metrics are based on the latest 100 runs; this is not a full historical total.",
       "th.provider": "Provider", "th.model": "Model", "th.events": "Events", "th.settledUsd": "Settled USD", "th.uncertainUsd": "Uncertain USD",
       "th.inputTokens": "Input tokens", "th.outputTokens": "Output tokens",
       "social.summary": "Connected platforms summary",
@@ -383,6 +387,10 @@
       "ai.tokens": "Jami tokenlar", "ai.tokensMeta": "Kirish: {input} · Chiqish: {output}",
       "ai.agentsMeta": "Jami xarajat hodisalari: {count}",
       "ai.breakdown": "Provayder va model bo‘yicha xarajatlar",
+      "ai.runMonitoring": "AI Agent bajarilishini kuzatish", "ai.runMonitoringMeta": "Oxirgi 100 ta vazifa · bazadagi joriy holat",
+      "ai.queued": "Navbatda", "ai.running": "Bajarilmoqda", "ai.failed24h": "24 soatda xatolik", "ai.avgDuration": "O‘rtacha bajarilish vaqti",
+      "ai.staleWarning": "{count} ta vazifa 20 daqiqadan ortiq bajarilmoqda.", "ai.runTable": "So‘nggi AI Agent vazifalari",
+      "ai.runId": "Vazifa", "ai.agent": "Agent", "ai.attempts": "Urinishlar", "ai.duration": "Davomiyligi", "ai.runCost": "Xarajat", "ai.errorCode": "Xato kodi", "ai.sampleNote": "Ko‘rsatkichlar oxirgi 100 ta vazifa asosida; bu to‘liq tarixiy jami emas.",
       "th.provider": "Provayder", "th.model": "Model", "th.events": "Hodisalar", "th.settledUsd": "Yakunlangan USD", "th.uncertainUsd": "Noaniq USD",
       "th.inputTokens": "Kirish tokenlari", "th.outputTokens": "Chiqish tokenlari",
       "social.summary": "Ulangan platformalar bo‘yicha umumiy ma’lumot",
@@ -583,6 +591,10 @@
       "ai.tokens": "Всего токенов", "ai.tokensMeta": "Вход: {input} · Выход: {output}",
       "ai.agentsMeta": "Всего операций с расходами: {count}",
       "ai.breakdown": "Расходы по провайдерам и моделям",
+      "ai.runMonitoring": "Мониторинг выполнения AI Agent", "ai.runMonitoringMeta": "Последние 100 задач · текущие статусы в базе",
+      "ai.queued": "В очереди", "ai.running": "Выполняются", "ai.failed24h": "Ошибки за 24 часа", "ai.avgDuration": "Среднее время выполнения",
+      "ai.staleWarning": "{count} задач выполняются более 20 минут.", "ai.runTable": "Последние задачи AI Agent",
+      "ai.runId": "Задача", "ai.agent": "Агент", "ai.attempts": "Попытки", "ai.duration": "Длительность", "ai.runCost": "Стоимость", "ai.errorCode": "Код ошибки", "ai.sampleNote": "Показатели основаны на последних 100 задачах, а не на полной истории.",
       "th.provider": "Провайдер", "th.model": "Модель", "th.events": "Операции", "th.settledUsd": "Рассчитано, USD", "th.uncertainUsd": "Не подтверждено, USD",
       "th.inputTokens": "Входные токены", "th.outputTokens": "Выходные токены",
       "social.summary": "Сводка по подключённым платформам",
@@ -1083,20 +1095,42 @@
     };
   }
   function renderAiCosts(data) {
-    const d = obj(data), tt = obj(d.totals);
+    const d = obj(data), tt = obj(d.totals), runs = obj(d.agent_run_monitoring);
     const tokens = isNum(tt.total_input_tokens) || isNum(tt.total_output_tokens) ? fmtNum((Number(tt.total_input_tokens) || 0) + (Number(tt.total_output_tokens) || 0)) : DASH;
-    $("sa-content").innerHTML =
+    const durationText = (ms) => {
+      if (!isNum(ms)) return DASH;
+      const seconds = Math.round(Number(ms) / 1000);
+      if (seconds < 60) return seconds + "s";
+      return Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
+    };
+    const runRows = arr(d.recent_agent_runs).map(r =>
+      "<tr><td class=\"sa-mono\">" + esc(shortId(r.id)) + "</td><td><strong>" + esc(r.agent_name || DASH) + "</strong><div class=\"sa-kpi-meta\">" + esc(r.workspace_name || DASH) + "</div></td><td>" + statusBadge(r.status) + "</td><td class=\"sa-num\">" + esc(fmtNum(r.attempts)) + " / " + esc(fmtNum(r.max_attempts)) + "</td><td class=\"sa-mono\">" + esc(durationText(r.duration_ms)) + "</td><td class=\"sa-num\">" + esc(isNum(r.cost_usd) ? fmtUsd(r.cost_usd) : DASH) + "</td><td class=\"sa-mono\">" + esc(r.error_code || DASH) + "</td><td class=\"sa-mono\">" + esc(fmtDate(r.created_at)) + "</td></tr>"
+    ).join("");
+    $( "sa-content" ).innerHTML =
       '<div class="sa-kpi-grid">' +
         kpiCard(t("ai.settled"), fmtUsd(tt.settled_usd), t("ai.settledMeta")) +
         kpiCard(t("ai.uncertain"), fmtUsd(tt.uncertain_reserved_usd), t("ai.uncertainMeta")) +
         kpiCard(t("ai.tokens"), tokens, t("ai.tokensMeta", { input: fmtNum(tt.total_input_tokens), output: fmtNum(tt.total_output_tokens) })) +
         kpiCard(t("overview.activeAgents"), fmtNum(tt.active_agents), t("ai.agentsMeta", { count: fmtNum(tt.total_events) })) +
       "</div>" +
+      '<div class="sa-card"><div class="sa-card-header"><div><h2 class="sa-card-title">' + esc(t("ai.runMonitoring")) + '</h2><p class="sa-card-sub">' + esc(t("ai.runMonitoringMeta")) + '</p></div></div>' +
+        '<div class="sa-kpi-grid">' +
+          kpiCard(t("ai.queued"), fmtNum(runs.queued), t("ai.sampleNote")) +
+          kpiCard(t("ai.running"), fmtNum(runs.running), runs.stale_running ? statusBadge("warn") + " " + esc(t("ai.staleWarning", { count: fmtNum(runs.stale_running) })) : "") +
+          kpiCard(t("ai.failed24h"), fmtNum(runs.failed_24h), statusBadge(Number(runs.failed_24h || 0) > 0 ? "warn" : "ok")) +
+          kpiCard(t("ai.avgDuration"), durationText(runs.average_duration_ms), t("ai.sampleNote")) +
+        "</div>" +
+        (Number(runs.stale_running || 0) > 0 ? '<div class="sa-alert sa-alert-warn" style="margin-top:14px">' + esc(t("ai.staleWarning", { count: fmtNum(runs.stale_running) })) + '</div>' : "") +
+        '<p class="sa-card-sub" style="margin-top:12px">' + esc(t("ai.sampleNote")) + '</p>' +
+        '<div class="sa-table-wrap" style="margin-top:14px"><table class="sa-table"><thead><tr><th>' + esc(t("ai.runId")) + '</th><th>' + esc(t("ai.agent")) + '</th><th>Status</th><th class="sa-num">' + esc(t("ai.attempts")) + '</th><th>' + esc(t("ai.duration")) + '</th><th class="sa-num">' + esc(t("ai.runCost")) + '</th><th>' + esc(t("ai.errorCode")) + '</th><th>Created</th></tr></thead><tbody>' +
+          (runRows || '<tr><td colspan="8"><div class="sa-empty">' + esc(t("common.noData")) + '</div></td></tr>') +
+        '</tbody></table></div>' +
+      '</div>' +
       '<div class="sa-card"><div class="sa-card-header"><h2 class="sa-card-title">' + esc(t("ai.breakdown")) + '</h2></div><div class="sa-table-wrap"><table class="sa-table"><thead><tr><th>' + esc(t("th.provider")) + "</th><th>" + esc(t("th.model")) + '</th><th class="sa-num">' + esc(t("th.events")) + '</th><th class="sa-num">' + esc(t("th.settledUsd")) + '</th><th class="sa-num">' + esc(t("th.uncertainUsd")) + '</th><th class="sa-num">' + esc(t("th.inputTokens")) + '</th><th class="sa-num">' + esc(t("th.outputTokens")) + "</th></tr></thead><tbody>" +
       (arr(d.by_provider_model).length ? d.by_provider_model.map(r => "<tr><td><strong>" + esc(r.provider) + '</strong></td><td class="sa-mono">' + esc(r.model) + '</td><td class="sa-num">' + esc(fmtNum(r.events)) + '</td><td class="sa-num">' + fmtUsd(r.settled_usd) + '</td><td class="sa-num">' + fmtUsd(r.uncertain_usd) + '</td><td class="sa-num">' + esc(fmtNum(r.input_tokens)) + '</td><td class="sa-num">' + esc(fmtNum(r.output_tokens)) + "</td></tr>").join("") : '<tr><td colspan="7"><div class="sa-empty">' + esc(t("common.noData")) + "</div></td></tr>") +
       "</tbody></table></div></div>";
   }
-  function renderSocialAccounts(data) {
+    function renderSocialAccounts(data) {
     const d = obj(data);
     const badges = Object.entries(obj(d.summary_by_platform)).map(([p, c]) => '<span class="sa-badge sa-badge-accent">' + esc(p) + ": " + esc(fmtNum(c)) + "</span>").join(" ");
     $("sa-content").innerHTML =
