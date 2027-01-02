@@ -171,6 +171,9 @@ assert.ok(creativeStudioSource.includes("async function dbPatchClient(table,id,c
 assert.ok(creativeStudioSource.includes('"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH"'), "creative scene updates must include client ownership");
 assert.ok(creativeStudioSource.includes('"&status=eq.failed",{method:"PATCH"'), "final render retries must use a failed-state compare-and-set");
 assert.ok(creativeStudioSource.includes("if(!Array.isArray(jobSaved)||jobSaved.length!==1)"), "render retry must not report success unless the job transition is confirmed");
+assert.ok(creativeStudioSource.includes('await dbPatchClient("brand_assets",planId,clientId,{metadata:{...metadata,video_plan:updatedPlan'), "video timeline edits must confirm the client-owned plan update");
+assert.ok(creativeStudioSource.includes('const saved=await dbPatchClient("brand_assets",id,clientId,{status,updated_at:'), "asset approval must confirm the client-owned database update before success");
+assert.ok(creativeStudioSource.includes('await dbPatchClient("brand_assets",output.id,clientId,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued"'), "final render queueing must confirm its output asset metadata update");
 
 const { handler } = require("../netlify/functions/video-batch-worker");
 
