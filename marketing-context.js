@@ -28,28 +28,32 @@
   function rememberClient(userId, workspaceId, clientId) {
     write(userId, { workspaceId: workspaceId || "", clientId: clientId || "" });
   }
-  async function load(db, session) {
-    if (!db || !session?.user?.id) throw new Error("Sign in required to load your workspace.");
+  async function load(db, session, preferredWorkspaceId = "") {
+    if (!db || !session?.user?.id || !session?.access_token) {
+      throw new Error("Sign in required to load your workspace.");
+    }
     const { data: memberships, error } = await db.from("workspace_members")
       .select("workspace_id, role, workspaces(id, name)")
       .eq("user_id", session.user.id);
     if (error) throw error;
     const workspaces = (memberships || []).map(row => row.workspaces).filter(Boolean);
     const active = read(session.user.id);
-    const selectedWorkspaceId = workspaces.some(w => w.id === active.workspaceId)
-      ? active.workspaceId : workspaces[0]?.id || "";
+    const wantedWorkspaceId = preferredWorkspaceId || active.workspaceId;
+    const selectedWorkspaceId = workspaces.some(w => w.id === wantedWorkspaceId)
+      ? wantedWorkspaceId : workspaces[0]?.id || "";
     const selectedMembership = (memberships || []).find(row => row.workspace_id === selectedWorkspaceId);
-    const token = session.access_token;
     let clients = [];
-    if (selectedWorkspaceId && token) {
-      const response = await fetch("/.netlify/functions/brand-strategy?workspace_id=" + encodeURIComponent(selectedWorkspaceId), {
-        headers: { Authorization: "Bearer " + token }
+    if (selectedWorkspaceId) {
+      // Use the same workspace-scoped source as Marketing Studio; it is the
+      // canonical API for the workspace's brands and connected accounts.
+      const response = await fetch("/.netlify/functions/social-account-manager?workspace_id=" + encodeURIComponent(selectedWorkspaceId), {
+        headers: { Authorization: "Bearer " + session.access_token }
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load workspace brands.");
       clients = Array.isArray(payload.clients) ? payload.clients : [];
     }
-    const selectedClientId = clients.some(c => c.id === active.clientId)
+    const selectedClientId = clients.some(client => client.id === active.clientId)
       ? active.clientId : clients[0]?.id || "";
     write(session.user.id, { workspaceId: selectedWorkspaceId, clientId: selectedClientId });
     return {
