@@ -166,7 +166,6 @@ assert.ok(creativeStudioSource.includes('"&client_id=eq."+encodeURIComponent(cli
 assert.ok(creativeStudioSource.includes("!Array.isArray(changed)||changed.length!==1"),
   "video batch pause/resume must confirm exactly one persisted row before reporting success");
 
-const creativeStudioSource = fs.readFileSync(require.resolve("../netlify/functions/creative-studio"), "utf8");
 assert.ok(creativeStudioSource.includes("async function dbPatchClient(table,id,clientId,data)"), "scene status updates must be scoped to the owning client and confirm one returned row");
 assert.ok(creativeStudioSource.includes('"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH"'), "creative scene updates must include client ownership");
 assert.ok(creativeStudioSource.includes('"&status=eq.failed",{method:"PATCH"'), "final render retries must use a failed-state compare-and-set");
