@@ -415,7 +415,8 @@ exports.handler = async (event) => {
         })
       });
       const post = createdRows?.[0];
-      await audit(user.id, "marketing.ai_crud.draft_created", "marketing_post", post?.id, {
+      if (!post) throw new Error("Draft could not be saved.");
+      await audit(user.id, "marketing.ai_crud.draft_created", "marketing_post", post.id, {
         client_id: clientId,
         platforms,
         model,
@@ -423,7 +424,7 @@ exports.handler = async (event) => {
       });
       return json(201, {
         ok: true,
-        post: post ? safePost(post) : null,
+        post: safePost(post),
         draft,
         model,
         fallback,
@@ -572,7 +573,8 @@ exports.handler = async (event) => {
         body: JSON.stringify(patch),
         prefer: "return=representation"
       });
-      const updated = updatedRows?.[0] || { ...account, ...patch };
+      const updated = updatedRows?.[0];
+      if (!updated) return json(409, { error: "Account changed while settings were being updated. Reload and try again." });
       await audit(user.id, "marketing.ai_crud.account_updated", "social_account", accountId, {
         client_id: clientId,
         platform: account.platform,
@@ -629,10 +631,14 @@ exports.handler = async (event) => {
             message: "Approval required: confirm deletion of this pending draft before it is removed."
           });
         }
-        await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId), {
+        const deletedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
+          "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
           method: "DELETE",
-          prefer: "return=minimal"
+          prefer: "return=representation"
         });
+        if (!Array.isArray(deletedRows) || deletedRows.length !== 1) {
+          return json(409, { error: "Draft changed before it could be deleted. Reload and try again." });
+        }
         await audit(user.id, "marketing.ai_crud.draft_deleted", "marketing_post", postId, { client_id: clientId, confirmed: true });
         return json(200, { ok: true, requires_approval: false, deleted: true, post_id: postId, message: "Confirmed pending draft deleted." });
       }
@@ -717,7 +723,8 @@ exports.handler = async (event) => {
         })
       });
       const asset = created?.[0];
-      await audit(user.id, "marketing.ai_crud.media_created", "brand_asset", asset?.id, {
+      if (!asset) throw new Error("Media asset could not be saved.");
+      await audit(user.id, "marketing.ai_crud.media_created", "brand_asset", asset.id, {
         client_id: clientId,
         social_account_id: account?.id || null,
         model: ai.ok ? ai.model : "Rules-based fallback"
@@ -759,13 +766,14 @@ exports.handler = async (event) => {
         body: JSON.stringify({ title: nextTitle, metadata: nextMeta, updated_at: new Date().toISOString() }),
         prefer: "return=representation"
       });
+      if (!patched?.[0]) return json(409, { error: "Media asset changed while it was being updated. Reload and try again." });
       await audit(user.id, "marketing.ai_crud.media_updated", "brand_asset", assetId, {
         client_id: clientId,
         model: ai.ok ? ai.model : "Rules-based fallback"
       });
       return json(200, {
         ok: true,
-        media: patched?.[0] || { ...existing, title: nextTitle, metadata: nextMeta },
+        media: patched[0],
         model: ai.ok ? ai.model : "Rules-based fallback",
         fallback: !ai.ok,
         message: "AI updated media metadata."
@@ -793,17 +801,22 @@ exports.handler = async (event) => {
       if (existing.storage_path && !isStrictSocialStoragePath(clientId, existing.storage_path)) {
         return json(409, { error: "Stored file path is not a recognized social media file. Nothing was deleted.", code: "UNSAFE_STORAGE_PATH" });
       }
-      await rest("brand_assets?id=eq." + encodeURIComponent(assetId) + "&client_id=eq." + encodeURIComponent(clientId), {
+      const deletedRows = await rest("brand_assets?id=eq." + encodeURIComponent(assetId) +
+        "&client_id=eq." + encodeURIComponent(clientId) + "&metadata->>source=in.(social_media_manager,social_ai_crud)", {
         method: "DELETE",
-        prefer: "return=minimal"
+        prefer: "return=representation"
       });
-      // Remove the stored file too, as the media manager delete already does. Linked media has no stored file.
-      let storageDeleted = null;
-      if (existing.storage_path) {
-        storageDeleted = await deleteStoredSocialFile(existing.storage_path);
+      if (!Array.isArray(deletedRows) || deletedRows.length !== 1) {
+        return json(409, { error: "Media asset changed before it could be deleted. Reload and try again." });
       }
-      await audit(user.id, "marketing.ai_crud.media_deleted", "brand_asset", assetId, { client_id: clientId, confirmed: true });
-      return json(200, { ok: true, requires_approval: false, deleted: true, asset_id: assetId, message: "Confirmed media asset deleted." });
+      // Remove the stored file too, as the media manager delete already does. Linked media has no stored file.
+      const storageDeleted = existing.storage_path ? await deleteStoredSocialFile(existing.storage_path) : true;
+      await audit(user.id, "marketing.ai_crud.media_deleted", "brand_asset", assetId, { client_id: clientId, confirmed: true, storage_deleted: storageDeleted });
+      return json(200, {
+        ok: true, requires_approval: false, deleted: true, asset_id: assetId,
+        storage_cleanup_pending: !storageDeleted,
+        message: storageDeleted ? "Confirmed media asset deleted." : "Media record deleted; stored file cleanup is pending."
+      });
     }
 
     return json(400, { error: "Unsupported action." });
