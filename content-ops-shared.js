@@ -282,6 +282,7 @@
     ["Sat", "Sh", "Сб"],
     ["Sun", "Ya", "Вс"],
     ["Updated", "Yangilangan", "Обновлено"],
+    ["Create post on {date}", "{date} kuniga post yaratish", "Создать пост на {date}"],
     ["story", "story", "story"],
     ["video", "video", "видео"]
   ];

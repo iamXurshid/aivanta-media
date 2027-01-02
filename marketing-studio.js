@@ -48,6 +48,9 @@
     ["This view is read-only. It never retries or republishes content.","Bu sahifa faqat ko‘rish uchun. U postni qayta yubormaydi yoki nashr qilmaydi.","Это режим просмотра. Он не повторяет отправку и не публикует материалы."],
     ["No failed or uncertain deliveries need attention.","Tekshirish kerak bo‘lgan muvaffaqiyatsiz yoki noaniq nashrlar yo‘q.","Нет неудачных или неопределённых публикаций, требующих внимания."],
     ["Choose a client to review publishing issues.","Nashr muammolarini ko‘rish uchun mijozni tanlang.","Выберите клиента, чтобы просмотреть проблемы публикации."],
+    ["Updated {time} · last {days} days.","Yangilandi: {time} · oxirgi {days} kun.","Обновлено: {time} · за последние {days} дн."],
+    ["No approved Creative Studio images or videos for this client yet. You can still paste a public media URL.","Bu mijoz uchun hali tasdiqlangan rasm yoki video yo‘q. Ochiq media havolasini qo‘yishingiz mumkin.","Для этого клиента пока нет одобренных изображений или видео. Можно вставить открытую ссылку на медиа."],
+    ["Approved Creative Studio images and MP4 videos for this client. A selected asset replaces the public media URL.","Shu mijoz uchun tasdiqlangan rasm va MP4 videolar. Tanlangan fayl ochiq media havolasining o‘rnini bosadi.","Одобренные изображения и видео MP4 этого клиента. Выбранный файл заменяет открытую ссылку на медиа."],
     ["Updated {time} · read-only review.","Yangilandi: {time} · faqat ko‘rish.","Обновлено: {time} · только просмотр."],
     ["Needs verification","Tekshirish kerak","Требуется проверка"],
     ["Failed","Muvaffaqiyatsiz","Не удалось"],
@@ -580,7 +583,7 @@
       renderAnalytics(data);
       analyticsSummary = data && data.metrics ? { metrics: data.metrics, period_days: data.period_days || Number(days) } : null;
       syncWorkspaceShell();
-      message("analytics-message", "Updated " + formatDateTime(data.generated_at) + " · " + days + "-day window.");
+      message("analytics-message", tr("Updated {time} · last {days} days.").replace("{time}", formatDateTime(data.generated_at)).replace("{days}", days));
     } catch (error) {
       // Without analytics the overview falls back to the loaded publication records.
       analyticsSummary = null;

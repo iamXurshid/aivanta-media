@@ -315,7 +315,8 @@ async function runCdp() {
     // 5. Dashboard real-data integration E2E
     await navigate("/marketing-studio.html", 1440, 900);
     const dashText = await evalJs('document.getElementById("coDashboardSection")?.innerText || ""');
-    assert.ok(dashText.includes("CONTENT OPERATIONS CENTER") && dashText.includes("Total content"), "Dashboard must render Content Operations Overview");
+    // The default language is Uzbek, so the section is checked by its Uzbek labels.
+    assert.ok(dashText.includes("KONTENT MARKAZI") && dashText.includes("Jami kontent"), "Dashboard must render Content Operations Overview");
     await snap("dashboard-content-ops-1440.png");
 
     // 6. Workflow regression + Pick from Media Library button

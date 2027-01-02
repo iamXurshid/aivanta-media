@@ -26,7 +26,7 @@
         <article class="co-card" style="margin-bottom:14px">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px">
             <div>
-              <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:4px">
                 <strong style="font-size:16px">${CO.esc(plan.title)}</strong>
                 <span class="co-pill co-status-${CO.esc(plan.status)}">${CO.esc(plan.status)}</span>
                 <span class="co-plat">${CO.esc(plan.period_type)}</span>
@@ -44,19 +44,19 @@
           </div>
           ${items.length ? `
             <div class="co-table-wrap">
-              <table class="co-table">
+              <table class="co-table co-table-cards">
                 <thead><tr><th>Date</th><th>Platform</th><th>Type</th><th>Title &amp; Idea</th><th>Hashtags</th></tr></thead>
                 <tbody>
                   ${items.map(it => `
                     <tr>
-                      <td>${CO.esc(it.scheduled_date || "")} ${CO.esc(it.scheduled_time || "")}</td>
-                      <td><span class="co-plat">${CO.esc(it.platform || "")}</span></td>
-                      <td>${CO.esc(it.content_type || "post")}</td>
-                      <td>
+                      <td class="co-cell-date" data-label="${CO.esc(CO.t("Date"))}">${CO.esc(it.scheduled_date || "")} ${CO.esc(it.scheduled_time || "")}</td>
+                      <td data-label="${CO.esc(CO.t("Platform"))}"><span class="co-plat">${CO.esc(it.platform || "")}</span></td>
+                      <td data-label="${CO.esc(CO.t("Type"))}">${CO.esc(it.content_type || "post")}</td>
+                      <td class="co-cell-title">
                         <div style="font-weight:600">${CO.esc(it.title || "")}</div>
                         <div style="font-size:12px;color:var(--co-muted)">${CO.esc(it.caption_idea || "")}</div>
                       </td>
-                      <td>${(it.hashtags || []).map(h => `<span class="co-plat">${CO.esc(h)}</span>`).join(" ")}</td>
+                      <td class="co-cell-plats">${(it.hashtags || []).map(h => `<span class="co-plat">${CO.esc(h)}</span>`).join(" ")}</td>
                     </tr>`).join("")}
                 </tbody>
               </table>

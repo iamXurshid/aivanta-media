@@ -141,7 +141,7 @@
               <form id="aiCostVideoRateForm" class="ai-cost-form">
                 <label for="aiCostVideoModel">Exact video model ID</label><input id="aiCostVideoModel" maxlength="160" placeholder="veo-3.1-fast-generate-001" required>
                 <div class="ai-cost-two">
-                  <div><label for="aiCostVideoResolution">Resolution</label><select id="aiCostVideoResolution"><option>480p</option><option selected>720p</option><option>1080p</option><option>4k</option></select></div>
+                  <div><label for="aiCostVideoResolution">Resolution</label><select id="aiCostVideoResolution"><option value="480p">480p</option><option selected>720p</option><option value="1080p">1080p</option><option value="4k">4k</option></select></div>
                   <div><label for="aiCostVideoDuration">Duration (seconds)</label><input id="aiCostVideoDuration" type="number" min="1" max="60" step="1" value="8" required></div>
                 </div>
                 <label class="ai-cost-check"><input id="aiCostVideoAudio" type="checkbox" checked> Generate audio</label>
@@ -195,7 +195,7 @@
               <input type="hidden" id="articleId">
               <div class="editor-field editor-field-wide"><label for="title">Headline <span>Required</span></label><input id="title" placeholder="Write a clear, informative headline" required maxlength="240"></div>
               <div class="editor-field"><label for="slug">URL slug</label><input id="slug" placeholder="Auto-generated from headline"></div>
-              <div class="editor-field"><label for="category">Category</label><select id="category"><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select></div>
+              <div class="editor-field"><label for="category">Category</label><select id="category"><option value="AI">AI</option><option value="Models">Models</option><option value="Agents">Agents</option><option value="Tools">Tools</option><option value="Robotics">Robotics</option><option value="Tech">Tech</option></select></div>
               <div class="editor-field editor-field-wide"><label for="excerpt">Short summary</label><textarea id="excerpt" placeholder="A concise summary for story cards…" rows="3" maxlength="500"></textarea></div>
               <div class="editor-field editor-field-wide"><label for="body">Article body</label><textarea id="body" class="article-body-input" placeholder="Write the full article…" rows="12"></textarea><small class="field-hint">You can paste the complete article text here.</small></div>
               <div class="editor-field editor-field-wide"><label for="sources">Source URLs</label><input id="sources" placeholder="https://source.com/story, https://another-source.com"></div>
@@ -217,7 +217,7 @@
               <div class="library-filters">
                 <input id="articleSearch" type="search" placeholder="Search title, slug or text…" aria-label="Search articles">
                 <select id="articleStatus" aria-label="Filter articles by status"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option><option value="archived">Archived</option></select>
-                <select id="articleCategory" aria-label="Filter articles by category"><option value="all">All categories</option><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select>
+                <select id="articleCategory" aria-label="Filter articles by category"><option value="all">All categories</option><option value="AI">AI</option><option value="Models">Models</option><option value="Agents">Agents</option><option value="Tools">Tools</option><option value="Robotics">Robotics</option><option value="Tech">Tech</option></select>
               </div>
               <div id="list" class="admin-list"><div class="empty">Loading articles…</div></div>
             </section>
@@ -225,7 +225,7 @@
               <div class="library-heading"><div><div class="eyebrow">GENERATED MEDIA · SUPABASE STORAGE</div><h3 id="videoLibraryTitle" class="list-title">Video library</h3></div><button id="refreshVideos" class="admin-secondary-button" type="button">↻ Refresh videos</button></div>
               <div class="library-filters">
                 <input id="videoSearch" type="search" placeholder="Search video or article…" aria-label="Search videos">
-                <select id="videoCategoryFilter" aria-label="Filter videos by category"><option value="all">All categories</option><option>AI</option><option>Models</option><option>Agents</option><option>Tools</option><option>Robotics</option><option>Tech</option></select>
+                <select id="videoCategoryFilter" aria-label="Filter videos by category"><option value="all">All categories</option><option value="AI">AI</option><option value="Models">Models</option><option value="Agents">Agents</option><option value="Tools">Tools</option><option value="Robotics">Robotics</option><option value="Tech">Tech</option></select>
               </div>
               <div id="videoStatus" class="admin-msg" aria-live="polite"></div>
               <div id="videoList" class="video-grid"><div class="empty">Loading videos…</div></div>

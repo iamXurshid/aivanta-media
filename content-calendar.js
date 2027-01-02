@@ -42,8 +42,8 @@
           <div class="co-cal-item-title">${CO.esc(p.title || "(Untitled)")}</div>
         </div>
         <div class="co-cal-item-meta">
-          <span class="co-pill co-status-${CO.esc(st)}" style="font-size:9px;padding:2px 6px">${CO.esc(CO.STATUS_LABELS[st] || st)}</span>
-          ${(p.platforms || []).slice(0, 3).map(pl => `<span class="co-plat" style="font-size:9px;padding:1px 5px">${CO.esc(pl)}</span>`).join("")}
+          <span class="co-pill co-status-${CO.esc(st)}" style="font-size:11px;padding:2px 6px">${CO.esc(CO.STATUS_LABELS[st] || st)}</span>
+          ${(p.platforms || []).slice(0, 3).map(pl => `<span class="co-plat" style="font-size:11px;padding:1px 5px">${CO.esc(pl)}</span>`).join("")}
         </div>
       </div>`;
   }
@@ -163,17 +163,17 @@
       const listRemaining = state.posts.length - listPosts.length;
       root.innerHTML = `
         <div class="co-table-wrap">
-          <table class="co-table">
+          <table class="co-table co-table-cards">
             <thead><tr><th>${CO.esc(CO.t("Date ({name})", { name: state.timezone }))}</th><th>Post</th><th>Platforms</th><th>Status</th><th></th></tr></thead>
             <tbody>
               ${listPosts.map(p => {
                 const st = p.effective_status || p.status || "draft";
                 return `<tr>
-                  <td>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Unscheduled"}</td>
-                  <td><b>${CO.esc(p.title || "(Untitled)")}</b></td>
-                  <td>${(p.platforms || []).map(pl => `<span class="co-plat">${CO.esc(pl)}</span>`).join(" ") || "—"}</td>
-                  <td><span class="co-pill co-status-${CO.esc(st)}">${CO.esc(CO.STATUS_LABELS[st] || st)}</span></td>
-                  <td><button type="button" class="co-btn co-btn-sm" data-post-id="${CO.esc(p.id)}">Open / Move</button></td>
+                  <td class="co-cell-date" data-label="${CO.esc(CO.t("Date"))}">${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Unscheduled"}</td>
+                  <td class="co-cell-title"><b>${CO.esc(p.title || "(Untitled)")}</b></td>
+                  <td class="co-cell-plats" data-label="${CO.esc(CO.t("Platforms"))}">${(p.platforms || []).map(pl => `<span class="co-plat">${CO.esc(pl)}</span>`).join(" ") || "—"}</td>
+                  <td data-label="${CO.esc(CO.t("Status"))}"><span class="co-pill co-status-${CO.esc(st)}">${CO.esc(CO.STATUS_LABELS[st] || st)}</span></td>
+                  <td class="co-cell-actions"><div class="co-actions"><button type="button" class="co-btn co-btn-sm" data-post-id="${CO.esc(p.id)}">Open / Move</button></div></td>
                 </tr>`;
               }).join("")}
             </tbody>

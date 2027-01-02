@@ -92,7 +92,7 @@
     let workspaces = [];
     const renderWorkspace = async ws => {
       if (!ws) return;
-      const period = ws.current_period_end ? " · Resets " + (window.AIVANTA_I18N?.formatDate?.(ws.current_period_end, { time: false }) || new Date(ws.current_period_end).toLocaleDateString()) : "";
+      const period = ws.current_period_end ? " · " + (window.AIVANTA_I18N?.t?.("Resets {date}", { date: window.AIVANTA_I18N.formatDate(ws.current_period_end, { time: false }) }) || "Resets " + new Date(ws.current_period_end).toLocaleDateString()) : "";
       $("au-plan-meta").textContent = ws.name + " · " + String(ws.plan_id || "free").toUpperCase() + " (" + String(ws.status || "active") + ")" + period;
       const metrics = [
         ["monthly_ai_requests", "AI requests"],

@@ -145,7 +145,7 @@
       ".workflow-icon", ".nav-link>span:first-child", "#notificationsButton",
       ".create-button>span", ".mobile-nav button>span:first-child",
       ".post-action>span", ".reel-side-actions .post-action", ".reel-play-toggle", ".reel-controls button[data-player-action='fullscreen']",
-      "label[for='aivanta-language-select']"
+      "label[for='aivanta-language-select']", "[data-av-icon]:not([data-av-icon-done])"
     ];
     root.querySelectorAll(selectors.join(",")).forEach(node => {
       const name = node.dataset.avIcon || semanticName(node);
@@ -224,4 +224,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, {once:true});
   else start();
   window.AIVANTAIcons = { render: svg, refresh: () => convert(document) };
+  // Workspace and tutorial screens ask for an icon of a given size under this name.
+  window.AIVANTA_ICONS = { svg: (name, { size = 16 } = {}) => svg(name).replace('<svg class="av-icon-svg"', '<svg class="av-icon-svg" style="width:' + Number(size) + 'px;height:' + Number(size) + 'px"') };
 })();

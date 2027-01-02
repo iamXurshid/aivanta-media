@@ -30,7 +30,7 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
 :where(button,a,[role="button"])[aria-disabled="true"]{cursor:not-allowed}
 :where(button,a,[role="button"]):not(:disabled):not([aria-disabled="true"]){touch-action:manipulation}
 :where(table){max-width:100%}
-:where(th,td){overflow-wrap:anywhere}
+:where(th,td){overflow-wrap:break-word}
 :where(pre,code){max-width:100%;overflow-wrap:anywhere}
 :where(h1,h2,h3,h4){text-wrap:balance}
 :where(p,li,label){overflow-wrap:break-word}
@@ -50,7 +50,7 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
 @media(max-width:760px){
   body{min-width:320px}
   :where(main,.shell,.wrap,.container,.social-app){max-width:100%;min-width:0}
-  :where(main,.shell,.wrap,.container){overflow-wrap:anywhere}
+  :where(main,.shell,.wrap,.container){overflow-wrap:break-word}
   :where(.panel,.card,.metric-card,.analytics-card,.connection-card,.brand-card,.post-card){min-width:0}
   :where(.toolbar,.toolbar-actions,.section-head,.panel-heading,.form-actions){flex-wrap:wrap}
   :where(input,select,textarea){font-size:16px!important}
@@ -61,3 +61,16 @@ button,a,[role="button"],input,select,textarea,summary{-webkit-tap-highlight-col
 }
 /* Wave 5.0: Guarantee HTML hidden attribute cannot be overridden by layout classes */
 [hidden]{display:none!important}
+/* Layout safety: labels never break inside a word, native controls match the dark theme. */
+:root{color-scheme:dark}
+:where(button,[role="button"],[role="tab"],.btn,.button,.co-btn,.sa-btn,.wf-btn,.ac-btn,.co-pill,.co-plat,.sa-badge,.status-pill){overflow-wrap:normal;word-break:normal}
+:where(button,a.btn,a.button){max-width:100%}
+input:not([type="button"]):not([type="submit"]),select,textarea{font-weight:500}
+select,input:placeholder-shown{text-overflow:ellipsis}
+input[type="date"],input[type="datetime-local"],input[type="time"]{min-width:0}
+input[type="file"]{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+input[type="file"]::file-selector-button{
+  margin:0 12px 0 0;padding:7px 12px;border:1px solid rgba(167,139,250,.42);border-radius:8px;
+  background:rgba(146,114,255,.18);color:#efe9ff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer
+}
+input[type="file"]::file-selector-button:hover{background:rgba(146,114,255,.3)}
