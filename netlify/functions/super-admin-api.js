@@ -734,7 +734,7 @@ async function dispatchSuperAdminApi(event, deps, trace) {
         queued: runsRes.data.filter(r => r.status === "queued").length,
         running: runsRes.data.filter(r => r.status === "running").length,
         failed_24h: runsRes.data.filter(r => r.status === "failed" && Date.parse(r.created_at || "") >= dayAgo).length,
-        stale_running: runsRes.data.filter(r => r.status === "running" && r.started_at && Date.parse(r.started_at) < nowMs - 20 * 60 * 1000).length
+        stale_running: runsRes.data.filter(r => r.status === "running" && (!r.started_at || Date.parse(r.started_at) < nowMs - 20 * 60 * 1000)).length
       };
       const completedDurations = runsRes.data
         .filter(r => r.started_at && r.finished_at && ["succeeded", "failed"].includes(r.status))
