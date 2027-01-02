@@ -1024,9 +1024,11 @@
             '<article class="account"><div><b>' + esc(item.title || "Untitled media") + '</b>' +
             '<small>' + esc((item.platform || "client").toUpperCase()) + ' · ' + esc(item.media_type || "image") + ' · ' + esc(item.status || "approved") + '</small>' +
             (item.caption ? '<small>' + esc(item.caption) + '</small>' : '') +
+            (item.preview_url ? '<small><a href="' + esc(item.preview_url) + '" target="_blank" rel="noopener">Preview media ↗</a></small>' : '') +
             '</div><div class="row">' +
-            '<button type="button" class="secondary" data-sm-ai-update="' + esc(item.id) + '">AI improve ✦</button>' +
-            '<button type="button" class="danger" data-sm-delete="' + esc(item.id) + '">Delete</button>' +
+            (item.managed_by_social_manager
+              ? '<button type="button" class="secondary" data-sm-ai-update="' + esc(item.id) + '">AI improve ✦</button><button type="button" class="danger" data-sm-delete="' + esc(item.id) + '">Delete</button>'
+              : '<a class="secondary" href="/media-library.html">Manage in Media Library</a>') +
             '</div></article>'
           ).join("")
         : '<p class="empty">No media assets saved for this client yet.</p>';
