@@ -213,7 +213,9 @@
     const oldLabel = button.textContent;
     button.textContent = "Checking…";
     try {
-      const data = await call("marketing-readiness", "GET");
+      const client = selectedClient();
+      if (!client?.id) throw new Error("Select a client before running readiness diagnostics.");
+      const data = await call("marketing-readiness", "GET", null, "?client_id=" + encodeURIComponent(client.id));
       renderReadiness(data);
       const checks = data.checks || [];
       const failed = checks.filter(item => item.status !== "ok" && item.status !== "warning");
