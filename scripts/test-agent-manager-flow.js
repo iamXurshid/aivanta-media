@@ -1,4 +1,5 @@
 "use strict";
+// CI verification branch: exercises cross-workspace mutation denial.
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
