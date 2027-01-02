@@ -147,6 +147,31 @@ async function runFunctionTests() {
   assert.deepEqual(chatBody.actions[0].networks, ["instagram"], "Unknown networks must be filtered out");
   assert.deepEqual(chatBody.actions[0].hashtags, ["#aivanta"]);
 
+  // 5a. Provider/cost-guard HTTP status must survive the AI Chat response mapping.
+  const statusErrorHandler = createHandler({
+    authenticate: mockAuth,
+    rest: mockRest,
+    audit: async () => {},
+    requireFeatureAccess: async () => true,
+    trendsProvider: createSampleTrendsProvider(),
+    aiProvider: {
+      name: "status-error-test",
+      async generate() {
+        const error = new Error("Pricing is not configured.");
+        error.status = 503;
+        error.code = "AI_COST_RATES_NOT_CONFIGURED";
+        throw error;
+      }
+    }
+  });
+  const rProviderStatus = await statusErrorHandler({
+    httpMethod: "POST",
+    headers: { Authorization: "Bearer tok" },
+    body: JSON.stringify({ action: "chat", client_id: "client-1", message: "Test provider status" })
+  });
+  assert.equal(rProviderStatus.statusCode, 503, "AI Chat must preserve provider error.status when statusCode is absent");
+  assert.equal(JSON.parse(rProviderStatus.body).code, "AI_COST_RATES_NOT_CONFIGURED");
+
   // 6. Execute disallowed action type -> 400 ACTION_NOT_ALLOWED
   const rBadAct = await handler({
     httpMethod: "POST",
