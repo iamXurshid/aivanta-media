@@ -35,6 +35,8 @@ assert.match(start, /dialog\/oauth/);
 
 assert.match(callback, /used_at=is\.null/);
 assert.match(callback, /method: "PATCH".*used_at/s);
+assert.match(callback, /pages_manage_posts/, "Facebook account connection must verify publishing permission");
+assert.match(callback, /instagramScopesReady.*instagram_basic.*instagram_content_publish/s, "Instagram Page connection must verify both required publishing scopes");
 assert.match(callback, /api\.instagram\.com\/oauth\/access_token/);
 assert.match(callback, /grant_type=ig_exchange_token|ig_exchange_token/);
 assert.match(callback, /fb_exchange_token/);
