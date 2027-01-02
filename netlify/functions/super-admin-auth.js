@@ -37,6 +37,49 @@ async function defaultPasswordSignIn(email, password) {
   return { ok: true, data };
 }
 
+function safeSecretEquals(candidate, configured) {
+  const left = Buffer.from(String(candidate || ""), "utf8");
+  const right = Buffer.from(String(configured || ""), "utf8");
+  return left.length > 0 && left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+// Temporary owner-only access: the Netlify secret is checked server-side, then
+// Supabase issues a normal session through an admin-generated, non-emailed magic link.
+async function defaultTemporaryPasswordSignIn(email) {
+  const baseUrl = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  const apiKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || serviceKey;
+  if (!baseUrl || !serviceKey || !apiKey) return { ok: false, data: null };
+
+  const adminResponse = await fetch(baseUrl + "/auth/v1/admin/generate_link", {
+    method: "POST",
+    headers: {
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ type: "magiclink", email })
+  });
+  const adminText = await adminResponse.text();
+  let adminData = null;
+  try { adminData = adminText ? JSON.parse(adminText) : null; } catch { adminData = null; }
+  const tokenHash = adminData?.properties?.hashed_token || adminData?.hashed_token || "";
+  if (!adminResponse.ok || !tokenHash) return { ok: false, data: null };
+
+  const verifyResponse = await fetch(baseUrl + "/auth/v1/verify", {
+    method: "POST",
+    headers: { apikey: apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "magiclink", email, token_hash: tokenHash })
+  });
+  const verifyText = await verifyResponse.text();
+  let session = null;
+  try { session = verifyText ? JSON.parse(verifyText) : null; } catch { session = null; }
+  if (!verifyResponse.ok || !session?.access_token || !session?.user) {
+    return { ok: false, data: null };
+  }
+  return { ok: true, data: session };
+}
+
 async function defaultSignOut(token) {
   const baseUrl = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -144,8 +187,22 @@ async function handleSuperAdminAuth(event, deps = {}) {
     });
   }
 
-  const signInFn = deps.passwordSignIn || defaultPasswordSignIn;
-  const result = await signInFn(email, password);
+  const temporaryPassword = String(process.env.SUPER_ADMIN_TEMP_PASSWORD || "");
+  const configuredOwnerEmail = String(deps.authorizedEmail || process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
+  let result;
+  if (temporaryPassword) {
+    // When enabled, the temporary secret is the only accepted login password.
+    // It can never authenticate a different email or fall back to a public client password flow.
+    if (email !== configuredOwnerEmail || !safeSecretEquals(password, temporaryPassword)) {
+      result = { ok: false, data: null };
+    } else {
+      const temporarySignInFn = deps.temporaryPasswordSignIn || defaultTemporaryPasswordSignIn;
+      result = await temporarySignInFn(email);
+    }
+  } else {
+    const signInFn = deps.passwordSignIn || defaultPasswordSignIn;
+    result = await signInFn(email, password);
+  }
   if (!result.ok || !result.data?.user) {
     await recordAuthAttempt({ ipHash, identifierHash, succeeded: false, reason: "invalid_credentials" }, deps);
     await writeSuperAdminAudit({
