@@ -417,7 +417,21 @@
     };
 
     // Preview modal actions
-    $("mlPreviewClose").onclick = () => $("mlPreviewModal").classList.remove("is-open");
+    const closePreview = () => {
+      $("mlPreviewModal").classList.remove("is-open");
+      // Stop playback when the preview is dismissed.
+      $("mlPreviewMedia").querySelectorAll("video, audio").forEach(media => {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+      });
+    };
+    $("mlPreviewClose").onclick = closePreview;
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && $("mlPreviewModal").classList.contains("is-open")) {
+        closePreview();
+      }
+    });
     $("mlUseCreateBtn").onclick = () => state.activeAsset && reuseAsset(state.activeAsset.id, "create");
     $("mlUseEditBtn").onclick = () => state.activeAsset && reuseAsset(state.activeAsset.id, "edit");
     $("mlDuplicateBtn").onclick = async () => {
