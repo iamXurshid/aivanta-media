@@ -256,6 +256,15 @@ function databaseRules() {
   assert.match(privateHelpers, /grant execute on function private\.aivanta_social_can_interact\(uuid, uuid\) to authenticated/);
   assert.match(privateHelpers, /drop function if exists public\.aivanta_social_can_interact/);
   assert.match(privateHelpers, /drop function if exists public\.aivanta_social_blocked_with/);
+  const workspaceHelpers = fs.readFileSync(path.join(root, "supabase/migrations/20270102120000_private_workspace_rls_helpers.sql"), "utf8");
+  for (const name of ["aivanta_is_workspace_member", "aivanta_is_client_member", "aivanta_is_conversation_member"]) {
+    assert.match(workspaceHelpers, new RegExp("create or replace function private\\\\." + name));
+    assert.match(workspaceHelpers, new RegExp("drop function public\\\\." + name));
+  }
+  assert.match(workspaceHelpers, /alter policy "members can read their workspaces"/);
+  assert.match(workspaceHelpers, /alter policy "client members read video batches"/);
+  assert.match(workspaceHelpers, /alter policy "participants read messages"/);
+
   const social = fs.readFileSync(path.join(root, "social.js"), "utf8");
   assert.doesNotMatch(social, /from\('social_profiles'\)\.select\('\*'\)|split\('@'\)/, "the page reads listed fields and does not use the email as a name");
 }
