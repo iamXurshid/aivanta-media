@@ -1,0 +1,23 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ROOT = path.join(__dirname, "..");
+const migrationPath = path.join(ROOT, "supabase/migrations/20270102020000_agent_run_recovery.sql");
+const sql = fs.readFileSync(migrationPath, "utf8");
+const worker = fs.readFileSync(path.join(ROOT, "netlify/functions/agent-worker.js"), "utf8");
+
+assert.match(sql, /create or replace function public\.aivanta_recover_stale_agent_runs\(\)/);
+assert.match(sql, /ar\.started_at is null and coalesce\(ar\.attempts, 0\) = 0/);
+assert.match(sql, /LEGACY_RUN_STALE_UNCLAIMED/);
+assert.match(sql, /ar\.started_at <= now\(\) - interval '20 minutes'/);
+assert.match(sql, /WORKER_LEASE_EXPIRED_RECONCILIATION_REQUIRED/);
+assert.match(sql, /automatic retry is blocked to prevent duplicate charges/i);
+assert.match(sql, /ar\.attempts >= ar\.max_attempts/);
+assert.match(sql, /MAX_ATTEMPTS_EXHAUSTED/);
+assert.match(sql, /perform public\.aivanta_recover_stale_agent_runs\(\)/);
+assert.match(sql, /for update of ar skip locked/i);
+assert.match(sql, /grant execute on function public\.aivanta_claim_agent_run\(\) to service_role/i);
+assert.match(worker, /AI_COST_OUTCOME_UNCERTAIN/);
+assert.match(worker, /AI_COST_ALREADY_SETTLED/);
+console.log("PASS: agent run recovery never blindly retries ambiguous provider outcomes.");
