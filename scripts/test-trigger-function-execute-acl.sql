@@ -48,7 +48,8 @@ INSERT INTO public.ai_agent_tasks_acl_fixture VALUES (1, '2000-01-01');
 INSERT INTO public.community_inbox_items_acl_fixture VALUES (1, '2000-01-01');
 INSERT INTO public.video_render_jobs_acl_fixture VALUES (1, '2000-01-01');
 
-GRANT UPDATE ON public.social_posts_acl_fixture, public.social_profiles_acl_fixture,
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT SELECT, UPDATE ON public.social_posts_acl_fixture, public.social_profiles_acl_fixture,
   public.ai_agent_runs_acl_fixture, public.ai_agent_tasks_acl_fixture,
   public.community_inbox_items_acl_fixture, public.video_render_jobs_acl_fixture
 TO authenticated;
