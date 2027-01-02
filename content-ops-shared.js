@@ -148,9 +148,10 @@
   }
 
   function getSupabaseClient() {
-    const cfg = window.AIVANTA_SUPABASE || {};
-    if (window.supabase?.createClient && cfg.url && cfg.anonKey) {
-      return window.supabase.createClient(cfg.url, cfg.anonKey);
+    const url = window.AIVANTA_SUPABASE_URL;
+    const key = window.AIVANTA_SUPABASE_KEY;
+    if (window.supabase?.createClient && url && key) {
+      return window.supabase.createClient(url, key);
     }
     return null;
   }
