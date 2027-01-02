@@ -14,6 +14,7 @@ const campaigns = [
 let lastPatch = null;
 let created = null;
 let memberRole = "editor";
+let auditWrites = 0;
 const foreignCampaign = { id: "campaign-foreign", client_id: "client-2", name: "Private campaign", objective: "", brief: "", start_at: null, end_at: null, status: "draft", created_at: "2026-01-03T00:00:00Z", updated_at: "2026-01-03T00:00:00Z" };
 
 global.fetch = async (input, options = {}) => {
@@ -62,7 +63,7 @@ global.fetch = async (input, options = {}) => {
       { post_id: "post-3", status: "awaiting_approval" }
     ]), { status: 200 });
   }
-  if (url.includes("/rest/v1/audit_events")) return new Response("[]", { status: 201 });
+  if (url.includes("/rest/v1/audit_events")) { auditWrites += 1; return new Response("[]", { status: 201 }); }
   throw new Error("Unexpected test fetch: " + url);
 };
 
@@ -108,8 +109,10 @@ async function invoke(method, body, query = {}) {
   assert.equal(foreignRead.statusCode, 404, "users must not read campaigns from another workspace");
   const foreignCreate = await invoke("POST", { client_id: "client-2", name: "Unauthorized campaign" });
   assert.equal(foreignCreate.statusCode, 404, "users must not create campaigns in another workspace");
+  const auditsBeforeForeignMutation = auditWrites;
   const foreignMutation = await invoke("PATCH", { client_id: "client-1", campaign_id: "campaign-foreign", name: "Hijacked" });
   assert.equal(foreignMutation.statusCode, 404, "a foreign campaign ID must not be mutable through the current client");
+  assert.equal(auditWrites, auditsBeforeForeignMutation, "a no-op foreign campaign update must not create a success audit event");
   memberRole = "viewer";
   const viewerWrite = await invoke("POST", { client_id: "client-1", name: "Viewer write attempt" });
   assert.equal(viewerWrite.statusCode, 404, "viewer membership must not grant campaign write access");
