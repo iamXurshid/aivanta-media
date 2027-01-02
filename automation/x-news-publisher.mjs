@@ -20,7 +20,7 @@ async function startAgentRun(){
  if(agent&&agent.status!=="active"){console.log("X News Publisher Agent is paused; no posts will be sent.");return null}
  if(!agent){rows=await db("ai_agents",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,agent_key:"x-news-publisher",name:"X News Publisher",module:"distribution",description:"Creates concise image-led X news posts that drive readers to full AIVANTA articles. Never publishes video.",provider:"gemini",model:"gemini-3.8-flash",config:{managed_workflow:true,system_prompt:"Write factual news teasers that drive clicks to the full article."},status:"active"})});agent=rows?.[0]}
  if(!agent?.id)throw new Error("Could not initialize X News Publisher Agent.");
- const runs=await db("agent_runs",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,agent_id:agent.id,trigger_type:"schedule",status:"running",provider:"gemini",model:"gemini-3.8-flash",input_summary:{workflow:"x-image-news-distribution",max_posts:1}})});
+ const runs=await db("agent_runs",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,agent_id:agent.id,trigger_type:"schedule",status:"running",started_at:new Date().toISOString(),worker_id:"github-actions:x-news-publisher",provider:"gemini",model:"gemini-3.8-flash",input_summary:{workflow:"x-image-news-distribution",max_posts:1}})});
  return {workspaceId,agentId:agent.id,runId:runs?.[0]?.id};
 }
 async function finish(ctx,status,output,error){if(!ctx?.runId)return;try{await db("agent_runs?id=eq."+ctx.runId,{method:"PATCH",body:JSON.stringify({status,output_summary:output,error_code:error?"X_PUBLISH_FAILED":null,error_message:error?String(error).slice(0,900):null,finished_at:new Date().toISOString()})})}catch(e){console.warn("Agent run tracking failed:",e.message)}}
