@@ -11,9 +11,11 @@ exports.config = { schedule: "*/5 * * * *" };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function updateRun(id, patch) {
-  await rest(`agent_runs?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH", body: JSON.stringify(patch)
+  const rows = await rest(`agent_runs?id=eq.${encodeURIComponent(id)}&status=eq.running&select=id,status`, {
+    method: "PATCH", body: JSON.stringify(patch),
+    prefer: "return=representation"
   });
+  return Array.isArray(rows) && rows.length === 1;
 }
 
 async function executeClaim(claim) {
@@ -127,13 +129,16 @@ async function executeClaim(claim) {
 
   try {
     const usage = payload.usageMetadata || {};
-    await updateRun(run.id, {
+    const persisted = await updateRun(run.id, {
       status: "succeeded", output_summary: { text: output },
       input_tokens: inputTokens, output_tokens: outputTokens,
       total_tokens: Number(usage.totalTokenCount || inputTokens + outputTokens),
       cost_usd: actualCost, finished_at: new Date().toISOString(),
       error_code: null, error_message: null
     });
+    // A user may cancel a running task while Gemini is responding. Keep the
+    // cancelled state; the provider cost has already been settled above. 
+    if (!persisted) return;
   } catch (error) {
     // Cost is already settled; do not send this same logical attempt to Gemini again.
     error.code = "AI_COST_ALREADY_SETTLED";
