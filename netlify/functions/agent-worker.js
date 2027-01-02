@@ -1,6 +1,6 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { rest } = require("./_shared/aivanta");
-const { reserveAiRequest } = require("./_shared/usage-limits");
+const { reserveAiRequest, releaseUsage } = require("./_shared/usage-limits");
 const {
   estimateAiCostUsd, actualAiCostUsd, getAiProviderRate, reserveAiCost, settleAiCost,
   releaseAiCost, markAiCostUncertain
@@ -104,6 +104,12 @@ async function executeClaim(claim) {
     try {
       if (status >= 400 && status < 500 && status !== 408) {
         await releaseAiCost(run.workspace_id, costReference, "GEMINI_HTTP_" + status);
+        const usageRelease = await releaseUsage(run.workspace_id, "monthly_ai_requests", "agent-run:" + run.id);
+        if (!usageRelease?.ok) {
+          const releaseError = new Error("Gemini definitively rejected the request, but its monthly AI request quota could not be released; manual reconciliation is required.");
+          releaseError.code = "AI_USAGE_STATE_UPDATE_FAILED";
+          throw releaseError;
+        }
         if (status !== 429) error.code = "GEMINI_PROVIDER_REJECTED";
       } else {
         await markAiCostUncertain(run.workspace_id, costReference,
@@ -111,8 +117,10 @@ async function executeClaim(claim) {
         error.code = "AI_COST_OUTCOME_UNCERTAIN";
       }
     } catch (stateError) {
-      error.code = "AI_COST_STATE_UPDATE_FAILED";
-      error.message = "Provider outcome could not be safely recorded; the cost reservation remains held for reconciliation.";
+      error.code = stateError.code || "AI_COST_STATE_UPDATE_FAILED";
+      error.message = stateError.code === "AI_USAGE_STATE_UPDATE_FAILED"
+        ? stateError.message
+        : "Provider outcome could not be safely recorded; the cost reservation remains held for reconciliation.";
     }
     throw error;
   } finally {
@@ -167,7 +175,7 @@ exports.handler = async () => {
         "COST_BUDGET_EXCEEDED", "BUDGET_NOT_CONFIGURED", "COST_RESERVATION_DUPLICATE",
         "AI_COST_RATES_NOT_CONFIGURED", "AI_MODEL_RATE_NOT_CONFIGURED", "COST_RESERVATION_FAILED",
         "AI_COST_SETTLEMENT_FAILED", "AI_COST_STATE_UPDATE_FAILED", "AI_COST_ALREADY_SETTLED",
-        "AI_COST_OUTCOME_UNCERTAIN", "AI_COST_UNCERTAIN_MARK_FAILED", "GEMINI_PROVIDER_REJECTED"
+        "AI_COST_OUTCOME_UNCERTAIN", "AI_COST_UNCERTAIN_MARK_FAILED", "AI_USAGE_STATE_UPDATE_FAILED", "GEMINI_PROVIDER_REJECTED"
       ].includes(error.code);
       const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
       await updateRun(claim.run.id, claim.run.started_at, {
