@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { assertProductionSupabaseUrl } from "../automation/production-supabase-origin.mjs";
 import {
   encryptBackupPayload,
@@ -8,7 +7,6 @@ import {
   validateTokenRows
 } from "../automation/video-platform-token-backup.mjs";
 
-const require = createRequire(import.meta.url);
 const PAGE_SIZE = 500;
 
 function required(name) {
