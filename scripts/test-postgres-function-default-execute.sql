@@ -14,7 +14,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
 
 -- Apply the focused forward migration.
-\ir ../supabase/migrations/20270102050000_restrict_postgres_function_default_execute.sql
+\ir ../supabase/migrations/20270102084225_restrict_postgres_function_default_execute.sql
 
 -- Verify functions created after remediation inherit only owner/service access.
 CREATE FUNCTION public.future_function_acl_fixture() RETURNS integer
