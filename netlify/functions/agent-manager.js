@@ -130,6 +130,13 @@ exports.handler = async (event) => {
       }
       await requireFeatureAccess(agent.workspace_id, "custom_ai_agents");
       if (agent.status !== "active") return json(409, { error: "Activate this agent before queuing a task." });
+      if (String(agent.provider || "").toLowerCase() !== "gemini") {
+        return json(409, {
+          error: "This provider is not supported by the scheduled AI Agent worker yet.",
+          code: "AGENT_PROVIDER_NOT_SUPPORTED",
+          supported_provider: "gemini"
+        });
+      }
       const runs = await rest("agent_runs", {
         method: "POST",
         body: JSON.stringify({
