@@ -497,6 +497,26 @@
     $("wf-submit-btn").textContent = mode === "schedule" ? "Schedule Post" : mode === "publish" ? "Publish Post" : "Save as Draft";
   }
 
+  function applyLibraryMedia(asset) {
+    if (!asset || !(asset.id || asset.asset_id)) return;
+    const id = asset.id || asset.asset_id;
+    const mime = String(asset.mime_type || "").toLowerCase();
+    state.media = {
+      id,
+      title: asset.title || "Media Library asset",
+      kind: mime.startsWith("video/") || asset.media_kind === "user_video" || asset.type === "video" ? "video" : "image",
+      source: "library",
+      previewUrl: asset.preview_url || asset.url || "",
+      storagePath: asset.storage_path || "",
+      assetType: asset.asset_type || asset.media_kind || "user_upload"
+    };
+    renderSelectedMediaBanner();
+    renderDescriptionPreview();
+    persistDraft(true);
+    setStatus("wf-submit-status", "Media attached to this workflow.", "success");
+  }
+  window.addEventListener("aivanta:library-media-selected", event => applyLibraryMedia(event.detail));
+
   async function loadPostForEdit(postId) {
     let handoff = null;
     try { handoff = JSON.parse(sessionStorage.getItem("aivanta_workflow_handoff_post") || "null"); } catch {}
@@ -590,6 +610,8 @@
     updatePublishModeUI();
     goToStep(state.step || "create", false);
     await loadClients();
+    // The bridge may consume a sessionStorage handoff before or after this module boots.
+    if (window.__AIVANTA_SELECTED_LIBRARY_MEDIA__) applyLibraryMedia(window.__AIVANTA_SELECTED_LIBRARY_MEDIA__);
     const editPostId = new URLSearchParams(location.search).get("post_id");
     if (editPostId) await loadPostForEdit(editPostId);
   }
