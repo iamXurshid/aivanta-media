@@ -90,7 +90,7 @@ alter policy "client members read marketing strategies" on public.marketing_stra
   using (private.aivanta_is_client_member(client_id));
 alter policy "client members read media folders" on public.media_folders
   using (private.aivanta_is_client_member(client_id));
-alter policy "video batches client membership" on public.video_generation_batches
+alter policy "client members read video batches" on public.video_generation_batches
   using (private.aivanta_is_client_member(client_id));
 
 -- Conversation-scoped SELECT policies.
