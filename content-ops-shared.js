@@ -307,12 +307,14 @@
     try {
       sessionStorage.setItem("aivanta_workflow_handoff_post", JSON.stringify({
         id: post.id,
+        client_id: post.client_id || "",
         title: post.title || "",
         content: post.content || "",
         hashtags: post.hashtags || [],
         target_platforms: post.platforms || post.target_platforms || [],
         scheduled_at: post.scheduled_at || "",
         content_type: post.content_type || "post",
+        status: post.status || "",
         media: post.media || []
       }));
     } catch {}
