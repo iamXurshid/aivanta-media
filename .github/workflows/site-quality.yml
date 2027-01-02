@@ -93,6 +93,7 @@ on:
       - "scripts/test-workspace-shell.js"
       - "agents.html"
       - "agents.js"
+      - "supabase/migrations/20270102040000_scope_agent_claims_to_gemini_provider.sql"
       - "netlify/functions/agent-manager.js"
       - "scripts/test-agent-manager-flow.js"
       - "platform.html"
