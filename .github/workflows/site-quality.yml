@@ -210,6 +210,10 @@ on:
       - "scripts/test-video-shots.js"
       - "scripts/test-video-batch-quota.js"
       - "automation/video-render-worker.mjs"
+      - "automation/agent-observability.mjs"
+      - "automation/social-publish.mjs"
+      - "automation/x-news-publisher.mjs"
+      - "supabase/migrations/20270102030000_scope_agent_run_recovery_to_netlify_worker.sql"
       - "marketing-*.html"
       - "marketing-*.js"
       - "agents.html"
@@ -349,6 +353,9 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node scripts/test-agent-manager-flow.js
           node scripts/test-agent-run-recovery.js
+          node --check automation/agent-observability.mjs
+          node --check automation/social-publish.mjs
+          node --check automation/x-news-publisher.mjs
           node scripts/test-agent-worker-quota-release.js
           node scripts/test-agent-worker-e2e.js
           node --check netlify/functions/instagram-insights.js
