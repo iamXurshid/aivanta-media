@@ -362,7 +362,7 @@ async function saveVideoEdits(clientId,userId,body){
  const timelineDuration=Number(plan.total_duration_seconds)||scenes.reduce((sum,scene)=>sum+(Number(scene.duration_seconds)||8),0);
  if(Object.values(trackSettings).some(v=>!Number.isFinite(v)||v<0||v>Math.min(3600,timelineDuration)))throw Object.assign(new Error("Track start offsets must be between 0 and the video duration (maximum 3600 seconds)."),{status:400});
  const updatedPlan={...plan,scenes,timeline_order:order,music_volume_percent:musicVolume,track_settings:trackSettings,edit_revision:(Number(plan.edit_revision)||0)+1,edited_at:new Date().toISOString()};
- await dbPatch("brand_assets",planId,{metadata:{...metadata,video_plan:updatedPlan,editor_version:1},updated_at:new Date().toISOString()});
+ await dbPatchClient("brand_assets",planId,clientId,{metadata:{...metadata,video_plan:updatedPlan,editor_version:1},updated_at:new Date().toISOString()});
  await audit(userId,"creative.video_plan.edited","brand_asset",planId,{client_id:clientId,edited_shots:updates.length,music_volume_percent:musicVolume});
  return {ok:true,plan:updatedPlan,message:"Timeline edits saved. They will be used when the final MP4 is rendered."};
 }
@@ -433,7 +433,7 @@ async function createVideoRender(clientId,userId,body){
   created_by:userId
  })});
  const job=jobs?.[0];if(!job)throw new Error("Could not queue the final render.");
- await dbPatch("brand_assets",output.id,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,edit_revision:revision,job_id:job.id}});
+ await dbPatchClient("brand_assets",output.id,clientId,{metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,edit_revision:revision,job_id:job.id}});
  await audit(userId,"creative.video_render.queued","brand_asset",output.id,{client_id:clientId,job_id:job.id,scene_count:ordered.length,duration_seconds:outputSeconds});
  return {asset:{...output,status:"generating",metadata:{media_type:"video/mp4",parent_asset_id:planId,render_status:"queued",scene_count:ordered.length,duration_seconds:outputSeconds,render_mode:renderMode,edit_revision:revision,job_id:job.id}},job_id:job.id,message:(renderMode==="preview"?"Preview":"Final MP4")+" render queued with "+(narrationScript?"AI voiceover and timed subtitles":"no narration script")+(musicStoragePath?", plus selected music track":"")+". FFmpeg will assemble "+ordered.length+" approved shots."};
 }
@@ -517,9 +517,9 @@ exports.handler=async event=>{
    const existing=await rest("brand_assets?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,status&limit=1");
    if(!existing?.length)return json(404,{error:"Asset not found."});
    if(!["review","brief"].includes(existing[0].status))return json(409,{error:"Only assets awaiting review can be approved or rejected."});
-   const saved=await dbPatch("brand_assets",id,{status,updated_at:new Date().toISOString()});
+   const saved=await dbPatchClient("brand_assets",id,clientId,{status,updated_at:new Date().toISOString()});
    await audit(user.id,"creative.asset."+status,"brand_asset",id,{client_id:clientId});
-   return json(200,{ok:true,asset:saved?.[0]||{id,status}});
+   return json(200,{ok:true,asset:saved});
   }
   const action=String(body.action||"");
   if(action==="start_video_batch"){
