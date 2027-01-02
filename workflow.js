@@ -494,7 +494,9 @@
     $("wf-schedule-wrap").hidden = mode !== "schedule";
     $("wf-publish-confirm-wrap").hidden = mode !== "publish";
     $("wf-schedule-at").value = state.social.scheduledAt || "";
-    $("wf-submit-btn").textContent = mode === "schedule" ? "Schedule Post" : mode === "publish" ? "Publish Post" : "Save as Draft";
+    $("wf-submit-btn").textContent = state.editingPostId
+      ? "Update Post"
+      : mode === "schedule" ? "Schedule Post" : mode === "publish" ? "Publish Post" : "Save as Draft";
   }
 
   function applyLibraryMedia(asset) {
@@ -1039,6 +1041,7 @@
           target_platforms: state.originalPlatforms
         });
         state.editingPostId = "";
+        updatePublishModeUI();
         setStatus("wf-submit-status", "Post updated successfully.", "success");
       } else {
         res = await api("marketing-publisher", "POST", payload);
