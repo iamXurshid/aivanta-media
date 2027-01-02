@@ -40,9 +40,16 @@ exports.handler = async event => {
   if (auth.error) return auth.error;
 
   try {
-    const admins = await rest("workspace_members?user_id=eq." + encodeURIComponent(auth.user.id) +
+    const clientId = String(event.queryStringParameters?.client_id || "").trim();
+    if (!clientId) return json(400, { error: "client_id is required to scope diagnostics to one client." });
+    const clients = await rest("workspace_clients?id=eq." + encodeURIComponent(clientId) +
+      "&select=id,workspace_id,status&limit=1");
+    const client = clients?.[0];
+    if (!client || client.status !== "active") return json(404, { error: "Client not found or access denied." });
+    const admins = await rest("workspace_members?workspace_id=eq." + encodeURIComponent(client.workspace_id) +
+      "&user_id=eq." + encodeURIComponent(auth.user.id) +
       "&role=in.(owner,admin)&select=role&limit=1");
-    if (!admins?.length) return json(403, { error: "Owner or admin access is required to run system diagnostics." });
+    if (!admins?.length) return json(403, { error: "Owner or admin access is required for this client's diagnostics." });
 
     const checks = [];
     const add = (id, label, status, detail, group) => checks.push({ id, label, status, detail, group });
@@ -82,7 +89,7 @@ exports.handler = async event => {
     let connectedAccountsCount = 0, supportedConnectedAccountsCount = 0, unhealthyAccountsCount = 0;
     if (tableStatus.social_accounts) {
       try {
-        const accounts = await rest("social_accounts?status=eq.connected&select=id,platform,status,token_expires_at,last_error_code&limit=100");
+        const accounts = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) + "&status=eq.connected&select=id,platform,status,token_expires_at,last_error_code&limit=100");
         // Accounts whose credentials are expired or flagged with a credential
         // error are not usable connections, even if their status says connected.
         const healthy = (accounts || []).filter(account => accountIsHealthy(account));
@@ -96,7 +103,7 @@ exports.handler = async event => {
         // Report stored connection failures (for example PROVIDER_HTTP_401 or
         // credentials that could not be decrypted) instead of reporting success.
         try {
-          const allAccounts = await rest("social_accounts?select=id,platform,status,token_expires_at,last_error_code&limit=200");
+          const allAccounts = await rest("social_accounts?client_id=eq." + encodeURIComponent(clientId) + "&select=id,platform,status,token_expires_at,last_error_code&limit=200");
           const unhealthy = (allAccounts || []).filter(account => !accountIsHealthy(account) && String(account.status || "").toLowerCase() !== "disconnected");
           unhealthyAccountsCount = unhealthy.length;
           if (unhealthy.length) {
