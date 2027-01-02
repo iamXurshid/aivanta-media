@@ -1128,9 +1128,12 @@
       const clients = ctx?.clients || [];
       state.workspaces = workspaces;
       state.clients = clients;
+      state.role = ctx?.role || "viewer";
       $("workspace").innerHTML = workspaces.map(w => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("") || '<option value="">No workspace</option>';
       $("client").innerHTML = clients.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("") || '<option value="">No brand</option>';
-      if (clients[0]?.id) await loadClientContext(clients[0].id);
+      if (ctx?.workspaceId) $("workspace").value = ctx.workspaceId;
+      if (ctx?.clientId) $("client").value = ctx.clientId;
+      if (ctx?.clientId) await loadClientContext(ctx.clientId);
       else {
         state.messages = [welcomeMessage()];
         renderAutopilotSummary();
@@ -1225,6 +1228,28 @@
     $("aic-manual-pub-btn").addEventListener("click", () => submitManualPost("publish"));
 
     $("client").addEventListener("change", e => loadClientContext(e.target.value));
+    $("workspace").addEventListener("change", async e => {
+      const workspaceId = e.target.value;
+      if (!workspaceId || !state.session?.access_token) return;
+      try {
+        const response = await fetch("/.netlify/functions/brand-strategy?workspace_id=" + encodeURIComponent(workspaceId), {
+          headers: { Authorization: "Bearer " + state.session.access_token }
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "Could not load workspace brands.");
+        state.clients = Array.isArray(payload.clients) ? payload.clients : [];
+        $("client").innerHTML = state.clients.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("") || '<option value="">No brand</option>';
+        const selected = state.clients[0]?.id || "";
+        if (selected) await loadClientContext(selected);
+        else {
+          state.selectedClientId = "";
+          state.messages = [welcomeMessage()];
+          renderThread();
+        }
+      } catch (err) {
+        setStatus("aic-chat-status", err.message, true);
+      }
+    });
 
     $("login-form").addEventListener("submit", async e => {
       e.preventDefault();
