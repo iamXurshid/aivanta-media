@@ -46,4 +46,5 @@ assert.match(publisher, /const retried = await rest\([\s\S]*?prefer: "return=rep
 assert.match(publisher, /const rejectedRows = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(rejectedRows\) \|\| rejectedRows\.length !== 1\)/);
 assert.match(publisher, /const cancelled = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(cancelled\) \|\| !cancelled\.length\)/);
 assert.match(publisher, /const scheduled = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(scheduled\) \|\| !scheduled\.length\)/);
+assert.match(publisher, /publications\.length !== publicationRows\.length[\s\S]*?status: "draft", approval_status: "pending"[\s\S]*?not all selected destinations could be queued/);
 console.log("PASS: Social Creator media privacy and social media upload size/type preflight.");
