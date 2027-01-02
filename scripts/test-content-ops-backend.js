@@ -1,7 +1,18 @@
 "use strict";
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const mediaLib = require("../netlify/functions/media-library");
 const contentOps = require("../netlify/functions/content-ops");
+
+// Load the browser helper in an isolated VM to verify timezone conversions without a browser.
+const browserContext = { window: {}, Intl, Date, URLSearchParams };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../content-ops-shared.js"), "utf8"), browserContext);
+const contentOpsClient = browserContext.window.AIVANTA_CO;
+assert.equal(contentOpsClient.localDateTimeToIso("2027-01-02", "10:00", "Asia/Tashkent"), "2027-01-02T05:00:00.000Z");
+assert.equal(contentOpsClient.timeKeyInTz("2027-01-02T05:00:00.000Z", "Asia/Tashkent"), "10:00");
+assert.equal(contentOpsClient.localDateTimeToIso("2027-01-02", "10:00", "Europe/London"), "2027-01-02T10:00:00.000Z");
 
 const CLIENT_A = "c1110000-0000-0000-0000-000000000001";
 const CLIENT_B = "c2220000-0000-0000-0000-000000000002";
