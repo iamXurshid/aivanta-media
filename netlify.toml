@@ -104,3 +104,8 @@
 
 [functions."agent-worker"]
   schedule = "*/5 * * * *"
+
+# The Super Admin auth test uses a synthetic process.env fixture. It is not deployed,
+# and scanning this test fixture against the live temporary password causes a false positive.
+[build.environment]
+  SECRETS_SCAN_OMIT_PATHS = "scripts/test-super-admin-security-and-finance.js"
