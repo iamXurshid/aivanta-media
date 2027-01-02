@@ -123,13 +123,18 @@ async function uploadToStorage(storagePath, buffer, mimeType) {
 async function deleteFromStorage(storagePath) {
   const base = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !key || !storagePath) return;
+  if (!base || !key || !storagePath) return false;
   const encoded = storagePath.split("/").map(encodeURIComponent).join("/");
-  await fetch(base + "/storage/v1/object/" + BUCKET + "/" + encoded, {
-    method: "DELETE",
-    headers: { apikey: key, Authorization: "Bearer " + key },
-    signal: AbortSignal.timeout(25000)
-  }).catch(() => {});
+  try {
+    const response = await fetch(base + "/storage/v1/object/" + BUCKET + "/" + encoded, {
+      method: "DELETE",
+      headers: { apikey: key, Authorization: "Bearer " + key },
+      signal: AbortSignal.timeout(25000)
+    });
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
 }
 
 async function attachAssetToDraft(clientId, postId, asset, mediaType, mimeType) {
@@ -150,11 +155,14 @@ async function attachAssetToDraft(clientId, postId, asset, mediaType, mimeType) 
     : { source: "social_media_url", social_asset_id: asset.id, type: mediaType, mime_type: mimeType, url: asset.public_url, title: asset.title || null };
   const filtered = existing.filter(item => !refersToAsset(item, asset.id));
   const nextMedia = [...filtered, nextRef].slice(0, 10);
-  await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
+  const updatedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
     method: "PATCH",
     body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
-    prefer: "return=minimal"
+    prefer: "return=representation"
   });
+  if (!Array.isArray(updatedRows) || updatedRows.length !== 1) {
+    throw Object.assign(new Error("Draft changed before media could be attached. Reload and try again."), { status: 409 });
+  }
   return nextMedia;
 }
 
@@ -168,11 +176,14 @@ async function detachAssetFromDraft(clientId, postId, assetId) {
   }
   const existing = Array.isArray(draft.media) ? draft.media : [];
   const nextMedia = existing.filter(item => !refersToAsset(item, assetId));
-  await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
+  const updatedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
     method: "PATCH",
     body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
-    prefer: "return=minimal"
+    prefer: "return=representation"
   });
+  if (!Array.isArray(updatedRows) || updatedRows.length !== 1) {
+    throw Object.assign(new Error("Draft changed before media could be detached. Reload and try again."), { status: 409 });
+  }
   return nextMedia;
 }
 
@@ -393,7 +404,8 @@ exports.handler = async (event) => {
           body: JSON.stringify(patch),
           prefer: "return=representation"
         });
-        updated = patchedRows?.[0] || { ...existing, ...patch };
+        updated = patchedRows?.[0];
+        if (!updated) return json(409, { error: "Media asset changed before the update was applied. Reload and try again." });
       }
 
       if (attachPostId) {
@@ -432,29 +444,35 @@ exports.handler = async (event) => {
       if (existing.storage_path && !isStrictSocialStoragePath(clientId, existing.storage_path)) {
         return json(409, { error: "Stored file path is not a recognized social media file. Nothing was deleted.", code: "UNSAFE_STORAGE_PATH" });
       }
-      if (existing.storage_path) {
-        await deleteFromStorage(existing.storage_path);
-      }
-
       const drafts = await rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
         "&status=eq.draft&approval_status=eq.pending&select=id,media&limit=100").catch(() => []);
       for (const draft of drafts || []) {
         if (Array.isArray(draft.media) && draft.media.some(item => refersToAsset(item, assetId))) {
           const nextMedia = draft.media.filter(item => !refersToAsset(item, assetId));
-          await rest("marketing_posts?id=eq." + encodeURIComponent(draft.id) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
+          const detached = await rest("marketing_posts?id=eq." + encodeURIComponent(draft.id) + "&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.draft&approval_status=eq.pending", {
             method: "PATCH",
             body: JSON.stringify({ media: nextMedia, updated_at: new Date().toISOString() }),
-            prefer: "return=minimal"
-          }).catch(() => {});
+            prefer: "return=representation"
+          });
+          if (!Array.isArray(detached) || detached.length !== 1) {
+            return json(409, { error: "A linked draft changed before the media could be removed. Refresh and try again." });
+          }
         }
       }
 
-      await rest("brand_assets?id=eq." + encodeURIComponent(assetId) + "&client_id=eq." + encodeURIComponent(clientId), {
+      const deleted = await rest("brand_assets?id=eq." + encodeURIComponent(assetId) + "&client_id=eq." + encodeURIComponent(clientId), {
         method: "DELETE",
-        prefer: "return=minimal"
+        prefer: "return=representation"
       });
-      await audit(user.id, "marketing.social_media.deleted", "brand_asset", assetId, { client_id: clientId });
-      return json(200, { ok: true, deleted: true, asset_id: assetId, message: "Media asset deleted." });
+      if (!Array.isArray(deleted) || deleted.length !== 1) {
+        return json(409, { error: "Media asset changed before deletion. Nothing was reported as deleted." });
+      }
+      let storageCleanupPending = false;
+      if (existing.storage_path) {
+        storageCleanupPending = !(await deleteFromStorage(existing.storage_path));
+      }
+      await audit(user.id, "marketing.social_media.deleted", "brand_asset", assetId, { client_id: clientId, storage_cleanup_pending: storageCleanupPending });
+      return json(200, { ok: true, deleted: true, asset_id: assetId, storage_cleanup_pending: storageCleanupPending, message: "Media asset deleted." });
     }
 
     return json(400, { error: "Unsupported action." });
