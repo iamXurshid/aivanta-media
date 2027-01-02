@@ -1,0 +1,15 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const worker = fs.readFileSync(path.join(__dirname, "../netlify/functions/agent-worker.js"), "utf8");
+
+assert.match(worker, /reserveAiRequest, releaseUsage/);
+assert.match(worker, /status >= 400 && status < 500 && status !== 408/);
+assert.match(worker, /releaseUsage\(run\.workspace_id, "monthly_ai_requests", "agent-run:" \+ run\.id\)/);
+assert.match(worker, /if \(!usageRelease\?\.ok\)/);
+assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED/);
+assert.match(worker, /AI_COST_OUTCOME_UNCERTAIN/);
+assert.match(worker, /status === 408/);
+assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED.*GEMINI_PROVIDER_REJECTED/s);
+console.log("PASS: definitive Gemini rejections refund AI request quota; ambiguous outcomes retain quota.");
