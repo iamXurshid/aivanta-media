@@ -139,7 +139,9 @@ exports.handler = async event => {
       "&client_id=eq." + encodeURIComponent(clientId), {
         method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch)
       });
-    const campaign = rows?.[0] || { ...current, ...patch };
+    const campaign = rows?.[0];
+    // Never report success (or write an audit event) when the scoped update matched no row.
+    if (!campaign) return json(404, { error: "Campaign not found." });
     await audit(auth.user.id, "marketing.campaign.updated", "marketing_campaign", campaignId, { client_id: clientId });
     return json(200, { campaign: safeCampaign(campaign), message: "Campaign updated." });
   } catch (error) {
