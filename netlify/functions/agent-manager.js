@@ -71,8 +71,10 @@ exports.handler = async (event) => {
           created_by: user.id
         })
       });
-      await audit(user.id, "agent.created", "ai_agent", rows[0]?.id, { module: body.module });
-      return json(201, { agent: rows[0] });
+      const created = rows?.[0];
+      if (!created) return json(503, { error: "Agent creation could not be confirmed. Please retry safely." });
+      await audit(user.id, "agent.created", "ai_agent", created.id, { module: body.module });
+      return json(201, { agent: created });
     }
 
     if (event.httpMethod === "PATCH" && body.action === "update_agent") {
@@ -138,8 +140,10 @@ exports.handler = async (event) => {
           max_attempts: Math.max(1, Math.min(6, Number(agent.max_retries ?? 2) + 1))
         })
       });
-      await audit(user.id, "agent.run_queued", "agent_run", runs[0]?.id, { agent_id: agent.id });
-      return json(202, { run: runs[0], message: "Task added to the agent queue." });
+      const queuedRun = runs?.[0];
+      if (!queuedRun) return json(503, { error: "Agent task queueing could not be confirmed. Check the run list before retrying." });
+      await audit(user.id, "agent.run_queued", "agent_run", queuedRun.id, { agent_id: agent.id });
+      return json(202, { run: queuedRun, message: "Task added to the agent queue." });
     }
 
     if (event.httpMethod === "PATCH" && body.action === "cancel_run") {
