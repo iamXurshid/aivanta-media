@@ -38,6 +38,7 @@
     ["Schedule time (optional)", "Rejalashtirish vaqti (ixtiyoriy)", "Время публикации (необязательно)"],
     ["Save as Draft", "Qoralama saqlash", "Сохранить черновик"],
     ["Schedule Post", "Rejalashtirish", "Запланировать"],
+    ["Done.", "Tayyor.", "Готово."],
     ["Publish Now", "Hozir joylash", "Опубликовать сейчас"],
     ["Autopilot Settings", "Avtopilot sozlamalari", "Настройки автопилота"],
     ["Enable Autopilot for this brand", "Ushbu brend uchun Avtopilotni yoqish", "Включить автопилот для этого бренда"],
@@ -548,7 +549,7 @@
     }
 
     try {
-      setStatus("aic-chat-status", "AIVANTA AI is thinking...");
+      setStatus("aic-chat-status", t("AIVANTA AI is thinking..."));
       const data = await apiFetch("/.netlify/functions/ai-chat", {
         method: "POST",
         body: JSON.stringify({
@@ -561,7 +562,7 @@
       });
       state.messages.push({
         role: "assistant",
-        content: data.reply || "Tayyor.",
+        content: data.reply || t("Done."),
         actions: Array.isArray(data.actions) ? data.actions : []
       });
       if (data.autopilot) {
@@ -575,38 +576,45 @@
     }
   }
 
+  const pick = (uz, en, ru) => ({ uz, en, ru })[lang()] || en;
+
   function buildDemoReply(text) {
     const lower = text.toLowerCase();
-    const l = lang();
-    if (/hafta|week|5 ta|reja|plan/.test(lower)) {
+    if (/hafta|week|недел|5 ta|reja|plan|план/.test(lower)) {
       return {
-        reply: l === "uz"
-          ? "Bu hafta uchun 5 ta postdan iborat kontent rejasini tayyorladim. Har bir kartani tasdiqlab qoralama sifatida saqlashingiz mumkin."
-          : "Here is a 5-post weekly plan. Approve to save as a draft.",
+        reply: pick(
+          "Bu hafta uchun 5 ta postdan iborat kontent rejasini tayyorladim. Har bir kartani tasdiqlab qoralama sifatida saqlashingiz mumkin.",
+          "Here is a 5-post weekly plan. Approve to save as a draft.",
+          "План на неделю из 5 постов готов. Одобрите карточку, чтобы сохранить её как черновик."
+        ),
         actions: [
           {
             id: "demo-plan-1",
             type: "content_plan_week",
-            title: l === "uz" ? "Haftalik 5 ta post rejasi" : "Weekly 5-post plan",
-            caption: l === "uz" ? "Instagram va Telegram uchun balansli haftalik reja." : "Balanced weekly schedule for Instagram & Telegram.",
+            title: pick("Haftalik 5 ta post rejasi", "Weekly 5-post plan", "План на неделю: 5 постов"),
+            caption: pick("Instagram va Telegram uchun balansli haftalik reja.", "Balanced weekly schedule for Instagram & Telegram.", "Сбалансированный план для Instagram и Telegram."),
             networks: ["instagram", "telegram"],
             category: "educational",
             status: "pending_approval",
             items: [
-              { day: "Dush", network: "instagram", time: "19:00", title: "3 ta asosiy maslahat", caption: "Mijozlar uchun foydali karusel" },
-              { day: "Sesh", network: "telegram", time: "18:00", title: "Ish jarayonidan kadr", caption: "Jamoa kundaligidan qisqa video" },
-              { day: "Chor", network: "instagram", time: "19:00", title: "Oldin va Keyin", caption: "15 soniyalik Reels natija" },
-              { day: "Pay", network: "telegram", time: "17:30", title: "Tezkor so‘rovnoma", caption: "Auditoriya fikrini o‘rganish" },
-              { day: "Jum", network: "instagram", time: "19:00", title: "Haftalik chek-list", caption: "Saqlab qo‘yish uchun 5 band" }
+              { day: pick("Dush", "Mon", "Пн"), network: "instagram", time: "19:00", title: pick("3 ta asosiy maslahat", "3 key tips", "3 главных совета"), caption: pick("Mijozlar uchun foydali karusel", "A useful carousel for customers", "Полезная карусель для клиентов") },
+              { day: pick("Sesh", "Tue", "Вт"), network: "telegram", time: "18:00", title: pick("Ish jarayonidan kadr", "Behind the scenes", "Кадр из рабочего дня"), caption: pick("Jamoa kundaligidan qisqa video", "A short video from the team", "Короткое видео о команде") },
+              { day: pick("Chor", "Wed", "Ср"), network: "instagram", time: "19:00", title: pick("Oldin va Keyin", "Before & After", "До и После"), caption: pick("15 soniyalik Reels natija", "A 15-second Reel with the result", "Reels на 15 секунд с результатом") },
+              { day: pick("Pay", "Thu", "Чт"), network: "telegram", time: "17:30", title: pick("Tezkor so‘rovnoma", "Quick poll", "Быстрый опрос"), caption: pick("Auditoriya fikrini o‘rganish", "Learn what the audience thinks", "Узнать мнение аудитории") },
+              { day: pick("Jum", "Fri", "Пт"), network: "instagram", time: "19:00", title: pick("Haftalik chek-list", "Weekly checklist", "Чек-лист недели"), caption: pick("Saqlab qo‘yish uchun 5 band", "5 points worth saving", "5 пунктов, которые стоит сохранить") }
             ]
           },
           {
             id: "demo-draft-1",
             type: "create_draft_post",
-            title: l === "uz" ? "1-kun: 3 ta foydali maslahat" : "Day 1: 3 practical tips",
-            caption: l === "uz" ? "Har kuni kontent tayyorlashda vaqtingizni 2 barobar tejaydigan 3 ta oddiy qoida. Saqlab qo‘ying!" : "3 simple rules to cut content prep time in half. Save this post!",
+            title: pick("1-kun: 3 ta foydali maslahat", "Day 1: 3 practical tips", "День 1: 3 полезных совета"),
+            caption: pick(
+              "Har kuni kontent tayyorlashda vaqtingizni 2 barobar tejaydigan 3 ta oddiy qoida. Saqlab qo‘ying!",
+              "3 simple rules to cut content prep time in half. Save this post!",
+              "3 простых правила, которые вдвое сократят подготовку контента. Сохраните пост!"
+            ),
             networks: ["instagram", "telegram"],
-            hashtags: ["#aivanta", "#kontent", "#maslahat"],
+            hashtags: pick(["#aivanta", "#kontent", "#maslahat"], ["#aivanta", "#content", "#tips"], ["#aivanta", "#контент", "#советы"]),
             category: "educational",
             status: "pending_approval"
           }
@@ -614,19 +622,23 @@
       };
     }
     return {
-      reply: l === "uz"
-        ? "So‘rovingiz asosida post qoralamasini tayyorladim. Avtopilot o‘chirilgani uchun u faqat siz tasdiqlaganingizdan keyin saqlanadi."
-        : "I drafted a post based on your request. With autopilot OFF, nothing is scheduled without your approval.",
+      reply: pick(
+        "So‘rovingiz asosida post qoralamasini tayyorladim. Avtopilot o‘chirilgani uchun u faqat siz tasdiqlaganingizdan keyin saqlanadi.",
+        "I drafted a post based on your request. With autopilot OFF, nothing is scheduled without your approval.",
+        "Черновик поста по вашему запросу готов. Автопилот выключен, поэтому без вашего одобрения ничего не сохранится."
+      ),
       actions: [
         {
           id: "demo-draft-" + Date.now(),
           type: "create_draft_post",
           title: text.slice(0, 60),
-          caption: l === "uz"
-            ? `${text} — auditoriyangiz e’tiborini tortuvchi qisqa va aniq post matni. Fikringizni izohlarda qoldiring!`
-            : `${text} — a clear, engaging draft tailored for your audience.`,
+          caption: text + pick(
+            " — auditoriyangiz e’tiborini tortuvchi qisqa va aniq post matni. Fikringizni izohlarda qoldiring!",
+            " — a clear, engaging draft tailored for your audience.",
+            " — короткий и понятный текст, который заметит ваша аудитория. Пишите мнение в комментариях!"
+          ),
           networks: ["instagram", "telegram"],
-          hashtags: ["#aivanta", "#smm", "#brend"],
+          hashtags: pick(["#aivanta", "#smm", "#brend"], ["#aivanta", "#smm", "#brand"], ["#aivanta", "#smm", "#бренд"]),
           category: "product",
           status: "pending_approval"
         }
@@ -1092,6 +1104,7 @@
     const l = lang();
     return {
       role: "assistant",
+      welcome: true,
       content: l === "uz"
         ? "Assalomu alaykum! Men AIVANTA AI yordamchingizman. Menga buyruq bering — trend g‘oyalar, haftalik kontent rejasi, tavsif va xeshteglar tayyorlayman. Xavfsizlik uchun Avtopilot o‘chirilgan: barcha postlar avval sizning tasdig‘ingizga yuboriladi."
         : l === "ru"
@@ -1108,30 +1121,29 @@
     $("workspace").innerHTML = '<option value="demo-ws">AIVANTA Demo Workspace</option>';
     $("client").innerHTML = '<option value="demo-brand">AIVANTA Brand</option>';
     state.selectedClientId = "demo-brand";
-    state.trendsNotice = lang() === "uz"
-      ? "Namuna trendlar (tashqi pullik API ulanmagan). Chatda ishlatish uchun istalgan trendni bosing."
-      : "Sample trends (no external paid API connected). Click any trend to use it in chat.";
+    fillDemoContent();
+    renderAutopilotSummary();
+    renderManualNetworks();
+  }
+
+  function fillDemoContent() {
+    state.trendsNotice = pick(
+      "Namuna trendlar (tashqi pullik API ulanmagan). Chatda ishlatish uchun istalgan trendni bosing.",
+      "Sample trends (no external paid API connected). Click any trend to use it in chat.",
+      "Примеры трендов (платный API не подключён). Нажмите на тренд, чтобы использовать его в чате."
+    );
     state.trends = [
-      { title: "15 soniyalik «Oldin va Keyin» (Reels)", summary: "Mahsulot natijasini 3 soniyada ko‘rsatadigan qisqa video format.", suggested_prompt: "«Oldin va Keyin» trendi asosida post tayyorla" },
-      { title: "«Ko‘pchilik qiladigan 3 ta xato» karuseli", summary: "Saqlash va ulashishni oshiradigan foydali qisqa maslahatlar.", suggested_prompt: "Sohamizdagi 3 ta asosiy xato haqida karusel yoz" },
-      { title: "Ish jarayonidan jonli kadrlar (POV)", summary: "Auditoriya bilan ishonchni oshiruvchi samimiy kadrlar.", suggested_prompt: "Jamoamiz ish kuni haqida Stories rejasi tuz" }
+      { title: pick("15 soniyalik «Oldin va Keyin» (Reels)", "15-second Before & After (Reels)", "«До и После» за 15 секунд (Reels)"), summary: pick("Mahsulot natijasini 3 soniyada ko‘rsatadigan qisqa video format.", "A short video that shows the product result in 3 seconds.", "Короткое видео, которое показывает результат за 3 секунды."), suggested_prompt: pick("«Oldin va Keyin» trendi asosida post tayyorla", "Create a post based on the Before & After trend", "Сделай пост по тренду «До и После»") },
+      { title: pick("«Ko‘pchilik qiladigan 3 ta xato» karuseli", "“3 mistakes most people make” carousel", "Карусель «3 ошибки, которые совершают почти все»"), summary: pick("Saqlash va ulashishni oshiradigan foydali qisqa maslahatlar.", "Short useful tips that people save and share.", "Короткие советы, которые сохраняют и пересылают."), suggested_prompt: pick("Sohamizdagi 3 ta asosiy xato haqida karusel yoz", "Write a carousel about 3 common mistakes in our niche", "Напиши карусель про 3 частые ошибки в нашей нише") },
+      { title: pick("Ish jarayonidan jonli kadrlar (POV)", "Behind-the-scenes clips (POV)", "Живые кадры из работы (POV)"), summary: pick("Auditoriya bilan ishonchni oshiruvchi samimiy kadrlar.", "Honest clips that build trust with the audience.", "Искренние кадры, которые вызывают доверие."), suggested_prompt: pick("Jamoamiz ish kuni haqida Stories rejasi tuz", "Plan Stories about our team’s working day", "Составь план Stories о рабочем дне команды") }
     ];
+    const demo = buildDemoReply("week");
     state.messages = [
       welcomeMessage(),
-      {
-        role: "user",
-        content: "Bu hafta uchun 5 ta post rejasi tuzib ber",
-        actions: []
-      },
-      {
-        role: "assistant",
-        content: buildDemoReply("hafta").reply,
-        actions: buildDemoReply("hafta").actions
-      }
+      { role: "user", content: pick("Bu hafta uchun 5 ta post rejasi tuzib ber", "Plan 5 posts for this week", "Составь план из 5 постов на неделю"), actions: [] },
+      { role: "assistant", content: demo.reply, actions: demo.actions }
     ];
-    renderAutopilotSummary();
     renderTrends();
-    renderManualNetworks();
     renderThread();
   }
 
@@ -1298,7 +1310,29 @@
     });
     renderAutopilotSummary();
     renderUploads();
+    refreshLocalizedContent();
   });
+
+  // Texts that are chosen by language when they are created: greeting, sample trends, demo chat.
+  async function refreshLocalizedContent() {
+    if (isDemoMode) { fillDemoContent(); return; }
+    if (state.messages.some(m => m.welcome)) {
+      state.messages = state.messages.map(m => m.welcome ? welcomeMessage() : m);
+      renderThread();
+    }
+    if (!state.selectedClientId) return;
+    const locale = lang();
+    try {
+      const data = await apiFetch("/.netlify/functions/ai-chat", {
+        method: "POST",
+        body: JSON.stringify({ action: "trends", client_id: state.selectedClientId, locale })
+      });
+      if (locale !== lang()) return;
+      state.trends = Array.isArray(data.trends?.items) ? data.trends.items : [];
+      state.trendsNotice = data.trends?.notice || "";
+      renderTrends();
+    } catch { /* the earlier list stays usable */ }
+  }
 
   async function boot() {
     document.documentElement.classList.add("aivanta-auth-ready");

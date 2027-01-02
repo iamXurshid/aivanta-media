@@ -31,7 +31,9 @@ async function prepareUserMediaUpload(clientId, body) {
   await requirePrivateUploadBucket();
   return { bucket: BUCKET, storage_path: clientId + "/uploads/" + crypto.randomUUID() + "." + ext, mime_type: mime, size_bytes: size };
 }
-async function registerUserMediaUpload(clientId, userId, body) {
+// Checks a file that the browser uploaded straight to private storage: owner folder,
+// real size, type and content. Returns the asset already registered for it, if any.
+async function verifyUserMediaUpload(clientId, body) {
   const { mime } = validateUploadDeclaration(body);
   const path = typeof body.storage_path === "string" ? body.storage_path : "";
   const segments = path.split("/");
@@ -84,9 +86,13 @@ async function registerUserMediaUpload(clientId, userId, body) {
   if (!contentMatches(Buffer.concat(chunks).subarray(0, 16), mime)) {
     await rejectStored("Uploaded file content does not match its declared media type.", 400);
   }
+  return { path, mime, size, existing: existing?.[0] || null };
+}
 
-  if (existing?.length) {
-    const asset = existing[0];
+async function registerUserMediaUpload(clientId, userId, body) {
+  const { path, mime, size, existing } = await verifyUserMediaUpload(clientId, body);
+  if (existing) {
+    const asset = existing;
     if (asset.metadata?.mime_type !== mime || asset.metadata?.size_bytes !== size) {
       throw uploadError("This upload is already registered with different media details.", 409);
     }
@@ -117,4 +123,4 @@ async function registerUserMediaUpload(clientId, userId, body) {
   };
 }
 
-module.exports = { prepareUserMediaUpload, registerUserMediaUpload };
+module.exports = { prepareUserMediaUpload, registerUserMediaUpload, verifyUserMediaUpload };

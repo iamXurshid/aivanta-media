@@ -68,10 +68,31 @@
     if (window.console && console.error) console.error("[AIVANTA] Supabase config blocked: " + reason);
   }
 
+  // Every script on a page asks for its own client with the same URL and key.
+  // They all get one shared client, so the session is read and refreshed once.
+  function shareClient() {
+    var lib = window.supabase;
+    if (!lib || typeof lib.createClient !== "function" || lib.aivantaShared) return;
+    var clients = {};
+    var shared = Object.assign({}, lib, {
+      aivantaShared: true,
+      createClient: function (url, key, options) {
+        if (options) return lib.createClient(url, key, options);
+        var id = url + "|" + key;
+        if (!clients[id]) clients[id] = lib.createClient(url, key);
+        return clients[id];
+      }
+    });
+    try { window.supabase = shared; } catch (e) {}
+  }
+
   function use(url, key) {
     window.AIVANTA_SUPABASE_URL = url;
     window.AIVANTA_SUPABASE_KEY = key;
     window.AIVANTA_SUPABASE_BLOCKED = null;
+    shareClient();
+    // Some pages load the library after this file.
+    if (window.addEventListener) window.addEventListener("aivanta:supabase-ready", shareClient);
   }
 
   var host = String((window.location && window.location.hostname) || "").toLowerCase();

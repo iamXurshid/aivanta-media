@@ -9,7 +9,12 @@ const ok = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 for (const p of pages) {
   const html = fs.readFileSync(p + ".html", "utf8");
   ok(p + ": in public allowlist", () => assert.ok(PUBLIC_FILES.includes(p + ".html")));
-  if (["billing","upgrade"].includes(p)) ok(p + ": demo notice", () => assert.match(html, /Demo \/ test mode\./));
+  if (p === "upgrade") ok(p + ": demo notice", () => assert.match(html, /Demo \/ test mode\./));
+  if (p === "billing") ok(p + ": shows the workspace plan and says that payment is closed", () => {
+    assert.match(html, /data-plan-name/);
+    assert.match(html, /Online payment is not open yet/);
+    assert.doesNotMatch(html, /No plan \(demo\)/);
+  });
   if (p === "subscription") ok(p + ": authenticated lifecycle controls", () => {
     assert.match(html, /subscription.js/);
     assert.match(html, /cancel-subscription/);

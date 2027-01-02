@@ -592,6 +592,12 @@
     return promise;
   }
 
+  // Pages that name the current plan take it from the same answer as the menu.
+  function showCurrentPlan(workspace) {
+    document.querySelectorAll("[data-plan-name]").forEach(el => { el.textContent = String(workspace.plan_id || "—").toUpperCase(); });
+    document.querySelectorAll("[data-plan-note]").forEach(el => { el.textContent = workspace.status === "active" || workspace.unlimited ? "Active plan" : workspace.status === "trialing" ? "Trial" : "Plan inactive"; });
+  }
+
   async function loadPlanUsage(user) {
     const box = document.getElementById("avm-plan-usage");
     if (!box || !user?.accessToken) return;
@@ -608,6 +614,7 @@
         box.innerHTML = '<small>Plan & monthly usage</small><span>No workspace subscription found.</span><a href="/plans.html">View plans ↗</a>';
         return;
       }
+      showCurrentPlan(workspaces[0]);
       box.replaceChildren();
       if (workspaces.length > 1) {
         const select = document.createElement("select");
@@ -623,6 +630,7 @@
         box.append(select, content);
         const draw = workspace => {
           content.replaceChildren();
+          showCurrentPlan(workspace);
           renderWorkspaceInto(workspace, content);
         };
         select.addEventListener("change", () => draw(workspaces[Number(select.value)]));

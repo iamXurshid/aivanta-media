@@ -506,7 +506,7 @@ exports.handler=async event=>{
     rest("creative_generation_jobs?client_id=eq."+encodeURIComponent(clientId)+"&select=id,operation,status,provider,model,error_message,created_at,completed_at&order=created_at.desc&limit=30"),
     rest("video_generation_batches?client_id=eq."+encodeURIComponent(clientId)+"&select=id,plan_asset_id,scene_numbers,next_index,clip_limit,submitted_count,status,last_error,current_job_id,created_at,updated_at&order=created_at.desc&limit=20")
    ]);
-   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>({...a,preview_url:a.storage_path&&previewIds.has(a.id)?await signedUrl(clientId,a.storage_path).catch(signError=>{logger.category("storage_failure","storage.signed_url_failed",{...errorFields(signError),bucket:BUCKET},"warn");return null;}):null})));
+   const previewCandidates=(assets||[]).filter(a=>a.storage_path).slice(0,40);const previewIds=new Set(previewCandidates.map(a=>a.id));const enriched=await Promise.all((assets||[]).map(async a=>{let file_missing=false;const preview_url=a.storage_path&&previewIds.has(a.id)?await signedUrl(clientId,a.storage_path).catch(signError=>{file_missing=/not.?found/i.test(signError.message||"");logger.category("storage_failure","storage.signed_url_failed",{...errorFields(signError),bucket:BUCKET},"warn");return null;}):null;return {...a,preview_url,file_missing};}));
    return json(200,{assets:enriched,jobs:jobs||[],batches:batches||[]});
   }
   let body;try{body=JSON.parse(event.body||"{}")}catch{return json(400,{error:"Request body must be valid JSON."})}

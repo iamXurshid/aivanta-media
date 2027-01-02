@@ -301,6 +301,7 @@ body.co-body {
   overflow: hidden;
   cursor: pointer;
 }
+.co-media-missing { display: grid; gap: 4px; justify-items: center; padding: 10px; text-align: center; color: var(--co-muted); font-size: 12px; }
 .co-media-grid.is-list .co-media-thumb { width: 120px; height: 84px; flex-shrink: 0; }
 .co-media-thumb img, .co-media-thumb video { width: 100%; height: 100%; object-fit: cover; }
 .co-media-check { position: absolute; top: 8px; left: 8px; width: 18px; height: 18px; accent-color: var(--co-accent); cursor: pointer; }

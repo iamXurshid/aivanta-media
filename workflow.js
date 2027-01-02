@@ -273,11 +273,11 @@
       const selected = state.media?.id === a.id;
       const preview = a.preview_url
         ? (kind === "video" ? '<video src="' + esc(a.preview_url) + '" muted playsinline></video>' : '<img src="' + esc(a.preview_url) + '" alt="">')
-        : '<span class="wf-muted" style="margin:0">' + esc(kind.toUpperCase()) + '</span>';
+        : '<span class="wf-muted" style="margin:0;text-align:center">' + (a.file_missing ? "File is missing. Upload it again." : esc(kind.toUpperCase())) + '</span>';
       return '<div class="wf-asset-card' + (selected ? ' is-selected' : '') + '">' +
         '<div class="wf-asset-preview">' + preview + '</div>' +
         '<div class="wf-asset-body"><b>' + esc(a.title || "Untitled asset") + '</b><small>' + esc(a.asset_type || kind) + '</small>' +
-        '<button type="button" class="wf-btn" data-pick-asset="' + esc(a.id) + '">' + (selected ? 'Selected ✓' : 'Use in workflow') + '</button></div></div>';
+        '<button type="button" class="wf-btn" data-pick-asset="' + esc(a.id) + '"' + (a.file_missing ? " disabled" : "") + '>' + (selected ? 'Selected ✓' : 'Use in workflow') + '</button></div></div>';
     }).join("");
   }
 
@@ -1128,8 +1128,10 @@
           content_type: state.originalContentType,
           media,
           hashtags: state.description.hashtags || [],
-          target_platforms: state.originalPlatforms
+          target_platforms: state.originalPlatforms,
+          ...(state.originalStatus === "archived" ? { status: "draft" } : {})
         });
+        if (state.originalStatus === "archived") state.originalStatus = "draft";
         setStatus("wf-submit-status", "Post updated successfully.", "success");
       } else {
         res = await api("marketing-publisher", "POST", payload);
