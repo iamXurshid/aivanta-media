@@ -1,6 +1,7 @@
 "use strict";
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
-const { json, rest, authorize } = require("./_shared/aivanta");
+const { json, rest } = require("./_shared/aivanta");
+const { requireSuperAdmin, writeSuperAdminAudit } = require("./_shared/super-admin-auth");
 
 const PROVIDERS = new Set(["click", "payme", "stripe"]);
 const STATUSES = new Set(["pending", "paid", "failed", "expired", "refunded"]);
@@ -20,13 +21,16 @@ exports.handler = async event => {
   if (!["GET", "POST"].includes(event.httpMethod)) return json(405, { error: "Method not allowed." });
 
   try {
-    const auth = await authorize(event);
+    const auth = await requireSuperAdmin(event);
     if (auth.error) return auth.error;
 
     if (event.httpMethod === "POST") {
       const body = parseBody(event);
       if (!body || body.action !== "scan") return json(400, { error: "Only the reconciliation scan action is supported." });
       const result = await scanPayments(auth.user.id);
+      await writeSuperAdminAudit({ actor_user_id: auth.user.id, actor_email: auth.user.email,
+        action: "billing.reconciliation.manual_scan", target_type: "payment_reconciliation", target_id: null,
+        outcome: "success", ip_hash: auth.ipHash, user_agent: auth.userAgent, metadata: result || {} });
       return json(200, { ok: true, scan: result, message: "Scan completed. Findings are review tasks only; payment state was not changed." });
     }
 
