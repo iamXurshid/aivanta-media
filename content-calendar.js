@@ -264,7 +264,9 @@
       <span style="font-size:12px;color:var(--co-muted)">${post.scheduled_at ? CO.formatDateInTz(post.scheduled_at, state.timezone) : "Unscheduled"}</span>
     `;
     $("calDetailCaption").textContent = post.content || "(No caption yet)";
-    $("calMoveDate").value = post.scheduled_at ? String(post.scheduled_at).slice(0, 16) : isoDay(state.cursor) + "T10:00";
+    $("calMoveDate").value = post.scheduled_at
+      ? CO.dateKeyInTz(post.scheduled_at, state.timezone) + "T" + CO.timeKeyInTz(post.scheduled_at, state.timezone)
+      : isoDay(state.cursor) + "T10:00";
     $("calDetailModal").classList.add("is-open");
   }
 
@@ -365,7 +367,7 @@
           title,
           content: $("calNewCaption").value.trim(),
           status: $("calNewStatus").value,
-          scheduled_at: dt ? new Date(dt).toISOString() : null,
+          scheduled_at: dt ? CO.localDateTimeToIso(dt.slice(0, 10), dt.slice(11, 16), state.timezone) : null,
           target_platforms: platforms
         })
       });
@@ -377,18 +379,30 @@
     $("calDetailClose").onclick = () => $("calDetailModal").classList.remove("is-open");
     $("calMoveSaveBtn").onclick = async () => {
       if (!state.activePost || !$("calMoveDate").value) return;
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({
-          client_id: state.clientId,
-          action: "reschedule_post",
-          post_id: state.activePost.id,
-          scheduled_at: new Date($("calMoveDate").value).toISOString()
-        })
-      });
-      $("calDetailModal").classList.remove("is-open");
-      CO.showBanner($("calBanner"), "Post rescheduled.", "success");
-      loadCalendar();
+      const value = $("calMoveDate").value;
+      let scheduledAt;
+      try {
+        scheduledAt = CO.localDateTimeToIso(value.slice(0, 10), value.slice(11, 16), state.timezone);
+      } catch (err) {
+        CO.showBanner($("calBanner"), err.message, "error");
+        return;
+      }
+      try {
+        await CO.apiRequest("/.netlify/functions/content-ops", {
+          method: "POST",
+          body: JSON.stringify({
+            client_id: state.clientId,
+            action: "reschedule_post",
+            post_id: state.activePost.id,
+            scheduled_at: scheduledAt
+          })
+        });
+        $("calDetailModal").classList.remove("is-open");
+        CO.showBanner($("calBanner"), "Post rescheduled.", "success");
+        loadCalendar();
+      } catch (err) {
+        CO.showBanner($("calBanner"), err.message, "error");
+      }
     };
     $("calDetailEditWf").onclick = () => state.activePost && CO.handoffPostToWorkflow(state.activePost, "edit");
     $("calDetailDelete").onclick = async () => {
