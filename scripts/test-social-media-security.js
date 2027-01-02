@@ -61,5 +61,5 @@ assert.match(socialAiCrud, /const deletedRows = await rest\([\s\S]*?metadata->>s
 assert.match(socialMessages, /headers:\{"Prefer":"return=representation"\}[\s\S]*?if\(!Array\.isArray\(added\)\|\|added\.length!==2\)/);
 assert.match(socialMessages, /if\(!inserted\?\.\[0\]\)throw new Error\("Message could not be saved\."/);
 assert.match(socialMessages, /prefer:"return=representation"[\s\S]*?if\(!Array\.isArray\(updated\)\|\|updated\.length!==1\)return json\(409/);
-assert.match(socialModeration, /status=neq\.\+status[\s\S]*?prefer:"return=representation"[\s\S]*?if\(!Array\.isArray\(updated\)\|\|updated\.length!==1\)return json\(409/);
+assert.match(socialModeration, /status=neq\."\+status[\s\S]*?prefer:"return=representation"[\s\S]*?if\(!Array\.isArray\(updated\)\|\|updated\.length!==1\)return json\(409/);
 console.log("PASS: Social Creator privacy, upload preflight, and confirmed mutation outcomes.");
