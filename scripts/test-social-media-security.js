@@ -7,6 +7,7 @@ const migration = fs.readFileSync(path.join(root, "supabase/migrations/202612260
 const client = fs.readFileSync(path.join(root, "social.js"), "utf8");
 const manager = fs.readFileSync(path.join(root, "netlify/functions/social-media-manager.js"), "utf8");
 const marketingStudio = fs.readFileSync(path.join(root, "marketing-studio.js"), "utf8");
+const accountManager = fs.readFileSync(path.join(root, "netlify/functions/social-account-manager.js"), "utf8");
 assert.match(migration, /set public = false[\s\S]*?where id = 'aivanta-social'/i);
 assert.match(migration, /drop policy if exists "social media is publicly readable"/i);
 assert.match(migration, /create policy "social media follows post visibility"/i);
@@ -30,4 +31,11 @@ const socialUpload = marketingStudio.slice(socialUploadStart, socialUploadEnd);
 assert.ok(socialUpload.includes("allowedMimeTypes.has(file.type)"), "social media upload must validate MIME type before Base64 encoding");
 assert.ok(socialUpload.includes("file.size > 4 * 1024 * 1024"), "social media upload must reject oversized files in the browser");
 assert.ok(socialUpload.indexOf("file.size > 4 * 1024 * 1024") < socialUpload.indexOf("reader.readAsDataURL(file)"), "size check must run before Base64 encoding");
+
+assert.match(accountManager, /const updated = updatedRows\?\.\[0\];\s*if \(!updated\) return json\(409/);
+assert.doesNotMatch(accountManager, /updatedRows\?\.\[0\] \|\| \{ \.\.\.account, \.\.\.patch \}/);
+assert.match(accountManager, /if \(!rows\?\.\[0\]\) return json\(409/);
+assert.match(accountManager, /const deleted = await rest\([\s\S]*?method: "DELETE",[\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(deleted\) \|\| deleted\.length !== 1\)/);
+assert.match(accountManager, /const verifiedRows = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(verifiedRows\) \|\| verifiedRows\.length !== 1\)/);
+assert.match(accountManager, /if \(!row\) throw new Error\("Connected account could not be saved\."\)/);
 console.log("PASS: Social Creator media privacy and social media upload size/type preflight.");
