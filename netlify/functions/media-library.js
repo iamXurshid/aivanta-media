@@ -189,7 +189,8 @@ function createHandler(deps = {}) {
     } catch {
       // fall through to per-path signing
     }
-    await Promise.all(clean.map(async p => {
+    const missing = clean.filter(p => !out.has(p));
+    await Promise.all(missing.map(async p => {
       const url = await signStoragePath(p, false).catch(() => null);
       if (url) out.set(p, url);
     }));
