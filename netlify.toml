@@ -105,6 +105,12 @@
 [functions."agent-worker"]
   schedule = "*/5 * * * *"
 
+[functions."meta-token-refresh"]
+  schedule = "17 4 * * *"
+
+[functions."social-token-refresh"]
+  schedule = "31 5 * * *"
+
 # The Super Admin auth test uses a synthetic process.env fixture. It is not deployed,
 # and scanning this test fixture against the live temporary password causes a false positive.
 [build.environment]
