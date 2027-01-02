@@ -145,8 +145,8 @@
 
   // Convert a wall-clock time in the selected IANA timezone to an ISO UTC instant.
   function localDateTimeToIso(date, time, tz = "Asia/Tashkent") {
-    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(date || ""));
-    const clock = /^(\\d{2}):(\\d{2})$/.exec(String(time || ""));
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ""));
+    const clock = /^(\d{2}):(\d{2})$/.exec(String(time || ""));
     if (!match || !clock) throw new Error("A valid local date and time are required.");
     const [year, month, day, hour, minute] = [...match.slice(1), ...clock.slice(1)].map(Number);
     if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
