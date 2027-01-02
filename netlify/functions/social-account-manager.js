@@ -214,7 +214,8 @@ exports.handler = async (event) => {
         body: JSON.stringify(patch),
         prefer: "return=representation"
       });
-      const updated = updatedRows?.[0] || { ...account, ...patch };
+      const updated = updatedRows?.[0];
+      if (!updated) return json(409, { error: "Connected account changed before the update could be saved. Refresh and try again." });
       await audit(user.id, "marketing.social_account.updated", "social_account", accountId, {
         client_id: account.client_id,
         platform: account.platform,
@@ -309,8 +310,9 @@ exports.handler = async (event) => {
         body: JSON.stringify(patch),
         prefer: "return=representation"
       });
+      if (!rows?.[0]) return json(409, { error: "Client changed before the update could be saved. Refresh and try again." });
       await audit(user.id, "marketing.client.updated", "workspace_client", clientId, { updated_fields: updatedFields });
-      return json(200, { ok: true, client: rows?.[0] || { ...client, ...patch }, updated_fields: updatedFields, message: "Client profile updated." });
+      return json(200, { ok: true, client: rows[0], updated_fields: updatedFields, message: "Client profile updated." });
     }
 
     if (event.httpMethod === "POST" && body.action === "update_client_ai_mode") {
@@ -564,11 +566,15 @@ exports.handler = async (event) => {
       }
 
       const now = new Date().toISOString();
-      await rest("social_accounts?id=eq." + encodeURIComponent(accountId), {
+      const verifiedRows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) +
+        "&client_id=eq." + encodeURIComponent(account.client_id), {
         method: "PATCH",
         body: JSON.stringify({ ...verified, status: "connected", last_verified_at: now, last_error_code: null, updated_at: now }),
-        prefer: "return=minimal"
+        prefer: "return=representation"
       });
+      if (!Array.isArray(verifiedRows) || verifiedRows.length !== 1) {
+        return json(409, { error: "Connected account changed during verification. Refresh and verify again." });
+      }
       await audit(user.id, "marketing.social_account.verified", "social_account", accountId, {
         client_id: account.client_id,
         platform: account.platform,
@@ -635,8 +641,9 @@ exports.handler = async (event) => {
         })
       });
       const row = rows?.[0];
-      await audit(user.id, "marketing.social_account.connected", "social_account", row?.id, { client_id: clientId, platform, auth_method: "manual_token" });
-      return json(201, { account: row ? safeAccount(row) : null, message: "Credentials encrypted and stored. Platform permissions and token validity still need verification." });
+      if (!row) throw new Error("Connected account could not be saved.");
+      await audit(user.id, "marketing.social_account.connected", "social_account", row.id, { client_id: clientId, platform, auth_method: "manual_token" });
+      return json(201, { account: safeAccount(row), message: "Credentials encrypted and stored. Platform permissions and token validity still need verification." });
     }
 
     if (event.httpMethod === "DELETE") {
@@ -645,10 +652,13 @@ exports.handler = async (event) => {
       const rows = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&select=id,client_id,platform&limit=1");
       const account = rows?.[0];
       if (!account || !(await clientAccess(account.client_id, user.id, true))) return json(404, { error: "Connected account not found or access denied." });
-      await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&client_id=eq." + encodeURIComponent(account.client_id), {
+      const deleted = await rest("social_accounts?id=eq." + encodeURIComponent(accountId) + "&client_id=eq." + encodeURIComponent(account.client_id), {
         method: "DELETE",
-        prefer: "return=minimal"
+        prefer: "return=representation"
       });
+      if (!Array.isArray(deleted) || deleted.length !== 1) {
+        return json(409, { error: "Connected account changed before it could be disconnected. Refresh and try again." });
+      }
       await audit(user.id, "marketing.social_account.disconnected", "social_account", accountId, { client_id: account.client_id, platform: account.platform });
       return json(200, { ok: true, disconnected: true });
     }
