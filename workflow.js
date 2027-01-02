@@ -386,7 +386,7 @@
   }
 
   function addHashtagsFromInput(raw) {
-    const parts = String(raw || "").split(/[\\s,]+/).map(s => s.trim()).filter(Boolean);
+    const parts = String(raw || "").split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
     if (!parts.length) return;
     const set = new Set(state.description.hashtags || []);
     parts.forEach(p => set.add(p.startsWith("#") ? p : "#" + p.replace(/^#+/, "")));
