@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const Module = require("node:module");
 
 process.env.AIVANTA_RUNTIME_CONTEXT = "branch-deploy";
@@ -158,6 +159,12 @@ global.fetch = async (url, options = {}) => {
   }
   throw new Error("Unexpected network request: " + url);
 };
+
+const creativeStudioSource = fs.readFileSync(require.resolve("../netlify/functions/creative-studio"), "utf8");
+assert.ok(creativeStudioSource.includes('"&client_id=eq."+encodeURIComponent(clientId)+"&status=eq."+batch.status'),
+  "video batch pause/resume updates must stay scoped to the selected client");
+assert.ok(creativeStudioSource.includes("!Array.isArray(changed)||changed.length!==1"),
+  "video batch pause/resume must confirm exactly one persisted row before reporting success");
 
 const { handler } = require("../netlify/functions/video-batch-worker");
 
