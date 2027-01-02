@@ -1,6 +1,7 @@
 (() => {
   "use strict";
-  const STEPS = ["create", "edit", "description", "social"];
+  const STEPS = ["goal", "create", "edit", "description", "social"];
+  const PLATFORMS = [["telegram", "Telegram", "1:1"], ["instagram", "Instagram", "4:5"], ["tiktok", "TikTok", "9:16"], ["youtube", "YouTube", "16:9"], ["facebook", "Facebook", "1:1"], ["threads", "Threads", "4:5"], ["x", "X", "16:9"]];
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -8,27 +9,57 @@
     ["MARKETING OS WORKFLOW", "MARKETING OS ISH JARAYONI", "РАБОЧИЙ ПРОЦЕСС MARKETING OS"],
     ["New workflow", "Yangi ish jarayoni", "Новый процесс"],
     ["Auto-save active", "Avtomatik saqlash faol", "Автосохранение активно"],
-    ["1. Create or upload media", "1. Media yaratish yoki yuklash", "1. Создать или загрузить медиа"],
+    ["2. Create or upload media", "2. Media yaratish yoki yuklash", "2. Создать или загрузить медиа"],
     ["Upload video", "Video yuklash", "Загрузить видео"],
     ["Generate video with AI", "AI bilan video yaratish", "Создать видео с AI"],
     ["Generate image with AI", "AI bilan rasm yaratish", "Создать изображение с AI"],
     ["Upload image", "Rasm yuklash", "Загрузить изображение"],
-    ["2. Edit media", "2. Mediani tahrirlash", "2. Редактировать медиа"],
+    ["3. Edit media", "3. Mediani tahrirlash", "3. Редактировать медиа"],
     ["Image editing", "Rasm tahrirlash", "Редактирование изображения"],
     ["Video editing / montage", "Video tahrirlash / montaj", "Видеомонтаж"],
-    ["3. Description & hashtags", "3. Tavsif va xeshteglar", "3. Описание и хэштеги"],
+    ["4. Description & hashtags", "4. Tavsif va xeshteglar", "4. Описание и хэштеги"],
     ["AI caption generation", "AI tavsif yaratish", "Генерация описания с AI"],
     ["Tone of voice", "Ovoz ohangi", "Тон общения"],
     ["Post description / caption", "Post tavsifi", "Описание поста"],
     ["Hashtags (press Enter or comma to add)", "Xeshteglar (qo‘shish uchun Enter yoki vergul bosing)", "Хэштеги (нажмите Enter или запятую)"],
-    ["4. Social Networks", "4. Ijtimoiy tarmoqlar", "4. Социальные сети"],
+    ["5. Review and publish", "5. Ko‘rib chiqish va nashr", "5. Проверка и публикация"],
+    ["Create a post in 5 steps", "5 qadamda post yarating", "Создайте пост за 5 шагов"],
+    ["1. Goal and network", "1. Maqsad va tarmoq", "1. Цель и соцсеть"],
+    ["Goal and network", "Maqsad va tarmoq", "Цель и соцсеть"],
+    ["What the post is for and where", "Post nima uchun va qayerga", "Для чего пост и куда"],
+    ["Review and publish", "Ko‘rib chiqish va nashr", "Проверка и публикация"],
+    ["Account, time and approval", "Akkaunt, vaqt va tasdiq", "Аккаунт, время и одобрение"],
+    ["Choose them first: the text, the tone and the image size are prepared for this network.", "Avval shularni tanlang: matn, ohang va rasm o‘lchami shu tarmoqqa moslab tayyorlanadi.", "Сначала выберите это: текст, тон и размер изображения готовятся под эту соцсеть."],
+    ["What is this post for?", "Bu post nima uchun?", "Для чего этот пост?"],
+    ["Sell a product or service", "Mahsulot yoki xizmat sotish", "Продать товар или услугу"],
+    ["Share news", "Yangilik aytish", "Рассказать новость"],
+    ["Give useful advice", "Foydali maslahat berish", "Дать полезный совет"],
+    ["Talk with followers", "Obunachilar bilan suhbat", "Поговорить с подписчиками"],
+    ["Where will it appear?", "Qayerda chiqadi?", "Где он выйдет?"],
+    ["Image or video size", "Rasm yoki video o‘lchami", "Размер изображения или видео"],
+    ["What is the post about?", "Post nima haqida?", "О чём пост?"],
+    ["For example: 20% off all shoes this weekend", "Masalan: shu dam olish kunlari barcha poyabzalga 20% chegirma", "Например: в эти выходные скидка 20% на всю обувь"],
+    ["Next: image or video →", "Keyingi: rasm yoki video →", "Далее: изображение или видео →"],
+    ["Write the text with AI ✦", "Matnni AI yozsin ✦", "Написать текст с AI ✦"],
+    ["Write in a few words what the post is about.", "Post nima haqida ekanini bir necha so‘z bilan yozing.", "Напишите в нескольких словах, о чём пост."],
+    ["Choose at least one network.", "Kamida bitta tarmoqni tanlang.", "Выберите хотя бы одну соцсеть."],
+    ["Not connected yet. You can write the post now and connect the account before publishing.", "Hali ulanmagan. Postni hozir yozib, akkauntni nashrdan oldin ulashingiz mumkin.", "Ещё не подключено. Напишите пост сейчас, а аккаунт подключите перед публикацией."],
+    ["The account is connected.", "Akkaunt ulangan.", "Аккаунт подключён."],
+    ["← Back: Goal and network", "← Orqaga: Maqsad va tarmoq", "← Назад: Цель и соцсеть"],
+    ["Check the post, choose the account, then save, schedule or publish it.", "Postni tekshiring, akkauntni tanlang, keyin saqlang, rejalashtiring yoki nashr qiling.", "Проверьте пост, выберите аккаунт, затем сохраните, запланируйте или опубликуйте."],
+    ["Network:", "Tarmoq:", "Соцсеть:"],
+    ["Text:", "Matn:", "Текст:"],
+    ["Media:", "Media:", "Медиа:"],
+    ["No text yet", "Matn hali yo‘q", "Текста пока нет"],
+    ["Without an image or video", "Rasm yoki videosiz", "Без изображения и видео"],
+    ["Not chosen", "Tanlanmagan", "Не выбрано"],
     ["Publishing & scheduling", "Nashr qilish va rejalashtirish", "Публикация и планирование"],
     ["Save as Draft", "Qoralama sifatida saqlash", "Сохранить как черновик"],
     ["Schedule", "Rejalashtirish", "Запланировать"],
     ["Publish now", "Hozir nashr qilish", "Опубликовать сейчас"],
     ["Next: Edit →", "Keyingi: Tahrirlash →", "Далее: Редактировать →"],
     ["Next: Description →", "Keyingi: Tavsif →", "Далее: Описание →"],
-    ["Next: Social Networks →", "Keyingi: Ijtimoiy tarmoqlar →", "Далее: Социальные сети →"],
+    ["Next: Review and publish →", "Keyingi: Ko‘rib chiqish va nashr →", "Далее: Проверка и публикация →"],
     ["← Back: Create", "← Orqaga: Yaratish", "← Назад: Создать"],
     ["← Back: Edit", "← Orqaga: Tahrirlash", "← Назад: Редактировать"],
     ["← Back: Description", "← Orqaga: Tavsif", "← Назад: Описание"]
@@ -49,7 +80,8 @@
   let loadedImageObj = null;
 
   const defaultState = () => ({
-    step: "create",
+    step: "goal",
+    goal: { objective: "sell", platforms: [], format: "", topic: "" },
     sourceTab: "upload-video",
     workspaceId: "",
     clientId: "",
@@ -131,6 +163,7 @@
       if (!parsed || typeof parsed !== "object") return false;
       state = Object.assign(defaultState(), parsed, {
         editingPostId: "",
+        goal: Object.assign(defaultState().goal, parsed.goal || {}),
         imageEdits: Object.assign(defaultState().imageEdits, parsed.imageEdits || {}),
         videoEdits: Object.assign(defaultState().videoEdits, parsed.videoEdits || {}),
         description: Object.assign(defaultState().description, parsed.description || {}),
@@ -167,13 +200,14 @@
   }
 
   function goToStep(step, pushUrl = true) {
-    const next = STEPS.includes(step) ? step : "create";
+    const next = STEPS.includes(step) ? step : "goal";
     state.step = next;
     document.querySelectorAll("[data-wf-panel]").forEach(p => p.classList.toggle("is-active", p.dataset.wfPanel === next));
     document.querySelectorAll("[data-wf-step]").forEach(btn => {
       const s = btn.dataset.wfStep;
       btn.classList.toggle("is-active", s === next);
       const done =
+        (s === "goal" && state.goal.platforms.length > 0) ||
         (s === "create" && Boolean(state.media)) ||
         (s === "edit" && Boolean(state.media && (state.media.editedDataUrl || state.videoEdits.notes || state.videoEdits.trimStart > 0))) ||
         (s === "description" && Boolean(state.description.caption.trim())) ||
@@ -187,11 +221,53 @@
       history.replaceState(null, "", url.pathname + "?" + url.searchParams.toString());
       window.AIVANTA_MENU?.syncActive?.();
     }
+    if (next === "goal") renderGoalStep();
     if (next === "edit") renderEditStep();
     if (next === "description") renderDescriptionPreview();
-    if (next === "social") renderSocialAccounts();
+    if (next === "social") { preselectAccount(); renderSocialAccounts(); renderReview(); }
     persistDraft(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* STEP 1: GOAL AND NETWORK */
+  const isConnected = account => String(account.status || "").toLowerCase() === "connected";
+  function renderGoalStep() {
+    const { objective, platforms, format, topic } = state.goal;
+    document.querySelectorAll("[data-objective]").forEach(b => setChip(b, b.dataset.objective === objective));
+    document.querySelectorAll("[data-format]").forEach(b => setChip(b, b.dataset.format === format));
+    $("wf-platform-chips").innerHTML = PLATFORMS.map(([id, name]) =>
+      '<button type="button" class="wf-chip" data-platform="' + id + '" data-no-translate>' + name + '</button>').join("");
+    document.querySelectorAll("[data-platform]").forEach(b => setChip(b, platforms.includes(b.dataset.platform)));
+    if (document.activeElement !== $("wf-goal-topic")) $("wf-goal-topic").value = topic;
+    const connected = new Set(accountsCache.filter(isConnected).map(a => a.platform));
+    $("wf-platform-hint").textContent = !platforms.length ? "" : platforms.every(p => connected.has(p))
+      ? "The account is connected."
+      : "Not connected yet. You can write the post now and connect the account before publishing.";
+  }
+  function setChip(button, on) {
+    button.classList.toggle("is-active", on);
+    button.setAttribute("aria-pressed", String(on));
+  }
+  // The size is known before the image is made, so nothing has to be cut again later.
+  function applyFormat(format) {
+    state.goal.format = format;
+    $("wf-ai-image-ratio").value = format;
+    $("wf-ai-video-format").value = { "9:16": "vertical", "4:5": "vertical", "16:9": "landscape" }[format] || "square";
+    if (!state.media) { state.imageEdits.crop = format; state.videoEdits.frame = format; }
+  }
+  function preselectAccount() {
+    if (state.social.accountIds.length || state.editingPostId) return;
+    const match = accountsCache.find(a => isConnected(a) && state.goal.platforms.includes(a.platform));
+    if (match) state.social.accountIds = [match.id];
+  }
+  function renderReview() {
+    const caption = state.description.caption.trim();
+    const names = PLATFORMS.filter(([id]) => state.goal.platforms.includes(id)).map(p => p[1]).join(", ");
+    const line = (label, value, plain) => '<p><b>' + label + '</b> <span' + (plain ? "" : " data-no-translate") + '>' + esc(value) + '</span></p>';
+    $("wf-review").innerHTML =
+      line("Network:", names || "Not chosen", !names) +
+      line("Text:", caption ? caption.slice(0, 220) + (caption.length > 220 ? "…" : "") : "No text yet", !caption) +
+      line("Media:", state.media ? state.media.title || state.media.kind : "Without an image or video", !state.media);
   }
 
   function setSourceTab(tabId) {
@@ -469,6 +545,8 @@
       // The account manager endpoint is workspace-scoped; show only accounts
       // belonging to the brand currently selected in this workflow.
       accountsCache = (Array.isArray(p.accounts) ? p.accounts : []).filter(account => account.client_id === clientId);
+      if (state.step === "goal") renderGoalStep();
+      if (state.step === "social") preselectAccount();
       renderSocialAccounts();
     } catch (err) {
       if (box) box.innerHTML = '<p class="wf-status is-error">' + esc(err.message) + '</p>';
@@ -684,7 +762,8 @@
     renderSelectedMediaBanner();
     renderTags();
     updatePublishModeUI();
-    goToStep(state.step || "create", false);
+    if (state.goal.format) applyFormat(state.goal.format);
+    goToStep(state.step || "goal", false);
     await loadClients();
     // The bridge may consume a sessionStorage handoff before or after this module boots.
     if (window.__AIVANTA_SELECTED_LIBRARY_MEDIA__) applyLibraryMedia(window.__AIVANTA_SELECTED_LIBRARY_MEDIA__);
@@ -739,11 +818,39 @@
   document.querySelectorAll("[data-wf-step]").forEach(btn => btn.addEventListener("click", () => goToStep(btn.dataset.wfStep)));
   document.querySelectorAll("[data-wf-next]").forEach(btn => btn.addEventListener("click", () => goToStep(btn.dataset.wfNext)));
   document.querySelectorAll("[data-wf-prev]").forEach(btn => btn.addEventListener("click", () => goToStep(btn.dataset.wfPrev)));
+  $("wf-panel-goal")?.addEventListener("click", event => {
+    const chip = event.target.closest("[data-objective],[data-platform],[data-format]");
+    if (!chip) return;
+    if (chip.dataset.objective) state.goal.objective = chip.dataset.objective;
+    if (chip.dataset.format) applyFormat(chip.dataset.format);
+    if (chip.dataset.platform) {
+      const id = chip.dataset.platform;
+      const list = state.goal.platforms;
+      state.goal.platforms = list.includes(id) ? list.filter(p => p !== id) : [...list, id];
+      if (state.goal.platforms.length === 1) applyFormat(PLATFORMS.find(p => p[0] === state.goal.platforms[0])[2]);
+    }
+    setStatus("wf-goal-status", "");
+    renderGoalStep();
+    persistDraft();
+  });
+  $("wf-goal-topic")?.addEventListener("input", () => {
+    state.goal.topic = $("wf-goal-topic").value;
+    state.description.brief = state.goal.topic;
+    $("wf-ai-brief").value = state.goal.topic;
+    persistDraft();
+  });
+  // Shortest way to the first post: goal, network, topic, text.
+  $("wf-goal-write")?.addEventListener("click", () => {
+    if (!state.goal.platforms.length) { setStatus("wf-goal-status", "Choose at least one network.", "error"); return; }
+    if (!state.goal.topic.trim()) { setStatus("wf-goal-status", "Write in a few words what the post is about.", "error"); $("wf-goal-topic").focus(); return; }
+    goToStep("description");
+    $("wf-generate-caption").click();
+  });
   document.querySelectorAll("[data-source-tab]").forEach(btn => btn.addEventListener("click", () => setSourceTab(btn.dataset.sourceTab)));
 
   $("wf-reset-draft")?.addEventListener("click", () => {
     if (!window.confirm(window.AIVANTA_I18N?.t("Start a fresh workflow? Current unsaved draft will be cleared.") || "Start a fresh workflow? Current unsaved draft will be cleared.")) return;
-    if (editPostId()) { location.href = "/workflow.html?step=create"; return; }
+    if (editPostId()) { location.href = "/workflow.html?step=goal"; return; }
     localStorage.removeItem(storageKey());
     state = defaultState();
     state.workspaceId = $("workspace")?.value || "";
@@ -754,10 +861,10 @@
     renderTags();
     updatePublishModeUI();
     $("wf-success-box").hidden = true;
-    goToStep("create");
+    goToStep("goal");
   });
   $("wf-start-another")?.addEventListener("click", () => {
-    if (editPostId()) { location.href = "/workflow.html?step=create"; return; }
+    if (editPostId()) { location.href = "/workflow.html?step=goal"; return; }
     localStorage.removeItem(storageKey());
     state = defaultState();
     state.workspaceId = $("workspace")?.value || "";
@@ -768,7 +875,7 @@
     renderTags();
     updatePublishModeUI();
     $("wf-success-box").hidden = true;
-    goToStep("create");
+    goToStep("goal");
   });
 
   async function handleMediaUpload(file, title, kind, statusId, btnId) {
@@ -1005,7 +1112,9 @@
       const p = await api("marketing-content", "POST", {
         client_id: clientId,
         content_type: state.media?.kind === "video" ? "reel" : "post",
-        topic: $("wf-ai-brief").value.trim() || state.media?.title || "Brand update",
+        topic: $("wf-ai-brief").value.trim() || state.media?.title || "",
+        objective: state.goal.objective,
+        target_platforms: state.goal.platforms,
         tone: $("wf-tone").value,
         language: $("wf-caption-lang").value,
         account_ids: state.social.accountIds
@@ -1066,7 +1175,7 @@
     const clientId = $("client").value;
     const fullContent = [state.description.caption.trim(), (state.description.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
     if (!fullContent) {
-      setStatus("wf-submit-status", "Add a post description in Step 3 before saving or publishing.", "error");
+      setStatus("wf-submit-status", "Add a post description in Step 4 before saving or publishing.", "error");
       return;
     }
     const mode = state.social.mode || "draft";
@@ -1083,7 +1192,7 @@
       return;
     }
     if (state.media?.source !== "existing" && mediaStatus() === "review") {
-      setStatus("wf-submit-status", "Approve the attached media in Step 1 before saving this post.", "error");
+      setStatus("wf-submit-status", "Approve the attached media in Step 2 before saving this post.", "error");
       return;
     }
     if (mode === "publish" && !$("wf-publish-confirm").checked) {
@@ -1109,6 +1218,7 @@
       };
       if (mode === "draft") {
         payload.intent = "draft";
+        payload.target_platforms = state.goal.platforms;
       } else {
         payload.account_ids = state.social.accountIds;
         payload.platform_variants = state.social.platformSettings;

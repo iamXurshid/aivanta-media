@@ -109,7 +109,7 @@ function orders() {
   assert.equal((await getProviders()).stripe, true);
   const stripe = await checkout("stripe");
   assert.equal(stripe.status, 200);
-  assert.equal(stripe.body.amount_minor, 14800);
+  assert.equal(stripe.body.amount_minor, 4900);
   assert.equal(orders().length, 1);
 
   configure({
@@ -121,7 +121,7 @@ function orders() {
   assert.deepEqual(await getProviders(), { click: true, payme: true, stripe: false });
   const click = await checkout("click");
   assert.equal(click.status, 200);
-  assert.equal(click.body.amount_minor, 148 * 12000 * 100);
+  assert.equal(click.body.amount_minor, 49 * 12000 * 100);
 
   console.log("Billing checkout readiness tests passed.");
 })().catch(error => {

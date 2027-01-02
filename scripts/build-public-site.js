@@ -84,7 +84,7 @@ const PUBLIC_FILES = [
   "motion.js", "icons.js",
   // browser scripts
   "admin.js", "superadmin.js", "agents.js", "analytics.js", "brand-os.js", "brand-strategy.js", "brand-pdf.js", "brand-pdf-fonts.js",
-  "creative-studio.js", "home.js", "i18n.js", "legal-i18n.js",
+  "creative-studio.js", "home.js", "pricing.js", "i18n.js", "legal-i18n.js",
   "marketing-connections.js", "marketing-context.js", "marketing-onboarding.js",
   "marketing-studio.js", "workspace-shell.js",
   "onboarding-tutorial.js", "platform.js", "reset-password.js", "site-menu.js", "social.js", "checkout.js", "billing-admin.js", "subscription.js",

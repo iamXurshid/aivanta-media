@@ -33,6 +33,15 @@ function clean(value, max = 3000) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
 }
 
+const TONES = {
+  professional: "professional and clear", friendly: "friendly and warm", bold: "bold, sales-oriented",
+  educational: "educational, explains simply", luxury: "minimal and premium"
+};
+const OBJECTIVES = {
+  sell: "sell a product or service", announce: "share news", teach: "give useful advice",
+  engage: "start a conversation with followers"
+};
+
 exports.handler = async event => {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
@@ -54,6 +63,10 @@ exports.handler = async event => {
       await reserveUsage(client.workspace_id, "monthly_stories", 1, "story:" + require("node:crypto").randomUUID());
     }
 
+    const topic = clean(body.topic, 800);
+    const language = { uz: "Uzbek (Latin script)", ru: "Russian", en: "English" }[clean(body.language, 5).toLowerCase()] || "";
+    const tone = TONES[clean(body.tone, 30).toLowerCase()] || "";
+    const objective = OBJECTIVES[clean(body.objective, 30).toLowerCase()] || "";
     const accountIds = Array.isArray(body.account_ids) ? [...new Set(body.account_ids.map(x => clean(x, 80)))].slice(0, 10) : [];
     let platforms = [];
     if (accountIds.length) {
@@ -61,6 +74,11 @@ exports.handler = async event => {
         ")&client_id=eq." + encodeURIComponent(clientId) + "&status=eq.connected&select=id,platform");
       if ((accounts || []).length !== accountIds.length) return json(400, { error: "One or more selected accounts are not connected to this client." });
       platforms = [...new Set(accounts.map(x => x.platform).filter(x => PLATFORMS.has(x)))];
+    }
+
+    // A network can be chosen before its account is connected.
+    if (!platforms.length && Array.isArray(body.target_platforms)) {
+      platforms = [...new Set(body.target_platforms.map(x => clean(x, 30).toLowerCase()).filter(x => PLATFORMS.has(x)))];
     }
 
     let campaign = null;
@@ -100,14 +118,17 @@ exports.handler = async event => {
     const prompt = [
       "You are AIVANTA, a senior performance-minded social media copywriter. Create one publish-ready draft, not a marketing plan.",
       "Return ONLY JSON with exactly these keys: title (string), caption (string), cta (string), hashtags (array of 3-8 strings without #).",
-      "Write in the brand's language. Be specific, natural, useful and human. Match the brand voice and selected content format.",
+      (language ? "Write in " + language + "." : "Write in the brand's language.") + " Be specific, natural, useful and human. Match the brand voice and selected content format.",
+      ...(tone ? ["Tone: " + tone] : []),
+      ...(objective ? ["Goal of this post: " + objective] : []),
+      ...(topic ? ["Topic given by the user (write about exactly this): " + topic] : []),
       "Do not invent prices, discounts, dates, addresses, statistics, testimonials, awards, guarantees, product features or customer results. Use only facts in the supplied context. If a fact is missing, omit it.",
       "Do not use markdown headings or explain your reasoning. Do not include hashtags inside caption. Keep title under 90 characters, caption under 1800 characters and CTA under 180 characters.",
       "Content type: " + contentType,
       "Target platforms: " + (platforms.length ? platforms.join(", ") : "general social media; keep it platform-neutral"),
       "Brand profile:", JSON.stringify({
         business_name: profile.business_name || client.name,
-        industry: profile.industry, products_services: profile.products_services,
+        industry: profile.industry, description: profile.description, products_services: profile.products_services,
         target_audience: profile.target_audience, customer_pain_points: profile.customer_pain_points,
         brand_voice: profile.brand_voice, unique_value: profile.unique_value,
         marketing_goals: profile.marketing_goals, location: profile.location,
@@ -116,7 +137,7 @@ exports.handler = async event => {
       "Saved strategy context:", strategyContext ? JSON.stringify(strategyContext) : "No saved strategy. Use only the brand profile.",
       "Campaign:", campaign ? JSON.stringify({ name: campaign.name, objective: campaign.objective, brief: campaign.brief, status: campaign.status }) : "No campaign selected.",
       "Selected 30-day calendar entry:", calendarItem ? JSON.stringify(calendarItem) : "No calendar day selected.",
-      "Additional user direction:", brief || "Choose a useful topic consistent with the strategy and campaign."
+      "Additional user direction:", brief || (topic ? "None." : "Choose a useful topic consistent with the strategy and campaign.")
     ].join("\n\n");
 
     const aiRequestKey = "marketing-content:" + require("node:crypto").randomUUID();

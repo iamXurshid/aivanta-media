@@ -130,37 +130,30 @@ function checkNavigationMenu(source, file) {
   catch (e) { return [file + ": invalid navigation configuration — " + e.message]; }
 
   const groups = config.groups || [];
+  // One order everywhere: start with the brand, create, plan, publish, see results. The account comes last.
   const expected = [
-    ["workflow", "WORKFLOW", [["AI", "/ai-chat.html", "AIVANTA AI"], ["1", "/workflow.html?step=create", "Create"], ["2", "/workflow.html?step=edit", "Edit"], ["3", "/workflow.html?step=description", "Description"], ["4", "/workflow.html?step=social", "Social Networks"]]],
-    ["account", "ACCOUNT", [["5", "/profile.html", "Profile"], ["6", "/ai-usage.html", "AI Usage"], ["7", "/settings.html", "Settings"]]],
-    ["brand", "BRAND", [["8", "/brand-os.html", "Branding"]]],
-    ["content", "CONTENT", [
-      [null, "/marketing-studio.html", "Dashboard"],
-      [null, "/content-calendar.html", "Calendar"],
-      [null, "/media-library.html", "Media Library"],
-      [null, "/content-manager.html", "Content Management"],
-      [null, "/content-planner.html", "Content Planning"],
-      [null, "/marketing-studio.html#agents", "AI Assistant"],
-      [null, "/marketing-studio.html#social", "Social accounts"],
-      [null, "/marketing-studio.html#analytics", "Results"]
-    ]]
+    ["start", "START", [["/marketing-studio.html", "Home"], ["/brand-strategy.html", "Brand strategy"], ["/brand-os.html", "Branding"]]],
+    ["create", "CREATE", [["/workflow.html?step=goal", "Create post"], ["/ai-chat.html", "AI Assistant"]]],
+    ["content", "CONTENT", [["/content-planner.html", "Content plan"], ["/content-calendar.html", "Calendar"], ["/content-manager.html", "Posts"], ["/media-library.html", "Media Library"]]],
+    ["channels", "CHANNELS AND RESULTS", [["/marketing-connections.html", "Channels"], ["/marketing-studio.html#analytics", "Results"]]],
+    ["account", "ACCOUNT", [["/profile.html", "Profile"], ["/plans.html", "Plans & billing"], ["/settings.html", "Settings"]]]
   ];
-  const actual = groups.map(g => [g.id, g.title, (g.items || []).map(i => [i.num || null, i.href, i.label])]);
+  const actual = groups.map(g => [g.id, g.title, (g.items || []).map(i => [i.href, i.label])]);
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    violations.push(file + ": menu must contain WORKFLOW, ACCOUNT, BRAND and exactly one unified CONTENT group with the required items");
+    violations.push(file + ": menu must contain START, CREATE, CONTENT, CHANNELS AND RESULTS and ACCOUNT in this order with the required items");
   }
   const logout = config.logoutItem || {};
-  if (logout.num !== "9" || logout.key !== "logout" || logout.label !== "Logout") {
-    violations.push(file + ": Logout must remain item 9");
+  if (logout.key !== "logout" || logout.label !== "Logout") {
+    violations.push(file + ": Logout must remain the last item");
   }
 
   const items = groups.flatMap(g => g.items || []);
   const children = items.flatMap(i => (i.children || []).map(c => [i.key, c.href, c.label]));
   const expectedChildren = [
-    ["settings", "/plans.html", "Plans & billing"],
-    ["settings", "/subscription.html", "Subscription"],
-    ["content-calendar", "/marketing-studio.html#calendar", "Dashboard schedule and campaigns"],
-    ["content-manager", "/marketing-studio.html#content", "Dashboard posts and drafts"]
+    ["create", "/creative-studio.html", "Creative Studio"],
+    ["content-calendar", "/marketing-studio.html#calendar", "Campaigns and publishing queue"],
+    ["plans", "/subscription.html", "Subscription"],
+    ["plans", "/ai-usage.html", "AI Usage"]
   ];
   if (JSON.stringify(children) !== JSON.stringify(expectedChildren)) {
     violations.push(file + ": unexpected or missing navigation sub-items");
@@ -174,14 +167,11 @@ function checkNavigationMenu(source, file) {
   const sections = all.filter(i => i.dashboardSection).map(i => [i.href, i.dashboardSection]);
   const expectedSections = [
     ["/marketing-studio.html", "overview"],
-    ["/marketing-studio.html#agents", "agents"],
-    ["/marketing-studio.html#social", "social"],
     ["/marketing-studio.html#analytics", "analytics"],
-    ["/marketing-studio.html#calendar", "calendar"],
-    ["/marketing-studio.html#content", "content"]
+    ["/marketing-studio.html#calendar", "calendar"]
   ];
   if (JSON.stringify(sections) !== JSON.stringify(expectedSections)) {
-    violations.push(file + ": Dashboard sections must remain reachable through the unified CONTENT group");
+    violations.push(file + ": Home, Results and the publishing queue must open their dashboard sections");
   }
 
   // All main menu groups must be rendered from NAV_CONFIG, with no additional group markup.

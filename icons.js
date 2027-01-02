@@ -43,7 +43,9 @@
     arrowLeft: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
     rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09Z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2Z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
     checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/>',
-    chevron: '<path d="m9 18 6-6-6-6"/>'
+    chevron: '<path d="m9 18 6-6-6-6"/>',
+    card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/>',
+    logout: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M15 8l4 4-4 4M19 12H9"/>'
   };
   const aliases = {
     "✦":"sparkles","✧":"sparkles","✓":"check","🌐":"globe","◫":"grid","▦":"grid","▤":"layers","▥":"layers","▧":"layers","✈":"send","◎":"instagram","◉":"user","⌂":"home","⌕":"search","✉":"mail","♧":"bell","＋":"plus","+":"plus","✎":"edit","▶":"play","●":"message","›":"chevron","!":"warning","×":"close","➤":"send","↗":"chart","⚑":"shield","♪":"tiktok","𝕏":"x","f":"facebook","♡":"heart","♥":"heart","⛶":"layers","$":"dollar"

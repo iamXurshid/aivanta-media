@@ -179,7 +179,7 @@
   }
   function syncWorkspaceShell(){
     if(session?.user && !window.__AIVANTA_ONBOARDING_CHECKED__){window.__AIVANTA_ONBOARDING_CHECKED__=true;window.AIVANTA_ONBOARDING?.maybeStart({user:session.user,db,accounts,posts});}
-    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",clientId:$("client")?.value||"",posts,publications,accounts,campaigns,strategyCalendar,analytics:analyticsSummary,loadState:dashboardLoadState,loadError:dashboardLoadError});
+    window.AIVANTA_WORKSPACE_SHELL?.setData({userId:session?.user?.id||"",workspace:$("workspace")?.selectedOptions?.[0]?.textContent||"",client:selectedClient()?.name||"",clientId:$("client")?.value||"",brandProfile:selectedClient()?.brand_profile||null,posts,publications,accounts,campaigns,strategyCalendar,analytics:analyticsSummary,loadState:dashboardLoadState,loadError:dashboardLoadError});
   }
   async function loadWorkspaceAgents(){
     const root=$("av-agents-board");
@@ -828,6 +828,7 @@
 
   const onboarding = window.AIVANTA_MARKETING_ONBOARDING;
   let authMode = "signin";
+  const wantsSignup = new URLSearchParams(location.search).get("signup") === "1";
   function showOnboarding() {
     $("login").hidden = true; $("app").hidden = true;
     if ($("onboarding")) $("onboarding").hidden = false;
@@ -840,6 +841,7 @@
     $("password").autocomplete = authMode === "signup" ? "new-password" : "current-password";
     message("login-msg", "");
   }
+  if (wantsSignup) setAuthMode("signup");
   if ($("signup-toggle")) $("signup-toggle").addEventListener("click", () => setAuthMode(authMode === "signup" ? "signin" : "signup"));
   if ($("forgot-password")) $("forgot-password").addEventListener("click", async () => {
     message("login-msg", "Sending password reset email…");
@@ -908,7 +910,8 @@
       window.AIVANTA_ONBOARDING?.markNewSignup(session?.user?.id || "pending");
       window.__AIVANTA_ONBOARDING_CHECKED__ = false;
       $("onboarding").hidden = true;
-      await boot();
+      // First step of a new customer: 5 questions about the brand.
+      location.assign("/brand-strategy.html?start=1");
     } catch (error) { message("onboarding-msg", error.message, true); }
     finally { if (button) button.disabled = false; }
   });

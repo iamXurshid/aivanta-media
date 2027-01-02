@@ -29,7 +29,7 @@ assert.ok(!studio.includes("account_ids,"),
 assert.ok(studio.includes("async function generateAiDraft("));
 assert.ok(studio.includes("async function generateCopilotDraft("));
 
-assert.ok(home.includes("<li><b>7</b><span>social platforms supported</span></li>"));
+assert.ok(home.includes('href="/marketing-studio.html?signup=1">Create free account'));
 assert.ok(i18n.includes("7 social platforms supported"));
 assert.ok(!i18n.includes("8 social platforms supported"));
 assert.ok(menuJs.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, X and Telegram."));
@@ -52,7 +52,7 @@ for (const script of ["brand-strategy.js", "brand-os.js", "creative-studio.js"])
 }
 
 assert.equal((pricing.match(/class="plan free-plan"/g) || []).length, 1, "Pricing must show exactly one Free plan card.");
-assert.ok(menuJs.includes('href: "/workflow.html?step=create", label: "Create"'), "Global burger menu must expose the sequential Content Workflow.");
+assert.ok(menuJs.includes('href: "/workflow.html?step=goal", label: "Create post"'), "Global burger menu must expose the sequential Content Workflow.");
 assert.ok(marketingHtml.includes('<section id="analytics" class="panel analytics-panel">'), "Marketing Studio analytics section must expose a stable anchor.");
 assert.ok(!menuJs.includes('"/agents.html"'), "Admin-only agent manager must be separated from normal user navigation.");
 assert.ok(!menuJs.includes('"/billing.html"'), "Demo billing page must not appear in normal user navigation.");

@@ -25,20 +25,21 @@
       <label>Password<input id="checkout-password" type="password" autocomplete="current-password" required></label>
       <button class="btn" type="submit">Sign in</button>
     </form>
-    <p class="hint">New to AIVANTA? <a href="/marketing-connections.html">Create an account</a>, then return to checkout.</p>
+    <p class="hint">New to AIVANTA? <a href="/marketing-studio.html?signup=1">Create an account</a>, then return to checkout.</p>
   </section>
   <section id="checkout-app" hidden>
     <div class="checkout-fields">
       <label>Workspace<select id="checkout-workspace" required></select></label>
       <label>Plan<select id="checkout-plan">
-        <option value="starter">Starter · $99 activation + $49/month</option>
-        <option value="growth">Growth · $199 activation + $99/month</option>
-        <option value="business">Business · $399 activation + $249/month</option>
+        <option value="starter">Starter · $49 / month</option>
+        <option value="growth">Growth · $99 / month</option>
+        <option value="business">Business · $249 / month</option>
       </select></label>
     </div>
     <h2>Choose a payment provider</h2>
     <p class="hint">Only methods enabled for this merchant account are selectable. Card details are entered on the provider's secure checkout page, never on AIVANTA.</p>
     <div id="payment-providers" class="payment-provider-grid" aria-live="polite"><p class="empty">Loading payment methods…</p></div>
+    <p id="checkout-waitlist" hidden><a class="btn" href="/pricing.html?join=growth">Join the waitlist</a></p>
     <button id="create-payment" class="btn" type="button" disabled>Create payment</button>
     <section id="payment-confirmation" class="payment-confirmation" hidden>
       <h2>Payment order created</h2>

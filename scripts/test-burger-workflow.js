@@ -6,16 +6,17 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = rel => fs.readFileSync(path.join(root, rel), "utf8");
 
-// 1. Unified 4-step workflow page & script
+// 1. Unified 5-step workflow page & script: goal and network come first
 const wfHtml = read("workflow.html");
 const wfJs = read("workflow.js");
-for (const step of ['data-wf-step="create"', 'data-wf-step="edit"', 'data-wf-step="description"', 'data-wf-step="social"']) {
+for (const step of ['data-wf-step="goal"', 'data-wf-step="create"', 'data-wf-step="edit"', 'data-wf-step="description"', 'data-wf-step="social"']) {
   assert.ok(wfHtml.includes(step), "workflow.html missing step button: " + step);
 }
+assert.deepEqual([...wfHtml.matchAll(/data-wf-step="(\w+)"/g)].map(m => m[1]), ["goal", "create", "edit", "description", "social"], "the steps of a post must keep this order");
 for (const tab of ['data-source-tab="upload-video"', 'data-source-tab="ai-video"', 'data-source-tab="ai-image"', 'data-source-tab="upload-image"']) {
   assert.ok(wfHtml.includes(tab), "workflow.html missing Create source tab: " + tab);
 }
-for (const nav of ['data-wf-next="edit"', 'data-wf-prev="create"', 'data-wf-next="description"', 'data-wf-prev="edit"', 'data-wf-next="social"', 'data-wf-prev="description"']) {
+for (const nav of ['data-wf-next="create"', 'data-wf-prev="goal"', 'data-wf-next="edit"', 'data-wf-prev="create"', 'data-wf-next="description"', 'data-wf-prev="edit"', 'data-wf-next="social"', 'data-wf-prev="description"']) {
   assert.ok(wfHtml.includes(nav), "workflow.html missing Back/Next navigation: " + nav);
 }
 assert.ok(wfJs.includes("aivanta_workflow_draft_v1:"), "workflow.js must persist per-user auto-save drafts");

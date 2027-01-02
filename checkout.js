@@ -43,7 +43,10 @@
         '<span class="provider-state">'+(p.available?"Available":"Coming soon")+'</span></button>';
     }).join("");
     $("payment-providers").querySelectorAll("[data-provider]:not(:disabled)").forEach(el=>el.addEventListener("click",()=>selectProvider(el.dataset.provider)));
-    if(!methods.some(p=>p.available))message("Online payment is not open yet. Your current plan keeps working, and nothing will be charged.",true);
+    const closed=!methods.some(p=>p.available);
+    $("checkout-waitlist").hidden=!closed;$("create-payment").hidden=closed;
+    $("checkout-waitlist").querySelector("a").href="/pricing.html?join="+encodeURIComponent($("checkout-plan").value);
+    if(closed)message("Online payment is not open yet. Your current plan keeps working, and nothing will be charged.",true);
     else message("Choose any available provider. Your workspace will be activated only after its verified payment callback.");
   }
   async function checkPaymentReturn(){
@@ -119,7 +122,7 @@
       pendingCheckout=data;
       $("payment-confirmation").hidden=false;
       $("payment-amount").textContent=formatAmount(data.amount_minor,data.currency);
-      $("payment-period").textContent="Plan: "+data.plan_id.toUpperCase()+" · access period ends "+new Date(data.period_end).toLocaleString()+". The activation fee is included only on the first invoice.";
+      $("payment-period").textContent="Plan: "+data.plan_id.toUpperCase()+" · access period ends "+new Date(data.period_end).toLocaleString()+".";
       $("continue-payment").textContent="Continue to "+providerInfo[data.provider].name;
       message("Order created. Confirm the amount above, then continue to the provider's secure payment page.");
     }catch(error){message(error.message,true);}

@@ -191,7 +191,7 @@ function loadPage(pageScript, state, token, extra = {}) {
     page.$("onboarding-workspace").value = "A Studio";
     page.$("onboarding-client").value = "A Café Brand";
     await page.$("onboarding-form").dispatch("submit");
-    await settle(() => page.$("app").hidden === false);
+    await settle(() => page.redirects.length > 0);
 
     const rpc = state.calls.find(c => c.url === "rpc:aivanta_create_personal_workspace");
     assert.ok(rpc, "Onboarding should call the personal workspace RPC");
@@ -205,9 +205,12 @@ function loadPage(pageScript, state, token, extra = {}) {
     assert.equal(clientPost.bearer, "token-a", "Client creation uses the user's own access token");
     assert.equal(clientPost.body.name, "A Café Brand");
     assert.match(clientPost.body.slug, /^[a-z0-9]+([_-][a-z0-9]+)*$/, "Client slug must satisfy the database constraint");
-    assert.equal(page.$("app").hidden, false, "Studio opens after onboarding");
+    assert.equal(page.redirects.at(-1), "/brand-strategy.html?start=1", "A new customer continues with the 5 questions about the brand");
     assert.equal(page.$("onboarding").hidden, true);
-    assert.equal(page.$("workspace").value, "ws-user-a");
+    const back = loadPage("marketing-studio.js", state, "token-a");
+    await settle(() => back.$("app").hidden === false);
+    assert.equal(back.$("app").hidden, false, "Studio opens when the customer comes back");
+    assert.equal(back.$("workspace").value, "ws-user-a");
 
     // Membership reads are always scoped to the signed-in user.
     for (const call of state.calls.filter(c => c.url === "rest:workspace_members")) assert.equal(call.filters.user_id, "user-a");

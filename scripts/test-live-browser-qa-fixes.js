@@ -27,7 +27,7 @@ for (const key of [
   'Reset password page',
   'Please sign in to create a post.',
   'By creating an account, you agree to the',
-  'AIVANTA · PLANS · DEMO',
+  'AIVANTA · PLANS',
   'Secure checkout.',
   '/ forever',
   'No activation fee'

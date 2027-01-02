@@ -106,7 +106,7 @@ Stripe availability caveat:
 
 - Subscription periods do not renew automatically. A workspace owner/admin must create and pay a new monthly invoice.
 - A paid subscription that reaches `current_period_end` without a verified renewal payment loses paid usage access. The usage reservation RPC does not roll the period forward for free.
-- An expired previously-paid subscription can renew at the monthly plan price without paying the one-time activation fee again.
+- There is no activation fee (`activation_usd` is 0 in `netlify/functions/_shared/billing-plans.js`). If one is set again, an expired previously-paid subscription still renews at the monthly price without paying it twice.
 - An active subscriber can select a different plan when creating the next-period invoice. The current plan remains active through its already-paid period; the selected plan takes effect only after its provider payment is verified.
 - Plan changes are next-period changes only. Proration, immediate upgrades, saved-card auto-renewal and automatic charges are not supported.
 - Workspace owners/admins can schedule cancellation at the paid-period end and reverse it before that date. Access remains active until the paid end.

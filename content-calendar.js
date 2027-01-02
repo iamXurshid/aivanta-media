@@ -252,7 +252,7 @@
     $("calNewCaption").value = "";
     $("calNewDate").value = day + "T10:00";
     CO.modalError($("calCreateModal"), "");
-    $("calOpenWorkflowLink").href = "/workflow.html?step=create&date=" + encodeURIComponent(day);
+    $("calOpenWorkflowLink").href = "/workflow.html?step=goal&date=" + encodeURIComponent(day);
     $("calCreateModal").classList.add("is-open");
   }
 

@@ -31,7 +31,7 @@ assert.match(freeMigration, /plan_id = 'free'/);
 assert.match(freeMigration, /when 'free' then 1/);
 assert.match(freeMigration, /monthly_ai_requests/);
 assert.match(plans, /free: Object\.freeze/);
-assert.match(plans, /monthly_ai_requests: 0, brands: 1/);
+assert.match(plans, /monthly_ai_requests: 10, brands: 1/);
 assert.match(checkout, /isPaidPlan\(planId\)/);
 assert.match(strategy, /body.action === "save_profile"/);
 assert.match(strategy, /reserveAiRequest\(client.workspace_id/);

@@ -504,3 +504,5 @@ body.co-body {
   .co-cal-item-meta .co-pill { padding: 2px 5px; letter-spacing: 0; text-transform: none; }
   .co-cal-item-meta .co-pill::first-letter { text-transform: uppercase; }
 }
+
+.co-hint{margin:6px 0 0;color:var(--co-muted);font-size:13px;line-height:1.5}
