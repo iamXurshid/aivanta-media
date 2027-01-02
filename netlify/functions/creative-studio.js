@@ -22,6 +22,11 @@ async function getClient(id,userId,write=false){
 }
 function clean(v,max=4000){return String(v??"").trim().slice(0,max);}
 function dbPatch(table,id,data){return rest(table+"?id=eq."+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(data)});}
+async function dbPatchClient(table,id,clientId,data){
+ const rows=await rest(table+"?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify(data)});
+ if(!Array.isArray(rows)||rows.length!==1)throw Object.assign(new Error("The saved "+table.replace(/_/g," ")+" record could not be confirmed. Refresh before retrying."),{status:409,code:"CREATIVE_UPDATE_NOT_CONFIRMED"});
+ return rows[0];
+}
 async function gemini(model,parts,generationConfig={},timeout=120000){
  if(!process.env.GEMINI_API_KEY)throw Object.assign(new Error("GEMINI_API_KEY is not configured on the server."),{status:503});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
@@ -267,13 +272,13 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
  if(!job.provider_job_id)throw Object.assign(new Error("Provider submission has no confirmed job ID. Do not retry automatically; reconcile with the provider first."),{status:409});
  const last=job.last_polled_at?Date.parse(job.last_polled_at):0;
  if(last&&Date.now()-last<10000)throw Object.assign(new Error("Wait at least 10 seconds between provider status checks."),{status:429});
- await dbPatch("creative_generation_jobs",job.id,{last_polled_at:new Date().toISOString()});
+ await dbPatchClient("creative_generation_jobs",job.id,clientId,{last_polled_at:new Date().toISOString()});
  const result=await elevenlabs("/"+encodeURIComponent(job.provider_job_id));
  const state=String(result.status||"").toLowerCase();
  if(FAILED_VIDEO_STATES.has(state)){
   const message=clean(result.error_message||result.failure_reason||"Video generation failed.",500);
-  await dbPatch("creative_generation_jobs",job.id,{status:"failed",provider_status:state,error_message:message,completed_at:new Date().toISOString()});
-  await dbPatch("brand_assets",job.asset_id,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
+  await dbPatchClient("creative_generation_jobs",job.id,clientId,{status:"failed",provider_status:state,error_message:message,completed_at:new Date().toISOString()});
+  await dbPatchClient("brand_assets",job.asset_id,clientId,{status:"failed",metadata:{render_status:"failed",job_id:job.id,error:message}});
   // Refund the plan quota only after the provider confirms a terminal failure.
   if(job.idempotency_key) await releaseUsage(workspaceId,"monthly_videos",job.idempotency_key);
   try{await releaseConfirmedVideoCost(workspaceId,"creative-video-scene:"+job.id);}
@@ -281,7 +286,7 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
   return {status:"failed",message};
  }
  if(state!=="completed"){
-  await dbPatch("creative_generation_jobs",job.id,{status:"running",provider_status:state||"generating"});
+  await dbPatchClient("creative_generation_jobs",job.id,clientId,{status:"running",provider_status:state||"generating"});
   return {status:state||"generating",message:"Provider is still generating this scene. Check again later."};
  }
  const url=new URL(result.content_url||"");
@@ -302,8 +307,8 @@ async function refreshVideoScene(clientId,userId,workspaceId,body){
   method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"video/mp4","x-upsert":"false"},body:bytes
  });
  const up=await upload.json().catch(()=>({}));if(!upload.ok)throw new Error(up.message||"Could not store the generated video clip.");
- await dbPatch("brand_assets",job.asset_id,{status:"review",storage_path:path,provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id||null,scene_number:job.request.scene_number||null,job_id:job.id,render_status:"review",duration_secs:job.request.duration_secs||8,size_bytes:bytes.length}});
- await dbPatch("creative_generation_jobs",job.id,{status:"completed",provider_status:state,result:{storage_path:path,mime_type:"video/mp4",size_bytes:bytes.length},completed_at:new Date().toISOString()});
+ await dbPatchClient("brand_assets",job.asset_id,clientId,{status:"review",storage_path:path,provider:"elevenlabs",metadata:{media_type:"video/mp4",parent_asset_id:job.request.parent_asset_id||null,scene_number:job.request.scene_number||null,job_id:job.id,render_status:"review",duration_secs:job.request.duration_secs||8,size_bytes:bytes.length}});
+ await dbPatchClient("creative_generation_jobs",job.id,clientId,{status:"completed",provider_status:state,result:{storage_path:path,mime_type:"video/mp4",size_bytes:bytes.length},completed_at:new Date().toISOString()});
  await audit(userId,"creative.video_scene.completed","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id,provider_job_id:job.provider_job_id});
  return {status:"completed",asset:{id:job.asset_id,preview_url:await signedUrl(clientId,path)},message:"Scene clip is ready for review."};
 }
@@ -441,8 +446,10 @@ async function retryVideoRender(clientId,userId,body){
  const job=rows?.[0];if(!job)throw Object.assign(new Error("Failed render job not found or not retryable."),{status:404});
  const output=await rest("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,metadata&limit=1");
  if(!output?.length)throw Object.assign(new Error("Final video asset not found."),{status:404});
- await dbPatch("creative_generation_jobs",job.id,{status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{},request:{...(job.request||{}),render_attempt:Math.max(1,Number(job.request?.render_attempt)||1)+1}});
- await dbPatch("brand_assets",job.asset_id,{status:"generating",metadata:{...(output[0].metadata||{}),render_status:"queued",error:null}});
+ const assetSaved=await rest("brand_assets?id=eq."+encodeURIComponent(job.asset_id)+"&client_id=eq."+encodeURIComponent(clientId),{method:"PATCH",body:JSON.stringify({status:"generating",metadata:{...(output[0].metadata||{}),render_status:"queued",error:null}})});
+ if(!Array.isArray(assetSaved)||assetSaved.length!==1)throw Object.assign(new Error("Final video asset could not be requeued. Refresh before retrying."),{status:409});
+ const jobSaved=await rest("creative_generation_jobs?id=eq."+encodeURIComponent(job.id)+"&client_id=eq."+encodeURIComponent(clientId)+"&status=eq.failed",{method:"PATCH",body:JSON.stringify({status:"queued",provider_status:"retry_queued",error_message:null,started_at:null,completed_at:null,result:{},request:{...(job.request||{}),render_attempt:Math.max(1,Number(job.request?.render_attempt)||1)+1}})});
+ if(!Array.isArray(jobSaved)||jobSaved.length!==1)throw Object.assign(new Error("Render job state changed before retry could be confirmed. Refresh the render status."),{status:409});
  await audit(userId,"creative.video_render.retried","brand_asset",job.asset_id,{client_id:clientId,job_id:job.id});
  return {ok:true,message:"Final MP4 render has been queued again."};
 }
