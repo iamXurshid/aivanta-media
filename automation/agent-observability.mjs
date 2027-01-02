@@ -61,6 +61,8 @@ export async function startAgentRun({ agentKey, name, module, model, input = {} 
         agent_id: agentId,
         trigger_type: "schedule",
         status: "running",
+        started_at: new Date().toISOString(),
+        worker_id: "github-actions:" + String(module || "managed-workflow").slice(0, 80),
         provider: "gemini",
         model: model || "gemini-3.8-flash",
         input_summary: input
