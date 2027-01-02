@@ -83,7 +83,7 @@ function normalizePlatforms(input) {
 
 function isValidPlanDate(value, startDate, endDate) {
   const date = String(value || "");
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const parsed = new Date(date + "T00:00:00.000Z");
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
   return date >= startDate && date <= endDate;
@@ -93,7 +93,7 @@ function normalizeGeneratedPlanItems(items, context) {
   if (!Array.isArray(items)) return [];
   return items.slice(0, 60).map((it, idx) => {
     const rawTime = String(it.scheduled_time || "");
-    const validTime = /^\\d{2}:\\d{2}$/.test(rawTime) &&
+    const validTime = /^\d{2}:\d{2}$/.test(rawTime) &&
       Number(rawTime.slice(0, 2)) <= 23 && Number(rawTime.slice(3, 5)) <= 59;
     return {
       id: `plan-item-${idx + 1}`,
