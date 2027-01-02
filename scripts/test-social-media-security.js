@@ -9,6 +9,7 @@ const manager = fs.readFileSync(path.join(root, "netlify/functions/social-media-
 const marketingStudio = fs.readFileSync(path.join(root, "marketing-studio.js"), "utf8");
 const accountManager = fs.readFileSync(path.join(root, "netlify/functions/social-account-manager.js"), "utf8");
 const publisher = fs.readFileSync(path.join(root, "netlify/functions/marketing-publisher.js"), "utf8");
+const socialAiCrud = fs.readFileSync(path.join(root, "netlify/functions/social-ai-crud.js"), "utf8");
 assert.match(migration, /set public = false[\s\S]*?where id = 'aivanta-social'/i);
 assert.match(migration, /drop policy if exists "social media is publicly readable"/i);
 assert.match(migration, /create policy "social media follows post visibility"/i);
@@ -47,4 +48,11 @@ assert.match(publisher, /const rejectedRows = await rest\([\s\S]*?prefer: "retur
 assert.match(publisher, /const cancelled = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(cancelled\) \|\| !cancelled\.length\)/);
 assert.match(publisher, /const scheduled = await rest\([\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(scheduled\) \|\| !scheduled\.length\)/);
 assert.match(publisher, /publications\.length !== publicationRows\.length[\s\S]*?status: "draft", approval_status: "pending"[\s\S]*?not all selected destinations could be queued/);
-console.log("PASS: Social Creator media privacy and social media upload size/type preflight.");
+assert.match(socialAiCrud, /const post = createdRows\?\.\[0\];\s*if \(!post\) throw new Error\("Draft could not be saved\."/);
+assert.match(socialAiCrud, /const updated = updatedRows\?\.\[0\];\s*if \(!updated\) return json\(409/);
+assert.match(socialAiCrud, /const deletedRows = await rest\([\s\S]*?method: "DELETE",[\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(deletedRows\) \|\| deletedRows\.length !== 1\)/);
+assert.match(socialAiCrud, /const asset = created\?\.\[0\];\s*if \(!asset\) throw new Error\("Media asset could not be saved\."/);
+assert.match(socialAiCrud, /if \(!patched\?\.\[0\]\) return json\(409/);
+assert.match(socialAiCrud, /const deletedRows = await rest\([\s\S]*?metadata->>source=in\.\(social_media_manager,social_ai_crud\)[\s\S]*?method: "DELETE",[\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(deletedRows\) \|\| deletedRows\.length !== 1\)/);
+
+console.log("PASS: Social Creator privacy, upload preflight, and confirmed mutation outcomes.");
