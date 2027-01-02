@@ -81,6 +81,35 @@ function normalizePlatforms(input) {
   return out;
 }
 
+function isValidPlanDate(value, startDate, endDate) {
+  const date = String(value || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(date + "T00:00:00.000Z");
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
+  return date >= startDate && date <= endDate;
+}
+
+function normalizeGeneratedPlanItems(items, context) {
+  if (!Array.isArray(items)) return [];
+  return items.slice(0, 60).map((it, idx) => {
+    const rawTime = String(it.scheduled_time || "");
+    const validTime = /^\d{2}:\d{2}$/.test(rawTime) &&
+      Number(rawTime.slice(0, 2)) <= 23 && Number(rawTime.slice(3, 5)) <= 59;
+    return {
+      id: `plan-item-${idx + 1}`,
+      scheduled_date: isValidPlanDate(it.scheduled_date, context.start_date, context.end_date)
+        ? it.scheduled_date : context.start_date,
+      scheduled_time: validTime ? rawTime : "10:00",
+      platform: VALID_PLATFORMS.has(String(it.platform || "").toLowerCase()) ? String(it.platform).toLowerCase() : "instagram",
+      content_type: VALID_CONTENT_TYPES.has(String(it.content_type || "").toLowerCase()) ? String(it.content_type).toLowerCase() : "post",
+      title: clean(it.title, 180) || `Planned post #${idx + 1}`,
+      caption_idea: clean(it.caption_idea, 1200),
+      hashtags: normalizeHashtags(it.hashtags),
+      status: "draft"
+    };
+  });
+}
+
 function buildDeterministicPlanItems(prompt, periodType, startDate, endDate, platformTargets, topics) {
   const start = new Date(startDate + "T09:00:00Z");
   const end = new Date(endDate + "T18:00:00Z");
@@ -325,17 +354,7 @@ function createHandler(deps = {}) {
     const payload = await response.json();
     const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
     const parsed = JSON.parse(rawText);
-    const items = Array.isArray(parsed.items) ? parsed.items.slice(0, 60).map((it, idx) => ({
-      id: `plan-item-${idx + 1}`,
-      scheduled_date: /^d{4}-d{2}-d{2}$/.test(String(it.scheduled_date || "")) ? it.scheduled_date : context.start_date,
-      scheduled_time: /^d{2}:d{2}$/.test(String(it.scheduled_time || "")) ? it.scheduled_time : "10:00",
-      platform: VALID_PLATFORMS.has(String(it.platform || "").toLowerCase()) ? String(it.platform).toLowerCase() : "instagram",
-      content_type: VALID_CONTENT_TYPES.has(String(it.content_type || "").toLowerCase()) ? String(it.content_type).toLowerCase() : "post",
-      title: clean(it.title, 180) || `Planned post #${idx + 1}`,
-      caption_idea: clean(it.caption_idea, 1200),
-      hashtags: normalizeHashtags(it.hashtags),
-      status: "draft"
-    })) : [];
+    const items = normalizeGeneratedPlanItems(parsed.items, context);
     return { provider: "gemini", model, items: items.length ? items : buildDeterministicPlanItems(prompt, context.period_type, context.start_date, context.end_date, context.platform_targets, context.topics) };
   }
 
@@ -824,6 +843,8 @@ exports._internals = {
   summarizeOverview,
   deriveEffectivePostStatus,
   buildDeterministicPlanItems,
+  normalizeGeneratedPlanItems,
+  isValidPlanDate,
   normalizeHashtags,
   normalizePlatforms,
   isValidTimezone

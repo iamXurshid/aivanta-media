@@ -124,6 +124,23 @@ async function run() {
     })
   });
 
+  // AI provider response normalization must preserve valid calendar dates/times
+  // and safely clamp invalid/out-of-range values without making paid provider calls.
+  const normalizedPlanItems = contentOps._internals.normalizeGeneratedPlanItems([
+    { scheduled_date: "2027-01-06", scheduled_time: "18:45", platform: "youtube", content_type: "short", title: "Valid slot" },
+    { scheduled_date: "2027-99-99", scheduled_time: "25:70", platform: "unknown", content_type: "unknown", title: "Invalid slot" },
+    { scheduled_date: "2027-01-11", scheduled_time: "9:30", platform: "instagram", content_type: "post", title: "Out of range" }
+  ], { start_date: "2027-01-04", end_date: "2027-01-10" });
+  assert.equal(normalizedPlanItems[0].scheduled_date, "2027-01-06");
+  assert.equal(normalizedPlanItems[0].scheduled_time, "18:45");
+  assert.equal(normalizedPlanItems[0].platform, "youtube");
+  assert.equal(normalizedPlanItems[1].scheduled_date, "2027-01-04");
+  assert.equal(normalizedPlanItems[1].scheduled_time, "10:00");
+  assert.equal(normalizedPlanItems[1].platform, "instagram");
+  assert.equal(normalizedPlanItems[2].scheduled_date, "2027-01-04");
+  assert.equal(normalizedPlanItems[2].scheduled_time, "10:00");
+
+
   // 3. Workspace isolation: User A cannot access Client B
   const deniedMedia = await mediaHandler({ httpMethod: "GET", queryStringParameters: { client_id: CLIENT_B } });
   assert.equal(deniedMedia.statusCode, 403, "User A must get 403 on Client B media");
