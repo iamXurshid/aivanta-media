@@ -1,0 +1,58 @@
+name: AIVANTA Encrypted Video Platform Token Backup
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/video-platform-token-backup.yml"
+      - "automation/video-platform-token-backup.mjs"
+      - "automation/video-platform-token-backup.test.mjs"
+      - "scripts/backup-video-platform-tokens.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check backup scripts
+        run: |
+          node --check scripts/backup-video-platform-tokens.mjs
+          node --check automation/video-platform-token-backup.mjs
+          node automation/video-platform-token-backup.test.mjs
+
+  backup:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      AIVANTA_TOKEN_ENCRYPTION_KEY: ${{ secrets.AIVANTA_TOKEN_ENCRYPTION_KEY }}
+      BACKUP_OUTPUT_PATH: artifacts/video-platform-tokens-backup.enc.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify required secret names are configured
+        shell: bash
+        run: |
+          test -n "$SUPABASE_URL" || { echo "Missing repository secret: SUPABASE_URL"; exit 1; }
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "Missing repository secret: SUPABASE_SERVICE_ROLE_KEY"; exit 1; }
+          test -n "$AIVANTA_TOKEN_ENCRYPTION_KEY" || { echo "Missing repository secret: AIVANTA_TOKEN_ENCRYPTION_KEY"; exit 1; }
+      - name: Create and cryptographically verify encrypted backup
+        run: node scripts/backup-video-platform-tokens.mjs
+      - name: Store encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aivanta-video-platform-token-backup-${{ github.run_id }}
+          path: artifacts/video-platform-tokens-backup.enc.json
+          if-no-files-found: error
+          retention-days: 7
