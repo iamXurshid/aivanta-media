@@ -130,6 +130,9 @@ on:
       - "scripts/test-onboarding-non-admin-flow.js"
       - "scripts/test-social-media-brand-assets-constraint.js"
       - "scripts/test-draft-card-actions.js"
+      - "onboarding-tutorial.js"
+      - "onboarding-tutorial.css"
+      - "scripts/test-redesign-and-onboarding.js"
       - "scripts/test-marketing-self-signup.js"
       - "netlify/functions/social-ai-crud.js"
       - "netlify/functions/social-moderation.js"
@@ -247,6 +250,9 @@ on:
       - "scripts/test-onboarding-non-admin-flow.js"
       - "scripts/test-social-media-brand-assets-constraint.js"
       - "scripts/test-draft-card-actions.js"
+      - "onboarding-tutorial.js"
+      - "onboarding-tutorial.css"
+      - "scripts/test-redesign-and-onboarding.js"
       - "scripts/test-marketing-self-signup.js"
       - "netlify/functions/social-ai-crud.js"
       - "scripts/test-social-media-security.js"
@@ -445,6 +451,7 @@ jobs:
           node scripts/test-social-media-brand-assets-constraint.js
           node scripts/test-draft-card-actions.js
           node scripts/test-marketing-self-signup.js
+          node scripts/test-redesign-and-onboarding.js
       - name: Check publish output contains only public website files
         run: |
           node scripts/build-public-site.js
