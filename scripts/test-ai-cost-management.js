@@ -19,6 +19,7 @@ global.fetch = async (url, options = {}) => {
     return new Response(JSON.stringify({ id: "11111111-1111-4111-8111-111111111111", email: authenticatedEmail, email_confirmed_at: "2026-01-01T00:00:00.000Z" }), { status: 200 });
   }
   if (target.includes("/rest/v1/super_admin_audit_logs")) return new Response("[]", { status: 201 });
+  if (target.includes("/rest/v1/super_admin_auth_attempts?") && target.includes("reason=eq.session")) return new Response(JSON.stringify([{ id: "admin-session" }]), { status: 200 });
   if (target.includes("/rest/v1/workspaces?")) return new Response(JSON.stringify([{ id: "22222222-2222-4222-8222-222222222222", name: "Test workspace", slug: "test" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_budgets?")) return new Response(JSON.stringify([{ workspace_id: "22222222-2222-4222-8222-222222222222", monthly_budget_usd: 25, enabled: true }]), { status: 200 });
   if (target.includes("/rest/v1/ai_provider_model_rates?")) return new Response(JSON.stringify([{ provider: "gemini", model: "gemini-test", input_cost_per_1m_usd: 1, output_cost_per_1m_usd: 2, max_output_tokens: 2048, enabled: true }]), { status: 200 });

@@ -164,10 +164,11 @@ function assertNoLeaks(lines, extra = []) {
 
   await test("aivanta.rest: rejected query logged with status and code, error contract unchanged", async (lines) => {
     globalThis.fetch = async () => new Response(JSON.stringify({ message: "relation missing", code: "42P01" }), { status: 404 });
-    await assert.rejects(() => aivanta.rest("missing_table?select=id"), (e) => e.message === "relation missing" && e.status === 404);
+    await assert.rejects(() => aivanta.rest("missing_table?select=id"), (e) => e.message === "Database request failed." && e.databaseMessage === "relation missing" && e.status === 404);
     const rec = JSON.parse(lines.find((l) => l.includes("db.request_rejected")));
     assert.equal(rec.error_status, 404);
     assert.equal(rec.error_code, "42P01");
+    assert.equal(rec.error_message, "relation missing", "the log keeps the technical reason");
     assert.equal(rec.level, "warn");
   });
 

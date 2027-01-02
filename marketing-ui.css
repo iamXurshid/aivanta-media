@@ -156,3 +156,5 @@ body.aivanta-workspace-active>main>.intro{display:none}
 .brand-name-dialog::backdrop{background:rgba(5,5,12,.72)}
 .brand-name-dialog h2{margin:0 0 14px;font-size:20px}
 .brand-name-dialog .row{display:flex;gap:10px;margin-top:16px}
+.platform-text{margin:10px 0;padding:10px 12px;border:1px solid rgba(255,196,107,.45);border-radius:10px;font-size:13px;overflow-wrap:anywhere}
+.platform-text p{margin:6px 0 0;white-space:pre-wrap}

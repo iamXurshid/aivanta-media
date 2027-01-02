@@ -6,6 +6,7 @@ const { canPublish, eq } = require("./_shared/post-approval");
 const { withObservability, logger, errorFields } = require("./_shared/observability");
 const { normalizePostMedia, isCreativeMediaRef, signedAssetUrl } = require("./_shared/creative-media");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
+const { platformOverrides, overridesHash } = require("./_shared/platform-text");
 
 function bearer(event) {
   return event.headers?.authorization || event.headers?.Authorization || "";
@@ -30,7 +31,7 @@ function parseBody(event) {
 function safePost(row) {
   return {
     id: row.id, client_id: row.client_id, campaign_id: row.campaign_id, title: row.title, content: row.content,
-    media: row.media, platform_variants: row.platform_variants, content_type: row.content_type,
+    media: row.media, platform_variants: row.platform_variants, platform_overrides: platformOverrides(row), overrides_hash: overridesHash(row), content_type: row.content_type,
     status: row.status, approval_status: row.approval_status, scheduled_at: row.scheduled_at || null, created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -337,7 +338,7 @@ exports.handler = async (event) => {
     }
     if (!postId) return json(400, { error: "post_id is required." });
     const found = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
-      "&select=id,client_id,status,approval_status,updated_at&limit=1");
+      "&select=id,client_id,title,content,platform_variants,status,approval_status,updated_at&limit=1");
     const post = found?.[0];
     const access = post && await membership(post.client_id, user.id, true);
     if (!post || !access) return json(404, { error: "Post not found or access denied." });
@@ -348,10 +349,18 @@ exports.handler = async (event) => {
         return json(403, { error: "Only a workspace owner or admin can approve posts.", code: "APPROVAL_ROLE_REQUIRED" });
       }
       if (post.approval_status !== "pending") return json(409, { error: "This post is not awaiting approval." });
+      // Another wording for one channel must be seen by the approver before it can be approved.
+      const reviewedHash = overridesHash(post);
+      if (reviewedHash && body.overrides_hash !== reviewedHash) {
+        return json(409, {
+          error: "This post uses different text on some channels. Refresh the page, review that text and approve again.",
+          code: "PLATFORM_TEXT_REVIEW_REQUIRED", platform_overrides: platformOverrides(post), overrides_hash: reviewedHash
+        });
+      }
       const approvedRows = await rest("marketing_posts?id=eq." + encodeURIComponent(postId) +
         "&client_id=eq." + encodeURIComponent(post.client_id) + "&approval_status=eq.pending" +
         (post.updated_at ? eq("updated_at", post.updated_at) : ""), {
-        method: "PATCH", body: JSON.stringify({ approval_status: "approved", status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+        method: "PATCH", body: JSON.stringify({ approval_status: "approved", status: "approved", approved_by: user.id, approved_at: new Date().toISOString(), ...(reviewedHash ? { approved_overrides_hash: reviewedHash } : {}), updated_at: new Date().toISOString() }),
         prefer: "return=representation"
       });
       if (!Array.isArray(approvedRows) || approvedRows.length !== 1) return json(409, { error: "Post changed before approval. Review it again." });

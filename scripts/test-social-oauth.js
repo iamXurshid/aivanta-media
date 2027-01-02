@@ -5,7 +5,7 @@ const start=read("netlify/functions/social-oauth-start.js"),callback=read("netli
 const cryptoHelper=read("netlify/functions/_shared/credential-crypto.js");
 const migration=read("supabase/migrations/202612200002_social_oauth_states.sql"),html=read("marketing-connections.html"),browser=read("marketing-connections.js"),manager=read("netlify/functions/social-account-manager.js");
 for(const provider of ["youtube","tiktok","x","threads"])assert.match(start,new RegExp(provider+":\\{"));
-assert.match(start,/randomBytes\(32\)/);assert.match(start,/createHash\("sha256"\)/);assert.match(start,/code_challenge_method/);assert.match(start,/600000/);
+assert.match(start,/randomBytes\(32\)/);assert.match(start,/createBinding\("social",state\)/);assert.match(start,/code_challenge_method/);assert.match(start,/600000/);
 assert.match(start,/threads_basic/);assert.match(start,/video\.publish/);assert.match(start,/tweet\.write/);
 assert.match(migration,/state_hash text primary key/);assert.match(migration,/code_verifier text/);assert.match(migration,/enable row level security/i);assert.match(migration,/revoke all/i);
 assert.match(callback,/used_at=is\.null/);assert.match(cryptoHelper,/aes-256-gcm/);assert.match(callback,/access_token_ciphertext/);assert.match(callback,/threads\.net\/oauth\/access_token/);assert.match(callback,/open\.tiktokapis\.com\/v2\/oauth\/token/);assert.match(callback,/api\.x\.com\/2\/oauth2\/token/);assert.match(callback,/googleapis\.com\/youtube\/v3\/channels/);
@@ -74,6 +74,7 @@ async function runTikTokCallbackBehaviorTests() {
     const handler = require("../netlify/functions/social-oauth-callback.js").handler;
     const response = await handler({
       httpMethod: "GET",
+      headers: { cookie: "__Secure-aivanta_oauth_social=" + "b".repeat(43) },
       rawQuery: "code=auth-code-123&state=raw-state-123"
     });
     return { response, savedRow };

@@ -121,7 +121,11 @@ async function run() {
     authenticate: async () => ({ user: { id: currentUser } }),
     rest: mockRest,
     audit: async () => {},
-    fetchImpl: async () => ({ ok: true, json: async () => ({ signedURL: "/object/sign/aivanta-creative-assets/signed?token=mock" }) }),
+    fetchImpl: async (url, opts = {}) => {
+      if (opts.method === "HEAD") return new Response(null, { status: 200, headers: { "content-length": "5242880" } });
+      if (opts.method === "GET") return new Response(Buffer.from("\0\0\0\x18ftypmp42\0\0\0\0", "latin1"), { status: 200 });
+      return { ok: true, json: async () => ({ signedURL: "/object/sign/aivanta-creative-assets/signed?token=mock" }) };
+    },
     supabaseUrl: "https://mock.supabase.co",
     serviceKey: "mock-key"
   };

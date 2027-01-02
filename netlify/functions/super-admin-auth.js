@@ -7,6 +7,7 @@ const {
   noStoreJson,
   sha256Hex,
   extractClientIp,
+  rateLimitIp,
   extractUserAgent,
   isAuthorizedSuperAdminUser,
   writeSuperAdminAudit,
@@ -16,6 +17,13 @@ const {
 } = require("./_shared/super-admin-auth");
 
 const GENERIC_AUTH_ERROR = "Invalid credentials.";
+const MIN_TEMPORARY_PASSWORD_LENGTH = 20;
+
+// The temporary password opens the whole control center, so a short or repetitive one is refused.
+function isStrongTemporaryPassword(value) {
+  const text = String(value || "");
+  return text.length >= MIN_TEMPORARY_PASSWORD_LENGTH && new Set(text).size >= 10;
+}
 
 async function defaultPasswordSignIn(email, password) {
   const baseUrl = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
@@ -161,6 +169,12 @@ async function handleSuperAdminAuth(event, deps = {}) {
     return noStoreJson(503, { error: "Server authentication configuration is missing." });
   }
 
+  const temporaryPassword = String(process.env.SUPER_ADMIN_TEMP_PASSWORD || "");
+  if (temporaryPassword && !isStrongTemporaryPassword(temporaryPassword)) {
+    console.error("SUPER_ADMIN_TEMP_PASSWORD must have at least " + MIN_TEMPORARY_PASSWORD_LENGTH + " varied characters. Admin sign-in is closed.");
+    return noStoreJson(503, { error: "Admin sign-in is not configured correctly." });
+  }
+
   const email = String(body.email || "").trim().toLowerCase();
   const password = String(body.password || "");
   if (!email || !password || password.length > 256) {
@@ -169,9 +183,16 @@ async function handleSuperAdminAuth(event, deps = {}) {
 
   const ipHash = sha256Hex(extractClientIp(event));
   const identifierHash = sha256Hex(email);
+  const attemptIpHash = sha256Hex(rateLimitIp(extractClientIp(event)));
   const userAgent = extractUserAgent(event);
 
-  const lock = await checkBruteForce(ipHash, identifierHash, deps);
+  const lock = await checkBruteForce(attemptIpHash, identifierHash, deps);
+  if (lock.unavailable) {
+    console.error("Admin sign-in is closed: super_admin_auth_attempts cannot be read or written.");
+    return noStoreJson(503, { error: "Sign-in is temporarily unavailable. Please try again later." }, {
+      "Retry-After": String(lock.retryAfterSeconds)
+    });
+  }
   if (lock.blocked) {
     await writeSuperAdminAudit({
       actor_email: email,
@@ -187,7 +208,6 @@ async function handleSuperAdminAuth(event, deps = {}) {
     });
   }
 
-  const temporaryPassword = String(process.env.SUPER_ADMIN_TEMP_PASSWORD || "");
   const configuredOwnerEmail = String(deps.authorizedEmail || process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
   let result;
   if (temporaryPassword) {
@@ -204,7 +224,7 @@ async function handleSuperAdminAuth(event, deps = {}) {
     result = await signInFn(email, password);
   }
   if (!result.ok || !result.data?.user) {
-    await recordAuthAttempt({ ipHash, identifierHash, succeeded: false, reason: "invalid_credentials" }, deps);
+    await recordAuthAttempt({ ipHash: attemptIpHash, identifierHash, succeeded: false }, deps);
     await writeSuperAdminAudit({
       actor_email: email,
       action: "auth.login_failed",
@@ -221,7 +241,7 @@ async function handleSuperAdminAuth(event, deps = {}) {
     // Revoke non-owner token issued during login probe and return generic error
     const signOutFn = deps.signOut || defaultSignOut;
     await signOutFn(result.data.access_token);
-    await recordAuthAttempt({ ipHash, identifierHash, succeeded: false, reason: "unauthorized_identity" }, deps);
+    await recordAuthAttempt({ ipHash: attemptIpHash, identifierHash, succeeded: false }, deps);
     await writeSuperAdminAudit({
       actor_user_id: user.id,
       actor_email: user.email || email,
@@ -234,7 +254,13 @@ async function handleSuperAdminAuth(event, deps = {}) {
     return noStoreJson(401, { error: GENERIC_AUTH_ERROR });
   }
 
-  await recordAuthAttempt({ ipHash, identifierHash, succeeded: true, reason: "ok" }, deps);
+  const registered = await recordAuthAttempt({
+    ipHash: attemptIpHash, identifierHash, succeeded: true, token: result.data.access_token
+  }, deps);
+  if (!registered.written) {
+    await (deps.signOut || defaultSignOut)(result.data.access_token);
+    return noStoreJson(503, { error: "Sign-in could not be completed. Please try again." });
+  }
   const logged = await writeSuperAdminAudit({
     actor_user_id: user.id,
     actor_email: user.email,

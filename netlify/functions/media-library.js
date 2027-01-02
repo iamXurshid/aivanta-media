@@ -3,6 +3,7 @@
 // Private Supabase Storage bucket: aivanta-creative-assets
 // Enforces workspace membership, role-based writes (owner/admin/editor), MIME allowlist, size limits, and signed URLs.
 const aivanta = require("./_shared/aivanta");
+const { verifyStoredFile } = require("./_shared/stored-file");
 
 const BUCKET = "aivanta-creative-assets";
 const ALLOWED_MIMES = new Set([
@@ -14,6 +15,9 @@ const ALLOWED_MIMES = new Set([
   "audio/wav",
   "audio/x-wav"
 ]);
+
+// Uploads by an owner or admin are ready to use; an editor's upload waits for review.
+const APPROVER_ROLES = new Set(["owner", "admin"]);
 
 const SIZE_LIMITS = {
   image: 20 * 1024 * 1024,   // 20 MB
@@ -356,10 +360,16 @@ function createHandler(deps = {}) {
           const f = await rest(`media_folders?id=eq.${encodeURIComponent(folderId)}&client_id=eq.${encodeURIComponent(clientId)}&select=id&limit=1`);
           if (!f?.length) return json(404, { error: "Folder not found in this workspace." });
         }
+        if (!supabaseUrl || !serviceKey) return json(503, { error: "Media storage is unavailable." });
+        const stored = await verifyStoredFile({
+          fetchImpl, supabaseUrl, serviceKey, bucket: BUCKET, path: v.storagePath, mime: v.mime,
+          maxBytes: SIZE_LIMITS[v.cat] || SIZE_LIMITS.image
+        });
+        if (stored.error) return json(stored.status, { error: stored.error });
         const tags = normalizeTags(body.tags);
         const meta = {
           mime_type: v.mime,
-          file_size_bytes: v.size,
+          file_size_bytes: stored.size,
           width: v.width,
           height: v.height,
           duration_seconds: v.duration,
@@ -372,7 +382,7 @@ function createHandler(deps = {}) {
           client_id: clientId,
           asset_type: v.assetType,
           title: v.title,
-          status: "approved",
+          status: APPROVER_ROLES.has(client.role) ? "approved" : "review",
           prompt: "",
           storage_path: v.storagePath,
           provider: "user_upload",
@@ -380,7 +390,7 @@ function createHandler(deps = {}) {
           folder_id: folderId,
           tags,
           is_favorite: Boolean(body.is_favorite),
-          file_size_bytes: v.size,
+          file_size_bytes: stored.size,
           mime_type: v.mime,
           width: v.width,
           height: v.height,
@@ -389,7 +399,7 @@ function createHandler(deps = {}) {
         };
         const inserted = await rest("brand_assets", { method: "POST", body: JSON.stringify(payload) });
         const asset = inserted?.[0];
-        await audit(user.id, "media_library.register_upload", "brand_assets", asset?.id, { client_id: clientId, mime: v.mime, bytes: v.size });
+        await audit(user.id, "media_library.register_upload", "brand_assets", asset?.id, { client_id: clientId, mime: v.mime, bytes: stored.size });
         const preview_url = asset?.storage_path ? await signStoragePath(asset.storage_path).catch(() => null) : null;
         return json(201, { asset: { ...asset, media_kind: classifyMediaKind(asset || payload), preview_url } });
       }

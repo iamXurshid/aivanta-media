@@ -20,7 +20,8 @@ assert.match(migration, /enable row level security/i);
 assert.match(migration, /revoke all on public\.meta_oauth_states from public, anon, authenticated/i);
 
 assert.match(start, /randomBytes\(32\)/);
-assert.match(start, /createHash\("sha256"\)/);
+assert.match(start, /createBinding\("meta", state\)/);
+assert.match(callback, /callbackStateHash\(event, "meta", state\)/);
 assert.match(start, /10 \* 60 \* 1000/);
 assert.match(start, /owner.*admin.*editor/);
 assert.match(start, /instagram_business_basic/);

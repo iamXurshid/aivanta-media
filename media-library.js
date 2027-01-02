@@ -304,7 +304,7 @@
       return;
     }
     CO.showBanner($("mlBanner"), `Uploading ${files.length} file(s)...`, "info");
-    let uploaded = 0;
+    let uploaded = 0, waiting = 0;
     for (const file of files) {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
       const storagePath = `${state.clientId}/uploads/${Date.now()}-${safeName}`;
@@ -316,7 +316,7 @@
           continue;
         }
       }
-      await CO.apiRequest("/.netlify/functions/media-library", {
+      const registered = await CO.apiRequest("/.netlify/functions/media-library", {
         method: "POST",
         body: JSON.stringify({
           client_id: state.clientId,
@@ -332,8 +332,11 @@
         })
       });
       uploaded++;
+      if (registered?.asset?.status === "review") waiting++;
     }
-    CO.showBanner($("mlBanner"), `Uploaded ${uploaded} file(s) successfully.`, "success");
+    CO.showBanner($("mlBanner"), waiting
+      ? CO.t("Uploaded {n} file(s). Approve them before using them in a post.", { n: uploaded })
+      : `Uploaded ${uploaded} file(s) successfully.`, "success");
     loadLibrary();
   }
 

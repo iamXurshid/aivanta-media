@@ -3,6 +3,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 
 const { json, rest, decryptCredentialBundle, audit } = require("./_shared/aivanta");
 const { canPublish, same } = require("./_shared/post-approval");
+const { overridesReviewed } = require("./_shared/platform-text");
 const { withObservability, logger, errorFields, hashIdentifier } = require("./_shared/observability");
 const { requireFeatureAccess } = require("./_shared/usage-limits");
 const { ensureFreshAccountCredentials } = require("./_shared/oauth-token-refresh");
@@ -627,7 +628,7 @@ async function finalContentState(job) {
     publication.post_id === job.post_id && publication.client_id === job.client_id &&
     publication.social_account_id === job.social_account_id && publication.platform === job.platform;
   const future = publication.scheduled_at && Date.parse(publication.scheduled_at) > Date.now();
-  return { unchanged: unchanged && !future, approval_status: post.approval_status };
+  return { unchanged: unchanged && !future, approval_status: post.approval_status, text_reviewed: overridesReviewed(post, job.platform) };
 }
 
 async function requeueStale(job) {
@@ -652,7 +653,12 @@ async function requeueStale(job) {
   return true;
 }
 
-async function holdForApproval(job) {
+const COPILOT_HOLD = {
+  code: "CLIENT_APPROVAL_REQUIRED",
+  message: "Client switched to Copilot. Review and approve this post before publishing."
+};
+
+async function holdForApproval(job, reason = COPILOT_HOLD) {
   const now = new Date().toISOString();
   const filter = "id=eq." + encodeURIComponent(job.publication_id) +
     "&lease_token=eq." + encodeURIComponent(job.lease_token) +
@@ -662,8 +668,8 @@ async function holdForApproval(job) {
     body: JSON.stringify({
       status: "awaiting_approval", lease_token: null, lease_expires_at: null,
       next_attempt_at: null, updated_at: now,
-      last_error_code: "CLIENT_APPROVAL_REQUIRED",
-      last_error_message: "Client switched to Copilot. Review and approve this post before publishing."
+      last_error_code: reason.code,
+      last_error_message: reason.message
     }),
     prefer: "return=representation"
   });
@@ -790,8 +796,12 @@ exports.handler = async () => {
         job.media = await resolveCreativeMediaForPublish(job.client_id, job.media);
         const finalPolicy = await clientPolicy(job);
         const finalState = canPublish(finalPolicy) ? await finalContentState({ ...job, media: claimedMedia }) : null;
-        if (!canPublish(finalPolicy) || !canPublish({ ...finalPolicy, approval_status: finalState.approval_status })) {
-          const held = await holdForApproval(job);
+        const textNotReviewed = Boolean(finalState && finalPolicy.approval_required && !finalState.text_reviewed);
+        if (!canPublish(finalPolicy) || !canPublish({ ...finalPolicy, approval_status: finalState.approval_status }) || textNotReviewed) {
+          const held = await holdForApproval(job, textNotReviewed ? {
+            code: "PLATFORM_TEXT_REVIEW_REQUIRED",
+            message: "This post uses different text on this channel. Review that text and approve the post again."
+          } : undefined);
           results.push({ publication_id: job.publication_id, status: held ? "awaiting_approval" : "review_required",
             platform: job.platform, ...(held ? {} : { code: "PUBLICATION_LEASE_LOST" }) });
           continue;

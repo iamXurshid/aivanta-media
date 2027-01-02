@@ -67,6 +67,19 @@ async function run() {
   const updatedAuthUsers = [];
   const restWrites = [];
 
+  // Minimal super_admin_auth_attempts table: eq/gte filters, newest first, limit.
+  const attempts = [];
+  const readAttempts = (urlPath) => {
+    const query = new URLSearchParams(urlPath.split("?")[1]);
+    const limit = Number(query.get("limit") || 1000);
+    return [...attempts].reverse().filter(row => [...query].every(([key, value]) => {
+      if (["select", "order", "limit"].includes(key)) return true;
+      if (value.startsWith("eq.")) return String(row[key]) === value.slice(3);
+      if (value.startsWith("gte.")) return row[key] >= value.slice(4);
+      throw new Error("unexpected filter " + key);
+    })).slice(0, limit);
+  };
+
   const mockDeps = {
     envReady: () => true,
     now: () => nowMs,
@@ -98,9 +111,14 @@ async function run() {
         const parsed = opts.body ? JSON.parse(opts.body) : {};
         if (urlPath.startsWith("super_admin_audit_logs")) auditEntries.push(parsed);
         restWrites.push({ urlPath, body: parsed });
+        if (urlPath.startsWith("super_admin_auth_attempts")) {
+          const row = { id: "attempt-" + attempts.length, created_at: new Date(nowMs).toISOString(), ...parsed };
+          attempts.push(row);
+          return [row];
+        }
         return [{ id: "mock-id-1", ...parsed }];
       }
-      if (urlPath.startsWith("super_admin_auth_attempts")) return [];
+      if (urlPath.startsWith("super_admin_auth_attempts")) return readAttempts(urlPath);
       if (urlPath.startsWith("user_presence")) {
         return [
           { user_id: ownerUser.id, last_seen_at: "2026-12-28T02:58:00Z", last_path: "/superadmin.html" },

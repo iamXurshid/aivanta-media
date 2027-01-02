@@ -80,8 +80,7 @@
       email: cleanEmail,
       password,
       options: {
-        emailRedirectTo: getConfirmationRedirectUrl(),
-        data: { display_name: cleanEmail.split("@")[0] }
+        emailRedirectTo: getConfirmationRedirectUrl()
       }
     });
     if (error) throw error;

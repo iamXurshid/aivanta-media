@@ -1,8 +1,8 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
-const crypto = require("node:crypto");
 const { json, rest } = require("./_shared/aivanta");
 const { encryptTokenValue, decryptTokenValue } = require("./_shared/token-value-crypto");
+const { callbackStateHash, clearCookie, withCookie } = require("./_shared/oauth-browser-binding");
 
 function redirect(location) {
   return { statusCode: 302, headers: { Location: location, "Cache-Control": "no-store" }, body: "" };
@@ -39,7 +39,11 @@ exports.handler = async (event) => {
     return redirect(adminUrl.toString());
   }
   try {
-    const stateHash = crypto.createHash("sha256").update(state).digest("hex");
+    const stateHash = callbackStateHash(event, "youtube", state);
+    if (!stateHash) {
+      adminUrl.searchParams.set("youtube", "invalid_state");
+      return redirect(adminUrl.toString());
+    }
     const states = await rest(`youtube_oauth_states?state_hash=eq.${stateHash}&used_at=is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=state_hash,user_id,redirect_uri&limit=1`);
     const saved = states?.[0];
     if (!saved) {
@@ -84,7 +88,7 @@ exports.handler = async (event) => {
     });
     adminUrl.searchParams.set("youtube", "connected");
     adminUrl.searchParams.set("channel", channel.snippet?.title || "YouTube channel");
-    return redirect(adminUrl.toString());
+    return withCookie(redirect(adminUrl.toString()), clearCookie("youtube"));
   } catch (error) {
     console.error("YouTube OAuth callback failed:", error.message);
     adminUrl.searchParams.set("youtube", "error");

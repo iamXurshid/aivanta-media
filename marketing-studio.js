@@ -397,6 +397,13 @@
     if (!approval || status.toLowerCase() === approval.toLowerCase()) return status || approval;
     return status + " · " + approval;
   }
+  // Text that replaces the main text on one channel; the approver must see it.
+  function platformTextSummary(post) {
+    const overrides = Array.isArray(post.platform_overrides) ? post.platform_overrides : [];
+    return overrides.map(item => '<div class="platform-text"><b>' + esc(String(item.platform).toUpperCase()) + '</b> · <span>' +
+      esc(tr(item.field === "title" ? "Different title on this channel" : item.field === "tags" ? "Tags on this channel" : "Different text on this channel")) +
+      '</span><p>' + esc(item.value) + '</p></div>').join("");
+  }
   function renderPosts() {
     if (!posts.length) { $("posts").innerHTML = '<p class="empty">No posts yet. Create your first campaign post.</p>'; return; }
     $("posts").innerHTML = posts.map(post => {
@@ -414,7 +421,7 @@
         : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
       return '<article class="post-card"><div class="section-head"><span class="status">' + esc(postStatusLabel(post)) + '</span><span class="schedule-label">' + esc(formatDateTime(post.created_at)) + '</span></div>' +
-        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
+        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + platformTextSummary(post) + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
     }).join("");
   }
   async function loadPosts() {
@@ -1009,7 +1016,8 @@
       const action = button.dataset.action;
       await call("marketing-publisher", "PATCH", action === "retry"
         ? { action, publication_id: button.dataset.id }
-        : { action, post_id: button.dataset.id });
+        : { action, post_id: button.dataset.id,
+            ...(action === "approve" ? { overrides_hash: posts.find(post => post.id === button.dataset.id)?.overrides_hash || undefined } : {}) });
       message("load-msg", action === "approve" ? "Approved. The publishing queue will process it shortly." : "Post updated.");
       await loadPosts();
     } catch (error) { message("load-msg", error.message, true); }

@@ -1,9 +1,9 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
-const crypto=require("node:crypto");
 const {json,rest,audit}=require("./_shared/aivanta");
 const {encryptCredentialBundle}=require("./_shared/credential-crypto");
+const {callbackStateHash,clearCookie,withCookie}=require("./_shared/oauth-browser-binding");
 function redirect(s){const site=resolveOAuthSiteOrigin();if(!site.ok)return json(503,{error:"Social account connection is not available on this site.",code:site.code});const u=new URL("/marketing-connections.html",site.origin);u.searchParams.set("social",s);return{statusCode:302,headers:{Location:u.toString(),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"},body:""}}
 async function form(url,values,auth){const h={"Content-Type":"application/x-www-form-urlencoded"};if(auth)h.Authorization=auth;const r=await fetch(url,{method:"POST",headers:h,body:new URLSearchParams(values),signal:AbortSignal.timeout(30000)}),d=await r.json().catch(()=>({}));const err=d.error&&(typeof d.error!=="object"||d.error.code!=="ok")&&d.error!=="ok";const dataErr=d.data?.error&&(typeof d.data.error!=="object"||d.data.error.code!=="ok")&&d.data.error!=="ok";if(!r.ok||err||dataErr)throw Error("OAuth token exchange failed");return d}
 async function get(url,token){const r=await fetch(url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(25000)}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error("Could not read connected profile");return d}
@@ -33,7 +33,7 @@ exports.handler=async e=>{
  const q=new URLSearchParams(e.rawQuery||new URLSearchParams(e.queryStringParameters||{}).toString());
  if(q.has("error"))return redirect("denied");const code=q.get("code"),state=q.get("state");if(!code||!state)return redirect("error");
  try{
-  const hash=crypto.createHash("sha256").update(state).digest("hex");
+  const hash=callbackStateHash(e,"social",state);if(!hash)return redirect("expired");
   const rows=await rest("social_oauth_states?state_hash=eq."+hash+"&used_at=is.null&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&select=state_hash,user_id,client_id,provider,redirect_uri,code_verifier&limit=1");
   const s=rows?.[0];if(!s)return redirect("expired");
   const consumed=await rest("social_oauth_states?state_hash=eq."+hash+"&used_at=is.null",{method:"PATCH",body:JSON.stringify({used_at:new Date().toISOString()})});if(!consumed?.length)return redirect("expired");
@@ -42,7 +42,7 @@ exports.handler=async e=>{
   const sandbox=s.provider==="tiktok"&&s.code_verifier==="__tiktok_sandbox__",provider=s.provider,oauthState={...s,oauth_environment:sandbox?"sandbox":"production"};const t=await tokenFor(provider,code,oauthState);if(!t?.access_token)throw Error("OAuth token missing");const a=await profile(provider,t.access_token),expires=t.expires_in?new Date(Date.now()+Number(t.expires_in)*1000).toISOString():null;
   const bundle={access_token:t.access_token,token_type:t.token_type||"Bearer",provider,scope:t.scope||"",open_id:t.open_id||null,...(provider==="tiktok"?{oauth_environment:sandbox?"sandbox":"production"}:{})};
   const saved=await rest("social_accounts?on_conflict=client_id,platform,external_account_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({client_id:s.client_id,platform:provider,external_account_id:String(a.id),account_name:String(a.name||s.provider).slice(0,160),account_handle:a.handle||null,account_url:a.url||null,avatar_url:a.avatar||null,scopes:String(t.scope||"").split(/[ ,]+/).filter(Boolean),access_token_ciphertext:encryptCredentialBundle(bundle),refresh_token_ciphertext:t.refresh_token?encryptCredentialBundle({refresh_token:t.refresh_token}):null,token_expires_at:expires,refresh_expires_at:t.refresh_expires_in?new Date(Date.now()+Number(t.refresh_expires_in)*1000).toISOString():null,auth_method:"oauth",credential_format:"oauth_bundle",credential_label:"Secure sign-in",status:"connected",last_error_code:null,connected_by:s.user_id,connected_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
-  if(!saved?.[0])throw Error("Account save failed");await audit(s.user_id,"marketing.social_account.connected","social_account",saved[0].id,{client_id:s.client_id,platform:provider,auth_method:"oauth"});return redirect("connected");
+  if(!saved?.[0])throw Error("Account save failed");await audit(s.user_id,"marketing.social_account.connected","social_account",saved[0].id,{client_id:s.client_id,platform:provider,auth_method:"oauth"});return withCookie(redirect("connected"),clearCookie("social"));
  }catch(err){console.error("Social OAuth callback:",err.message);return redirect("error")}
 };
 

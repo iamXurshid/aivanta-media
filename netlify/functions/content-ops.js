@@ -815,6 +815,9 @@ function createHandler(deps = {}) {
       }
 
       if (action === "approve_plan") {
+        if (!APPROVER_ROLES.has(client.role)) {
+          return json(403, { error: APPROVAL_DENIED, code: "APPROVAL_ROLE_REQUIRED" });
+        }
         const planId = clean(body.plan_id, 64);
         if (!isUuid(planId)) return json(400, { error: "Valid plan_id is required." });
         const rows = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}&limit=1`);

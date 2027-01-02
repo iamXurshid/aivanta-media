@@ -3,6 +3,7 @@ const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
 const crypto=require("node:crypto");
 const {json,rest,authenticate,audit}=require("./_shared/aivanta");
+const {createBinding,withCookie}=require("./_shared/oauth-browser-binding");
 const P={
  youtube:{id:()=>process.env.YOUTUBE_CLIENT_ID,secret:()=>process.env.YOUTUBE_CLIENT_SECRET,url:"https://accounts.google.com/o/oauth2/v2/auth",scopes:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/yt-analytics.readonly"],extra:{access_type:"offline",prompt:"consent",include_granted_scopes:"true"}},
  tiktok:{id:()=>process.env.TIKTOK_CLIENT_KEY,secret:()=>process.env.TIKTOK_CLIENT_SECRET,url:"https://www.tiktok.com/v2/auth/authorize/",scopes:["user.info.basic","video.publish","video.upload"],sep:","},
@@ -26,14 +27,14 @@ exports.handler=async e=>{
   if(!site.ok)return json(503,{error:"Social account connection is not available on this site.",code:site.code});
   const base=site.origin;
   const redirectUri=new URL("/.netlify/functions/social-oauth-callback",base).toString();
-  const state=crypto.randomBytes(32).toString("base64url"),hash=crypto.createHash("sha256").update(state).digest("hex");
+  const state=crypto.randomBytes(32).toString("base64url"),{stateHash:hash,setCookie}=createBinding("social",state);
   const verifier=c.pkce?crypto.randomBytes(48).toString("base64url"):null;
   await rest("social_oauth_states",{method:"POST",body:JSON.stringify({state_hash:hash,user_id:auth.user.id,client_id:clientId,provider,redirect_uri:redirectUri,code_verifier:provider==="tiktok"&&oauthEnvironment==="sandbox"?"__tiktok_sandbox__":verifier,expires_at:new Date(Date.now()+600000).toISOString()})});
   const u=new URL(c.url);u.searchParams.set(provider==="tiktok"?"client_key":"client_id",id);u.searchParams.set("redirect_uri",redirectUri);u.searchParams.set("response_type","code");u.searchParams.set("state",state);u.searchParams.set("scope",c.scopes.join(c.sep||" "));
   if(c.pkce){u.searchParams.set("code_challenge",crypto.createHash("sha256").update(verifier).digest("base64url"));u.searchParams.set("code_challenge_method","S256")}
   for(const [k,v] of Object.entries(c.extra||{}))u.searchParams.set(k,v);
   await audit(auth.user.id,"social.oauth.started","workspace_client",clientId,{provider});
-  return json(200,{authorization_url:u.toString()});
+  return withCookie(json(200,{authorization_url:u.toString()}),setCookie);
  }catch(err){console.error("Social OAuth start:",err.message);return json(500,{error:"Could not start the secure connection. Please try again."})}
 };
 
