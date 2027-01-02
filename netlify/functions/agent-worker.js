@@ -10,6 +10,17 @@ exports.config = { schedule: "*/5 * * * *" };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function logWorkerEvent(event, fields = {}) {
+  // Keep logs machine-readable and avoid prompts, generated output, credentials,
+  // or provider response bodies.
+  console.log(JSON.stringify({
+    service: "aivanta-agent-worker",
+    event,
+    timestamp: new Date().toISOString(),
+    ...fields
+  }));
+}
+
 async function updateRun(id, startedAt, patch) {
   if (!id || !startedAt) throw new Error("Agent run attempt token is required for state updates.");
   const rows = await rest(`agent_runs?id=eq.${encodeURIComponent(id)}&status=eq.running&started_at=eq.${encodeURIComponent(startedAt)}&select=id,status`, {
@@ -156,17 +167,45 @@ async function executeClaim(claim) {
 }
 
 exports.handler = async () => {
+  const invocationStartedAt = Date.now();
+  const stats = { processed: 0, succeeded: 0, failed: 0, requeued: 0, stateUpdateFailed: 0 };
+  logWorkerEvent("invocation_started");
+
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    console.error("AIVANTA agent worker missing Supabase server credentials.");
+    logWorkerEvent("invocation_rejected", { reason: "missing_supabase_server_credentials" });
     return { statusCode: 503, body: "Agent worker is not configured." };
   }
-  let processed = 0;
+
   for (let i = 0; i < 3; i++) {
-    const claims = await rest("rpc/aivanta_claim_agent_run", { method: "POST", body: "{}" });
-    const claim = claims;
+    let claim;
+    try {
+      claim = await rest("rpc/aivanta_claim_agent_run", { method: "POST", body: "{}" });
+    } catch (error) {
+      logWorkerEvent("claim_failed", {
+        error_code: error.code || "CLAIM_REQUEST_FAILED",
+        duration_ms: Date.now() - invocationStartedAt
+      });
+      return { statusCode: 503, body: "Agent worker could not claim a run." };
+    }
     if (!claim) break;
+
+    const runId = claim.run?.id || null;
+    const runStartedAt = Date.now();
+    logWorkerEvent("run_claimed", {
+      run_id: runId,
+      attempt: Number(claim.run?.attempts || 1),
+      max_attempts: Number(claim.run?.max_attempts || 1),
+      model: String(claim.agent?.model || "gemini-2.5-flash")
+    });
+
     try {
       await executeClaim(claim);
+      stats.succeeded++;
+      logWorkerEvent("run_execution_finished", {
+        run_id: runId,
+        outcome: "success_or_cancelled",
+        duration_ms: Date.now() - runStartedAt
+      });
     } catch (error) {
       const attempts = Number(claim.run.attempts || 1);
       const maxAttempts = Number(claim.run.max_attempts || 1);
@@ -178,18 +217,58 @@ exports.handler = async () => {
         "AI_COST_OUTCOME_UNCERTAIN", "AI_COST_UNCERTAIN_MARK_FAILED", "AI_USAGE_STATE_UPDATE_FAILED", "GEMINI_PROVIDER_REJECTED"
       ].includes(error.code);
       const retry = !quotaBlocked && !costGuardBlocked && attempts < maxAttempts;
-      await updateRun(claim.run.id, claim.run.started_at, {
-        status: retry ? "queued" : "failed",
-        error_code: error.code || (error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED"),
-        error_message: String(error.message || "Agent execution failed.").slice(0, 1000),
-        next_run_at: retry ? new Date(Date.now() + Math.min(30, attempts * 5) * 60000).toISOString() : null,
-        finished_at: retry ? null : new Date().toISOString()
+      const errorCode = error.code || (error.name === "AbortError" ? "TIMEOUT" : "AGENT_EXECUTION_FAILED");
+
+      try {
+        const persisted = await updateRun(claim.run.id, claim.run.started_at, {
+          status: retry ? "queued" : "failed",
+          error_code: errorCode,
+          error_message: String(error.message || "Agent execution failed.").slice(0, 1000),
+          next_run_at: retry ? new Date(Date.now() + Math.min(30, attempts * 5) * 60000).toISOString() : null,
+          finished_at: retry ? null : new Date().toISOString()
+        });
+        if (!persisted) {
+          stats.stateUpdateFailed++;
+          logWorkerEvent("run_state_update_not_applied", {
+            run_id: runId,
+            intended_status: retry ? "queued" : "failed",
+            error_code: errorCode,
+            duration_ms: Date.now() - runStartedAt
+          });
+        } else if (retry) {
+          stats.requeued++;
+        } else {
+          stats.failed++;
+        }
+      } catch (persistError) {
+        stats.stateUpdateFailed++;
+        logWorkerEvent("run_state_persist_failed", {
+          run_id: runId,
+          intended_status: retry ? "queued" : "failed",
+          error_code: errorCode,
+          persistence_error_code: persistError.code || "STATE_PERSIST_FAILED",
+          duration_ms: Date.now() - runStartedAt
+        });
+      }
+
+      logWorkerEvent("run_execution_failed", {
+        run_id: runId,
+        error_code: errorCode,
+        retry_scheduled: retry,
+        duration_ms: Date.now() - runStartedAt
       });
     }
-    processed++;
+
+    stats.processed++;
     await sleep(150);
   }
-  return { statusCode: 200, body: JSON.stringify({ processed }) };
+
+  const durationMs = Date.now() - invocationStartedAt;
+  logWorkerEvent("invocation_finished", { ...stats, duration_ms: durationMs });
+  return {
+    statusCode: stats.stateUpdateFailed > 0 ? 500 : 200,
+    body: JSON.stringify({ ...stats, duration_ms: durationMs })
+  };
 };
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT
