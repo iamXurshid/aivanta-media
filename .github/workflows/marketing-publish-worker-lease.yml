@@ -30,6 +30,8 @@ on:
       - "supabase/migrations/20261226120000_restrict_existing_public_column_grants.sql"
       - "supabase/rollback/rollback_20261226120000_restrict_existing_public_column_grants.sql"
       - "scripts/test-existing-public-column-grants.sql"
+      - "supabase/migrations/20270102000000_restrict_trigger_function_execute.sql"
+      - "scripts/test-trigger-function-execute-acl.sql"
       - ".github/workflows/marketing-publish-worker-lease.yml"
   workflow_dispatch:
 
@@ -70,6 +72,8 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-existing-public-client-grants.sql
       - name: Test existing public column grant cleanup and rollback against PostgreSQL 17
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-existing-public-column-grants.sql
+      - name: Test trigger-only function EXECUTE ACLs against PostgreSQL 17
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/test-trigger-function-execute-acl.sql
       - name: Prepare isolated claim concurrency database
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/publish-claim-concurrency-fixture.sql
       - name: Verify production claim RPC concurrency with separate database sessions
