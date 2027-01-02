@@ -158,7 +158,7 @@ exports.handler = async event => {
       }, tokens.access_token);
       const granted = await graphGet("me/permissions", {}, tokens.access_token);
       const grantedScopes = (granted.data || []).filter(item => item.status === "granted").map(item => item.permission);
-      const required = ["pages_show_list", "pages_read_engagement"];
+      const required = ["pages_show_list", "pages_read_engagement", "pages_manage_posts"];
       if (!required.every(scope => grantedScopes.includes(scope))) throw new Error("Meta login did not grant the required Page permissions. Reconnect and approve the requested permissions.");
       if (!Array.isArray(pages.data) || !pages.data.length) throw new Error("No Facebook Pages were available. Give this Facebook user access to a Page and try again.");
       let connectedCount = 0;
@@ -174,7 +174,8 @@ exports.handler = async event => {
         });
         connectedCount++;
         const ig = page.instagram_business_account;
-        if (ig?.id) {
+        const instagramScopesReady = ["instagram_basic", "instagram_content_publish"].every(scope => grantedScopes.includes(scope));
+        if (ig?.id && instagramScopesReady) {
           await upsertAccount({
             clientId: saved.client_id, userId: saved.user_id, platform: "instagram",
             externalId: ig.id, name: ig.username || page.name || "Instagram",
