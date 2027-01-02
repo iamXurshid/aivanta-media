@@ -187,7 +187,7 @@
       "ai.runMonitoring": "AI Agent execution monitoring", "ai.runMonitoringMeta": "Latest 100 runs · live database state",
       "ai.queued": "Queued now", "ai.running": "Running now", "ai.failed24h": "Failed in 24 hours", "ai.avgDuration": "Average execution time",
       "ai.staleWarning": "{count} run(s) have been running for over 20 minutes.", "ai.runTable": "Recent AI Agent runs",
-      "ai.runId": "Run", "ai.agent": "Agent", "ai.attempts": "Attempts", "ai.duration": "Duration", "ai.runCost": "Cost", "ai.errorCode": "Error code", "ai.sampleNote": "Metrics are based on the latest 100 runs; this is not a full historical total.",
+      "ai.runId": "Run", "ai.agent": "Agent", "ai.attempts": "Attempts", "ai.duration": "Duration", "ai.runCost": "Cost", "ai.errorCode": "Error code", "ai.runStatus": "Status", "ai.runCreated": "Created", "ai.sampleNote": "Metrics are based on the latest 100 runs; this is not a full historical total.",
       "th.provider": "Provider", "th.model": "Model", "th.events": "Events", "th.settledUsd": "Settled USD", "th.uncertainUsd": "Uncertain USD",
       "th.inputTokens": "Input tokens", "th.outputTokens": "Output tokens",
       "social.summary": "Connected platforms summary",
@@ -390,7 +390,7 @@
       "ai.runMonitoring": "AI Agent bajarilishini kuzatish", "ai.runMonitoringMeta": "Oxirgi 100 ta vazifa · bazadagi joriy holat",
       "ai.queued": "Navbatda", "ai.running": "Bajarilmoqda", "ai.failed24h": "24 soatda xatolik", "ai.avgDuration": "O‘rtacha bajarilish vaqti",
       "ai.staleWarning": "{count} ta vazifa 20 daqiqadan ortiq bajarilmoqda.", "ai.runTable": "So‘nggi AI Agent vazifalari",
-      "ai.runId": "Vazifa", "ai.agent": "Agent", "ai.attempts": "Urinishlar", "ai.duration": "Davomiyligi", "ai.runCost": "Xarajat", "ai.errorCode": "Xato kodi", "ai.sampleNote": "Ko‘rsatkichlar oxirgi 100 ta vazifa asosida; bu to‘liq tarixiy jami emas.",
+      "ai.runId": "Vazifa", "ai.agent": "Agent", "ai.attempts": "Urinishlar", "ai.duration": "Davomiyligi", "ai.runCost": "Xarajat", "ai.errorCode": "Xato kodi", "ai.runStatus": "Holat", "ai.runCreated": "Yaratilgan", "ai.sampleNote": "Ko‘rsatkichlar oxirgi 100 ta vazifa asosida; bu to‘liq tarixiy jami emas.",
       "th.provider": "Provayder", "th.model": "Model", "th.events": "Hodisalar", "th.settledUsd": "Yakunlangan USD", "th.uncertainUsd": "Noaniq USD",
       "th.inputTokens": "Kirish tokenlari", "th.outputTokens": "Chiqish tokenlari",
       "social.summary": "Ulangan platformalar bo‘yicha umumiy ma’lumot",
@@ -594,7 +594,7 @@
       "ai.runMonitoring": "Мониторинг выполнения AI Agent", "ai.runMonitoringMeta": "Последние 100 задач · текущие статусы в базе",
       "ai.queued": "В очереди", "ai.running": "Выполняются", "ai.failed24h": "Ошибки за 24 часа", "ai.avgDuration": "Среднее время выполнения",
       "ai.staleWarning": "{count} задач выполняются более 20 минут.", "ai.runTable": "Последние задачи AI Agent",
-      "ai.runId": "Задача", "ai.agent": "Агент", "ai.attempts": "Попытки", "ai.duration": "Длительность", "ai.runCost": "Стоимость", "ai.errorCode": "Код ошибки", "ai.sampleNote": "Показатели основаны на последних 100 задачах, а не на полной истории.",
+      "ai.runId": "Задача", "ai.agent": "Агент", "ai.attempts": "Попытки", "ai.duration": "Длительность", "ai.runCost": "Стоимость", "ai.errorCode": "Код ошибки", "ai.runStatus": "Статус", "ai.runCreated": "Создано", "ai.sampleNote": "Показатели основаны на последних 100 задачах, а не на полной истории.",
       "th.provider": "Провайдер", "th.model": "Модель", "th.events": "Операции", "th.settledUsd": "Рассчитано, USD", "th.uncertainUsd": "Не подтверждено, USD",
       "th.inputTokens": "Входные токены", "th.outputTokens": "Выходные токены",
       "social.summary": "Сводка по подключённым платформам",
@@ -1122,7 +1122,7 @@
         "</div>" +
         (Number(runs.stale_running || 0) > 0 ? '<div class="sa-alert sa-alert-warn" style="margin-top:14px">' + esc(t("ai.staleWarning", { count: fmtNum(runs.stale_running) })) + '</div>' : "") +
         '<p class="sa-card-sub" style="margin-top:12px">' + esc(t("ai.sampleNote")) + '</p>' +
-        '<div class="sa-table-wrap" style="margin-top:14px"><table class="sa-table"><thead><tr><th>' + esc(t("ai.runId")) + '</th><th>' + esc(t("ai.agent")) + '</th><th>Status</th><th class="sa-num">' + esc(t("ai.attempts")) + '</th><th>' + esc(t("ai.duration")) + '</th><th class="sa-num">' + esc(t("ai.runCost")) + '</th><th>' + esc(t("ai.errorCode")) + '</th><th>Created</th></tr></thead><tbody>' +
+        '<div class="sa-table-wrap" style="margin-top:14px"><table class="sa-table"><thead><tr><th>' + esc(t("ai.runId")) + '</th><th>' + esc(t("ai.agent")) + '</th><th>' + esc(t("ai.runStatus")) + '</th><th class="sa-num">' + esc(t("ai.attempts")) + '</th><th>' + esc(t("ai.duration")) + '</th><th class="sa-num">' + esc(t("ai.runCost")) + '</th><th>' + esc(t("ai.errorCode")) + '</th><th>' + esc(t("ai.runCreated")) + '</th></tr></thead><tbody>' +
           (runRows || '<tr><td colspan="8"><div class="sa-empty">' + esc(t("common.noData")) + '</div></td></tr>') +
         '</tbody></table></div>' +
       '</div>' +
