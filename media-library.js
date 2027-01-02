@@ -299,6 +299,10 @@
   async function handleUpload(files) {
     if (!files?.length || !state.clientId) return;
     const sb = CO.getSupabaseClient();
+    if (!sb) {
+      CO.showBanner($("mlBanner"), "Media storage is not configured. No upload record was created.", "error");
+      return;
+    }
     CO.showBanner($("mlBanner"), `Uploading ${files.length} file(s)...`, "info");
     let uploaded = 0;
     for (const file of files) {
