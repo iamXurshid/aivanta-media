@@ -289,6 +289,7 @@ jobs:
           node --check admin.js
           node --check agents.js
           node --check social.js
+          # Covers storage privacy, upload preflight, and confirmed social/publishing mutation outcomes.
           node scripts/test-social-media-security.js
           node --check billing-admin.js
           node --check checkout.js
