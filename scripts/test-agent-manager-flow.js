@@ -171,6 +171,21 @@ async function main() {
   assert.equal(rForeignCancel.statusCode, 403);
   assert.equal(runs.get("run-foreign").status, "queued");
 
+  // Unsupported providers must be rejected before a queued run can reach the Gemini-only worker.
+  agents.set("agent-platform-provider", {
+    id: "agent-platform-provider", workspace_id: "ws-1", name: "Platform provider",
+    agent_key: "platform-provider", module: "distribution", provider: "platform-api",
+    model: "native-platform-apis", status: "active", max_retries: 2
+  });
+  const runsBeforeUnsupported = runs.size;
+  const rUnsupportedProvider = await manager.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({ action: "enqueue_run", agent_id: "agent-platform-provider", prompt: "Do not queue this" })
+  }, {});
+  assert.equal(rUnsupportedProvider.statusCode, 409);
+  assert.equal(JSON.parse(rUnsupportedProvider.body).code, "AGENT_PROVIDER_NOT_SUPPORTED");
+  assert.equal(runs.size, runsBeforeUnsupported, "unsupported provider must not create an unprocessable run");
+
   // 2. Edit agent & verify custom/gemini-3.8-flash model persistence
   const rEdit = await manager.handler({
     httpMethod: "PATCH",
