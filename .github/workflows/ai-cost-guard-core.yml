@@ -35,9 +35,7 @@ on:
       - "scripts/test-ai-provider-cost-guard.js"
       - "scripts/test-ai-cost-settlement-serialization.js"
       - ".github/workflows/ai-cost-guard-core.yml"
-  workflow_dispatch:
-permissions:
-  contents: read  pull_request:
+  pull_request:
     paths:
       - "netlify/functions/_shared/ai-cost-guard.js"
       - "netlify/functions/ai-cost-management.js"
