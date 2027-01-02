@@ -101,3 +101,6 @@
 
 [functions."marketing-publish-worker"]
   schedule = "* * * * *"
+
+[functions."agent-worker"]
+  schedule = "*/5 * * * *"
