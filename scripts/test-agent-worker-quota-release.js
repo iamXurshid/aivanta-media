@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const worker = fs.readFileSync(path.join(__dirname, "../netlify/functions/agent-worker.js"), "utf8");
+const netlifyConfig = fs.readFileSync(path.join(__dirname, "../netlify.toml"), "utf8");
 
 assert.match(worker, /reserveAiRequest, releaseUsage/);
 assert.match(worker, /status >= 400 && status < 500 && status !== 408/);
@@ -12,4 +13,5 @@ assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED/);
 assert.match(worker, /AI_COST_OUTCOME_UNCERTAIN/);
 assert.match(worker, /status === 408/);
 assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED.*GEMINI_PROVIDER_REJECTED/s);
+assert.match(netlifyConfig, /\[functions."agent-worker"\][\\s\\S]*?schedule = "\*\\/5 \\* \\* \\*"/);
 console.log("PASS: definitive Gemini rejections refund AI request quota; ambiguous outcomes retain quota.");
