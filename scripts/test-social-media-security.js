@@ -10,6 +10,8 @@ const marketingStudio = fs.readFileSync(path.join(root, "marketing-studio.js"), 
 const accountManager = fs.readFileSync(path.join(root, "netlify/functions/social-account-manager.js"), "utf8");
 const publisher = fs.readFileSync(path.join(root, "netlify/functions/marketing-publisher.js"), "utf8");
 const socialAiCrud = fs.readFileSync(path.join(root, "netlify/functions/social-ai-crud.js"), "utf8");
+const socialMessages = fs.readFileSync(path.join(root, "netlify/functions/social-messages.js"), "utf8");
+const socialModeration = fs.readFileSync(path.join(root, "netlify/functions/social-moderation.js"), "utf8");
 assert.match(migration, /set public = false[\s\S]*?where id = 'aivanta-social'/i);
 assert.match(migration, /drop policy if exists "social media is publicly readable"/i);
 assert.match(migration, /create policy "social media follows post visibility"/i);
@@ -55,4 +57,9 @@ assert.match(socialAiCrud, /const asset = created\?\.\[0\];\s*if \(!asset\) thro
 assert.match(socialAiCrud, /if \(!patched\?\.\[0\]\) return json\(409/);
 assert.match(socialAiCrud, /const deletedRows = await rest\([\s\S]*?metadata->>source=in\.\(social_media_manager,social_ai_crud\)[\s\S]*?method: "DELETE",[\s\S]*?prefer: "return=representation"[\s\S]*?if \(!Array\.isArray\(deletedRows\) \|\| deletedRows\.length !== 1\)/);
 
+
+assert.match(socialMessages, /headers:\{"Prefer":"return=representation"\}[\s\S]*?if\(!Array\.isArray\(added\)\|\|added\.length!==2\)/);
+assert.match(socialMessages, /if\(!inserted\?\.\[0\]\)throw new Error\("Message could not be saved\."/);
+assert.match(socialMessages, /prefer:"return=representation"[\s\S]*?if\(!Array\.isArray\(updated\)\|\|updated\.length!==1\)return json\(409/);
+assert.match(socialModeration, /status=neq\.\+status[\s\S]*?prefer:"return=representation"[\s\S]*?if\(!Array\.isArray\(updated\)\|\|updated\.length!==1\)return json\(409/);
 console.log("PASS: Social Creator privacy, upload preflight, and confirmed mutation outcomes.");
