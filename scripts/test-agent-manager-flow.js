@@ -188,6 +188,12 @@ async function main() {
   assert.equal(edited.model, "gemini-3.8-flash");
 
   // 3. Verify agents.html & agents.js preserve gemini-3.8-flash and unknown stored models
+  const agentWorker = fs.readFileSync(path.join(ROOT, "netlify/functions/agent-worker.js"), "utf8");
+  assert.match(agentWorker, /status=eq\.running&select=id,status/);
+  assert.match(agentWorker, /prefer: "return=representation"/);
+  assert.match(agentWorker, /if \(!persisted\) return/);
+  assert.match(agentWorker, /await updateRun\(claim\.run\.id, \{/);
+
   const agentsHtml = fs.readFileSync(path.join(ROOT, "agents.html"), "utf8");
   const agentsJs = fs.readFileSync(path.join(ROOT, "agents.js"), "utf8");
   assert.match(agentsHtml, /value="gemini-3.8-flash"/);
