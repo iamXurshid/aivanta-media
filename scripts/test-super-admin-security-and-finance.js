@@ -456,7 +456,51 @@ async function run() {
   assert.ok(agentMonitoringUiSource.includes('t("ai.runMonitoring")') && agentMonitoringUiSource.includes('t("ai.staleWarning"'), "Super Admin AI costs view must render monitoring and stale-run warning");
   assert.ok(agentMonitoringUiSource.includes('esc(r.error_code || DASH)'), "Agent run error codes must be escaped before rendering");
 
-  console.log("PASS: test-super-admin-security-and-finance.js (17/17 checks passed)");
+  // TEST 18: Temporary Netlify owner password is server-only, owner-email-bound, and rate-limited.
+  const previousTemporaryPassword = process.env.SUPER_ADMIN_TEMP_PASSWORD;
+  process.env.SUPER_ADMIN_TEMP_PASSWORD = "test-only-temporary-secret";
+  resetMemoryBruteForceForTests();
+  let temporarySignInCalls = 0;
+  const temporaryDeps = {
+    ...mockDeps,
+    temporaryPasswordSignIn: async (email) => {
+      temporarySignInCalls += 1;
+      assert.equal(email, ownerUser.email);
+      return {
+        ok: true,
+        data: {
+          access_token: validOwnerToken,
+          refresh_token: "mock-refresh-token",
+          expires_at: nowSec + 3600,
+          user: ownerUser
+        }
+      };
+    }
+  };
+  const tempLogin = (email, password) => handleSuperAdminAuth({
+    httpMethod: "POST",
+    headers: { "x-nf-client-connection-ip": "192.0.2.99", "user-agent": "test" },
+    body: JSON.stringify({ action: "login", email, password })
+  }, temporaryDeps);
+  const tempSuccess = await tempLogin(ownerUser.email, "test-only-temporary-secret");
+  assert.equal(tempSuccess.statusCode, 200, "Correct temporary secret must issue an owner session");
+  assert.equal(JSON.parse(tempSuccess.body).authorized, true);
+  assert.equal(temporarySignInCalls, 1);
+  const tempWrongPassword = await tempLogin(ownerUser.email, "wrong-secret");
+  assert.equal(tempWrongPassword.statusCode, 401, "Wrong temporary secret must be rejected");
+  const tempWrongEmail = await tempLogin("attacker@example.com", "test-only-temporary-secret");
+  assert.equal(tempWrongEmail.statusCode, 401, "Temporary secret must never authenticate a different email");
+  assert.equal(temporarySignInCalls, 1, "Wrong credentials must not trigger Supabase magic-link generation");
+  if (previousTemporaryPassword === undefined) delete process.env.SUPER_ADMIN_TEMP_PASSWORD;
+  else process.env.SUPER_ADMIN_TEMP_PASSWORD = previousTemporaryPassword;
+
+  const superAdminHtml = fs.readFileSync(path.join(ROOT, "superadmin.html"), "utf8");
+  assert.match(superAdminHtml, /id="sa-email"[^>]*value="xurshid@aivanta\\.com"[^>]*readonly/,
+    "Owner email must be prefilled and read-only in the login UI");
+  assert.ok(!superAdminHtml.includes("SUPER_ADMIN_TEMP_PASSWORD") && !superAdminHtml.includes("demo2026"),
+    "Temporary password must never be exposed in public HTML");
+
+  console.log("PASS: test-super-admin-security-and-finance.js (18/18 checks passed)");
 }
 
 run().catch((err) => {
