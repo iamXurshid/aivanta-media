@@ -4,10 +4,11 @@ const assert = require("node:assert/strict");
 process.env.AIVANTA_RUNTIME_CONTEXT = "branch-deploy";
 process.env.SUPABASE_URL = "https://avzwtwbwzbzsbaknpoxm.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
+process.env.SUPER_ADMIN_EMAIL = "owner@aivanta.test";
 
 const originalFetch = global.fetch;
 const calls = [];
-let isAdmin = true;
+let authenticatedEmail = "owner@aivanta.test";
 let eventStatus = "uncertain";
 let eventRows = Array.from({ length: 1201 }, (_, index) => ({ id: String(index + 1).padStart(8, "0"), workspace_id: "22222222-2222-4222-8222-222222222222", reference_key: "agent-run:test:" + index, provider: "gemini", model: "gemini-test", reserved_usd: 0.4, actual_usd: null, status: "uncertain", rate_catalog: "ai_provider_model_rates", rate_version_id: "11111111-1111-4111-8111-111111111111", created_at: new Date(Date.now() - index).toISOString() }));
 global.fetch = async (url, options = {}) => {
@@ -15,11 +16,9 @@ global.fetch = async (url, options = {}) => {
   calls.push({ url: target, options });
   if (target.endsWith("/auth/v1/user")) {
     if (options.headers?.Authorization !== "Bearer valid-session") return new Response("{}", { status: 401 });
-    return new Response(JSON.stringify({ id: "11111111-1111-4111-8111-111111111111" }), { status: 200 });
+    return new Response(JSON.stringify({ id: "11111111-1111-4111-8111-111111111111", email: authenticatedEmail, email_confirmed_at: "2026-01-01T00:00:00.000Z" }), { status: 200 });
   }
-  if (target.includes("/rest/v1/admin_users?")) {
-    return new Response(JSON.stringify(isAdmin ? [{ user_id: "11111111-1111-4111-8111-111111111111" }] : []), { status: 200 });
-  }
+  if (target.includes("/rest/v1/super_admin_audit_logs")) return new Response("[]", { status: 201 });
   if (target.includes("/rest/v1/workspaces?")) return new Response(JSON.stringify([{ id: "22222222-2222-4222-8222-222222222222", name: "Test workspace", slug: "test" }]), { status: 200 });
   if (target.includes("/rest/v1/workspace_ai_cost_budgets?")) return new Response(JSON.stringify([{ workspace_id: "22222222-2222-4222-8222-222222222222", monthly_budget_usd: 25, enabled: true }]), { status: 200 });
   if (target.includes("/rest/v1/ai_provider_model_rates?")) return new Response(JSON.stringify([{ provider: "gemini", model: "gemini-test", input_cost_per_1m_usd: 1, output_cost_per_1m_usd: 2, max_output_tokens: 2048, enabled: true }]), { status: 200 });
@@ -55,11 +54,12 @@ global.fetch = async (url, options = {}) => {
     let response = await handler({ httpMethod: "GET", headers: {} });
     assert.equal(response.statusCode, 401, "missing session must be rejected");
 
-    isAdmin = false;
+    authenticatedEmail = "legacy-admin@aivanta.test";
     response = await handler({ httpMethod: "GET", headers: { authorization: "Bearer valid-session" } });
-    assert.equal(response.statusCode, 403, "non-admin must be rejected");
+    assert.equal(response.statusCode, 403, "legacy admin_users membership must not grant global AI cost access");
+    assert.ok(!calls.some(call => call.url.includes("/rest/v1/admin_users?")), "AI cost management must not rely on legacy admin_users authorization");
 
-    isAdmin = true;
+    authenticatedEmail = "owner@aivanta.test";
     response = await handler({ httpMethod: "GET", headers: { authorization: "Bearer valid-session" } });
     assert.equal(response.statusCode, 200);
     assert.match(response.headers["Cache-Control"], /no-store/);
@@ -69,7 +69,7 @@ global.fetch = async (url, options = {}) => {
     assert.equal(payload.video_rates[0].billing_basis, "Pro plan verified");
     assert.equal(payload.tts_rates[0].output_format, "mp3_44100_128");
     assert.equal(payload.render_rates[0].usd_per_runner_minute, 0);
-    assert.equal(payload.events.length, 1000, "admin event history should return only the newest 1,000 rows");
+    assert.equal(payload.events.length, 1000, "Super Admin event history should return only the newest 1,000 rows");
     assert.equal(payload.events[0].status, "uncertain");
     assert.equal(payload.events_truncated, true, "history truncation must be explicit while totals remain complete");
     assert.equal(payload.events[0].rate_catalog, "ai_provider_model_rates");
@@ -187,7 +187,7 @@ global.fetch = async (url, options = {}) => {
       assert.ok(writes.some(c => c.url.includes("/rpc/" + rpc)), "rate history uses atomic version RPC: " + rpc);
     }
     assert.ok(!writes.some(c => c.url.includes("ai_provider_model_rates?on_conflict=") || c.url.includes("elevenlabs_video_cost_rates?on_conflict=") || c.url.includes("elevenlabs_tts_cost_rates?on_conflict=") || c.url.includes("video_render_cost_rates?on_conflict=")), "rate versions must not be overwritten by upsert");
-    console.log("AI cost management API tests passed: auth, admin gate, full paginated dashboard aggregation, bounded event history, fail-closed pagination, budget/rate validation, verified-event reconciliation and audited writes.");
+    console.log("AI cost management API tests passed: true Super Admin gate, legacy-admin denial, full paginated dashboard aggregation, bounded event history, fail-closed pagination, budget/rate validation, verified-event reconciliation and Super Admin audit writes.");
   } finally {
     global.fetch = originalFetch;
   }
