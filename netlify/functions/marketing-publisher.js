@@ -174,6 +174,21 @@ exports.handler = async (event) => {
       const publications = await rest("marketing_publications", {
         method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(publicationRows)
       });
+      if (!Array.isArray(publications) || publications.length !== publicationRows.length) {
+        const createdIds = (publications || []).map(row => row?.id).filter(Boolean);
+        if (createdIds.length) {
+          await rest("marketing_publications?id=in.(" + createdIds.map(encodeURIComponent).join(",") + ")&post_id=eq." +
+            encodeURIComponent(post.id) + "&client_id=eq." + encodeURIComponent(clientId), {
+            method: "DELETE", prefer: "return=minimal"
+          }).catch(() => {});
+        }
+        await rest("marketing_posts?id=eq." + encodeURIComponent(post.id) + "&client_id=eq." + encodeURIComponent(clientId), {
+          method: "PATCH",
+          body: JSON.stringify({ status: "draft", approval_status: "pending", updated_at: new Date().toISOString() }),
+          prefer: "return=minimal"
+        }).catch(() => {});
+        return json(503, { error: "The post was saved as a draft because not all selected destinations could be queued. Review it before retrying." });
+      }
       await audit(user.id, "marketing.post.created", "marketing_post", post.id, {
         client_id: clientId, destination_count: accounts.length, approval_required: needsApproval
       });
