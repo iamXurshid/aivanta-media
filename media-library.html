@@ -127,5 +127,26 @@
       </div>
     </div>
   </div>
+
+  <!-- Create Folder Modal -->
+  <div id="mlNewFolderModal" class="co-modal-backdrop" aria-hidden="true">
+    <div class="co-modal" role="dialog" aria-modal="true" aria-labelledby="mlNewFolderTitle" style="max-width:440px">
+      <div class="co-modal-head">
+        <h2 id="mlNewFolderTitle">Create folder</h2>
+        <button type="button" class="co-btn co-btn-sm" id="mlNewFolderClose" aria-label="Close">✕</button>
+      </div>
+      <form id="mlNewFolderForm">
+        <div class="co-field">
+          <label for="mlNewFolderName">Folder name</label>
+          <input id="mlNewFolderName" class="co-input" type="text" maxlength="80" autocomplete="off" required placeholder="e.g. Campaign assets">
+        </div>
+        <p id="mlNewFolderError" role="alert" style="display:none;color:#fecdd3;font-size:12px;margin:0 0 12px"></p>
+        <div class="co-actions" style="justify-content:flex-end">
+          <button type="button" class="co-btn" id="mlNewFolderCancel">Cancel</button>
+          <button type="submit" class="co-btn co-btn-primary" id="mlNewFolderCreate">Create folder</button>
+        </div>
+      </form>
+    </div>
+  </div>
 </body>
 </html>
