@@ -758,6 +758,12 @@ function createHandler(deps = {}) {
             }
             throw err;
           }
+          if (!planItems.length) {
+            if (quotaReserved && typeof releaseAiQuota === "function") {
+              await releaseAiQuota(client.workspace_id, "content_plan", refKey).catch(() => null);
+            }
+            return json(502, { error: "AI planner did not return any posts. Try a more specific prompt." });
+          }
         }
 
         if (!planItems.length) {
