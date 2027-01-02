@@ -1,6 +1,6 @@
 -- PostgreSQL 17 regression test for postgres function default ACLs.
 -- Disposable CI database only; all fixture roles/default ACLs are rolled back.
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 BEGIN;
 
 CREATE ROLE anon NOLOGIN;
@@ -14,7 +14,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   GRANT EXECUTE ON FUNCTIONS TO PUBLIC;
 
 -- Apply the focused forward migration.
-\\ir ../supabase/migrations/20270102050000_restrict_postgres_function_default_execute.sql
+\ir ../supabase/migrations/20270102050000_restrict_postgres_function_default_execute.sql
 
 -- Verify functions created after remediation inherit only owner/service access.
 CREATE FUNCTION public.future_function_acl_fixture() RETURNS integer
