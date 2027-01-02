@@ -717,14 +717,53 @@ async function dispatchSuperAdminApi(event, deps, trace) {
 
     // 6. AI USAGE & COSTS
     if (section === "ai-costs") {
-      const [eventsRes, budgetsRes, wsRes, agentsRes] = await Promise.all([
+      const [eventsRes, budgetsRes, wsRes, agentsRes, runsRes] = await Promise.all([
         safeRest(restFn, "workspace_ai_cost_events?select=id,workspace_id,provider,model,reserved_usd,actual_usd,input_tokens,output_tokens,status,error_code,created_at&order=created_at.desc&limit=2000"),
         safeRest(restFn, "workspace_ai_cost_budgets?select=workspace_id,monthly_budget_usd,currency,enabled,updated_at&limit=500"),
         safeRest(restFn, "workspaces?select=id,name&limit=1000"),
-        safeRest(restFn, "ai_agents?select=id,workspace_id,name,provider,model,status&limit=500")
+        safeRest(restFn, "ai_agents?select=id,workspace_id,name,provider,model,status&limit=500"),
+        safeRest(restFn, "agent_runs?select=id,workspace_id,agent_id,status,provider,model,error_code,created_at,started_at,finished_at,attempts,max_attempts,cost_usd&order=created_at.desc&limit=100")
       ]);
 
       const wsMap = new Map(wsRes.data.map(w => [w.id, w.name]));
+      const agentMap = new Map(agentsRes.data.map(a => [a.id, a]));
+      const nowMs = Date.now();
+      const dayAgo = nowMs - 24 * 60 * 60 * 1000;
+      const runStats = {
+        sample_size: runsRes.data.length,
+        queued: runsRes.data.filter(r => r.status === "queued").length,
+        running: runsRes.data.filter(r => r.status === "running").length,
+        failed_24h: runsRes.data.filter(r => r.status === "failed" && Date.parse(r.created_at || "") >= dayAgo).length,
+        stale_running: runsRes.data.filter(r => r.status === "running" && r.started_at && Date.parse(r.started_at) < nowMs - 20 * 60 * 1000).length
+      };
+      const completedDurations = runsRes.data
+        .filter(r => r.started_at && r.finished_at && ["succeeded", "failed"].includes(r.status))
+        .map(r => Math.max(0, Date.parse(r.finished_at) - Date.parse(r.started_at)))
+        .filter(Number.isFinite);
+      runStats.average_duration_ms = completedDurations.length
+        ? Math.round(completedDurations.reduce((sum, value) => sum + value, 0) / completedDurations.length)
+        : null;
+      const recentRuns = runsRes.data.slice(0, 30).map(r => {
+        const agent = agentMap.get(r.agent_id);
+        const durationEnd = r.finished_at ? Date.parse(r.finished_at) : (r.started_at && r.status === "running" ? nowMs : NaN);
+        const durationStart = r.started_at ? Date.parse(r.started_at) : NaN;
+        return {
+          id: r.id,
+          workspace_name: wsMap.get(r.workspace_id) || r.workspace_id,
+          agent_name: agent?.name || null,
+          status: r.status,
+          provider: r.provider || agent?.provider || null,
+          model: r.model || agent?.model || null,
+          error_code: r.error_code || null,
+          created_at: r.created_at,
+          started_at: r.started_at,
+          finished_at: r.finished_at,
+          attempts: Number(r.attempts || 0),
+          max_attempts: Number(r.max_attempts || 0),
+          duration_ms: Number.isFinite(durationStart) && Number.isFinite(durationEnd) ? Math.max(0, durationEnd - durationStart) : null,
+          cost_usd: r.cost_usd == null ? null : Number(r.cost_usd)
+        };
+      });
       const byProvider = new Map();
       let totalSettledUsd = 0;
       let totalUncertainUsd = 0;
@@ -769,6 +808,8 @@ async function dispatchSuperAdminApi(event, deps, trace) {
           settled_usd: round6(p.settled_usd),
           uncertain_usd: round6(p.uncertain_usd)
         })).sort((a, b) => b.settled_usd - a.settled_usd),
+        agent_run_monitoring: runStats,
+        recent_agent_runs: recentRuns,
         budgets: budgetsRes.data.map(b => ({
           ...b,
           workspace_name: wsMap.get(b.workspace_id) || b.workspace_id
