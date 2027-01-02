@@ -13,5 +13,7 @@ assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED/);
 assert.match(worker, /AI_COST_OUTCOME_UNCERTAIN/);
 assert.match(worker, /status === 408/);
 assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED.*GEMINI_PROVIDER_REJECTED/s);
+assert.match(worker, /Math\.min\(18, Number\(agent\.timeout_seconds \|\| 18\)\)/, "scheduled provider calls must stay below Netlify's 30-second limit");
+assert.match(worker, /Date\.now\(\) - invocationStartedAt >= 8000/, "worker must stop claiming more work when the invocation budget is low");
 assert.ok(netlifyConfig.includes('[functions."agent-worker"]\n  schedule = "*/5 * * * *"'), "agent-worker must be registered as a scheduled function");
 console.log("PASS: definitive Gemini rejections refund AI request quota; ambiguous outcomes retain quota.");
