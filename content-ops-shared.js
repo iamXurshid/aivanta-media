@@ -129,6 +129,45 @@
     }
   }
 
+  function timeKeyInTz(iso, tz = "Asia/Tashkent") {
+    if (!iso) return "10:00";
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date(iso));
+      const h = parts.find(p => p.type === "hour")?.value;
+      const m = parts.find(p => p.type === "minute")?.value;
+      return `${h}:${m}`;
+    } catch {
+      return String(iso).slice(11, 16);
+    }
+  }
+
+  // Convert a wall-clock time in the selected IANA timezone to an ISO UTC instant.
+  function localDateTimeToIso(date, time, tz = "Asia/Tashkent") {
+    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(date || ""));
+    const clock = /^(\\d{2}):(\\d{2})$/.exec(String(time || ""));
+    if (!match || !clock) throw new Error("A valid local date and time are required.");
+    const [year, month, day, hour, minute] = [...match.slice(1), ...clock.slice(1)].map(Number);
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) {
+      throw new Error("A valid local date and time are required.");
+    }
+    const target = Date.UTC(year, month - 1, day, hour, minute);
+    let guess = target;
+    for (let i = 0; i < 4; i++) {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date(guess));
+      const get = type => Number(parts.find(p => p.type === type)?.value);
+      const represented = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
+      const delta = target - represented;
+      if (!delta) break;
+      guess += delta;
+    }
+    return new Date(guess).toISOString();
+  }
+
   function getSessionToken() {
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -289,6 +328,8 @@
     formatDuration,
     formatDateInTz,
     dateKeyInTz,
+    timeKeyInTz,
+    localDateTimeToIso,
     getSessionToken,
     getSupabaseClient,
     resolveClientContext,
