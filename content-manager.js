@@ -56,6 +56,9 @@
         state.rescheduleSingleId = el.getAttribute("data-resched");
         $("cmSchedTitle").textContent = "Reschedule Post";
         $("cmStaggerWrap").style.display = "none";
+        const current = state.posts.find(x => x.id === state.rescheduleSingleId)?.scheduled_at;
+        $("cmSchedDate").value = current ? CO.dateKeyInTz(current, state.timezone) + "T" + CO.timeKeyInTz(current, state.timezone) : "";
+        CO.modalError($("cmSchedModal"), "");
         $("cmSchedModal").classList.add("is-open");
         return;
       }
@@ -110,7 +113,7 @@
               <th>Post</th>
               <th>Platforms</th>
               <th>Status</th>
-              <th>Scheduled (${CO.esc(state.timezone)})</th>
+              <th>${CO.esc(CO.t("Scheduled ({name})", { name: state.timezone }))}</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -165,7 +168,7 @@
         </div>
         <div class="co-field"><label>Caption</label><div class="co-card" style="white-space:pre-wrap;font-size:13px">${CO.esc(p.content || "(No caption)")}</div></div>
         <div class="co-field"><label>Hashtags</label><div style="display:flex;flex-wrap:wrap;gap:6px">${(p.hashtags || []).length ? p.hashtags.map(h => `<span class="co-plat">${CO.esc(h)}</span>`).join("") : '<span style="color:var(--co-muted)">None</span>'}</div></div>
-        <div class="co-field"><label>Scheduled date (${CO.esc(state.timezone)})</label><div>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Not scheduled"}</div></div>
+        <div class="co-field"><label>${CO.esc(CO.t("Scheduled ({name})", { name: state.timezone }))}</label><div>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Not scheduled"}</div></div>
         <div class="co-field">
           <label>Publishing status &amp; history</label>
           ${(p.publications || []).length
@@ -220,6 +223,36 @@
     }
   }
 
+  function askQuickDraftTitle() {
+    let dialog = $("cmQuickDraftDialog");
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.id = "cmQuickDraftDialog";
+      dialog.style.cssText = "width:min(440px,calc(100vw - 32px));border:1px solid rgba(167,139,250,.35);border-radius:14px;padding:22px;background:#111321;color:#f3f4ff;box-shadow:0 24px 80px rgba(0,0,0,.5)";
+      dialog.innerHTML = `
+        <form method="dialog" style="display:grid;gap:14px">
+          <h2 style="margin:0;font-size:18px">Create quick draft</h2>
+          <label for="cmQuickDraftTitle" style="display:grid;gap:7px;font-size:13px;color:#cbd5e1">Post title
+            <input id="cmQuickDraftTitle" required maxlength="180" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #41435b;border-radius:8px;background:#090b14;color:#fff">
+          </label>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" id="cmQuickDraftCancel" class="co-btn">Cancel</button>
+            <button type="submit" value="save" class="co-btn co-btn-primary">Create draft</button>
+          </div>
+        </form>`;
+      document.body.appendChild(dialog);
+      dialog.querySelector("#cmQuickDraftCancel").addEventListener("click", () => dialog.close("cancel"));
+    }
+    const input = dialog.querySelector("#cmQuickDraftTitle");
+    input.value = "";
+    dialog.returnValue = "";
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "save" ? input.value.trim() : ""), { once: true });
+      dialog.showModal();
+      input.focus();
+    });
+  }
+
   async function init() {
     const ctx = await CO.resolveClientContext();
     state.clientId = ctx.clientId;
@@ -232,14 +265,18 @@
     });
 
     $("cmQuickNewBtn").onclick = async () => {
-      const title = prompt("Draft post title:");
-      if (!title || !title.trim()) return;
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "create_post", title: title.trim(), status: "draft", target_platforms: ["instagram"] })
-      });
-      CO.showBanner($("cmBanner"), "Draft created.", "success");
-      loadPosts();
+      const title = await askQuickDraftTitle();
+      if (!title) return;
+      try {
+        await CO.apiRequest("/.netlify/functions/content-ops", {
+          method: "POST",
+          body: JSON.stringify({ client_id: state.clientId, action: "create_post", title, status: "draft", target_platforms: ["instagram"] })
+        });
+        CO.showBanner($("cmBanner"), "Draft created.", "success");
+        loadPosts();
+      } catch (err) {
+        CO.showBanner($("cmBanner"), err.message, "error");
+      }
     };
 
     $("cmDetailClose").onclick = () => $("cmDetailModal").classList.remove("is-open");
@@ -298,8 +335,10 @@
     $("cmSchedCancel").onclick = closeSched;
     $("cmSchedSave").onclick = async () => {
       const val = $("cmSchedDate").value;
-      if (!val) return;
-      const iso = new Date(val).toISOString();
+      CO.modalError($("cmSchedModal"), "");
+      if (!val) { CO.modalError($("cmSchedModal"), "Choose a date and time."); return; }
+      await CO.runAction($("cmSchedSave"), msg => CO.modalError($("cmSchedModal"), msg), async () => {
+      const iso = CO.localDateTimeToIso(val.slice(0, 10), val.slice(11, 16), state.timezone);
       if (state.rescheduleSingleId) {
         await CO.apiRequest("/.netlify/functions/content-ops", {
           method: "POST",
@@ -321,6 +360,7 @@
       closeSched();
       CO.showBanner($("cmBanner"), "Schedule updated.", "success");
       loadPosts();
+      });
     };
 
     // Bulk platforms modal

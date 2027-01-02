@@ -45,7 +45,7 @@ exports.handler = async event => {
   try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { error: "Request body must be valid JSON." }); }
   const clientId = clean(body.client_id, 80);
   if (!clientId) return json(400, { error: "client_id is required." });
-  if (!process.env.GEMINI_API_KEY) return json(503, { error: "GEMINI_API_KEY is not configured on the server." });
+  if (!process.env.GEMINI_API_KEY) return json(503, { error: "AI is temporarily unavailable. Please try again later." });
 
   try {
     const client = await getClient(clientId, auth.user.id);

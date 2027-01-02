@@ -13,6 +13,7 @@
     ["Generation history", "Yaratish tarixi", "История генераций"],
     ["Language & regional preferences", "Til va hudud sozlamalari", "Язык и региональные настройки"],
     ["Subscription & onboarding", "Obuna va qo‘llanma", "Подписка и обучение"],
+    ["Share", "Ulush", "Доля"],
     ["Save profile", "Profilni saqlash", "Сохранить профиль"],
     ["Save settings", "Sozlamalarni saqlash", "Сохранить настройки"]
   ];
@@ -91,7 +92,7 @@
     let workspaces = [];
     const renderWorkspace = async ws => {
       if (!ws) return;
-      const period = ws.current_period_end ? " · Resets " + new Date(ws.current_period_end).toLocaleDateString() : "";
+      const period = ws.current_period_end ? " · Resets " + (window.AIVANTA_I18N?.formatDate?.(ws.current_period_end, { time: false }) || new Date(ws.current_period_end).toLocaleDateString()) : "";
       $("au-plan-meta").textContent = ws.name + " · " + String(ws.plan_id || "free").toUpperCase() + " (" + String(ws.status || "active") + ")" + period;
       const metrics = [
         ["monthly_ai_requests", "AI requests"],
@@ -192,7 +193,7 @@
   async function boot() {
     if (!db) {
       document.documentElement.classList.add("aivanta-auth-ready");
-      $("login-msg").textContent = "Supabase client is not configured.";
+      $("login-msg").textContent = "The page could not connect. Refresh it and try again.";
       return;
     }
     const { data } = await db.auth.getSession();

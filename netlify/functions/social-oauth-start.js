@@ -21,7 +21,7 @@ exports.handler=async e=>{
   if(!client||client.status!=="active")return json(404,{error:"Client not found."});
   const member=(await rest("workspace_members?workspace_id=eq."+encodeURIComponent(client.workspace_id)+"&user_id=eq."+encodeURIComponent(auth.user.id)+"&select=role&limit=1"))?.[0];
   if(!["owner","admin","editor"].includes(member?.role))return json(403,{error:"You cannot connect accounts for this client."});
-  const id=provider==="tiktok"?(oauthEnvironment==="sandbox"?process.env.TIKTOK_SANDBOX_CLIENT_KEY:process.env.TIKTOK_CLIENT_KEY):c.id(),secret=provider==="tiktok"?(oauthEnvironment==="sandbox"?process.env.TIKTOK_SANDBOX_CLIENT_SECRET:process.env.TIKTOK_CLIENT_SECRET):c.secret();if(!id||(!secret&&provider!=="x"))return json(503,{error:provider==="tiktok"&&oauthEnvironment==="sandbox"?"TikTok Sandbox credentials are not configured yet. Add TIKTOK_SANDBOX_CLIENT_KEY and TIKTOK_SANDBOX_CLIENT_SECRET in Netlify.":"This connection is not configured yet. Please try another platform."});
+  const id=provider==="tiktok"?(oauthEnvironment==="sandbox"?process.env.TIKTOK_SANDBOX_CLIENT_KEY:process.env.TIKTOK_CLIENT_KEY):c.id(),secret=provider==="tiktok"?(oauthEnvironment==="sandbox"?process.env.TIKTOK_SANDBOX_CLIENT_SECRET:process.env.TIKTOK_CLIENT_SECRET):c.secret();if(!id||(!secret&&provider!=="x")){console.error("Social OAuth start: no app credentials for "+provider+(provider==="tiktok"?" ("+oauthEnvironment+")":""));return json(503,{error:"This channel is not available yet. Please try another one."});}
   const site=resolveOAuthSiteOrigin();
   if(!site.ok)return json(503,{error:"Social account connection is not available on this site.",code:site.code});
   const base=site.origin;

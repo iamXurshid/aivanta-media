@@ -114,6 +114,10 @@
 
   async function submitPlan(action) {
     if (!state.clientId) return;
+    if (action === "create_plan" && !Object.keys(getTargets()).length) {
+      CO.showBanner($("cpBanner"), "Set how many posts you need for at least one platform.", "error");
+      return;
+    }
     const topics = $("cpTopics").value.split(",").map(s => s.trim()).filter(Boolean);
     CO.showBanner($("cpBanner"), action === "generate_ai_plan" ? "Generating AI draft plan..." : "Saving plan...", "info");
     try {

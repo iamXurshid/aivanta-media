@@ -53,6 +53,11 @@
     sourceTab: "upload-video",
     workspaceId: "",
     clientId: "",
+    editingPostId: "",
+    originalStatus: "",
+    originalPlatforms: [],
+    originalMedia: [],
+    originalContentType: "post",
     aiVideoTitle: "",
     media: null, // { id, title, kind: "image"|"video", source: "ai"|"upload", previewUrl, storagePath, assetType, editedDataUrl, coverDataUrl }
     imageEdits: { crop: "original", brightness: 100, contrast: 100, saturation: 100, zoom: 100, overlayText: "", overlayPos: "bottom", overlayColor: "#ffffff" },
@@ -90,7 +95,11 @@
     node.textContent = match && words[lang] ? words[lang][match[1]] + " · " + match[2] : label;
   }
 
+  const editPostId = () => /[?&]post_id=([0-9a-f-]+)/i.exec(location.search || "")?.[1] || "";
+
   function persistDraft(immediate = false) {
+    // The local draft belongs to the new-post workflow; editing must not replace it.
+    if (editPostId()) return;
     const write = () => {
       try {
         state.savedAt = new Date().toISOString();
@@ -121,6 +130,7 @@
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return false;
       state = Object.assign(defaultState(), parsed, {
+        editingPostId: "",
         imageEdits: Object.assign(defaultState().imageEdits, parsed.imageEdits || {}),
         videoEdits: Object.assign(defaultState().videoEdits, parsed.videoEdits || {}),
         description: Object.assign(defaultState().description, parsed.description || {}),
@@ -191,6 +201,29 @@
     persistDraft();
   }
 
+  function mediaStatus() {
+    if (!state.media?.id) return "";
+    return assetsCache.find(item => item.id === state.media.id)?.status || state.media.status || "";
+  }
+
+  // Uploaded and AI media wait for a review before they can be attached to a post.
+  async function approveSelectedMedia() {
+    const button = $("wf-banner-approve");
+    if (button) button.disabled = true;
+    try {
+      await api("creative-studio", "PATCH", { client_id: $("client").value, asset_id: state.media.id, status: "approved" });
+      state.media.status = "approved";
+      const cached = assetsCache.find(item => item.id === state.media.id);
+      if (cached) cached.status = "approved";
+      renderSelectedMediaBanner();
+      persistDraft(true);
+      setStatus("wf-submit-status", "Media approved.", "success");
+    } catch (err) {
+      setStatus("wf-submit-status", err.message, "error");
+      if (button) button.disabled = false;
+    }
+  }
+
   function renderSelectedMediaBanner() {
     const box = $("wf-selected-media-box");
     if (!box) return;
@@ -207,9 +240,11 @@
       '<div class="wf-selected-thumb">' + thumb + '</div>' +
       '<div style="flex:1;min-width:180px"><b>' + esc(state.media.title || "Selected media") + '</b>' +
       '<div class="wf-muted" style="margin:2px 0 0">' + esc(state.media.kind.toUpperCase()) + ' · ' + esc(state.media.source === "ai" ? "AI generated" : "Uploaded") + '</div></div>' +
+      (mediaStatus() === "review" ? '<button type="button" class="wf-btn" id="wf-banner-approve">Approve media</button>' : '') +
       '<button type="button" class="wf-btn primary" id="wf-banner-next">Continue to Edit →</button>' +
       '<button type="button" class="wf-btn" id="wf-banner-clear">Remove</button>';
     $("wf-banner-next")?.addEventListener("click", () => goToStep("edit"));
+    $("wf-banner-approve")?.addEventListener("click", approveSelectedMedia);
     $("wf-banner-clear")?.addEventListener("click", () => {
       state.media = null;
       loadedImageObj = null;
@@ -386,7 +421,7 @@
   }
 
   function addHashtagsFromInput(raw) {
-    const parts = String(raw || "").split(/[s,]+/).map(s => s.trim()).filter(Boolean);
+    const parts = String(raw || "").split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
     if (!parts.length) return;
     const set = new Set(state.description.hashtags || []);
     parts.forEach(p => set.add(p.startsWith("#") ? p : "#" + p.replace(/^#+/, "")));
@@ -428,8 +463,12 @@
     }
     if (box) box.innerHTML = '<p class="wf-muted">Loading connected social accounts…</p>';
     try {
-      const p = await api("social-account-manager", "GET", null, "?client_id=" + encodeURIComponent(clientId));
-      accountsCache = Array.isArray(p.accounts) ? p.accounts : [];
+      const workspaceId = $("workspace")?.value || state.workspaceId;
+      if (!workspaceId) throw new Error("Select a workspace before loading connected accounts.");
+      const p = await api("social-account-manager", "GET", null, "?workspace_id=" + encodeURIComponent(workspaceId));
+      // The account manager endpoint is workspace-scoped; show only accounts
+      // belonging to the brand currently selected in this workflow.
+      accountsCache = (Array.isArray(p.accounts) ? p.accounts : []).filter(account => account.client_id === clientId);
       renderSocialAccounts();
     } catch (err) {
       if (box) box.innerHTML = '<p class="wf-status is-error">' + esc(err.message) + '</p>';
@@ -490,7 +529,104 @@
     $("wf-schedule-wrap").hidden = mode !== "schedule";
     $("wf-publish-confirm-wrap").hidden = mode !== "publish";
     $("wf-schedule-at").value = state.social.scheduledAt || "";
-    $("wf-submit-btn").textContent = mode === "schedule" ? "Schedule Post" : mode === "publish" ? "Publish Post" : "Save as Draft";
+    $("wf-submit-btn").textContent = state.editingPostId && mode === "draft"
+      ? "Save changes"
+      : mode === "schedule" ? "Schedule Post" : mode === "publish" ? "Publish Post" : "Save as Draft";
+  }
+
+  function applyLibraryMedia(asset) {
+    if (!asset || !(asset.id || asset.asset_id)) return;
+    const id = asset.id || asset.asset_id;
+    const mime = String(asset.mime_type || "").toLowerCase();
+    state.media = {
+      id,
+      title: asset.title || "Media Library asset",
+      kind: mime.startsWith("video/") || asset.media_kind === "user_video" || asset.type === "video" ? "video" : "image",
+      source: "library",
+      previewUrl: asset.preview_url || asset.url || "",
+      storagePath: asset.storage_path || "",
+      status: asset.status || "",
+      assetType: asset.asset_type || asset.media_kind || "user_upload"
+    };
+    loadedImageObj = null;
+    renderSelectedMediaBanner();
+    renderAssetsGrid();
+    renderDescriptionPreview();
+    if (state.step === "edit") renderEditStep();
+    persistDraft(true);
+    setStatus("wf-submit-status", "Media attached to this workflow.", "success");
+  }
+  window.addEventListener("aivanta:library-media-selected", event => applyLibraryMedia(event.detail));
+
+  // Posts created by this workflow keep their hashtags in the last paragraph.
+  // Move them back to the hashtag field so that saving again does not repeat them.
+  function splitTrailingHashtags(content, hashtags) {
+    const text = String(content || "");
+    const tags = (Array.isArray(hashtags) ? hashtags : []).map(tag => "#" + String(tag).replace(/^#+/, ""));
+    const match = /(?:^|\n)[ \t]*((?:#[^\s#]+[ \t]*)+)\s*$/.exec(text);
+    if (!match) return { caption: text, hashtags: [...new Set(tags)] };
+    return {
+      caption: text.slice(0, match.index).trimEnd(),
+      hashtags: [...new Set([...tags, ...match[1].trim().split(/\s+/)])].slice(0, 30)
+    };
+  }
+
+  async function selectClientForEdit(clientId) {
+    if (!clientId || clientId === state.clientId) return;
+    if (!clients.some(c => c.id === clientId)) {
+      const { data } = await db.from("workspace_clients").select("id,workspace_id").eq("id", clientId).limit(1);
+      const workspaceId = data?.[0]?.workspace_id;
+      if (!workspaceId) return;
+      $("workspace").value = workspaceId;
+      state.clientId = clientId;
+      await loadClients();
+      return;
+    }
+    $("client").value = clientId;
+    state.clientId = clientId;
+    await Promise.all([loadAssets(), loadAccounts()]);
+  }
+
+  async function loadPostForEdit(postId) {
+    // The handoff only says which brand the post belongs to. The post itself is
+    // always read from the server, so a page reload or a shared link also works.
+    const handoff = window.__AIVANTA_HANDOFF_POST__;
+    let clientId = handoff?.id === postId ? String(handoff.client_id || "") : "";
+    if (!clientId) { try { clientId = localStorage.getItem("aivanta_active_client_id") || ""; } catch {} }
+    await selectClientForEdit(clientId);
+    if (!state.clientId) throw new Error("Select a brand before editing this post.");
+    const response = await api("content-ops", "GET", null,
+      "?view=post_detail&client_id=" + encodeURIComponent(state.clientId) + "&post_id=" + encodeURIComponent(postId));
+    const post = response.post;
+    if (!post || post.id !== postId) throw new Error("The selected post could not be loaded.");
+    state.editingPostId = post.id;
+    state.originalStatus = post.status || "draft";
+    state.originalPlatforms = Array.isArray(post.target_platforms) ? post.target_platforms : [];
+    state.originalMedia = Array.isArray(post.media) ? post.media : [];
+    state.originalContentType = post.content_type || "post";
+    const text = splitTrailingHashtags(post.content, post.hashtags);
+    state.description.title = post.title || "";
+    state.description.caption = text.caption;
+    state.description.hashtags = text.hashtags;
+    const firstMedia = state.originalMedia[0];
+    const assetId = firstMedia?.asset_id || firstMedia?.creative_asset_id || "";
+    const asset = assetsCache.find(item => item.id === assetId);
+    state.media = firstMedia ? {
+      id: assetId || null,
+      title: firstMedia.title || asset?.title || "Attached media",
+      kind: firstMedia.type === "video" || firstMedia.mime_type?.startsWith("video/") ? "video" : "image",
+      source: "existing",
+      previewUrl: asset?.preview_url || firstMedia.url || "",
+      storagePath: asset?.storage_path || "",
+      assetType: asset?.asset_type || "user_upload"
+    } : null;
+    renderTags();
+    renderSelectedMediaBanner();
+    renderAssetsGrid();
+    updatePublishModeUI();
+    updateAutosaveLabel("Editing an existing post");
+    goToStep(state.step, false);
+    setStatus("wf-submit-status", "Existing post loaded. Changes will update this post.", "success");
   }
 
   /* BOOT & WORKSPACE LOADING */
@@ -509,10 +645,15 @@
     await Promise.all([loadAssets(), loadAccounts()]);
   }
 
+  function showEditError(text) {
+    setStatus("wf-submit-status", text, "error");
+    updateAutosaveLabel(text);
+  }
+
   async function boot() {
     if (!db) {
       document.documentElement.classList.add("aivanta-auth-ready");
-      $("login-msg").textContent = "Supabase client is not configured.";
+      $("login-msg").textContent = "The page could not connect. Refresh it and try again.";
       return;
     }
     const { data } = await db.auth.getSession();
@@ -527,7 +668,7 @@
     $("app").hidden = false;
     document.documentElement.classList.add("aivanta-auth-ready");
 
-    restoreDraft();
+    if (!editPostId()) restoreDraft();
     const urlStep = stepFromUrl();
     if (urlStep) state.step = urlStep;
 
@@ -545,6 +686,12 @@
     updatePublishModeUI();
     goToStep(state.step || "create", false);
     await loadClients();
+    // The bridge may consume a sessionStorage handoff before or after this module boots.
+    if (window.__AIVANTA_SELECTED_LIBRARY_MEDIA__) applyLibraryMedia(window.__AIVANTA_SELECTED_LIBRARY_MEDIA__);
+    if (editPostId()) {
+      try { await loadPostForEdit(editPostId()); }
+      catch (err) { showEditError(err.message); }
+    }
   }
 
   /* EVENT WIRING */
@@ -596,6 +743,7 @@
 
   $("wf-reset-draft")?.addEventListener("click", () => {
     if (!window.confirm(window.AIVANTA_I18N?.t("Start a fresh workflow? Current unsaved draft will be cleared.") || "Start a fresh workflow? Current unsaved draft will be cleared.")) return;
+    if (editPostId()) { location.href = "/workflow.html?step=create"; return; }
     localStorage.removeItem(storageKey());
     state = defaultState();
     state.workspaceId = $("workspace")?.value || "";
@@ -609,6 +757,7 @@
     goToStep("create");
   });
   $("wf-start-another")?.addEventListener("click", () => {
+    if (editPostId()) { location.href = "/workflow.html?step=create"; return; }
     localStorage.removeItem(storageKey());
     state = defaultState();
     state.workspaceId = $("workspace")?.value || "";
@@ -637,7 +786,7 @@
       if (error) throw error;
       const result = await api("creative-studio", "POST", { client_id: clientId, action: "register_media_upload", storage_path: path, title: title || file.name, mime_type: file.type, size_bytes: file.size });
       const localPreview = URL.createObjectURL(file);
-      state.media = { id: result.asset?.id || null, title: title || file.name, kind, source: "upload", previewUrl: result.asset?.preview_url || localPreview, storagePath: path, assetType: kind };
+      state.media = { id: result.asset?.id || null, title: title || file.name, kind, source: "upload", status: result.asset?.status || "review", previewUrl: result.asset?.preview_url || localPreview, storagePath: path, assetType: kind };
       renderSelectedMediaBanner();
       persistDraft(true);
       setStatus(statusId, result.message || "Uploaded and attached to workflow.", "success");
@@ -675,7 +824,7 @@
         prompt: $("wf-ai-image-prompt").value.trim()
       });
       const a = p.asset || {};
-      state.media = { id: a.id || null, title: a.title || $("wf-ai-image-title").value.trim(), kind: "image", source: "ai", previewUrl: a.preview_url || "", storagePath: a.storage_path || "", assetType: a.asset_type || "social_post" };
+      state.media = { id: a.id || null, title: a.title || $("wf-ai-image-title").value.trim(), kind: "image", source: "ai", status: a.status || "review", previewUrl: a.preview_url || "", storagePath: a.storage_path || "", assetType: a.asset_type || "social_post" };
       renderSelectedMediaBanner();
       persistDraft(true);
       setStatus("wf-ai-image-status", p.message || "AI image generated and attached.", "success");
@@ -733,6 +882,7 @@
       source: String(a.storage_path || "").includes("/uploads/") ? "upload" : "ai",
       previewUrl: a.preview_url || "",
       storagePath: a.storage_path || "",
+      status: a.status || "",
       assetType: a.asset_type || inferAssetKind(a)
     };
     renderSelectedMediaBanner();
@@ -928,6 +1078,14 @@
       setStatus("wf-submit-status", "Choose a future schedule date and time.", "error");
       return;
     }
+    if (state.editingPostId && mode !== "draft" && state.originalStatus !== "draft") {
+      setStatus("wf-submit-status", "Only a draft can be submitted to channels. Choose “Save as Draft” to save your changes.", "error");
+      return;
+    }
+    if (state.media?.source !== "existing" && mediaStatus() === "review") {
+      setStatus("wf-submit-status", "Approve the attached media in Step 1 before saving this post.", "error");
+      return;
+    }
     if (mode === "publish" && !$("wf-publish-confirm").checked) {
       setStatus("wf-submit-status", "Please check the confirmation box before publishing.", "error");
       return;
@@ -936,7 +1094,12 @@
     btn.disabled = true;
     setStatus("wf-submit-status", mode === "draft" ? "Saving draft…" : mode === "schedule" ? "Scheduling post…" : "Submitting post…");
     try {
-      const media = state.media?.id ? [{ creative_asset_id: state.media.id, type: state.media.kind === "video" ? "video" : "image" }] : [];
+      // A video plan has no stored file yet, so there is nothing to attach.
+      const media = state.media?.source === "existing"
+        ? state.originalMedia
+        : state.media?.id && state.media.storagePath
+          ? [{ source: "creative_studio", asset_id: state.media.id, type: state.media.kind === "video" ? "video" : "image" }]
+          : [];
       const payload = {
         client_id: clientId,
         title: state.description.title.trim() || state.media?.title || "Workflow post",
@@ -951,8 +1114,27 @@
         payload.platform_variants = state.social.platformSettings;
         if (mode === "schedule") payload.scheduled_at = new Date(state.social.scheduledAt).toISOString();
       }
-      const res = await api("marketing-publisher", "POST", payload);
-      setStatus("wf-submit-status", res.message || "Saved successfully.", "success");
+      let res;
+      if (state.editingPostId && mode !== "draft") {
+        res = await api("marketing-publisher", "PATCH", { ...payload, action: "submit_draft", post_id: state.editingPostId });
+        setStatus("wf-submit-status", res.message || "Saved successfully.", "success");
+      } else if (state.editingPostId) {
+        await api("content-ops", "POST", {
+          client_id: clientId,
+          action: "update_post",
+          post_id: state.editingPostId,
+          title: payload.title,
+          content: fullContent,
+          content_type: state.originalContentType,
+          media,
+          hashtags: state.description.hashtags || [],
+          target_platforms: state.originalPlatforms
+        });
+        setStatus("wf-submit-status", "Post updated successfully.", "success");
+      } else {
+        res = await api("marketing-publisher", "POST", payload);
+        setStatus("wf-submit-status", res.message || "Saved successfully.", "success");
+      }
       $("wf-success-box").hidden = false;
       persistDraft(true);
     } catch (err) {

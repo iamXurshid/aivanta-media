@@ -112,7 +112,7 @@ exports.handler = async event => {
     }
     if (body.action === "generate_strategy_part" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
-      if (!process.env.GEMINI_API_KEY) return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+      if (!process.env.GEMINI_API_KEY) return json(503,{error:"AI is temporarily unavailable. Please try again later."});
       const part=String(body.part||"");
       const spec=STRATEGY_PARTS[part];
       if(!spec) return json(400,{error:"Unknown strategy generation part."});
@@ -198,7 +198,7 @@ exports.handler = async event => {
     }
     if (body.action === "generate_strategy" && event.httpMethod === "POST") {
       const profile=cleanProfile(client.brand_profile);
-      if (!process.env.GEMINI_API_KEY) return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+      if (!process.env.GEMINI_API_KEY) return json(503,{error:"AI is temporarily unavailable. Please try again later."});
       const aiRequestKey = "brand-strategy:" + require("node:crypto").randomUUID();
       await reserveAiRequest(client.workspace_id, aiRequestKey);
       const prompt=[

@@ -299,6 +299,10 @@
   async function handleUpload(files) {
     if (!files?.length || !state.clientId) return;
     const sb = CO.getSupabaseClient();
+    if (!sb) {
+      CO.showBanner($("mlBanner"), "Media storage is not configured. No upload record was created.", "error");
+      return;
+    }
     CO.showBanner($("mlBanner"), `Uploading ${files.length} file(s)...`, "info");
     let uploaded = 0;
     for (const file of files) {
@@ -308,7 +312,7 @@
       if (sb) {
         const { error } = await sb.storage.from("aivanta-creative-assets").upload(storagePath, file, { contentType: file.type, upsert: false });
         if (error) {
-          CO.showBanner($("mlBanner"), `Upload failed for ${file.name}: ${error.message}`, "error");
+          CO.showBanner($("mlBanner"), CO.t("Could not upload {name}.", { name: file.name }) + " " + CO.t(error.message), "error");
           continue;
         }
       }
@@ -370,14 +374,58 @@
       renderAssets();
     };
 
-    $("mlNewFolderBtn").onclick = async () => {
-      const name = prompt("New folder name:");
-      if (!name || !name.trim()) return;
-      await CO.apiRequest("/.netlify/functions/media-library", {
-        method: "POST",
-        body: JSON.stringify({ client_id: state.clientId, action: "create_folder", name: name.trim() })
-      });
-      loadLibrary();
+    const newFolderModal = $("mlNewFolderModal");
+    const newFolderInput = $("mlNewFolderName");
+    const newFolderError = $("mlNewFolderError");
+    const closeNewFolder = () => {
+      newFolderModal.classList.remove("is-open");
+      newFolderModal.setAttribute("aria-hidden", "true");
+      $("mlNewFolderCreate").disabled = false;
+      $("mlNewFolderCreate").textContent = "Create folder";
+      $("mlNewFolderBtn").focus();
+    };
+    const openNewFolder = () => {
+      newFolderError.textContent = "";
+      newFolderError.style.display = "none";
+      newFolderInput.value = "";
+      newFolderModal.classList.add("is-open");
+      newFolderModal.setAttribute("aria-hidden", "false");
+      newFolderInput.focus();
+    };
+    $("mlNewFolderBtn").onclick = openNewFolder;
+    $("mlNewFolderClose").onclick = closeNewFolder;
+    $("mlNewFolderCancel").onclick = closeNewFolder;
+    newFolderModal.addEventListener("click", event => {
+      if (event.target === newFolderModal) closeNewFolder();
+    });
+    $("mlNewFolderForm").onsubmit = async event => {
+      event.preventDefault();
+      const name = newFolderInput.value.trim();
+      if (!name) {
+        newFolderError.textContent = "Enter a folder name.";
+        newFolderError.style.display = "block";
+        newFolderInput.focus();
+        return;
+      }
+      const createButton = $("mlNewFolderCreate");
+      createButton.disabled = true;
+      createButton.textContent = "Creating…";
+      newFolderError.textContent = "";
+      newFolderError.style.display = "none";
+      try {
+        await CO.apiRequest("/.netlify/functions/media-library", {
+          method: "POST",
+          body: JSON.stringify({ client_id: state.clientId, action: "create_folder", name })
+        });
+        closeNewFolder();
+        CO.showBanner($("mlBanner"), "Folder created.", "success");
+        await loadLibrary();
+      } catch (error) {
+        newFolderError.textContent = error?.message || "Could not create folder. Please try again.";
+        newFolderError.style.display = "block";
+        createButton.disabled = false;
+        createButton.textContent = "Create folder";
+      }
     };
 
     $("mlSelectAllBtn").onclick = () => {
@@ -413,7 +461,21 @@
     };
 
     // Preview modal actions
-    $("mlPreviewClose").onclick = () => $("mlPreviewModal").classList.remove("is-open");
+    const closePreview = () => {
+      $("mlPreviewModal").classList.remove("is-open");
+      // Stop playback when the preview is dismissed.
+      $("mlPreviewMedia").querySelectorAll("video, audio").forEach(media => {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+      });
+    };
+    $("mlPreviewClose").onclick = closePreview;
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      if (newFolderModal.classList.contains("is-open")) closeNewFolder();
+      else if ($("mlPreviewModal").classList.contains("is-open")) closePreview();
+    });
     $("mlUseCreateBtn").onclick = () => state.activeAsset && reuseAsset(state.activeAsset.id, "create");
     $("mlUseEditBtn").onclick = () => state.activeAsset && reuseAsset(state.activeAsset.id, "edit");
     $("mlDuplicateBtn").onclick = async () => {
@@ -436,7 +498,7 @@
     };
     $("mlDeleteOneBtn").onclick = async () => {
       if (!state.activeAsset) return;
-      const ok = await CO.confirmAction("Delete asset?", `Permanently delete "${state.activeAsset.title}"?`, "Delete");
+      const ok = await CO.confirmAction("Delete asset?", CO.t("Permanently delete “{name}”?", { name: state.activeAsset.title }), "Delete");
       if (!ok) return;
       await CO.apiRequest("/.netlify/functions/media-library", {
         method: "POST",

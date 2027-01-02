@@ -28,7 +28,7 @@ async function dbPatchClient(table,id,clientId,data){
  return rows[0];
 }
 async function gemini(model,parts,generationConfig={},timeout=120000){
- if(!process.env.GEMINI_API_KEY)throw Object.assign(new Error("GEMINI_API_KEY is not configured on the server."),{status:503});
+ if(!process.env.GEMINI_API_KEY)throw Object.assign(new Error("AI is temporarily unavailable. Please try again later."),{status:503});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
  try{
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
@@ -174,7 +174,7 @@ async function createVideoPlan(clientId,userId,workspaceId,body,profile){
 }
 
 async function elevenlabs(path,options={}){
- if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured. Add it to Netlify server environment variables."),{status:503});
+ if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("Voice and music creation is not available yet."),{status:503});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),options.timeout||45000);
  try{
   let r;
@@ -189,7 +189,7 @@ async function elevenlabs(path,options={}){
  }finally{clearTimeout(timer)}
 }
 async function generateVideoScene(clientId,userId,workspaceId,body){
- if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("ELEVENLABS_API_KEY is not configured on the server."),{status:503});
+ if(!process.env.ELEVENLABS_API_KEY)throw Object.assign(new Error("Voice and music creation is not available yet."),{status:503});
  const planId=clean(body.asset_id,80),sceneNo=Number(body.scene_number);
  if(!planId||!Number.isInteger(sceneNo)||sceneNo<1)throw Object.assign(new Error("A video plan and valid scene number are required."),{status:400});
  if(body.confirm_cost!==true)throw Object.assign(new Error("Explicit confirmation is required because video generation may consume paid provider credits."),{status:400});
@@ -579,7 +579,7 @@ exports.handler=async event=>{
   }
   if(action==="create_video_plan"){
    if(!clean(body.brief,5000))return json(400,{error:"Add a video brief first."});
-   if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+   if(!process.env.GEMINI_API_KEY)return json(503,{error:"AI is temporarily unavailable. Please try again later."});
    const videoPlanUsageKey="creative-video-plan:"+crypto.randomUUID();
    await reserveAiRequest(client.workspace_id,videoPlanUsageKey);
    try{

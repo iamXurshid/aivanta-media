@@ -110,6 +110,24 @@ function normalizeGeneratedPlanItems(items, context) {
   });
 }
 
+function planItemTimeToIso(date, time, timezone) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return null;
+  const clock = /^\d{2}:\d{2}$/.test(String(time || "")) ? time : "10:00";
+  const wallClock = Date.parse(`${date}T${clock}:00Z`);
+  if (Number.isNaN(wallClock)) return null;
+  const timeZone = isValidTimezone(timezone) ? timezone : "UTC";
+  const offsetAt = ms => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - ms;
+  };
+  // The second pass corrects the offset around a daylight saving change.
+  const guess = wallClock - offsetAt(wallClock);
+  return new Date(wallClock - offsetAt(guess)).toISOString();
+}
+
 function buildDeterministicPlanItems(prompt, periodType, startDate, endDate, platformTargets, topics) {
   const start = new Date(startDate + "T09:00:00Z");
   const end = new Date(endDate + "T18:00:00Z");
@@ -517,7 +535,9 @@ function createHandler(deps = {}) {
           media: Array.isArray(body.media) ? body.media.slice(0, 10) : [],
           platform_variants: body.platform_variants && typeof body.platform_variants === "object" ? body.platform_variants : {},
           content_type: contentType,
-          status: scheduledAt && status === "draft" ? "scheduled" : status,
+          // A scheduled_at value is metadata on a draft until the user explicitly
+          // chooses the Scheduled status. Never silently promote a draft.
+          status,
           approval_status: status === "approved" ? "approved" : "pending",
           scheduled_at: scheduledAt,
           hashtags: normalizeHashtags(body.hashtags),
@@ -756,6 +776,20 @@ function createHandler(deps = {}) {
             }
             throw err;
           }
+          if (!planItems.length) {
+            if (quotaReserved && typeof releaseAiQuota === "function") {
+              await releaseAiQuota(client.workspace_id, "content_plan", refKey).catch(() => null);
+            }
+            return json(502, { error: "AI planner did not return any posts. Try a more specific prompt." });
+          }
+        }
+
+        // A manual plan is described by post counts per platform; turn them into dated items.
+        if (!planItems.length && Object.values(platformTargets).some(count => Number(count) > 0)) {
+          planItems = buildDeterministicPlanItems("", periodType, startDate, endDate, platformTargets, topics).slice(0, 60);
+        }
+        if (!planItems.length) {
+          return json(400, { error: "Add at least one post before saving a content plan." });
         }
 
         const inserted = await rest("content_plans", {
@@ -786,6 +820,9 @@ function createHandler(deps = {}) {
         const rows = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}&limit=1`);
         const plan = rows?.[0];
         if (!plan) return json(404, { error: "Content plan not found in this workspace." });
+        if (!Array.isArray(plan.plan_items) || plan.plan_items.length === 0) {
+          return json(400, { error: "A content plan must contain at least one post before approval." });
+        }
 
         const nowIso = new Date().toISOString();
         const updated = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}`, {
@@ -796,7 +833,8 @@ function createHandler(deps = {}) {
         const createdPosts = [];
         if (body.create_drafts !== false && Array.isArray(plan.plan_items)) {
           for (const item of plan.plan_items.slice(0, 60)) {
-            const sched = item.scheduled_date ? `${item.scheduled_date}T${item.scheduled_time || "10:00"}:00Z` : null;
+            // Plan dates and times are written in the brand's own timezone.
+            const sched = planItemTimeToIso(item.scheduled_date, item.scheduled_time, client.timezone);
             const postStatus = body.schedule_items ? "scheduled" : "draft";
             const ins = await rest("marketing_posts", {
               method: "POST",
@@ -807,7 +845,7 @@ function createHandler(deps = {}) {
                 content_type: VALID_CONTENT_TYPES.has(item.content_type) ? item.content_type : "post",
                 status: postStatus,
                 approval_status: "pending",
-                scheduled_at: isValidIsoDate(sched) ? new Date(sched).toISOString() : null,
+                scheduled_at: sched,
                 hashtags: normalizeHashtags(item.hashtags),
                 target_platforms: normalizePlatforms([item.platform]),
                 content_plan_id: planId,

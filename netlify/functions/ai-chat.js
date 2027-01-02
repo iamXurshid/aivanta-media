@@ -404,7 +404,7 @@ function createGeminiAiProvider() {
     async generate({ workspaceId, userId, client, message, locale, trends, attachments }) {
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) {
-        const err = new Error("GEMINI_API_KEY is not configured on the server.");
+        const err = new Error("AI is temporarily unavailable. Please try again later.");
         err.statusCode = 503;
         throw err;
       }
@@ -615,7 +615,7 @@ function createHandler(deps = {}) {
         }
       } catch (err) {
         if (isMissingRelationError(err)) {
-          return json(503, { error: "Autopilot settings table migration has not been applied yet.", code: "MIGRATION_PENDING" });
+          return json(503, { error: "Autopilot settings are temporarily unavailable. Please try again later.", code: "MIGRATION_PENDING" });
         }
         throw err;
       }

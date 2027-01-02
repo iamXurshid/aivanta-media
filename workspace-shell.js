@@ -385,6 +385,13 @@
     if (snapshot.agents) renderAgents(snapshot.agents);
   }
 
+  function shortDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return window.AIVANTA_I18N?.formatDate?.(date, { year: false }) ||
+      date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
   function metric(label, value, detail) {
     return '<article class="av-live-metric"><small>' + escapeHtml(label) + '</small><b>' + escapeHtml(value) + '</b><span>' + escapeHtml(detail) + '</span></article>';
   }
@@ -434,8 +441,12 @@
     const connected = accounts.filter(accountIsConnected).length;
     const needsAttention = accounts.filter(account => !accountIsConnected(account)).length;
     const publications = snapshot.publications || [];
-    const scheduled = publications.filter(p => ["queued", "awaiting_approval", "publishing"].includes(p.status)).length;
-    const upcoming = publications
+    // A post planned in the calendar has no publication record until it is sent to a channel.
+    const withPublication = new Set(publications.map(p => p.post_id));
+    const planned = posts.filter(p => p.status === "scheduled" && !withPublication.has(p.id))
+      .map(p => ({ post_id: p.id, title: p.title, scheduled_at: p.scheduled_at, status: "scheduled" }));
+    const scheduled = publications.filter(p => ["queued", "awaiting_approval", "publishing"].includes(p.status)).length + planned.length;
+    const upcoming = publications.concat(planned)
       .filter(p => p.scheduled_at && new Date(p.scheduled_at).getTime() >= Date.now() && ["queued", "awaiting_approval", "publishing", "scheduled"].includes(String(p.status || "").toLowerCase()))
       .sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at));
     const latest = posts
@@ -445,7 +456,7 @@
       .sort((a, b) => new Date(b.at) - new Date(a.at))
       .slice(0, 6);
     const next = upcoming[0];
-    const fmt = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+    const fmt = shortDate;
     const activity = latest.length
       ? latest.map(item => '<article class="av-activity-row"><span class="av-activity-icon" data-av-icon="' + (item.kind === "post" ? "edit" : "layers") + '" aria-hidden="true"></span><div><b>' + escapeHtml(item.title) + '</b><small>' + escapeHtml(item.kind) + ' · ' + escapeHtml(item.status) + '</small></div><time>' + escapeHtml(fmt(item.at)) + '</time></article>').join("")
       : '<p class="av-empty">Your recent posts and plans will appear here once you create your first post.</p>';
@@ -497,9 +508,9 @@
       ? filtered.slice(0, 30).map(post => {
           const pubs = byPost.get(post.id) || [];
           const platforms = pubs.map(p => p.platform).filter(Boolean).join(", ") || "No platform selected";
-          const when = pubs.find(p => p.scheduled_at)?.scheduled_at || post.updated_at || post.created_at;
+          const when = pubs.find(p => p.scheduled_at)?.scheduled_at || post.scheduled_at || post.updated_at || post.created_at;
           const date = when ? new Date(when) : null;
-          const dateLabel = date && !Number.isNaN(date.getTime()) ? date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Unscheduled";
+          const dateLabel = date && !Number.isNaN(date.getTime()) ? shortDate(date) : "Unscheduled";
           return '<article class="av-calendar-card"><div><b>' + escapeHtml(post.title || post.caption || "Untitled post") + '</b><small>' + escapeHtml(platforms) + ' · ' + escapeHtml(dateLabel) + '</small></div><span class="av-status-chip">' + escapeHtml(post.status || "draft") + '</span></article>';
         }).join("")
       : '<p class="av-empty">No posts match this filter yet. Create a post and pick a publish time to fill your schedule.</p>';
@@ -557,7 +568,7 @@
     const cards = list.length
       ? '<div class="av-agents-grid">' + list.map(a => '<article class="av-agent-card"><div class="av-agent-head"><span data-av-icon="sparkles" aria-hidden="true"></span><b>' + escapeHtml(a.name || "AI Assistant") + '</b><span class="av-status-chip">' + escapeHtml(a.status || "ready") + '</span></div><p>' + escapeHtml(a.role || a.description || "Helps draft posts and content ideas.") + '</p></article>').join("") + '</div>'
       : '<p class="av-empty">Use the AI Assistant above to generate post ideas, captions, and weekly plans.</p>';
-    const fmt = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+    const fmt = shortDate;
     const summary = run => { const input = run.input_summary; const prompt = typeof input === "string" ? input : (input && typeof input.prompt === "string" ? input.prompt : "Assistant request"); return prompt.slice(0, 180); };
     const runsMarkup = history.length
       ? history.slice(0, 20).map(run => '<article class="av-agent-run"><div class="av-agent-run-main"><b>' + escapeHtml(agentNames.get(run.agent_id) || "AI Assistant") + '</b><p>' + escapeHtml(summary(run)) + '</p><small>' + escapeHtml(run.trigger_type || "task") + ' · ' + escapeHtml(fmt(run.created_at)) + '</small></div><div class="av-agent-run-meta"><span class="av-agent-run-status is-' + escapeHtml(run.status || "unknown") + '">' + escapeHtml(run.status || "unknown") + '</span>' + (Number(run.total_tokens) > 0 ? '<small>' + escapeHtml(Number(run.total_tokens).toLocaleString()) + ' tokens</small>' : '') + '</div></article>').join("")

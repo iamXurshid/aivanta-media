@@ -40,10 +40,10 @@
       const info=providerInfo[p.id]||{name:p.id,detail:"Payment provider",icon:"?"};
       return '<button type="button" class="payment-provider'+(p.available?"":" unavailable")+'" data-provider="'+p.id+'" aria-pressed="false" '+(p.available?"":"disabled")+ '>'+
         '<span class="provider-icon">'+info.icon+'</span><span class="provider-copy"><b>'+info.name+'</b><small>'+info.detail+'</small></span>'+
-        '<span class="provider-state">'+(p.available?"Available":"Not configured")+'</span></button>';
+        '<span class="provider-state">'+(p.available?"Available":"Coming soon")+'</span></button>';
     }).join("");
     $("payment-providers").querySelectorAll("[data-provider]:not(:disabled)").forEach(el=>el.addEventListener("click",()=>selectProvider(el.dataset.provider)));
-    if(!methods.some(p=>p.available))message("No payment provider is configured yet. AIVANTA needs verified merchant credentials before checkout can go live.",true);
+    if(!methods.some(p=>p.available))message("Online payment is not open yet. Your current plan keeps working, and nothing will be charged.",true);
     else message("Choose any available provider. Your workspace will be activated only after its verified payment callback.");
   }
   async function checkPaymentReturn(){

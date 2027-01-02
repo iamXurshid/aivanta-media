@@ -2,6 +2,7 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const db = window.supabase.createClient(window.AIVANTA_SUPABASE_URL, window.AIVANTA_SUPABASE_KEY);
+  const tr = key => window.AIVANTA_I18N?.t?.(key) || key;
   let session = null;
   let workspaces = [];
 
@@ -25,7 +26,8 @@
   function date(value) {
     if (!value) return "—";
     const parsed = new Date(value);
-    return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : "—";
+    if (!Number.isFinite(parsed.getTime())) return "—";
+    return window.AIVANTA_I18N?.formatDate?.(parsed) || parsed.toLocaleString();
   }
   function render(sub, notifications) {
     $("subscription-details").hidden = false;
@@ -70,8 +72,8 @@
   async function action(name) {
     const id = $("subscription-workspace").value;
     if (!id) return;
-    if (name === "cancel" && !window.confirm("Schedule cancellation at the end of the already-paid period? Access will remain until that date.")) return;
-    if (name === "reinstate" && !window.confirm("Remove the scheduled cancellation and keep the subscription active?")) return;
+    if (name === "cancel" && !window.confirm(tr("Schedule cancellation at the end of the already-paid period? Access will remain until that date."))) return;
+    if (name === "reinstate" && !window.confirm(tr("Remove the scheduled cancellation and keep the subscription active?"))) return;
     const reason = name === "cancel" ? $("cancellation-reason").value.trim() : "";
     $("cancel-subscription").disabled = true;
     $("reinstate-subscription").disabled = true;

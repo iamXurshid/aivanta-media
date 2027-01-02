@@ -128,8 +128,8 @@
 
   async function rescheduleToDay(postId, targetDay) {
     const existing = state.posts.find(p => p.id === postId);
-    const timePart = existing?.scheduled_at ? String(existing.scheduled_at).slice(11, 16) : "10:00";
-    const iso = new Date(`${targetDay}T${timePart}:00Z`).toISOString();
+    const timePart = existing?.scheduled_at ? CO.timeKeyInTz(existing.scheduled_at, state.timezone) : "10:00";
+    const iso = CO.localDateTimeToIso(targetDay, timePart, state.timezone);
     try {
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",
@@ -164,7 +164,7 @@
       root.innerHTML = `
         <div class="co-table-wrap">
           <table class="co-table">
-            <thead><tr><th>Date (${CO.esc(state.timezone)})</th><th>Post</th><th>Platforms</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>${CO.esc(CO.t("Date ({name})", { name: state.timezone }))}</th><th>Post</th><th>Platforms</th><th>Status</th><th></th></tr></thead>
             <tbody>
               ${listPosts.map(p => {
                 const st = p.effective_status || p.status || "draft";
@@ -215,7 +215,8 @@
     } else {
       const year = state.cursor.getFullYear();
       const month = state.cursor.getMonth();
-      $("calPeriodLabel").textContent = state.cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      $("calPeriodLabel").textContent = window.AIVANTA_I18N?.formatDate?.(state.cursor, { day: false, time: false })
+        || state.cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
       const first = new Date(year, month, 1);
       const startDow = (first.getDay() + 6) % 7;
       const gridStart = new Date(year, month, 1 - startDow);
@@ -250,12 +251,14 @@
     $("calNewTitle").value = "";
     $("calNewCaption").value = "";
     $("calNewDate").value = day + "T10:00";
+    CO.modalError($("calCreateModal"), "");
     $("calOpenWorkflowLink").href = "/workflow.html?step=create&date=" + encodeURIComponent(day);
     $("calCreateModal").classList.add("is-open");
   }
 
   function openDetailModal(post) {
     state.activePost = post;
+    CO.modalError($("calDetailModal"), "");
     const st = post.effective_status || post.status || "draft";
     $("calDetailTitle").textContent = post.title || "(Untitled post)";
     $("calDetailMeta").innerHTML = `
@@ -264,7 +267,9 @@
       <span style="font-size:12px;color:var(--co-muted)">${post.scheduled_at ? CO.formatDateInTz(post.scheduled_at, state.timezone) : "Unscheduled"}</span>
     `;
     $("calDetailCaption").textContent = post.content || "(No caption yet)";
-    $("calMoveDate").value = post.scheduled_at ? String(post.scheduled_at).slice(0, 16) : isoDay(state.cursor) + "T10:00";
+    $("calMoveDate").value = post.scheduled_at
+      ? CO.dateKeyInTz(post.scheduled_at, state.timezone) + "T" + CO.timeKeyInTz(post.scheduled_at, state.timezone)
+      : isoDay(state.cursor) + "T10:00";
     $("calDetailModal").classList.add("is-open");
   }
 
@@ -344,7 +349,7 @@
           method: "POST",
           body: JSON.stringify({ client_id: state.clientId, action: "update_timezone", timezone: tz })
         }).catch(() => null);
-        CO.showBanner($("calBanner"), `Timezone saved: ${tz}`, "success");
+        CO.showBanner($("calBanner"), CO.t("Timezone saved: {name}", { name: tz }), "success");
       }
     });
 
@@ -354,9 +359,23 @@
     $("calCreateCancel").onclick = closeCreate;
     $("calCreateSave").onclick = async () => {
       const title = $("calNewTitle").value.trim();
-      if (!title) return;
+      CO.modalError($("calCreateModal"), "");
+      if (!title) {
+        CO.modalError($("calCreateModal"), "Enter a post title before saving.");
+        $("calNewTitle").focus();
+        return;
+      }
       const platforms = [...$("calNewPlatforms").querySelectorAll("input:checked")].map(i => i.value);
+      if (!platforms.length) {
+        CO.modalError($("calCreateModal"), "Select at least one platform.");
+        return;
+      }
       const dt = $("calNewDate").value;
+      if (!dt && $("calNewStatus").value === "scheduled") {
+        CO.modalError($("calCreateModal"), "Choose a date and time for a scheduled post.");
+        return;
+      }
+      await CO.runAction($("calCreateSave"), msg => CO.modalError($("calCreateModal"), msg), async () => {
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",
         body: JSON.stringify({
@@ -365,35 +384,48 @@
           title,
           content: $("calNewCaption").value.trim(),
           status: $("calNewStatus").value,
-          scheduled_at: dt ? new Date(dt).toISOString() : null,
+          scheduled_at: dt ? CO.localDateTimeToIso(dt.slice(0, 10), dt.slice(11, 16), state.timezone) : null,
           target_platforms: platforms
         })
       });
       closeCreate();
       CO.showBanner($("calBanner"), "Post added to calendar.", "success");
       loadCalendar();
+      });
     };
 
     $("calDetailClose").onclick = () => $("calDetailModal").classList.remove("is-open");
     $("calMoveSaveBtn").onclick = async () => {
       if (!state.activePost || !$("calMoveDate").value) return;
-      await CO.apiRequest("/.netlify/functions/content-ops", {
-        method: "POST",
-        body: JSON.stringify({
-          client_id: state.clientId,
-          action: "reschedule_post",
-          post_id: state.activePost.id,
-          scheduled_at: new Date($("calMoveDate").value).toISOString()
-        })
-      });
-      $("calDetailModal").classList.remove("is-open");
-      CO.showBanner($("calBanner"), "Post rescheduled.", "success");
-      loadCalendar();
+      const value = $("calMoveDate").value;
+      let scheduledAt;
+      try {
+        scheduledAt = CO.localDateTimeToIso(value.slice(0, 10), value.slice(11, 16), state.timezone);
+      } catch (err) {
+        CO.modalError($("calDetailModal"), err.message);
+        return;
+      }
+      try {
+        await CO.apiRequest("/.netlify/functions/content-ops", {
+          method: "POST",
+          body: JSON.stringify({
+            client_id: state.clientId,
+            action: "reschedule_post",
+            post_id: state.activePost.id,
+            scheduled_at: scheduledAt
+          })
+        });
+        $("calDetailModal").classList.remove("is-open");
+        CO.showBanner($("calBanner"), "Post rescheduled.", "success");
+        loadCalendar();
+      } catch (err) {
+        CO.modalError($("calDetailModal"), err.message);
+      }
     };
     $("calDetailEditWf").onclick = () => state.activePost && CO.handoffPostToWorkflow(state.activePost, "edit");
     $("calDetailDelete").onclick = async () => {
       if (!state.activePost) return;
-      const ok = await CO.confirmAction("Delete post?", `Delete "${state.activePost.title}"?`, "Delete");
+      const ok = await CO.confirmAction("Delete post?", CO.t("Delete “{name}”?", { name: state.activePost.title }), "Delete");
       if (!ok) return;
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",

@@ -28,7 +28,7 @@ assert.equal(channelCount, 7, "homepage must show exactly seven supported social
 for (const platform of ["Instagram", "Facebook", "YouTube", "TikTok", "Telegram", "Threads", "X"]) {
   assert.ok(channels.includes(platform), "homepage channel list missing " + platform);
 }
-assert.ok(html.includes("AIVANTA supports Instagram, Facebook, Threads, TikTok, YouTube, X and Telegram."), "FAQ platform list must match current scope");
+assert.ok(html.includes("AIVANTA is built for Instagram, Facebook, Threads, TikTok, YouTube, X and Telegram."), "FAQ platform list must match current scope");
 for (const forbidden of ["perspective:", "rotateX(", "rotateY(", "transform-style:preserve-3d", "hero-orb", "orbitSpin"]) {
   assert.ok(!css.includes(forbidden), "homepage styles must remain 2D; found " + forbidden);
 }

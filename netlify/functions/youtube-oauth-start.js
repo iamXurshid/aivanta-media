@@ -26,7 +26,7 @@ exports.handler = async (event) => {
       redirectUri = explicit.uri;
     }
     if (!clientId || !process.env.YOUTUBE_CLIENT_SECRET || !redirectUri) {
-      return json(503, { error: "YouTube OAuth is not configured on the server." });
+      return json(503, { error: "This channel is not available yet. Please try another one." });
     }
     const state = crypto.randomBytes(32).toString("hex");
     const stateHash = crypto.createHash("sha256").update(state).digest("hex");

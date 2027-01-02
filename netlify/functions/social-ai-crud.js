@@ -181,7 +181,7 @@ async function loadTenantContext(clientId) {
 
 async function callGeminiJson(prompt, workspaceId, action) {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return { ok: false, error: "GEMINI_API_KEY is not configured." };
+  if (!apiKey) return { ok: false, error: "AI is temporarily unavailable. Please try again later." };
   const requestKey = "social-ai:" + clean(action, 80) + ":" + require("node:crypto").randomUUID();
   await reserveAiRequest(workspaceId, requestKey);
   let lastError = "AI service unavailable.";
