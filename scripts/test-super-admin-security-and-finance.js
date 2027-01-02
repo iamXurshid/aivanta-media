@@ -250,7 +250,7 @@ async function run() {
   assert.ok(paginationSource.includes("auth_users_complete:"), "Dashboard responses must expose auth directory completeness");
 
   // TEST 9D: Frontend must visibly warn when Auth pagination or source queries are incomplete.
-  const superAdminUi = fs.readFileSync(path.join(ROOT, "superadmin.js"), "utf8");
+  const agentMonitoringUiSource = fs.readFileSync(path.join(ROOT, "superadmin.js"), "utf8");
   const qualityStart = superAdminUi.indexOf("  function dataQualityMessages(data) {");
   const qualityEnd = superAdminUi.indexOf("  function renderOverview(data) {", qualityStart);
   assert.ok(qualityStart >= 0 && qualityEnd > qualityStart, "Super Admin UI must define data-quality warning logic");
@@ -453,8 +453,8 @@ async function run() {
   const superAdminUi = fs.readFileSync(path.join(ROOT, "superadmin.js"), "utf8");
   assert.ok(adminApiSource.includes("recent_agent_runs: recentRuns"), "AI Agent monitoring must return recent runs");
   assert.ok(adminApiSource.includes("stale_running") && adminApiSource.includes("average_duration_ms") && adminApiSource.includes("failed_24h"), "AI Agent monitoring must calculate health and duration metrics");
-  assert.ok(superAdminUi.includes('t("ai.runMonitoring")') && superAdminUi.includes('t("ai.staleWarning"'), "Super Admin AI costs view must render monitoring and stale-run warning");
-  assert.ok(superAdminUi.includes('esc(r.error_code || DASH)'), "Agent run error codes must be escaped before rendering");
+  assert.ok(agentMonitoringUiSource.includes('t("ai.runMonitoring")') && agentMonitoringUiSource.includes('t("ai.staleWarning"'), "Super Admin AI costs view must render monitoring and stale-run warning");
+  assert.ok(agentMonitoringUiSource.includes('esc(r.error_code || DASH)'), "Agent run error codes must be escaped before rendering");
 
   console.log("PASS: test-super-admin-security-and-finance.js (17/17 checks passed)");
 }
