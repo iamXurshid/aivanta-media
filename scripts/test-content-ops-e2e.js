@@ -321,6 +321,16 @@ async function runCdp() {
     // 6. Workflow regression + Pick from Media Library button
     await navigate("/workflow.html?step=create", 1440, 900);
     assert.ok(await evalJs('Boolean(document.getElementById("wfPickLibraryBtn"))'), "Workflow must have Pick from Media Library button");
+    const attachedMediaId = await evalJs(`
+      (() => {
+        window.dispatchEvent(new CustomEvent("aivanta:library-media-selected", {
+          detail: { id: "a1110000-0000-0000-0000-000000000001", title: "QA media", mime_type: "image/png", preview_url: "${SVG_DATA_URI}" }
+        }));
+        return window.AIVANTA_WORKFLOW?.getState()?.media?.id || "";
+      })()
+    `);
+    assert.equal(attachedMediaId, "a1110000-0000-0000-0000-000000000001",
+      "Selecting an asset from the Media Library must attach it to the actual Workflow state");
 
     // 7. Responsive checks at 1024, 768, and 390
     const viewports = [

@@ -1,7 +1,18 @@
 "use strict";
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const mediaLib = require("../netlify/functions/media-library");
 const contentOps = require("../netlify/functions/content-ops");
+
+// Load the browser helper in an isolated VM to verify timezone conversions without a browser.
+const browserContext = { window: {}, Intl, Date, URLSearchParams };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../content-ops-shared.js"), "utf8"), browserContext);
+const contentOpsClient = browserContext.window.AIVANTA_CO;
+assert.equal(contentOpsClient.localDateTimeToIso("2027-01-02", "10:00", "Asia/Tashkent"), "2027-01-02T05:00:00.000Z");
+assert.equal(contentOpsClient.timeKeyInTz("2027-01-02T05:00:00.000Z", "Asia/Tashkent"), "10:00");
+assert.equal(contentOpsClient.localDateTimeToIso("2027-01-02", "10:00", "Europe/London"), "2027-01-02T10:00:00.000Z");
 
 const CLIENT_A = "c1110000-0000-0000-0000-000000000001";
 const CLIENT_B = "c2220000-0000-0000-0000-000000000002";
@@ -178,6 +189,25 @@ async function run() {
   assert.equal(dlRes.statusCode, 200);
   assert.equal(JSON.parse(dlRes.body).downloads.length, 1);
 
+  // Draft status must remain draft even when a future date is present.
+  const scheduledDraftRes = await opsHandler({
+    httpMethod: "POST",
+    body: JSON.stringify({
+      client_id: CLIENT_A,
+      action: "create_post",
+      title: "Scheduled draft regression",
+      content: "Must remain a draft",
+      status: "draft",
+      scheduled_at: "2027-01-08T14:00:00.000Z",
+      target_platforms: ["instagram"]
+    })
+  });
+  assert.equal(scheduledDraftRes.statusCode, 201);
+  assert.equal(JSON.parse(scheduledDraftRes.body).post.status, "draft",
+    "A draft must not be promoted to scheduled just because scheduled_at is set");
+  // Keep the fixture count stable for the overview aggregation assertions below.
+  db.marketing_posts = db.marketing_posts.filter(p => p.title !== "Scheduled draft regression");
+
   // 6. Content Ops: reschedule, duplicate, bulk operations
   const reschedRes = await opsHandler({
     httpMethod: "POST",
@@ -192,6 +222,22 @@ async function run() {
   });
   assert.equal(bulkPlatRes.statusCode, 200);
   assert.equal(JSON.parse(bulkPlatRes.body).affected_count, 2);
+
+  // Empty content plans must be rejected rather than approved with zero posts.
+  const emptyPlanRes = await opsHandler({
+    httpMethod: "POST",
+    body: JSON.stringify({
+      client_id: CLIENT_A,
+      action: "create_plan",
+      period_type: "weekly",
+      start_date: "2027-01-04",
+      end_date: "2027-01-10",
+      title: "Empty plan regression",
+      plan_items: []
+    })
+  });
+  assert.equal(emptyPlanRes.statusCode, 400);
+  assert.match(JSON.parse(emptyPlanRes.body).error, /at least one post/i);
 
   // 7. AI Content Planning (mocked, NO paid calls, draft only until approved!)
   const aiPlanRes = await opsHandler({

@@ -28,6 +28,16 @@ function isSocialMediaAsset(row) {
   return Boolean(row && row.metadata && SOCIAL_MEDIA_SOURCES.has(row.metadata.source));
 }
 
+function isVisibleMediaLibraryAsset(row) {
+  const meta = row?.metadata && typeof row.metadata === "object" ? row.metadata : {};
+  const mime = String(meta.mime_type || row?.mime_type || "").toLowerCase();
+  // Social Manager URL assets may not have a storage_path; keep them visible.
+  // Generic Media Library uploads must have a stored file and a supported MIME type.
+  return isSocialMediaAsset(row) || Boolean(
+    row?.storage_path && ["image/png", "image/jpeg", "image/webp", "video/mp4"].includes(mime)
+  );
+}
+
 function clean(value, max = 500) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim().slice(0, max);
 }
@@ -200,10 +210,11 @@ function safeAsset(row, previewUrl = null) {
     preview_url: previewUrl || row.public_url || null,
     social_account_id: meta.social_account_id || null,
     platform: meta.platform || null,
-    media_type: meta.media_type || (String(meta.mime_type || "").startsWith("video/") ? "video" : "image"),
-    mime_type: meta.mime_type || null,
+    media_type: meta.media_type || (String(meta.mime_type || row.mime_type || "").startsWith("video/") ? "video" : "image"),
+    mime_type: meta.mime_type || row.mime_type || null,
     alt_text: meta.alt_text || null,
     caption: meta.caption || null,
+    managed_by_social_manager: isSocialMediaAsset(row),
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -227,7 +238,7 @@ exports.handler = async (event) => {
 
       const rows = await rest("brand_assets?client_id=eq." + encodeURIComponent(clientId) +
         "&select=id,client_id,asset_type,title,status,storage_path,public_url,metadata,created_at,updated_at&order=created_at.desc&limit=60");
-      const filtered = (rows || []).filter(isSocialMediaAsset).filter(row => {
+      const filtered = (rows || []).filter(isVisibleMediaLibraryAsset).filter(row => {
         if (!accountId) return true;
         return row.metadata?.social_account_id === accountId;
       });

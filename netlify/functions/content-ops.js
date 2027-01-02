@@ -517,7 +517,9 @@ function createHandler(deps = {}) {
           media: Array.isArray(body.media) ? body.media.slice(0, 10) : [],
           platform_variants: body.platform_variants && typeof body.platform_variants === "object" ? body.platform_variants : {},
           content_type: contentType,
-          status: scheduledAt && status === "draft" ? "scheduled" : status,
+          // A scheduled_at value is metadata on a draft until the user explicitly
+          // chooses the Scheduled status. Never silently promote a draft.
+          status,
           approval_status: status === "approved" ? "approved" : "pending",
           scheduled_at: scheduledAt,
           hashtags: normalizeHashtags(body.hashtags),
@@ -756,6 +758,16 @@ function createHandler(deps = {}) {
             }
             throw err;
           }
+          if (!planItems.length) {
+            if (quotaReserved && typeof releaseAiQuota === "function") {
+              await releaseAiQuota(client.workspace_id, "content_plan", refKey).catch(() => null);
+            }
+            return json(502, { error: "AI planner did not return any posts. Try a more specific prompt." });
+          }
+        }
+
+        if (!planItems.length) {
+          return json(400, { error: "Add at least one post before saving a content plan." });
         }
 
         const inserted = await rest("content_plans", {
@@ -786,6 +798,9 @@ function createHandler(deps = {}) {
         const rows = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}&limit=1`);
         const plan = rows?.[0];
         if (!plan) return json(404, { error: "Content plan not found in this workspace." });
+        if (!Array.isArray(plan.plan_items) || plan.plan_items.length === 0) {
+          return json(400, { error: "A content plan must contain at least one post before approval." });
+        }
 
         const nowIso = new Date().toISOString();
         const updated = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}`, {
