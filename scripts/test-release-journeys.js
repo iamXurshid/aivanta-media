@@ -72,6 +72,14 @@ assert.match(read("i18n.js"), /\["alert", "confirm", "prompt"\]\.forEach/);
   }
 }
 
+// 6b. Deleting a post must stop if private-media removal fails.
+{
+  const source = read("social.js");
+  const deletion = between(source, "async function deleteOwnPost", "function bindPostActions");
+  assert.match(deletion, /const \{error:mediaError\}=await socialClient\.storage\.from\(['"]aivanta-social['"]\)\.remove\(files\)/);
+  assert.match(deletion, /if\(mediaError\)throw mediaError/);
+}
+
 // 7. Disconnecting an account that already published keeps the history and erases the tokens.
 (async () => {
   process.env.AIVANTA_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
