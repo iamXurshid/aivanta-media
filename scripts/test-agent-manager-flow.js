@@ -193,7 +193,7 @@ async function main() {
   assert.match(agentWorker, /if \(!id \|\| !startedAt\)/, "updates must reject missing attempt tokens");
   assert.match(agentWorker, /prefer: "return=representation"/);
   assert.match(agentWorker, /if \(!persisted\) return/);
-  assert.match(agentWorker, /await updateRun\(claim\.run\.id, \{/);
+  assert.match(agentWorker, /await updateRun\(claim\.run\.id, claim\.run\.started_at, \{/);
 
   const agentsHtml = fs.readFileSync(path.join(ROOT, "agents.html"), "utf8");
   const agentsJs = fs.readFileSync(path.join(ROOT, "agents.js"), "utf8");
