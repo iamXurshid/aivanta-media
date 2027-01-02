@@ -178,6 +178,23 @@ async function run() {
   assert.equal(dlRes.statusCode, 200);
   assert.equal(JSON.parse(dlRes.body).downloads.length, 1);
 
+  // Draft status must remain draft even when a future date is present.
+  const scheduledDraftRes = await opsHandler({
+    httpMethod: "POST",
+    body: JSON.stringify({
+      client_id: CLIENT_A,
+      action: "create_post",
+      title: "Scheduled draft regression",
+      content: "Must remain a draft",
+      status: "draft",
+      scheduled_at: "2027-01-08T14:00:00.000Z",
+      target_platforms: ["instagram"]
+    })
+  });
+  assert.equal(scheduledDraftRes.statusCode, 201);
+  assert.equal(JSON.parse(scheduledDraftRes.body).post.status, "draft",
+    "A draft must not be promoted to scheduled just because scheduled_at is set");
+
   // 6. Content Ops: reschedule, duplicate, bulk operations
   const reschedRes = await opsHandler({
     httpMethod: "POST",
