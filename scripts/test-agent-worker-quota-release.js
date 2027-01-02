@@ -13,5 +13,5 @@ assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED/);
 assert.match(worker, /AI_COST_OUTCOME_UNCERTAIN/);
 assert.match(worker, /status === 408/);
 assert.match(worker, /AI_USAGE_STATE_UPDATE_FAILED.*GEMINI_PROVIDER_REJECTED/s);
-assert.match(netlifyConfig, /\[functions."agent-worker"\][\\s\\S]*?schedule = "\*\\/5 \\* \\* \\*"/);
+assert.ok(netlifyConfig.includes('[functions."agent-worker"]\n  schedule = "*/5 * * * *"'), "agent-worker must be registered as a scheduled function");
 console.log("PASS: definitive Gemini rejections refund AI request quota; ambiguous outcomes retain quota.");
