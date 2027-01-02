@@ -134,6 +134,43 @@ async function main() {
   }, {});
   assert.equal(rForeignAgents.statusCode, 403);
 
+  // 1c. Every AI-agent mutation is scoped to an owner/admin workspace membership.
+  agents.set("agent-foreign", {
+    id: "agent-foreign", workspace_id: "ws-other", name: "Foreign agent",
+    agent_key: "foreign", module: "studio", provider: "gemini",
+    model: "gemini-3.8-flash", status: "active", max_retries: 2
+  });
+  runs.set("run-foreign", {
+    id: "run-foreign", workspace_id: "ws-other", agent_id: "agent-foreign",
+    status: "queued", attempts: 1, max_attempts: 3
+  });
+  const rForeignCreate = await manager.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({
+      action: "create_agent", workspace_id: "ws-other", name: "Foreign",
+      agent_key: "foreign-new", module: "studio"
+    })
+  }, {});
+  assert.equal(rForeignCreate.statusCode, 403);
+  const rForeignEdit = await manager.handler({
+    httpMethod: "PATCH", headers: authHeaders,
+    body: JSON.stringify({ action: "update_agent", id: "agent-foreign", name: "Hacked" })
+  }, {});
+  assert.equal(rForeignEdit.statusCode, 403);
+  assert.equal(agents.get("agent-foreign").name, "Foreign agent");
+  const rForeignEnqueue = await manager.handler({
+    httpMethod: "POST", headers: authHeaders,
+    body: JSON.stringify({ action: "enqueue_run", agent_id: "agent-foreign", prompt: "Run on foreign workspace" })
+  }, {});
+  assert.equal(rForeignEnqueue.statusCode, 403);
+  assert.equal([...runs.values()].filter(run => run.agent_id === "agent-foreign").length, 1);
+  const rForeignCancel = await manager.handler({
+    httpMethod: "PATCH", headers: authHeaders,
+    body: JSON.stringify({ action: "cancel_run", run_id: "run-foreign" })
+  }, {});
+  assert.equal(rForeignCancel.statusCode, 403);
+  assert.equal(runs.get("run-foreign").status, "queued");
+
   // 2. Edit agent & verify custom/gemini-3.8-flash model persistence
   const rEdit = await manager.handler({
     httpMethod: "PATCH",
