@@ -31,10 +31,11 @@ function isSocialMediaAsset(row) {
 function isVisibleMediaLibraryAsset(row) {
   const meta = row?.metadata && typeof row.metadata === "object" ? row.metadata : {};
   const mime = String(meta.mime_type || row?.mime_type || "").toLowerCase();
-  return Boolean(row?.storage_path && (
-    isSocialMediaAsset(row) ||
-    ["image/png", "image/jpeg", "image/webp", "video/mp4"].includes(mime)
-  ));
+  // Social Manager URL assets may not have a storage_path; keep them visible.
+  // Generic Media Library uploads must have a stored file and a supported MIME type.
+  return isSocialMediaAsset(row) || Boolean(
+    row?.storage_path && ["image/png", "image/jpeg", "image/webp", "video/mp4"].includes(mime)
+  );
 }
 
 function clean(value, max = 500) {
