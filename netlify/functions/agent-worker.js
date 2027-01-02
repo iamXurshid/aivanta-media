@@ -67,7 +67,10 @@ async function executeClaim(claim) {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(300, Number(agent.timeout_seconds || 90))) * 1000);
+  // Netlify scheduled functions have a 30-second execution ceiling. Keep the
+  // provider request below that ceiling so settlement and state persistence
+  // still have time to complete.
+  const timeout = setTimeout(() => controller.abort(), Math.max(10, Math.min(18, Number(agent.timeout_seconds || 18))) * 1000);
   let response;
   let payload;
   let output;
@@ -178,6 +181,9 @@ exports.handler = async () => {
   }
 
   for (let i = 0; i < 3; i++) {
+    // Only start another task while there is enough time for one bounded
+    // provider call plus cost settlement and run-state persistence.
+    if (i > 0 && Date.now() - invocationStartedAt >= 8000) break;
     let claim;
     try {
       claim = await rest("rpc/aivanta_claim_agent_run", { method: "POST", body: "{}" });
