@@ -189,7 +189,7 @@ async function main() {
 
   // 3. Verify agents.html & agents.js preserve gemini-3.8-flash and unknown stored models
   const agentWorker = fs.readFileSync(path.join(ROOT, "netlify/functions/agent-worker.js"), "utf8");
-  assert.match(agentWorker, /status=eq\\.running&started_at=eq=/, "worker updates must include the claimed attempt timestamp");
+  assert.ok(agentWorker.includes("&started_at=eq.${encodeURIComponent(startedAt)}"), "worker updates must include the claimed attempt timestamp");
   assert.match(agentWorker, /if \(!id \|\| !startedAt\)/, "updates must reject missing attempt tokens");
   assert.match(agentWorker, /prefer: "return=representation"/);
   assert.match(agentWorker, /if \(!persisted\) return/);
