@@ -69,6 +69,7 @@ on:
       - "netlify/functions/user-presence.js"
       - "netlify/functions/_shared/super-admin-*.js"
       - "supabase/migrations/20261228010000_super_admin_control_center.sql"
+      - "supabase/migrations/20270102010000_restrict_public_schema_default_table_grants.sql"
       - "scripts/test-super-admin-*.js"
       - "brand-strategy.html"
       - "brand-strategy.js"
