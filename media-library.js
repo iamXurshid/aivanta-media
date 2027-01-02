@@ -218,18 +218,20 @@
       box.innerHTML = '<div style="color:var(--co-muted);padding:32px">No preview available</div>';
     }
     $("mlPreviewMeta").innerHTML = `
-      <span class="co-plat">${CO.esc(asset.media_kind)}</span>
-      <span>MIME: ${CO.esc(asset.mime_type || "—")}</span>
-      <span>Size: ${CO.formatBytes(asset.file_size_bytes)}</span>
-      <span>Dimensions: ${asset.width && asset.height ? asset.width + "×" + asset.height : "—"}</span>
-      <span>Duration: ${asset.duration_seconds ? CO.formatDuration(asset.duration_seconds) : "—"}</span>
-      <span>Uploaded: ${String(asset.created_at || "").slice(0, 10)}</span>
+      <span class="co-plat">${CO.esc(asset.media_kind.replace("_", " "))}</span>
+      <span><span>File type</span>: ${CO.esc(asset.mime_type || "—")}</span>
+      <span><span>Size</span>: ${CO.formatBytes(asset.file_size_bytes)}</span>
+      <span><span>Dimensions</span>: ${asset.width && asset.height ? asset.width + "×" + asset.height : "—"}</span>
+      <span><span>Duration</span>: ${asset.duration_seconds ? CO.formatDuration(asset.duration_seconds) : "—"}</span>
+      <span><span>Uploaded</span>: ${String(asset.created_at || "").slice(0, 10)}</span>
     `;
     $("mlRenameInput").value = asset.title || "";
     $("mlTagsInput").value = (asset.tags || []).join(", ");
     $("mlFolderSelect").innerHTML = '<option value="">Unfiled</option>' +
       state.folders.map(f => `<option value="${CO.esc(f.id)}" ${asset.folder_id === f.id ? "selected" : ""}>${CO.esc(f.name)}</option>`).join("");
     $("mlPreviewModal").classList.add("is-open");
+    const panel = $("mlPreviewModal").querySelector?.(".co-modal");
+    if (panel) panel.scrollTop = 0;
   }
 
   async function loadLibrary() {
@@ -304,7 +306,7 @@
       return;
     }
     CO.showBanner($("mlBanner"), `Uploading ${files.length} file(s)...`, "info");
-    let uploaded = 0;
+    let uploaded = 0, waiting = 0;
     for (const file of files) {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
       const storagePath = `${state.clientId}/uploads/${Date.now()}-${safeName}`;
@@ -316,7 +318,7 @@
           continue;
         }
       }
-      await CO.apiRequest("/.netlify/functions/media-library", {
+      const registered = await CO.apiRequest("/.netlify/functions/media-library", {
         method: "POST",
         body: JSON.stringify({
           client_id: state.clientId,
@@ -332,8 +334,11 @@
         })
       });
       uploaded++;
+      if (registered?.asset?.status === "review") waiting++;
     }
-    CO.showBanner($("mlBanner"), `Uploaded ${uploaded} file(s) successfully.`, "success");
+    CO.showBanner($("mlBanner"), waiting
+      ? CO.t("Uploaded {n} file(s). Approve them before using them in a post.", { n: uploaded })
+      : `Uploaded ${uploaded} file(s) successfully.`, "success");
     loadLibrary();
   }
 

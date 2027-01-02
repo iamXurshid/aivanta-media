@@ -222,6 +222,23 @@
     if (window.AIVANTA_I18N?.register) window.AIVANTA_I18N.register(ROWS.concat(HOME_ROWS));
   }
 
+  /* Pages with their own dictionary do not load i18n.js, so the menu translates itself there. */
+  const ownText = new WeakMap();
+  function translateOwnMenu() {
+    if (window.AIVANTA_I18N) return;
+    const column = { uz: 1, ru: 2 }[document.documentElement.lang] || 0;
+    document.querySelectorAll("#avm-panel, .avm-header-controls, .avm-tools").forEach(root => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!ownText.has(node)) ownText.set(node, node.nodeValue);
+        const source = ownText.get(node);
+        const row = ROWS.find(item => item[0] === source.trim());
+        const next = row ? source.replace(source.trim(), row[column]) : source;
+        if (row && node.nodeValue !== next) node.nodeValue = next;
+      }
+    });
+  }
+
   /* Reads only the session this browser stored for itself. Returns null when signed out. */
   function localSessionUser() {
     try {
@@ -662,7 +679,9 @@
     footer.appendChild(link);
     if (workspace.current_period_end) {
       const end = document.createElement("span");
-      end.textContent = "Resets " + new Date(workspace.current_period_end).toLocaleDateString();
+      const i18n = window.AIVANTA_I18N;
+      const date = i18n?.formatDate ? i18n.formatDate(workspace.current_period_end, { time: false }) : new Date(workspace.current_period_end).toLocaleDateString();
+      end.textContent = i18n?.t ? i18n.t("Resets {date}", { date }) : "Resets " + date;
       footer.appendChild(end);
     }
     box.appendChild(footer);
@@ -758,6 +777,12 @@
     hideFloatingLanguage();
     window.setTimeout(hideFloatingLanguage, 300);
     new MutationObserver(hideFloatingLanguage).observe(document.body, { childList: true });
+    if (!window.AIVANTA_I18N) {
+      translateOwnMenu();
+      new MutationObserver(translateOwnMenu).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+      const ownPanel = document.getElementById("avm-panel");
+      if (ownPanel) new MutationObserver(translateOwnMenu).observe(ownPanel, { childList: true, subtree: true });
+    }
   }
 
   syncHeaderHeightVar(); requestAnimationFrame(syncHeaderHeightVar); setTimeout(syncHeaderHeightVar, 200);

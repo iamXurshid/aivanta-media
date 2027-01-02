@@ -224,6 +224,8 @@
     ["Schedule updated.", "Jadval yangilandi.", "Расписание обновлено."],
     ["Deleted {n} asset(s).", "{n} ta fayl o‘chirildi.", "Удалено файлов: {n}."],
     ["Prepared {n} download link(s).", "{n} ta yuklab olish havolasi tayyorlandi.", "Подготовлено ссылок для скачивания: {n}."],
+    ["Uploaded {n} file(s). Approve them before using them in a post.", "{n} ta fayl yuklandi. Postda ishlatishdan oldin ularni tasdiqlang.", "Загружено файлов: {n}. Одобрите их перед использованием в публикации."],
+    ["Only a workspace owner or admin can approve content.", "Kontentni faqat egasi yoki admin tasdiqlay oladi.", "Одобрить контент может только владелец или администратор."],
     ["Uploaded {n} file(s) successfully.", "{n} ta fayl yuklandi.", "Загружено файлов: {n}."],
     ["Uploading {n} file(s)...", "{n} ta fayl yuklanmoqda...", "Загружаем файлы: {n}..."],
     ["Asset deleted.", "Fayl o‘chirildi.", "Файл удалён."],
@@ -280,6 +282,7 @@
     ["Sat", "Sh", "Сб"],
     ["Sun", "Ya", "Вс"],
     ["Updated", "Yangilangan", "Обновлено"],
+    ["Create post on {date}", "{date} kuniga post yaratish", "Создать пост на {date}"],
     ["story", "story", "story"],
     ["video", "video", "видео"]
   ];

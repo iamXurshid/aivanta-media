@@ -3,6 +3,7 @@ const { resolveOAuthSiteOrigin, validateExplicitRedirectUri } = require("./_shar
 "use strict";
 const crypto = require("node:crypto");
 const { json, rest, authenticate, audit } = require("./_shared/aivanta");
+const { createBinding, withCookie } = require("./_shared/oauth-browser-binding");
 
 const SCOPES = {
   instagram_login: ["instagram_business_basic", "instagram_business_manage_insights", "instagram_business_content_publishing"],
@@ -53,7 +54,7 @@ exports.handler = async event => {
     }
 
     const state = crypto.randomBytes(32).toString("base64url");
-    const stateHash = crypto.createHash("sha256").update(state).digest("hex");
+    const { stateHash, setCookie } = createBinding("meta", state);
     await rest("meta_oauth_states", {
       method: "POST",
       body: JSON.stringify({
@@ -73,7 +74,7 @@ exports.handler = async event => {
     url.searchParams.set("scope", SCOPES[provider].join(","));
     if (provider === "instagram_login") url.searchParams.set("enable_fb_login", "0");
     await audit(auth.user.id, "meta.oauth.started", "workspace_client", clientId, { provider });
-    return json(200, { authorization_url: url.toString() });
+    return withCookie(json(200, { authorization_url: url.toString() }), setCookie);
   } catch (error) {
     console.error("Meta OAuth start failed:", error.message);
     return json(500, { error: "Could not start Meta account connection." });

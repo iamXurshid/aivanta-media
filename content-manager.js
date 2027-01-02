@@ -106,10 +106,10 @@
     const allSelected = state.posts.length > 0 && state.posts.every(p => state.selectedIds.has(p.id));
     wrap.innerHTML = `
       <div class="co-table-wrap">
-        <table class="co-table">
+        <table class="co-table co-table-cards">
           <thead>
             <tr>
-              <th style="width:36px"><input type="checkbox" id="cmSelectAll" ${allSelected ? "checked" : ""} aria-label="Select all posts"></th>
+              <th class="co-cell-check" style="width:36px" data-label="${CO.esc(CO.t("Select all posts"))}"><input type="checkbox" id="cmSelectAll" ${allSelected ? "checked" : ""} aria-label="Select all posts"></th>
               <th>Post</th>
               <th>Platforms</th>
               <th>Status</th>
@@ -124,17 +124,17 @@
               const checked = state.selectedIds.has(p.id);
               return `
                 <tr>
-                  <td><input type="checkbox" data-sel="${CO.esc(p.id)}" ${checked ? "checked" : ""} aria-label="Select ${CO.esc(p.title)}"></td>
-                  <td>
+                  <td class="co-cell-check"><input type="checkbox" data-sel="${CO.esc(p.id)}" ${checked ? "checked" : ""} aria-label="Select ${CO.esc(p.title)}"></td>
+                  <td class="co-cell-title">
                     <div style="font-weight:600;cursor:pointer" data-detail="${CO.esc(p.id)}">${CO.esc(p.title || "(Untitled)")}</div>
-                    <div style="font-size:12px;color:var(--co-muted);max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${CO.esc(p.content || "")}</div>
+                    <div class="co-cell-text">${CO.esc(p.content || "")}</div>
                     ${p.last_error ? `<div style="font-size:11px;color:var(--co-danger);margin-top:3px">⚠ ${CO.esc(p.last_error)}</div>` : ""}
                   </td>
-                  <td>${(p.platforms || []).length ? p.platforms.map(pl => `<span class="co-plat">${CO.esc(pl)}</span>`).join(" ") : '<span style="color:var(--co-muted)">—</span>'}</td>
-                  <td><span class="co-pill co-status-${CO.esc(st)}">${CO.esc(label)}</span></td>
-                  <td>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "—"}</td>
-                  <td>
-                    <div class="co-actions" style="gap:6px">
+                  <td class="co-cell-plats" data-label="${CO.esc(CO.t("Platforms"))}">${(p.platforms || []).length ? p.platforms.map(pl => `<span class="co-plat">${CO.esc(pl)}</span>`).join(" ") : '<span style="color:var(--co-muted)">—</span>'}</td>
+                  <td data-label="${CO.esc(CO.t("Status"))}"><span class="co-pill co-status-${CO.esc(st)}">${CO.esc(label)}</span></td>
+                  <td class="co-cell-date" data-label="${CO.esc(CO.t("Scheduled"))}">${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "—"}</td>
+                  <td class="co-cell-actions">
+                    <div class="co-actions">
                       <button type="button" class="co-btn co-btn-sm" data-detail="${CO.esc(p.id)}">Details</button>
                       <button type="button" class="co-btn co-btn-sm" data-edit="${CO.esc(p.id)}">Edit</button>
                       <button type="button" class="co-btn co-btn-sm" data-resched="${CO.esc(p.id)}">Reschedule</button>
@@ -176,7 +176,7 @@
                 <div class="co-card" style="padding:10px;margin-bottom:8px;font-size:12px">
                   <b>${CO.esc(pub.platform)}</b> — <span class="co-pill co-status-${CO.esc(pub.status)}">${CO.esc(pub.status)}</span>
                   ${pub.published_at ? ` · Published: ${CO.formatDateInTz(pub.published_at, state.timezone)}` : ""}
-                  ${pub.last_error_message ? `<div style="color:var(--co-danger);margin-top:4px">Error (${CO.esc(pub.last_error_code || "ERR")}): ${CO.esc(pub.last_error_message)}</div>` : ""}
+                  ${pub.last_error_message ? `<div style="color:var(--co-danger);margin-top:4px"><span>${CO.esc(pub.last_error_message)}</span> <small>(${CO.esc(pub.last_error_code || "ERR")})</small></div>` : ""}
                 </div>`).join("")
             : '<div style="font-size:12px;color:var(--co-muted)">No platform publications yet.</div>'}
           ${(p.attempts || []).length

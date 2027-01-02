@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const source = fs.readFileSync("netlify/functions/marketing-publish-worker.js", "utf8");
 
-const holdStart = source.indexOf("async function holdForApproval(job)");
+const holdStart = source.indexOf("async function holdForApproval(job");
 const finishStart = source.indexOf("async function finish(job, result)");
 const handlerStart = source.indexOf("exports.handler = async");
 assert.ok(holdStart >= 0 && finishStart > holdStart && handlerStart > finishStart, "worker functions must remain present");

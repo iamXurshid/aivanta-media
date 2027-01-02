@@ -4,14 +4,15 @@ const { isClientOwnedPath, encodeStoragePath, clampSignedUrlTtl, resolveSignedSt
 const { reserveAiRequest } = require("./_shared/usage-limits");
 const { requestAiProviderWithCostGuard } = require("./_shared/ai-cost-guard");
 const WRITE_ROLES = new Set(["owner","admin","editor"]);
+const APPROVER_ROLES = new Set(["owner","admin"]);
 const MODEL = process.env.AIVANTA_BRAND_MODEL || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 async function membership(workspaceId,userId,write=false){
  const rows=await rest("workspace_members?workspace_id=eq."+encodeURIComponent(workspaceId)+"&user_id=eq."+encodeURIComponent(userId)+"&select=role&limit=1");
- const role=rows?.[0]?.role; return Boolean(role&&(!write||WRITE_ROLES.has(role)));
+ const role=rows?.[0]?.role; return role&&(!write||WRITE_ROLES.has(role))?role:null;
 }
 async function getClient(clientId,userId,write=false){
  const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(clientId)+"&select=id,workspace_id,name,brand_profile&limit=1");
- const c=rows?.[0]; return c&&await membership(c.workspace_id,userId,write)?c:null;
+ const c=rows?.[0]; if(!c)return null; const role=await membership(c.workspace_id,userId,write); return role?{...c,role}:null;
 }
 function clean(value,max=1800){return String(value??"").trim().slice(0,max);}
 async function signedUrl(clientId,path){
@@ -95,6 +96,7 @@ exports.handler=async event=>{
    return json(200,{ok:true,asset_id:assetId,storage_path:path,message:"Free SVG logo saved to the client asset library."});
   }
   if(event.httpMethod==="PATCH"){
+   if(!APPROVER_ROLES.has(client.role))return json(403,{error:"Only workspace owners and admins can approve or reject brand assets."});
    const assetId=String(body.asset_id||"");
    const nextStatus=String(body.status||"");
    if(!assetId||!["approved","rejected"].includes(nextStatus))return json(400,{error:"asset_id and a valid review status are required."});

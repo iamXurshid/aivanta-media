@@ -155,15 +155,17 @@
 }
 .aic-select-wrap {
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  flex: 1 1 200px;
+  max-width: 320px;
   gap: 8px;
   font-size: 12.5px;
   color: var(--aic-muted);
   margin: 0;
 }
 .aic-select-wrap select {
-  min-height: 36px;
-  max-width: 190px;
+  min-height: 40px;
+  width: 100%;
   padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -512,6 +514,8 @@
   color: #fff;
 }
 .aic-ghost-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 6px 11px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: transparent;
@@ -558,6 +562,7 @@
   margin-top: 10px;
 }
 .aic-trend-item {
+  display: block;
   width: 100%;
   text-align: left;
   padding: 10px 12px;
@@ -788,8 +793,7 @@
 @media (max-width: 480px) {
   .aic-wrap { padding: 14px 12px 56px; }
   .aic-chat-card, .aic-side-card, .aic-card { padding: 14px; }
-  .aic-select-wrap { width: 100%; justify-content: space-between; }
-  .aic-select-wrap select { flex: 1; max-width: none; }
+  .aic-select-wrap { flex: 1 1 100%; max-width: none; }
   .aic-networks-grid, .aic-check-grid, .aic-two-col { grid-template-columns: 1fr; }
 }
 
@@ -803,3 +807,10 @@
 .aic-upload-item progress { display:block; width:100%; height:7px; margin:10px 0; accent-color:#8b5cf6; }
 .aic-upload-buttons,.aic-card-media { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .aic-card-media { margin:8px 0; overflow-wrap:anywhere; }
+/* On phones the message field takes the full width and the buttons sit under it. */
+@media (max-width: 560px) {
+  .aic-composer { flex-wrap: wrap; justify-content: space-between; }
+  .aic-composer textarea { order: -1; flex: 1 1 100%; min-height: 84px; }
+  .aic-composer .aic-primary-btn { flex: 1 1 auto; min-height: 44px; }
+  .aic-chat-head { flex-wrap: wrap; }
+}

@@ -23,6 +23,24 @@ function checkRuntimeSupabaseSafe() {
   try { assertRuntimeSupabase(); return true; } catch { return false; }
 }
 
+// Texts that our own database functions raise for the customer. Everything else is internal.
+const CUSTOMER_DATABASE_MESSAGES = new Set([
+  "Selected campaign does not belong to this client.",
+  "Select at least one connected account before submitting this draft.",
+  "One or more selected accounts are not connected to this client.",
+  "Editable draft not found."
+]);
+
+// Table, column and constraint names stay in the server log (error.databaseMessage).
+function publicDatabaseMessage(status, code, message) {
+  if (CUSTOMER_DATABASE_MESSAGES.has(message)) return message;
+  if (code === "23505") return "This record already exists.";
+  if (code === "23503") return "A linked record was not found. Refresh the page and try again.";
+  if (/^2[23]/.test(code)) return "Some of the submitted values are not valid.";
+  if (status === 401 || status === 403) return "Access denied.";
+  return "Database request failed.";
+}
+
 async function rawRest(path, options = {}) {
   assertRuntimeSupabase();
   if (!envReady()) throw new Error("Server database configuration is missing.");
@@ -49,12 +67,15 @@ async function rawRest(path, options = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!response.ok) {
-    const error = new Error(data?.message || data?.hint || "Database request failed.");
+    const databaseMessage = String(data?.message || data?.hint || "");
+    const databaseCode = typeof data?.code === "string" ? data.code : "";
+    const error = new Error(publicDatabaseMessage(response.status, databaseCode, databaseMessage));
     error.status = response.status;
+    error.databaseMessage = databaseMessage;
     logger.category("db_connection_failure", "db.request_rejected", {
       target, method: options.method || "GET", error_status: response.status,
-      error_code: typeof data?.code === "string" ? data.code : undefined,
-      error_message: error.message
+      error_code: databaseCode || undefined,
+      error_message: databaseMessage || error.message
     }, response.status >= 500 ? "error" : "warn");
     throw error;
   }

@@ -7,6 +7,17 @@ async function isMember(conversationId,userId) {
   const rows=await rest("social_conversation_members?conversation_id=eq."+encodeURIComponent(conversationId)+"&user_id=eq."+encodeURIComponent(userId)+"&select=user_id&limit=1");
   return !!rows?.length;
 }
+// True when either person blocked the other.
+async function blockedBetween(userId,otherIds) {
+  const ids=otherIds.filter(id=>uuid.test(String(id))&&id!==userId); if(!ids.length)return false;
+  const list="in.("+ids.join(",")+")", me="eq."+encodeURIComponent(userId);
+  const [byThem,byMe]=await Promise.all([
+    rest("social_user_blocks?blocker_id="+list+"&blocked_id="+me+"&select=blocker_id&limit=1"),
+    rest("social_user_blocks?blocker_id="+me+"&blocked_id="+list+"&select=blocker_id&limit=1")
+  ]);
+  return Boolean(byThem?.length||byMe?.length);
+}
+const BLOCKED_MESSAGE="You cannot send messages to this person.";
 exports.handler=async event=>{
   if(event.httpMethod==="OPTIONS") return {statusCode:204,headers,body:""};
   const auth=await authenticate(event); if(auth.error)return auth.error;
@@ -30,6 +41,7 @@ exports.handler=async event=>{
       if(!uuid.test(String(target||""))||target===user.id)return json(400,{error:"Choose another valid creator."});
       const profiles=await rest("social_profiles?user_id=eq."+encodeURIComponent(target)+"&select=user_id&limit=1");
       if(!profiles?.length)return json(404,{error:"Creator not found."});
+      if(await blockedBetween(user.id,[target]))return json(403,{error:BLOCKED_MESSAGE});
       const existing=await rest("social_conversation_members?user_id=eq."+encodeURIComponent(user.id)+"&select=conversation_id");
       const ids=(existing||[]).map(x=>x.conversation_id);
       if(ids.length){
@@ -64,6 +76,8 @@ exports.handler=async event=>{
       const id=input.conversation_id, text=String(input.body||"").trim();
       if(!uuid.test(String(id||""))||!text||text.length>4000)return json(400,{error:"Message must be 1–4000 characters."});
       if(!await isMember(id,user.id))return json(403,{error:"You are not a participant in this conversation."});
+      const members=await rest("social_conversation_members?conversation_id=eq."+encodeURIComponent(id)+"&select=user_id");
+      if(await blockedBetween(user.id,(members||[]).map(m=>m.user_id)))return json(403,{error:BLOCKED_MESSAGE});
       const inserted=await rest("social_messages",{method:"POST",body:JSON.stringify({conversation_id:id,sender_id:user.id,body:text}),headers:{"Prefer":"return=representation"}});
       if(!inserted?.[0])throw new Error("Message could not be saved.");
       let conversationUpdated=true;
@@ -85,7 +99,11 @@ exports.handler=async event=>{
       return json(200,{ok:true});
     }
     return json(405,{error:"Method not allowed."});
-  } catch(error) { console.error("Social messaging error:",error.message); return json(error.status||500,{error:error.status?error.message:"Messaging is temporarily unavailable."}); }
+  } catch(error) {
+    // Raised by the social_message_guard trigger.
+    if(error.databaseMessage==="MESSAGE_BLOCKED")return json(403,{error:BLOCKED_MESSAGE});
+    if(error.databaseMessage==="MESSAGE_RATE_LIMIT")return json(429,{error:"You are sending messages too quickly. Please wait a minute and try again."});
+    console.error("Social messaging error:",error.message); return json(error.status||500,{error:error.status?error.message:"Messaging is temporarily unavailable."}); }
 };
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT

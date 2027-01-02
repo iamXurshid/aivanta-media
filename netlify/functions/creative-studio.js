@@ -12,13 +12,14 @@ const IMAGE_MODEL=process.env.AIVANTA_IMAGE_MODEL||"gemini-3.1-flash-image";
 const VIDEO_MODEL=process.env.AIVANTA_VIDEO_MODEL||"veo-3.1-fast-generate-001";
 const BUCKET="aivanta-creative-assets";
 const WRITE_ROLES=new Set(["owner","admin","editor"]);
+const APPROVER_ROLES=new Set(["owner","admin"]);
 const IMAGE_ASPECT_RATIOS=new Set(["1:1","4:5","9:16","16:9"]);
 const FAILED_VIDEO_STATES=new Set(["failed","timeout","model_error","moderated","invalid_parameters","dependency_failed","charging_failed","internal_error"]);
 async function getClient(id,userId,write=false){
  const rows=await rest("workspace_clients?id=eq."+encodeURIComponent(id)+"&select=id,workspace_id,name,brand_profile&limit=1");
  const c=rows?.[0];if(!c)return null;
  const members=await rest("workspace_members?workspace_id=eq."+encodeURIComponent(c.workspace_id)+"&user_id=eq."+encodeURIComponent(userId)+"&select=role&limit=1");
- const role=members?.[0]?.role;return role&&(!write||WRITE_ROLES.has(role))?c:null;
+ const role=members?.[0]?.role;return role&&(!write||WRITE_ROLES.has(role))?{...c,role}:null;
 }
 function clean(v,max=4000){return String(v??"").trim().slice(0,max);}
 function dbPatch(table,id,data){return rest(table+"?id=eq."+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(data)});}
@@ -512,6 +513,7 @@ exports.handler=async event=>{
   const clientId=String(body.client_id||"");if(!clientId)return json(400,{error:"client_id is required."});
   const client=await getClient(clientId,user.id,event.httpMethod!=="GET");if(!client)return json(403,{error:"Client access denied. Editor role or higher is required."});
   if(event.httpMethod==="PATCH"){
+   if(!APPROVER_ROLES.has(client.role))return json(403,{error:"Only workspace owners and admins can approve or reject creative assets."});
    const id=String(body.asset_id||"");const status=String(body.status||"");
    if(!id||!["approved","rejected"].includes(status))return json(400,{error:"asset_id and approved/rejected status are required."});
    const existing=await rest("brand_assets?id=eq."+encodeURIComponent(id)+"&client_id=eq."+encodeURIComponent(clientId)+"&select=id,status&limit=1");

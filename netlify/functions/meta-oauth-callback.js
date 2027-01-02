@@ -1,9 +1,9 @@
 const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin } = require("./_shared/oauth-site-url");
 "use strict";
-const crypto = require("node:crypto");
 const { json, rest, audit } = require("./_shared/aivanta");
 const { encryptCredentialBundle } = require("./_shared/credential-crypto");
+const { callbackStateHash, clearCookie, withCookie } = require("./_shared/oauth-browser-binding");
 
 function redirect(location) {
   return { statusCode: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }, body: "" };
@@ -104,7 +104,11 @@ exports.handler = async event => {
     return redirect(resultUrl.toString());
   }
   try {
-    const stateHash = crypto.createHash("sha256").update(state).digest("hex");
+    const stateHash = callbackStateHash(event, "meta", state);
+    if (!stateHash) {
+      resultUrl.searchParams.set("meta", "invalid_state");
+      return redirect(resultUrl.toString());
+    }
     const rows = await rest("meta_oauth_states?state_hash=eq." + stateHash +
       "&used_at=is.null&expires_at=gt." + encodeURIComponent(new Date().toISOString()) +
       "&select=state_hash,user_id,client_id,provider,redirect_uri&limit=1");
@@ -154,7 +158,7 @@ exports.handler = async event => {
       }, tokens.access_token);
       const granted = await graphGet("me/permissions", {}, tokens.access_token);
       const grantedScopes = (granted.data || []).filter(item => item.status === "granted").map(item => item.permission);
-      const required = ["pages_show_list", "pages_read_engagement"];
+      const required = ["pages_show_list", "pages_read_engagement", "pages_manage_posts"];
       if (!required.every(scope => grantedScopes.includes(scope))) throw new Error("Meta login did not grant the required Page permissions. Reconnect and approve the requested permissions.");
       if (!Array.isArray(pages.data) || !pages.data.length) throw new Error("No Facebook Pages were available. Give this Facebook user access to a Page and try again.");
       let connectedCount = 0;
@@ -170,7 +174,8 @@ exports.handler = async event => {
         });
         connectedCount++;
         const ig = page.instagram_business_account;
-        if (ig?.id) {
+        const instagramScopesReady = ["instagram_basic", "instagram_content_publish"].every(scope => grantedScopes.includes(scope));
+        if (ig?.id && instagramScopesReady) {
           await upsertAccount({
             clientId: saved.client_id, userId: saved.user_id, platform: "instagram",
             externalId: ig.id, name: ig.username || page.name || "Instagram",
@@ -193,7 +198,7 @@ exports.handler = async event => {
     console.error("Meta OAuth callback failed:", error.message);
     resultUrl.searchParams.set("meta", "error");
   }
-  return redirect(resultUrl.toString());
+  return withCookie(redirect(resultUrl.toString()), clearCookie("meta"));
 };
 
 // Runtime context guard: blocks Supabase access unless AIVANTA_RUNTIME_CONTEXT

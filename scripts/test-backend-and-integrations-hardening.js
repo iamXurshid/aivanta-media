@@ -231,7 +231,7 @@ async function testSocialOAuthCallbackTiktokOkAndErrorReset() {
   const res = await cb.handler({
     httpMethod: "GET",
     rawQuery: "code=auth-code-1&state=" + encodeURIComponent(rawState),
-    headers: { host: "aivanta-news.netlify.app" }
+    headers: { host: "aivanta-news.netlify.app", cookie: "__Secure-aivanta_oauth_social=" + "b".repeat(43) }
   });
   assert.equal(res.statusCode, 302);
   assert.match(res.headers.Location, /social=connected/, "TikTok { error: { code: 'ok' } } must succeed");

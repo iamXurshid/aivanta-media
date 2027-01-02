@@ -30,3 +30,22 @@
 .ac-avatar-lg{width:54px;height:54px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(146,114,255,.18);border:1px solid rgba(146,114,255,.45);font:700 20px "DM Sans",system-ui,sans-serif;color:#fff}
 @media(max-width:760px){.ac-grid{grid-template-columns:1fr}.ac-wrap{padding:16px 14px 48px}}
 .ac-card label:has(>input[type="checkbox"]){flex-direction:row;justify-content:flex-start;text-align:left}
+.ac-btn{padding:8px 15px;line-height:1.25;text-align:center;white-space:nowrap}
+.ac-field select,.ac-card select{min-width:0;text-overflow:ellipsis}
+.ac-table th,.ac-table td{overflow-wrap:break-word;vertical-align:top}
+@media(max-width:480px){
+  .ac-table{font-size:13px}
+  .ac-table th,.ac-table td{padding:9px 5px}
+  .ac-table th{font-size:11px;letter-spacing:0;text-transform:none}
+  .ac-card{padding:16px}
+}
+.au-workspace-select{flex:1 1 240px;min-width:0;max-width:360px;min-height:40px;padding:6px 10px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:#0c0b16;color:#fff}
+@media(max-width:600px){.au-workspace-select{flex-basis:100%;max-width:none}}
+@media(max-width:600px){div:has(>.au-workspace-select){flex:1 1 100%;flex-wrap:wrap}}
+.ac-card{min-width:0}
+.ac-card:has(table){overflow-x:auto}
+@media(max-width:820px){
+  .ac-grid{grid-template-columns:minmax(0,1fr)}
+  .ac-card th,.ac-card td{padding-left:6px;padding-right:6px}
+}
+@media(max-width:380px){.ac-card th{font-size:11px;letter-spacing:0}.ac-card td{font-size:12.5px}}

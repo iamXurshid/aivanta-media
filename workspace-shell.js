@@ -458,7 +458,7 @@
     const next = upcoming[0];
     const fmt = shortDate;
     const activity = latest.length
-      ? latest.map(item => '<article class="av-activity-row"><span class="av-activity-icon" data-av-icon="' + (item.kind === "post" ? "edit" : "layers") + '" aria-hidden="true"></span><div><b>' + escapeHtml(item.title) + '</b><small>' + escapeHtml(item.kind) + ' · ' + escapeHtml(item.status) + '</small></div><time>' + escapeHtml(fmt(item.at)) + '</time></article>').join("")
+      ? latest.map(item => '<article class="av-activity-row"><span class="av-activity-icon" data-av-icon="' + (item.kind === "post" ? "edit" : "layers") + '" aria-hidden="true"></span><div><b>' + escapeHtml(item.title) + '</b><small><span>' + escapeHtml(item.kind) + '</span> · <span>' + escapeHtml(item.status) + '</span></small></div><time>' + escapeHtml(fmt(item.at)) + '</time></article>').join("")
       : '<p class="av-empty">Your recent posts and plans will appear here once you create your first post.</p>';
     const nextMarkup = next
       ? '<div class="av-next-publication"><span class="av-view-eyebrow">NEXT SCHEDULED POST</span><b>' + escapeHtml(next.title || next.caption || "Scheduled post") + '</b><p>' + escapeHtml(String(next.platform || "Social channel").toUpperCase()) + ' · ' + escapeHtml(fmt(next.scheduled_at)) + '</p></div>'
@@ -507,7 +507,7 @@
     const rows = filtered.length
       ? filtered.slice(0, 30).map(post => {
           const pubs = byPost.get(post.id) || [];
-          const platforms = pubs.map(p => p.platform).filter(Boolean).join(", ") || "No platform selected";
+          const platforms = pubs.map(p => p.platform).filter(Boolean).join(", ") || window.AIVANTA_I18N?.t("No platform selected") || "No platform selected";
           const when = pubs.find(p => p.scheduled_at)?.scheduled_at || post.scheduled_at || post.updated_at || post.created_at;
           const date = when ? new Date(when) : null;
           const dateLabel = date && !Number.isNaN(date.getTime()) ? shortDate(date) : "Unscheduled";
@@ -544,7 +544,7 @@
           const ok = accountIsConnected(account) && !expiring;
           const stateLabel = reconnect ? "Reconnect required" : expiring ? "Expiring soon" : accountIsConnected(account) ? "connected" : (account.status || "not connected");
           const platform = String(account.platform || "social").toLowerCase();
-          return '<article class="av-social-card ' + (ok ? '' : 'has-attention') + '"><span class="av-social-badge" data-av-icon="' + escapeHtml(platform) + '" aria-hidden="true"></span><div class="av-social-info"><b>' + escapeHtml(account.account_name || account.handle || platform) + '</b><small>' + escapeHtml(platform) + ' · ' + escapeHtml(stateLabel) + (account.last_error_code ? ' · ' + escapeHtml(account.last_error_code) : '') + (account.last_verified_at ? ' · Verified ' + escapeHtml(new Date(account.last_verified_at).toLocaleDateString()) : '') + '</small></div><a class="av-social-action" href="/marketing-connections.html">' + (ok ? "Manage" : "Reconnect") + '</a></article>';
+          return '<article class="av-social-card ' + (ok ? '' : 'has-attention') + '"><span class="av-social-badge" data-av-icon="' + escapeHtml(platform) + '" aria-hidden="true"></span><div class="av-social-info"><b>' + escapeHtml(account.account_name || account.handle || platform) + '</b><small>' + escapeHtml(platform) + ' · <span>' + escapeHtml(stateLabel) + '</span>' + (account.last_error_code ? ' · ' + escapeHtml(account.last_error_code) : '') + (account.last_verified_at ? ' · Verified ' + escapeHtml(new Date(account.last_verified_at).toLocaleDateString()) : '') + '</small></div><a class="av-social-action" href="/marketing-connections.html">' + (ok ? "Manage" : "Reconnect") + '</a></article>';
         }).join("")
       : '<p class="av-empty">No social accounts connected yet. Connect Instagram, TikTok, Facebook, YouTube, or Telegram to start publishing.</p>';
 

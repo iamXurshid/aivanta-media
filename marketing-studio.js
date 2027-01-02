@@ -48,6 +48,9 @@
     ["This view is read-only. It never retries or republishes content.","Bu sahifa faqat ko‘rish uchun. U postni qayta yubormaydi yoki nashr qilmaydi.","Это режим просмотра. Он не повторяет отправку и не публикует материалы."],
     ["No failed or uncertain deliveries need attention.","Tekshirish kerak bo‘lgan muvaffaqiyatsiz yoki noaniq nashrlar yo‘q.","Нет неудачных или неопределённых публикаций, требующих внимания."],
     ["Choose a client to review publishing issues.","Nashr muammolarini ko‘rish uchun mijozni tanlang.","Выберите клиента, чтобы просмотреть проблемы публикации."],
+    ["Updated {time} · last {days} days.","Yangilandi: {time} · oxirgi {days} kun.","Обновлено: {time} · за последние {days} дн."],
+    ["No approved Creative Studio images or videos for this client yet. You can still paste a public media URL.","Bu mijoz uchun hali tasdiqlangan rasm yoki video yo‘q. Ochiq media havolasini qo‘yishingiz mumkin.","Для этого клиента пока нет одобренных изображений или видео. Можно вставить открытую ссылку на медиа."],
+    ["Approved Creative Studio images and MP4 videos for this client. A selected asset replaces the public media URL.","Shu mijoz uchun tasdiqlangan rasm va MP4 videolar. Tanlangan fayl ochiq media havolasining o‘rnini bosadi.","Одобренные изображения и видео MP4 этого клиента. Выбранный файл заменяет открытую ссылку на медиа."],
     ["Updated {time} · read-only review.","Yangilandi: {time} · faqat ko‘rish.","Обновлено: {time} · только просмотр."],
     ["Needs verification","Tekshirish kerak","Требуется проверка"],
     ["Failed","Muvaffaqiyatsiz","Не удалось"],
@@ -397,6 +400,13 @@
     if (!approval || status.toLowerCase() === approval.toLowerCase()) return status || approval;
     return status + " · " + approval;
   }
+  // Text that replaces the main text on one channel; the approver must see it.
+  function platformTextSummary(post) {
+    const overrides = Array.isArray(post.platform_overrides) ? post.platform_overrides : [];
+    return overrides.map(item => '<div class="platform-text"><b>' + esc(String(item.platform).toUpperCase()) + '</b> · <span>' +
+      esc(tr(item.field === "title" ? "Different title on this channel" : item.field === "tags" ? "Tags on this channel" : "Different text on this channel")) +
+      '</span><p>' + esc(item.value) + '</p></div>').join("");
+  }
   function renderPosts() {
     if (!posts.length) { $("posts").innerHTML = '<p class="empty">No posts yet. Create your first campaign post.</p>'; return; }
     $("posts").innerHTML = posts.map(post => {
@@ -414,7 +424,7 @@
         : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
       return '<article class="post-card"><div class="section-head"><span class="status">' + esc(postStatusLabel(post)) + '</span><span class="schedule-label">' + esc(formatDateTime(post.created_at)) + '</span></div>' +
-        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
+        '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + platformTextSummary(post) + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
     }).join("");
   }
   async function loadPosts() {
@@ -573,7 +583,7 @@
       renderAnalytics(data);
       analyticsSummary = data && data.metrics ? { metrics: data.metrics, period_days: data.period_days || Number(days) } : null;
       syncWorkspaceShell();
-      message("analytics-message", "Updated " + formatDateTime(data.generated_at) + " · " + days + "-day window.");
+      message("analytics-message", tr("Updated {time} · last {days} days.").replace("{time}", formatDateTime(data.generated_at)).replace("{days}", days));
     } catch (error) {
       // Without analytics the overview falls back to the loaded publication records.
       analyticsSummary = null;
@@ -1009,7 +1019,8 @@
       const action = button.dataset.action;
       await call("marketing-publisher", "PATCH", action === "retry"
         ? { action, publication_id: button.dataset.id }
-        : { action, post_id: button.dataset.id });
+        : { action, post_id: button.dataset.id,
+            ...(action === "approve" ? { overrides_hash: posts.find(post => post.id === button.dataset.id)?.overrides_hash || undefined } : {}) });
       message("load-msg", action === "approve" ? "Approved. The publishing queue will process it shortly." : "Post updated.");
       await loadPosts();
     } catch (error) { message("load-msg", error.message, true); }

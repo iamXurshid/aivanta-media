@@ -2,6 +2,7 @@ const { withRuntimeGuard } = require("./_shared/runtime-supabase-guard");
 const { resolveOAuthSiteOrigin, validateExplicitRedirectUri } = require("./_shared/oauth-site-url");
 const crypto = require("node:crypto");
 const { json, rest, authorize, audit } = require("./_shared/aivanta");
+const { createBinding, withCookie } = require("./_shared/oauth-browser-binding");
 
 const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
@@ -29,7 +30,7 @@ exports.handler = async (event) => {
       return json(503, { error: "This channel is not available yet. Please try another one." });
     }
     const state = crypto.randomBytes(32).toString("hex");
-    const stateHash = crypto.createHash("sha256").update(state).digest("hex");
+    const { stateHash, setCookie } = createBinding("youtube", state);
     await rest("youtube_oauth_states", {
       method: "POST",
       body: JSON.stringify({
@@ -49,7 +50,7 @@ exports.handler = async (event) => {
     url.searchParams.set("include_granted_scopes", "true");
     url.searchParams.set("state", state);
     await audit(auth.user.id, "youtube.oauth.started", "social_account", "youtube");
-    return json(200, { authorization_url: url.toString() });
+    return withCookie(json(200, { authorization_url: url.toString() }), setCookie);
   } catch (error) {
     console.error("YouTube OAuth start failed:", error.message);
     return json(500, { error: "Could not start YouTube connection." });
