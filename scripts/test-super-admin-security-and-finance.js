@@ -448,7 +448,15 @@ async function run() {
     "Existing append-only audit-log grant must remain unchanged by this follow-up"
   );
 
-  console.log("PASS: test-super-admin-security-and-finance.js (16/16 security, RBAC, finance, presence, bundle & migration checks passed)");
+  // TEST 17: AI Agent monitoring contract.
+  const adminApiSource = fs.readFileSync(path.join(ROOT, "netlify/functions/super-admin-api.js"), "utf8");
+  const superAdminUi = fs.readFileSync(path.join(ROOT, "superadmin.js"), "utf8");
+  assert.ok(adminApiSource.includes("recent_agent_runs: recentRuns"), "AI Agent monitoring must return recent runs");
+  assert.ok(adminApiSource.includes("stale_running") && adminApiSource.includes("average_duration_ms") && adminApiSource.includes("failed_24h"), "AI Agent monitoring must calculate health and duration metrics");
+  assert.ok(superAdminUi.includes('t("ai.runMonitoring")') && superAdminUi.includes('t("ai.staleWarning"'), "Super Admin AI costs view must render monitoring and stale-run warning");
+  assert.ok(superAdminUi.includes('esc(r.error_code || DASH)'), "Agent run error codes must be escaped before rendering");
+
+  console.log("PASS: test-super-admin-security-and-finance.js (17/17 checks passed)");
 }
 
 run().catch((err) => {
