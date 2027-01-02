@@ -326,8 +326,11 @@ global.fetch = async (input, options = {}) => {
     }
     if (method === "DELETE") {
       dbDeletes.push({ table: "social_accounts", id });
+      const deleted = state.accounts.filter(a => a.id === id && (!cid || a.client_id === cid));
       state.accounts = state.accounts.filter(a => !(a.id === id && (!cid || a.client_id === cid)));
-      return new Response(null, { status: 204 });
+      return options.headers?.Prefer?.includes("return=representation")
+        ? new Response(JSON.stringify(deleted), { status: 200 })
+        : new Response(null, { status: 204 });
     }
   }
 
@@ -354,8 +357,11 @@ global.fetch = async (input, options = {}) => {
     }
     if (method === "DELETE") {
       dbDeletes.push({ table: "marketing_posts", id });
+      const deleted = state.posts.filter(p => p.id === id && (!cid || p.client_id === cid));
       state.posts = state.posts.filter(p => !(p.id === id && (!cid || p.client_id === cid)));
-      return new Response(null, { status: 204 });
+      return options.headers?.Prefer?.includes("return=representation")
+        ? new Response(JSON.stringify(deleted), { status: 200 })
+        : new Response(null, { status: 204 });
     }
   }
 
@@ -391,8 +397,11 @@ global.fetch = async (input, options = {}) => {
     }
     if (method === "DELETE") {
       dbDeletes.push({ table: "brand_assets", id });
+      const deleted = state.assets.filter(a => a.id === id && (!cid || a.client_id === cid));
       state.assets = state.assets.filter(a => !(a.id === id && (!cid || a.client_id === cid)));
-      return new Response(null, { status: 204 });
+      return options.headers?.Prefer?.includes("return=representation")
+        ? new Response(JSON.stringify(deleted), { status: 200 })
+        : new Response(null, { status: 204 });
     }
   }
 
