@@ -479,8 +479,8 @@ async function setVideoBatchStatus(clientId,userId,body){
  if(action==="pause_video_batch"&&batch.status!=="queued")throw Object.assign(new Error("Only a queued batch can be paused. Running or completed batches cannot be interrupted."),{status:409});
  if(action==="resume_video_batch"&&batch.status!=="paused")throw Object.assign(new Error("Only a paused batch can be resumed. If a provider submission was uncertain, reconcile it first."),{status:409});
  const status=action==="pause_video_batch"?"paused":"queued";
- const changed=await rest("video_generation_batches?id=eq."+encodeURIComponent(batchId)+"&status=eq."+batch.status,{method:"PATCH",body:JSON.stringify({status,updated_at:new Date().toISOString()})});
- if(!changed?.length)throw Object.assign(new Error("Batch state changed while you were updating it. Refresh and try again."),{status:409});
+ const changed=await rest("video_generation_batches?id=eq."+encodeURIComponent(batchId)+"&client_id=eq."+encodeURIComponent(clientId)+"&status=eq."+batch.status,{method:"PATCH",body:JSON.stringify({status,updated_at:new Date().toISOString()})});
+ if(!Array.isArray(changed)||changed.length!==1)throw Object.assign(new Error("Batch state changed while you were updating it. Refresh and try again."),{status:409});
  await audit(userId,"creative.video_batch."+status,"video_generation_batch",batchId,{client_id:clientId});
  return {ok:true,status,message:status==="paused"?"Batch paused. Already submitted clips continue generating.":"Batch resumed and will submit the next scene on the next worker run."};
 }
