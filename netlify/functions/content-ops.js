@@ -760,6 +760,10 @@ function createHandler(deps = {}) {
           }
         }
 
+        if (!planItems.length) {
+          return json(400, { error: "Add at least one post before saving a content plan." });
+        }
+
         const inserted = await rest("content_plans", {
           method: "POST",
           body: JSON.stringify({
@@ -788,6 +792,9 @@ function createHandler(deps = {}) {
         const rows = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}&limit=1`);
         const plan = rows?.[0];
         if (!plan) return json(404, { error: "Content plan not found in this workspace." });
+        if (!Array.isArray(plan.plan_items) || plan.plan_items.length === 0) {
+          return json(400, { error: "A content plan must contain at least one post before approval." });
+        }
 
         const nowIso = new Date().toISOString();
         const updated = await rest(`content_plans?id=eq.${encodeURIComponent(planId)}&client_id=eq.${encodeURIComponent(clientId)}`, {
