@@ -16,7 +16,7 @@ function required(name) {
 }
 
 async function request(path, options = {}) {
-  const base = required("SUPABASE_URL").replace(/\\/+$/, "");
+  const base = required("SUPABASE_URL").replace(/\/+$/, "");
   const serviceKey = required("SUPABASE_SERVICE_ROLE_KEY");
   const response = await fetch(base + "/rest/v1/" + path, {
     ...options,
@@ -62,7 +62,7 @@ async function main() {
 
   const outputPath = resolve(process.env.BACKUP_OUTPUT_PATH || "video-platform-tokens-backup.enc.json");
   await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, JSON.stringify(envelope) + "\\n", { encoding: "utf8", mode: 0o600 });
+  await writeFile(outputPath, JSON.stringify(envelope) + "\n", { encoding: "utf8", mode: 0o600 });
   console.log(JSON.stringify({
     status: "encrypted-backup-created-and-verified",
     rows_backed_up: rowCount,
