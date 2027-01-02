@@ -130,6 +130,7 @@ on:
       - "scripts/test-draft-card-actions.js"
       - "scripts/test-marketing-self-signup.js"
       - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-social-ai-crud.js"
       - "netlify/functions/social-media-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
       - "netlify/functions/_shared/ai-cost-guard.js"
@@ -234,6 +235,7 @@ on:
       - "scripts/test-draft-card-actions.js"
       - "scripts/test-marketing-self-signup.js"
       - "netlify/functions/social-ai-crud.js"
+      - "scripts/test-social-ai-crud.js"
       - "netlify/functions/social-media-manager.js"
       - "netlify/functions/_shared/usage-limits.js"
       - "netlify/functions/_shared/ai-cost-guard.js"
@@ -291,6 +293,7 @@ jobs:
           node --check social.js
           # Covers storage privacy, upload preflight, mutation outcomes, and partial-queue rollback safety.
           node scripts/test-social-media-security.js
+          node scripts/test-social-ai-crud.js
           node --check billing-admin.js
           node --check checkout.js
           node --check platform.js
