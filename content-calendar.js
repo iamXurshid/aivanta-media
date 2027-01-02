@@ -128,8 +128,8 @@
 
   async function rescheduleToDay(postId, targetDay) {
     const existing = state.posts.find(p => p.id === postId);
-    const timePart = existing?.scheduled_at ? String(existing.scheduled_at).slice(11, 16) : "10:00";
-    const iso = new Date(`${targetDay}T${timePart}:00Z`).toISOString();
+    const timePart = existing?.scheduled_at ? CO.timeKeyInTz(existing.scheduled_at, state.timezone) : "10:00";
+    const iso = CO.localDateTimeToIso(targetDay, timePart, state.timezone);
     try {
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",
