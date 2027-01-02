@@ -8,7 +8,8 @@ for(const key of ["META_APP_ID","META_INSTAGRAM_APP_ID","THREADS_APP_ID","TIKTOK
 for(const contract of ["authenticate(event)","workspace_clients","workspace_members","AIVANTA_TOKEN_ENCRYPTION_KEY","SUPABASE_SERVICE_ROLE_KEY","app_configured","callback_configured","ready","callback_uris","genericCallbackUri"]) assert.ok(status.includes(contract),"missing status contract "+contract);
 assert.ok(!status.includes("client_secret:")&&!status.includes("access_token"),"status endpoint must never return secrets or user tokens");
 assert.ok(ui.includes("social-oauth-status?client_id="),"connections UI must load app readiness");
-assert.ok(ui.includes("data.callback_uris?.generic"),"UI must display exact provider callback URI");
+for(const technical of ["callback_uris","Netlify","encryption key","credentials are missing"])assert.ok(!ui.includes(technical)&&!html.includes(technical),"customers must not see technical setup text: "+technical);
+assert.ok(ui.includes("providerAvailable(platform)"),"connect buttons must follow app readiness");
 assert.ok(ui.includes("data.error||"),"OAuth start should show the server's actionable error");
-assert.ok(html.includes("AIVANTA's developer apps are ready"),"UI must explain shared developer app configuration");
+assert.ok(html.includes("Channel availability"),"UI must show which channels can be connected");
 console.log("OAuth app configuration diagnostics tests passed.");

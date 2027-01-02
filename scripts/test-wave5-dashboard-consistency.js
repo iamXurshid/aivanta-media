@@ -176,7 +176,8 @@ async function studioChecks() {
   const elements = new Map();
   const $ = id => { if (!elements.has(id)) elements.set(id, makeElement(id)); return elements.get(id); };
   const shellCalls = [];
-  let readiness = { ok: true, checks: [{ label: "Supabase server connection", status: "ok" }] };
+  const healthy = { ok: true, ai_drafts_configured: true, publishing_storage_ready: true, creative_storage_ready: true, supported_connected_accounts_count: 1, unhealthy_accounts_count: 0, checks: [{ label: "Supabase server connection", status: "ok" }] };
+  let readiness = healthy;
   const posts = [
     { id: "p1", title: "Approved post", content: "a", status: "approved", approval_status: "approved", created_at: "2026-12-28T10:00:00Z" },
     { id: "p2", title: "Queued post", content: "b", status: "queued", approval_status: "approved", created_at: "2026-12-28T10:00:00Z" }
@@ -217,18 +218,15 @@ async function studioChecks() {
   ok(/<span class="status">queued · approved<\/span>/.test(queued), "different status and approval status stay visible together");
 
   // Bug 4 client message.
-  readiness = { ok: true, checks: [
-    { label: "Supabase server connection", status: "ok" },
-    { label: "Social account credential health", status: "error", detail: "2 account(s) need to be reconnected" }
-  ] };
+  readiness = { ...healthy, unhealthy_accounts_count: 2 };
   await $("run-readiness").dispatch("click", {});
-  for (let i = 0; i < 20 && !$("load-msg").textContent.includes("credential"); i++) await tick();
-  ok($("load-msg").textContent.startsWith("System check found problems") && $("load-msg").textContent.includes("Social account credential health"), "failed checks must not be reported as passed: " + $("load-msg").textContent);
-  readiness = { ok: true, checks: [{ label: "Supported connected social accounts", status: "warning" }] };
+  for (let i = 0; i < 20 && !$("load-msg").textContent.includes("Channel access"); i++) await tick();
+  ok($("load-msg").textContent.startsWith("System check found problems") && $("load-msg").textContent.includes("Channel access") && !/supabase|table|netlify/i.test($("readiness-results").innerHTML), "failed checks must not be reported as passed: " + $("load-msg").textContent);
+  readiness = { ...healthy, ok: false, supported_connected_accounts_count: 0 };
   await $("run-readiness").dispatch("click", {});
   for (let i = 0; i < 20 && !$("load-msg").textContent.includes("warnings"); i++) await tick();
   ok($("load-msg").textContent.startsWith("System checks passed with warnings"), "warnings are reported as warnings: " + $("load-msg").textContent);
-  readiness = { ok: true, checks: [{ label: "Supabase server connection", status: "ok" }] };
+  readiness = healthy;
   await $("run-readiness").dispatch("click", {});
   for (let i = 0; i < 20 && $("load-msg").textContent !== "System checks passed for the core Marketing OS."; i++) await tick();
   ok($("load-msg").textContent === "System checks passed for the core Marketing OS.", "healthy checks still report passed");
@@ -249,6 +247,7 @@ async function readinessChecks() {
     assert.equal(options.method || "GET", "GET", "readiness must stay read-only");
     const reply = data => new Response(JSON.stringify(data), { status: 200 });
     if (url.pathname === "/auth/v1/user") return reply({ id: "admin-1" });
+    if (url.pathname.endsWith("/workspace_clients") && url.searchParams.has("id")) return reply([{ id: "client-1", workspace_id: "ws-1", status: "active" }]);
     if (url.pathname.endsWith("/workspace_members")) return reply([{ role: "owner" }]);
     if (url.pathname.endsWith("/social_accounts")) {
       const connectedOnly = url.searchParams.get("status") === "eq.connected";
@@ -257,7 +256,7 @@ async function readinessChecks() {
     return reply([]);
   };
   const { handler } = require(path.join(ROOT, "netlify/functions/marketing-readiness.js"));
-  const run = async () => JSON.parse((await handler({ httpMethod: "GET", headers: { authorization: "Bearer session" } })).body);
+  const run = async () => JSON.parse((await handler({ httpMethod: "GET", headers: { authorization: "Bearer session" }, queryStringParameters: { client_id: "client-1" } })).body);
 
   accounts = [
     { id: "t", platform: "tiktok", status: "connected", last_error_code: "PROVIDER_HTTP_401" },

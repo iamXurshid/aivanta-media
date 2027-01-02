@@ -48,7 +48,8 @@ exports.handler = async event => {
     if (!appId || !redirectUri || !(provider === "instagram_login"
       ? (process.env.META_INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET)
       : process.env.META_APP_SECRET)) {
-      return json(503, { error: "Meta OAuth is not configured. Set the Meta app ID, app secret and callback URL in Netlify environment variables." });
+      console.error("Meta OAuth start: app ID, app secret or callback URL is not configured.");
+      return json(503, { error: "This channel is not available yet. Please try another one." });
     }
 
     const state = crypto.randomBytes(32).toString("base64url");

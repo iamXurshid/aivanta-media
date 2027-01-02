@@ -98,12 +98,15 @@
     if (!value) return tr("Not recorded");
     const d = value instanceof Date ? value : new Date(value);
     if (Number.isNaN(d.getTime())) return String(value);
+    const localized = window.AIVANTA_I18N?.formatDate?.(d, { timeZone: activeTimeZone() });
+    if (localized && !Object.keys(opts).length) return localized;
     try {
       return new Intl.DateTimeFormat(activeLocaleTag(), Object.assign({ timeZone: activeTimeZone(), dateStyle: "medium", timeStyle: "short", hour12: false }, opts)).format(d);
     } catch (_) {
       return d.toLocaleString();
     }
   };
+  const formatDay = value => window.AIVANTA_I18N?.formatDate?.(value, { timeZone: activeTimeZone(), time: false }) || new Date(value).toLocaleDateString();
   const zonedParts = (epochMs, timeZone) => {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone, year: "numeric", month: "2-digit", day: "2-digit",
@@ -197,6 +200,10 @@
       window.AIVANTA_WORKSPACE_SHELL?.renderAgents(agentData.agents||[],runData.runs||[]);
     }catch(error){
       if($("workspace").value!==workspaceId)return;
+      if(error.message==="Administrator access is required."){
+        root.innerHTML='<div class="av-empty-card"><h3>AI assistant reports are not open for your account yet</h3><p>You can already write posts and plans with AIVANTA in AI Chat.</p><a class="av-outline" href="/ai-chat.html">Open AI Chat</a></div>';
+        return;
+      }
       root.innerHTML='<div class="av-empty-card"><h3>Agents could not be loaded</h3><p>'+esc(error.message)+'</p><button type="button" id="av-agents-retry" class="av-outline">Try again</button></div>';
     }
   }
@@ -204,20 +211,32 @@
     if(event.target.closest("#av-agents-retry"))loadWorkspaceAgents();
   });
   window.AIVANTA_WORKSPACE_SHELL?.init({onAgents:loadWorkspaceAgents});
+  // The endpoint reports server configuration for support. Customers only need to
+  // know what works and what they can do about it.
+  function readinessItems(data) {
+    const service = (label, ready) => ({
+      label, status: ready ? "ok" : "error",
+      detail: ready ? "Ready to use." : "Temporarily unavailable. Please contact AIVANTA support."
+    });
+    const items = [
+      service("AI writing", data.ai_drafts_configured),
+      service("Post publishing", data.publishing_storage_ready),
+      service("Creative Studio", data.creative_storage_ready),
+      Number(data.supported_connected_accounts_count) > 0
+        ? { label: "Connected channels", status: "ok", detail: "Your channels are connected." }
+        : { label: "Connected channels", status: "warning", detail: "Connect at least one channel before you publish." }
+    ];
+    if (Number(data.unhealthy_accounts_count) > 0) {
+      items.push({ label: "Channel access", status: "error", detail: "Some channels need to be reconnected on the Connections page." });
+    }
+    return items;
+  }
   function renderReadiness(data) {
-    const root = $("readiness-results");
-    const checks = data.checks || [];
-    root.innerHTML = '<div class="row"><b>AI draft config: ' + (data.ai_drafts_configured ? 'Ready' : 'Blocked') +
-      '</b><b>Publishing storage: ' + (data.publishing_storage_ready ? 'Ready' : 'Blocked') +
-      '</b><b>Creative storage: ' + (data.creative_storage_ready ? 'Ready' : 'Blocked') + '</b></div>' +
-      '<div class="readiness-list">' + checks.map(item => {
-        const status = ["ok", "warning", "missing", "error"].includes(item.status) ? item.status : "error";
-        const mark = status === "ok" ? "✓" : status === "warning" ? "!" : "×";
-        return '<div class="readiness-item"><span class="readiness-mark ' + status + '">' + mark + '</span><div><b>' +
-          esc(item.label) + '</b><small>' + esc(item.detail) + '</small></div></div>';
-      }).join("") + '</div><p class="muted">Active publishing: ' + esc((data.supported_publishers || []).join(", ")) +
-      '. Not yet active: ' + esc((data.not_yet_supported_publishers || []).join(", ")) + '. Connected accounts: ' + esc(data.connected_accounts_count || 0) + ' total, ' + esc(data.supported_connected_accounts_count || 0) + ' supported.</p>' +
-      '<p class="muted">' + (data.limitations || []).map(esc).join(" ") + '</p>';
+    $("readiness-results").innerHTML = '<div class="readiness-list">' + readinessItems(data).map(item => {
+      const mark = item.status === "ok" ? "✓" : item.status === "warning" ? "!" : "×";
+      return '<div class="readiness-item"><span class="readiness-mark ' + item.status + '">' + mark + '</span><div><b>' +
+        esc(item.label) + '</b><small>' + esc(item.detail) + '</small></div></div>';
+    }).join("") + '</div>';
   }
   async function runReadiness() {
     const button = $("run-readiness");
@@ -229,14 +248,14 @@
       if (!client?.id) throw new Error("Select a client before running readiness diagnostics.");
       const data = await call("marketing-readiness", "GET", null, "?client_id=" + encodeURIComponent(client.id));
       renderReadiness(data);
-      const checks = data.checks || [];
-      const failed = checks.filter(item => item.status !== "ok" && item.status !== "warning");
+      const checks = readinessItems(data);
+      const failed = checks.filter(item => item.status === "error");
       const warnings = checks.filter(item => item.status === "warning");
-      if (!data.ok || failed.length) {
-        const names = failed.map(item => item.label).filter(Boolean).slice(0, 4).join(", ");
+      if (failed.length) {
+        const names = failed.map(item => tr(item.label)).filter(Boolean).slice(0, 4).join(", ");
         message("load-msg", tr("System check found problems") + (names ? ": " + names + "." : ". ") + (names ? " " : "") + tr("Review the publishing readiness details below."), true);
       } else if (warnings.length) {
-        message("load-msg", tr("System checks passed with warnings") + ": " + warnings.map(item => item.label).filter(Boolean).slice(0, 4).join(", ") + ".");
+        message("load-msg", tr("System checks passed with warnings") + ": " + warnings.map(item => tr(item.label)).filter(Boolean).slice(0, 4).join(", ") + ".");
       } else {
         message("load-msg", tr("System checks passed for the core Marketing OS."));
       }
@@ -394,7 +413,7 @@
         ? '<button data-action="approve" data-id="' + esc(post.id) + '">Approve & queue</button><button class="danger" data-action="reject" data-id="' + esc(post.id) + '">Reject</button>'
         : "";
       const cancel = destinations.some(item => ["queued","awaiting_approval"].includes(item.status)) ? '<button class="secondary" data-action="cancel" data-id="' + esc(post.id) + '">Cancel queued</button>' : "";
-      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(postStatusLabel(post)) + '</span><span class="schedule-label">' + esc(new Date(post.created_at).toLocaleString()) + '</span></div>' +
+      return '<article class="post-card"><div class="section-head"><span class="status">' + esc(postStatusLabel(post)) + '</span><span class="schedule-label">' + esc(formatDateTime(post.created_at)) + '</span></div>' +
         '<h3>' + esc(post.title || "Untitled post") + '</h3><p>' + esc(post.content) + '</p>' + postMediaSummary(post) + '<div class="accounts">' + cards + '</div><div class="post-actions">' + draftActions + approve + cancel + '</div></article>';
     }).join("");
   }
@@ -452,7 +471,7 @@
         '<div class="campaign-metric"><b>' + esc(item.published_destinations) + '</b><small>Published</small></div>' +
         '<div class="campaign-metric"><b>' + esc(item.queued_destinations) + '</b><small>In queue</small></div>' +
         '<div class="campaign-metric"><b>' + esc(item.failed_destinations) + '</b><small>Failed / review</small></div></div>' +
-        (item.start_at || item.end_at ? '<p>' + esc(item.start_at ? new Date(item.start_at).toLocaleDateString() : 'No start') + ' – ' + esc(item.end_at ? new Date(item.end_at).toLocaleDateString() : 'No end') + '</p>' : '') +
+        (item.start_at || item.end_at ? '<p>' + esc(item.start_at ? formatDay(item.start_at) : 'No start') + ' – ' + esc(item.end_at ? formatDay(item.end_at) : 'No end') + '</p>' : '') +
         '<div class="campaign-actions">' + actions.join('') + '</div></article>';
     }).join('');
   }
@@ -522,7 +541,7 @@
     const maxPosts = Math.max(1, ...daily.map(row => Number(row.posts_created || 0)), ...daily.map(row => Number(row.destinations_published || 0)));
     $("analytics-daily").innerHTML = daily.some(row => row.posts_created || row.destinations_published)
       ? daily.map(row => {
-        const label = new Date(row.date + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+        const label = window.AIVANTA_I18N?.formatDate?.(row.date + "T00:00:00Z", { timeZone: "UTC", time: false, year: false }) || row.date;
         const total = Number(row.posts_created || 0) + Number(row.destinations_published || 0);
         return '<div class="analytics-day"><span>' + esc(label) + '</span><div class="analytics-track"><div class="analytics-fill" style="width:' + Math.max(3, Math.round(total / (maxPosts * 2) * 100)) + '%"></div></div><b>' + esc(row.posts_created || 0) + ' / ' + esc(row.destinations_published || 0) + '</b></div>';
       }).join("") + '<p class="analytics-note">Bars combine post creation and published destinations. Labels show posts / published destinations.</p>'
@@ -554,7 +573,7 @@
       renderAnalytics(data);
       analyticsSummary = data && data.metrics ? { metrics: data.metrics, period_days: data.period_days || Number(days) } : null;
       syncWorkspaceShell();
-      message("analytics-message", "Updated " + new Date(data.generated_at).toLocaleString() + " · " + days + "-day window.");
+      message("analytics-message", "Updated " + formatDateTime(data.generated_at) + " · " + days + "-day window.");
     } catch (error) {
       // Without analytics the overview falls back to the loaded publication records.
       analyticsSummary = null;
@@ -729,6 +748,8 @@
 
   async function loadWorkspace() {
     const workspaceId = $("workspace").value;
+    // The assistant tab can be opened by link before the session and workspace exist.
+    if (window.AIVANTA_WORKSPACE_SHELL?.getActive?.() === "agents") loadWorkspaceAgents();
     analyticsSummary = null;
     setDashboardLoadState("loading");
     try {
@@ -1152,6 +1173,7 @@
         });
       } else {
         payload.media_url = $("sm-url").value.trim();
+        if (!/^https:\/\/\S+$/i.test(payload.media_url)) throw new Error("Choose a file or paste a link that starts with https://.");
       }
       const res = await call("social-media-manager", "POST", payload);
       $("sm-title").value = ""; $("sm-url").value = ""; $("sm-alt").value = ""; $("sm-caption").value = "";

@@ -29,7 +29,18 @@
  $("logout").addEventListener("click",async()=>{await db.auth.signOut();location.reload();});
  $("workspace").addEventListener("change",()=>{window.AIVANTA_MARKETING_CONTEXT?.rememberWorkspace(session?.user?.id,$("workspace").value);loadClients().catch(e=>say("profile-msg",e.message,true));});
  $("client").addEventListener("change",()=>{window.AIVANTA_MARKETING_CONTEXT?.rememberClient(session?.user?.id,$("workspace").value,$("client").value);loadClient();});
- $("new-client").addEventListener("click",async()=>{const name=prompt("New brand / client name");if(!name||name.trim().length<2)return;try{const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");await call("social-account-manager","POST",{action:"create_client",workspace_id:$("workspace").value,name:name.trim(),slug,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"});await loadClients();say("profile-msg","New brand created. Complete its profile.");}catch(e){say("profile-msg",e.code==="limit_exceeded"?"Brand limit reached. Select your existing brand from the list and edit/save its profile, or upgrade your plan to add another brand.":e.message,true);}});
+ function askBrandName(){
+  return new Promise(resolve=>{
+   const dialog=document.createElement("dialog");dialog.className="brand-name-dialog";
+   dialog.innerHTML='<form class="form"><h2>New brand</h2><label>Brand name<input name="brand" minlength="2" maxlength="160" autocomplete="off" required></label><div class="row"><button type="submit">Create brand</button><button type="button" class="secondary" data-cancel>Cancel</button></div></form>';
+   let name="";
+   dialog.querySelector("form").addEventListener("submit",e=>{e.preventDefault();name=dialog.querySelector("input").value.trim();if(name.length>=2)dialog.close();});
+   dialog.querySelector("[data-cancel]").addEventListener("click",()=>dialog.close());
+   dialog.addEventListener("close",()=>{dialog.remove();resolve(name.length>=2?name:"");});
+   document.body.append(dialog);dialog.showModal();
+  });
+ }
+ $("new-client").addEventListener("click",async()=>{const name=await askBrandName();if(!name)return;try{const slug=name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");await call("social-account-manager","POST",{action:"create_client",workspace_id:$("workspace").value,name:name.trim(),slug,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"});await loadClients();say("profile-msg","New brand created. Complete its profile.");}catch(e){say("profile-msg",e.code==="limit_exceeded"?"Brand limit reached. Select your existing brand from the list and edit/save its profile, or upgrade your plan to add another brand.":e.message,true);}});
  $("brand-form").addEventListener("submit",async e=>{e.preventDefault();const c=current();if(!c)return say("profile-msg","Create or select a brand first.",true);const b=$("save-profile");b.disabled=true;try{const p=await call("brand-strategy","PATCH",{action:"save_profile",client_id:c.id,profile:readForm()});c.brand_profile=p.profile;profile=p.profile;say("profile-msg",p.message||"Saved.");}catch(x){say("profile-msg",x.message,true);}finally{b.disabled=false;}});
  function loadBrandPdf(){
   if(window.AIVANTA_BRAND_PDF)return Promise.resolve(window.AIVANTA_BRAND_PDF);

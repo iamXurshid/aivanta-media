@@ -31,7 +31,7 @@ function safePost(row) {
   return {
     id: row.id, client_id: row.client_id, campaign_id: row.campaign_id, title: row.title, content: row.content,
     media: row.media, platform_variants: row.platform_variants, content_type: row.content_type,
-    status: row.status, approval_status: row.approval_status, created_at: row.created_at,
+    status: row.status, approval_status: row.approval_status, scheduled_at: row.scheduled_at || null, created_at: row.created_at,
     updated_at: row.updated_at
   };
 }
@@ -87,7 +87,7 @@ exports.handler = async (event) => {
       const clientId = String(event.queryStringParameters?.client_id || "");
       if (!clientId || !(await membership(clientId, user.id, false))) return json(404, { error: "Client not found or access denied." });
       const rows = await rest("marketing_posts?client_id=eq." + encodeURIComponent(clientId) +
-        "&select=id,client_id,campaign_id,title,content,media,platform_variants,content_type,status,approval_status,created_at,updated_at&order=created_at.desc&limit=100");
+        "&select=id,client_id,campaign_id,title,content,media,platform_variants,content_type,status,approval_status,scheduled_at,created_at,updated_at&order=created_at.desc&limit=100");
       const ids = (rows || []).map(row => row.id);
       let publications = [];
       if (ids.length) publications = await rest("marketing_publications?post_id=in.(" + ids.map(encodeURIComponent).join(",") +
@@ -98,6 +98,7 @@ exports.handler = async (event) => {
 
     if (event.httpMethod === "POST") {
       const clientId = String(body.client_id || "");
+      if (!clientId) return json(400, { error: "Select a brand before saving this post." });
       const access = await membership(clientId, user.id, true);
       if (!access) return json(404, { error: "Client not found or you do not have editor access." });
       if (body.intent !== "draft") await requireFeatureAccess(access.workspace_id, "social_publishing");

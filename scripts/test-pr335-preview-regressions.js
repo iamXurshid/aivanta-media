@@ -44,6 +44,7 @@ assert.ok(read("account-pages.js").includes('window.addEventListener("aivanta:la
   const ctx = {
     document: { documentElement: { lang: "uz" } },
     window: { AIVANTA_I18N: { getLanguage: () => "uz" } },
+    location: { search: "" },
     localStorage: {
       getItem: k => storage.has(k) ? storage.get(k) : null,
       setItem: (k, v) => storage.set(k, v)

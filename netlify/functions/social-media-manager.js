@@ -111,7 +111,7 @@ async function getConnectedAccount(clientId, accountId) {
 async function uploadToStorage(storagePath, buffer, mimeType) {
   const base = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !key) throw Object.assign(new Error("Storage is not configured on the server."), { status: 503 });
+  if (!base || !key) throw Object.assign(new Error("Media storage is temporarily unavailable. Please try again later."), { status: 503 });
   const encoded = storagePath.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(base + "/storage/v1/object/" + BUCKET + "/" + encoded, {
     method: "POST",
@@ -302,7 +302,7 @@ exports.handler = async (event) => {
         assetType = mediaType === "video" ? "social_video" : "social_image";
         resolvedMime = mimeType || (mediaType === "video" ? "video/mp4" : "image/jpeg");
       } else {
-        return json(400, { error: "Provide either file_base64 (with mime_type) or an https:// media_url." });
+        return json(400, { error: "Choose a file or paste a link that starts with https://." });
       }
 
       const now = new Date().toISOString();

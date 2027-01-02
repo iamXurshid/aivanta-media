@@ -22,11 +22,8 @@
     window.dispatchEvent(new CustomEvent("aivanta:library-media-selected", { detail: asset }));
   }
 
+  // workflow.js loads the post itself (?post_id=...) and only needs its brand.
   function applyPostHandoff(post) {
-    const titleEl = document.getElementById("wf-title") || document.querySelector('input[name="title"]');
-    const captionEl = document.getElementById("wf-caption") || document.querySelector("textarea");
-    if (titleEl && post.title) titleEl.value = post.title;
-    if (captionEl && post.content) captionEl.value = post.content;
     window.__AIVANTA_HANDOFF_POST__ = post;
   }
 
@@ -46,17 +43,21 @@
         </div>`;
       document.body.appendChild(modal);
       modal.querySelector("#wfPickerClose").onclick = () => { modal.style.display = "none"; };
+      document.addEventListener("keydown", event => { if (event.key === "Escape") modal.style.display = "none"; });
     }
     modal.style.display = "flex";
     const grid = modal.querySelector("#wfPickerGrid");
-    const ctx = await CO.resolveClientContext();
+    // Show the library of the brand selected in this workflow.
+    const selectedClientId = document.getElementById("client")?.value || "";
+    const ctx = selectedClientId ? { clientId: selectedClientId } : await CO.resolveClientContext();
     if (!ctx.clientId) {
       grid.innerHTML = '<div style="color:#9ca3c7;font-size:13px">Select a workspace first.</div>';
       return;
     }
     try {
       const data = await CO.apiRequest(`/.netlify/functions/media-library?client_id=${encodeURIComponent(ctx.clientId)}`);
-      const assets = data.assets || [];
+      // A post can only carry an image or a video.
+      const assets = (data.assets || []).filter(a => /^(image|video)\//.test(String(a.mime_type || "")));
       if (!assets.length) {
         grid.innerHTML = '<div style="color:#9ca3c7;font-size:13px">No assets in Media Library yet.</div>';
         return;
@@ -64,7 +65,7 @@
       grid.innerHTML = assets.slice(0, 24).map(a => `
         <button type="button" data-pick-asset="${CO.esc(a.id)}" style="text-align:left;background:#14172b;border:1px solid rgba(167,139,250,0.25);border-radius:10px;padding:8px;color:#f3f4ff;cursor:pointer">
           <div style="height:90px;background:#07070f;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px">
-            ${a.preview_url && !String(a.mime_type || "").startsWith("audio/") ? `<img src="${CO.esc(a.preview_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : "📎"}
+            ${a.preview_url && String(a.mime_type || "").startsWith("video/") ? `<video src="${CO.esc(a.preview_url)}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>` : a.preview_url && !String(a.mime_type || "").startsWith("audio/") ? `<img src="${CO.esc(a.preview_url)}" alt="" style="width:100%;height:100%;object-fit:cover">` : "📎"}
           </div>
           <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${CO.esc(a.title)}</div>
         </button>`).join("");

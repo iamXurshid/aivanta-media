@@ -6,14 +6,13 @@ assert.match(ui, /function tr\(en,uz,ru\)/, "connection UI must use the selected
 for (const phrase of [
   "Reconnect required", "Qayta ulash kerak", "Требуется переподключение",
   "Token expired", "Token muddati tugagan", "Срок токена истёк",
-  "AIVANTA developer app credentials are missing",
-  "AIVANTA developer app kalitlari mavjud emas",
-  "Не настроены ключи приложения AIVANTA",
+  "This channel is not open yet. We are preparing it.",
+  "Bu kanal hali ochilmagan. Uni tayyorlayapmiz.",
+  "Этот канал пока не открыт. Мы его готовим.",
   "Reconnect this account to restore publishing.",
   "Nashr qilishni tiklash uchun akkauntni qayta ulang.",
   "Переподключите аккаунт, чтобы восстановить публикацию."
 ]) assert.ok(ui.includes(phrase), "missing OAuth UX translation: " + phrase);
-assert.match(ui, /value\.ready\?tr\(/, "readiness status must be localized");
-assert.match(ui, /!value\.app_configured\?tr\(/, "missing provider credentials must have actionable guidance");
-assert.match(ui, /!value\.callback_configured\?tr\(/, "missing callback configuration must have actionable guidance");
+assert.match(ui, /status=ready\?tr\(/, "readiness status must be localized");
+assert.match(ui, /button\.disabled=isConnected\|\|!available/, "a channel that is not open must not offer a working Connect button");
 console.log("OAuth reconnect UX localization tests passed.");

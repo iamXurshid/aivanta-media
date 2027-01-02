@@ -20,7 +20,7 @@
 .ac-table th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:#9d99b8}
 .ac-field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .ac-field label{font-size:12.5px;font-weight:600;color:#cfcbe6}
-.ac-field input,.ac-field select{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.13);background:#0c0b16;color:#fff;font:400 13.5px "DM Sans",system-ui,sans-serif}
+.ac-field input:not([type="checkbox"]):not([type="radio"]),.ac-field select{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.13);background:#0c0b16;color:#fff;font:400 13.5px "DM Sans",system-ui,sans-serif}
 .ac-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#fff;font:600 13.5px "DM Sans",system-ui,sans-serif;text-decoration:none;cursor:pointer}
 .ac-btn.primary{background:#9272ff;border-color:#9272ff}
 .ac-btn.danger{border-color:rgba(240,108,122,.35);color:#ffd1d7}
@@ -29,3 +29,4 @@
 .ac-status.is-success{color:#7ee8b4}
 .ac-avatar-lg{width:54px;height:54px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(146,114,255,.18);border:1px solid rgba(146,114,255,.45);font:700 20px "DM Sans",system-ui,sans-serif;color:#fff}
 @media(max-width:760px){.ac-grid{grid-template-columns:1fr}.ac-wrap{padding:16px 14px 48px}}
+.ac-card label:has(>input[type="checkbox"]){flex-direction:row;justify-content:flex-start;text-align:left}

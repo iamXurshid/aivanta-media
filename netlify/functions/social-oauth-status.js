@@ -54,6 +54,7 @@ exports.handler = async event => {
         app_configured: appConfigured,
         callback_configured: callbackConfigured,
         ready: appConfigured && callbackConfigured && encryptionKeyReady && databaseReady,
+        ...(name === "tiktok" ? { sandbox_ready: Boolean(process.env.TIKTOK_SANDBOX_CLIENT_KEY && process.env.TIKTOK_SANDBOX_CLIENT_SECRET) && callbackConfigured && encryptionKeyReady && databaseReady } : {}),
         ...(name === "telegram" ? { connection_method: "bot_token", note: "No developer app or OAuth callback is needed. Each customer connects a Telegram bot created with BotFather." } : {})
       }];
     }));

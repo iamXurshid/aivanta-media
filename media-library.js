@@ -312,7 +312,7 @@
       if (sb) {
         const { error } = await sb.storage.from("aivanta-creative-assets").upload(storagePath, file, { contentType: file.type, upsert: false });
         if (error) {
-          CO.showBanner($("mlBanner"), `Upload failed for ${file.name}: ${error.message}`, "error");
+          CO.showBanner($("mlBanner"), CO.t("Could not upload {name}.", { name: file.name }) + " " + CO.t(error.message), "error");
           continue;
         }
       }
@@ -498,7 +498,7 @@
     };
     $("mlDeleteOneBtn").onclick = async () => {
       if (!state.activeAsset) return;
-      const ok = await CO.confirmAction("Delete asset?", `Permanently delete "${state.activeAsset.title}"?`, "Delete");
+      const ok = await CO.confirmAction("Delete asset?", CO.t("Permanently delete “{name}”?", { name: state.activeAsset.title }), "Delete");
       if (!ok) return;
       await CO.apiRequest("/.netlify/functions/media-library", {
         method: "POST",

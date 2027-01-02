@@ -56,6 +56,9 @@
         state.rescheduleSingleId = el.getAttribute("data-resched");
         $("cmSchedTitle").textContent = "Reschedule Post";
         $("cmStaggerWrap").style.display = "none";
+        const current = state.posts.find(x => x.id === state.rescheduleSingleId)?.scheduled_at;
+        $("cmSchedDate").value = current ? CO.dateKeyInTz(current, state.timezone) + "T" + CO.timeKeyInTz(current, state.timezone) : "";
+        CO.modalError($("cmSchedModal"), "");
         $("cmSchedModal").classList.add("is-open");
         return;
       }
@@ -110,7 +113,7 @@
               <th>Post</th>
               <th>Platforms</th>
               <th>Status</th>
-              <th>Scheduled (${CO.esc(state.timezone)})</th>
+              <th>${CO.esc(CO.t("Scheduled ({name})", { name: state.timezone }))}</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -165,7 +168,7 @@
         </div>
         <div class="co-field"><label>Caption</label><div class="co-card" style="white-space:pre-wrap;font-size:13px">${CO.esc(p.content || "(No caption)")}</div></div>
         <div class="co-field"><label>Hashtags</label><div style="display:flex;flex-wrap:wrap;gap:6px">${(p.hashtags || []).length ? p.hashtags.map(h => `<span class="co-plat">${CO.esc(h)}</span>`).join("") : '<span style="color:var(--co-muted)">None</span>'}</div></div>
-        <div class="co-field"><label>Scheduled date (${CO.esc(state.timezone)})</label><div>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Not scheduled"}</div></div>
+        <div class="co-field"><label>${CO.esc(CO.t("Scheduled ({name})", { name: state.timezone }))}</label><div>${p.scheduled_at ? CO.formatDateInTz(p.scheduled_at, state.timezone) : "Not scheduled"}</div></div>
         <div class="co-field">
           <label>Publishing status &amp; history</label>
           ${(p.publications || []).length
@@ -242,6 +245,7 @@
     }
     const input = dialog.querySelector("#cmQuickDraftTitle");
     input.value = "";
+    dialog.returnValue = "";
     return new Promise(resolve => {
       dialog.addEventListener("close", () => resolve(dialog.returnValue === "save" ? input.value.trim() : ""), { once: true });
       dialog.showModal();
@@ -331,8 +335,10 @@
     $("cmSchedCancel").onclick = closeSched;
     $("cmSchedSave").onclick = async () => {
       const val = $("cmSchedDate").value;
-      if (!val) return;
-      const iso = new Date(val).toISOString();
+      CO.modalError($("cmSchedModal"), "");
+      if (!val) { CO.modalError($("cmSchedModal"), "Choose a date and time."); return; }
+      await CO.runAction($("cmSchedSave"), msg => CO.modalError($("cmSchedModal"), msg), async () => {
+      const iso = CO.localDateTimeToIso(val.slice(0, 10), val.slice(11, 16), state.timezone);
       if (state.rescheduleSingleId) {
         await CO.apiRequest("/.netlify/functions/content-ops", {
           method: "POST",
@@ -354,6 +360,7 @@
       closeSched();
       CO.showBanner($("cmBanner"), "Schedule updated.", "success");
       loadPosts();
+      });
     };
 
     // Bulk platforms modal

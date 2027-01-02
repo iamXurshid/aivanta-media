@@ -114,7 +114,7 @@ exports.handler=async event=>{
   const profile=client.brand_profile||{};
   if(!profile.business_name||!profile.industry||!profile.description||!profile.target_audience)
    return json(422,{error:"Complete and save the required brand profile in Brand Strategy before generating a visual identity."});
-  if(!process.env.GEMINI_API_KEY)return json(503,{error:"GEMINI_API_KEY is not configured on the server."});
+  if(!process.env.GEMINI_API_KEY)return json(503,{error:"AI is temporarily unavailable. Please try again later."});
   await reserveAiRequest(client.workspace_id, "brand-os:" + require("node:crypto").randomUUID());
   const prompt=[
    "Act as a senior brand strategist and identity designer. Create a coherent, production-ready brand identity system.",

@@ -164,7 +164,7 @@
       root.innerHTML = `
         <div class="co-table-wrap">
           <table class="co-table">
-            <thead><tr><th>Date (${CO.esc(state.timezone)})</th><th>Post</th><th>Platforms</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>${CO.esc(CO.t("Date ({name})", { name: state.timezone }))}</th><th>Post</th><th>Platforms</th><th>Status</th><th></th></tr></thead>
             <tbody>
               ${listPosts.map(p => {
                 const st = p.effective_status || p.status || "draft";
@@ -215,7 +215,8 @@
     } else {
       const year = state.cursor.getFullYear();
       const month = state.cursor.getMonth();
-      $("calPeriodLabel").textContent = state.cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      $("calPeriodLabel").textContent = window.AIVANTA_I18N?.formatDate?.(state.cursor, { day: false, time: false })
+        || state.cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
       const first = new Date(year, month, 1);
       const startDow = (first.getDay() + 6) % 7;
       const gridStart = new Date(year, month, 1 - startDow);
@@ -250,12 +251,14 @@
     $("calNewTitle").value = "";
     $("calNewCaption").value = "";
     $("calNewDate").value = day + "T10:00";
+    CO.modalError($("calCreateModal"), "");
     $("calOpenWorkflowLink").href = "/workflow.html?step=create&date=" + encodeURIComponent(day);
     $("calCreateModal").classList.add("is-open");
   }
 
   function openDetailModal(post) {
     state.activePost = post;
+    CO.modalError($("calDetailModal"), "");
     const st = post.effective_status || post.status || "draft";
     $("calDetailTitle").textContent = post.title || "(Untitled post)";
     $("calDetailMeta").innerHTML = `
@@ -346,7 +349,7 @@
           method: "POST",
           body: JSON.stringify({ client_id: state.clientId, action: "update_timezone", timezone: tz })
         }).catch(() => null);
-        CO.showBanner($("calBanner"), `Timezone saved: ${tz}`, "success");
+        CO.showBanner($("calBanner"), CO.t("Timezone saved: {name}", { name: tz }), "success");
       }
     });
 
@@ -356,17 +359,23 @@
     $("calCreateCancel").onclick = closeCreate;
     $("calCreateSave").onclick = async () => {
       const title = $("calNewTitle").value.trim();
+      CO.modalError($("calCreateModal"), "");
       if (!title) {
-        CO.showBanner($("calBanner"), "Enter a post title before saving.", "error");
+        CO.modalError($("calCreateModal"), "Enter a post title before saving.");
         $("calNewTitle").focus();
         return;
       }
       const platforms = [...$("calNewPlatforms").querySelectorAll("input:checked")].map(i => i.value);
       if (!platforms.length) {
-        CO.showBanner($("calBanner"), "Select at least one platform.", "error");
+        CO.modalError($("calCreateModal"), "Select at least one platform.");
         return;
       }
       const dt = $("calNewDate").value;
+      if (!dt && $("calNewStatus").value === "scheduled") {
+        CO.modalError($("calCreateModal"), "Choose a date and time for a scheduled post.");
+        return;
+      }
+      await CO.runAction($("calCreateSave"), msg => CO.modalError($("calCreateModal"), msg), async () => {
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",
         body: JSON.stringify({
@@ -382,6 +391,7 @@
       closeCreate();
       CO.showBanner($("calBanner"), "Post added to calendar.", "success");
       loadCalendar();
+      });
     };
 
     $("calDetailClose").onclick = () => $("calDetailModal").classList.remove("is-open");
@@ -392,7 +402,7 @@
       try {
         scheduledAt = CO.localDateTimeToIso(value.slice(0, 10), value.slice(11, 16), state.timezone);
       } catch (err) {
-        CO.showBanner($("calBanner"), err.message, "error");
+        CO.modalError($("calDetailModal"), err.message);
         return;
       }
       try {
@@ -409,13 +419,13 @@
         CO.showBanner($("calBanner"), "Post rescheduled.", "success");
         loadCalendar();
       } catch (err) {
-        CO.showBanner($("calBanner"), err.message, "error");
+        CO.modalError($("calDetailModal"), err.message);
       }
     };
     $("calDetailEditWf").onclick = () => state.activePost && CO.handoffPostToWorkflow(state.activePost, "edit");
     $("calDetailDelete").onclick = async () => {
       if (!state.activePost) return;
-      const ok = await CO.confirmAction("Delete post?", `Delete "${state.activePost.title}"?`, "Delete");
+      const ok = await CO.confirmAction("Delete post?", CO.t("Delete “{name}”?", { name: state.activePost.title }), "Delete");
       if (!ok) return;
       await CO.apiRequest("/.netlify/functions/content-ops", {
         method: "POST",

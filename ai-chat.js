@@ -330,7 +330,7 @@
     const tagsHtml = [
       ...(action.networks || []).map(n => `<span class="aic-tag">${esc(n)}</span>`),
       ...(action.hashtags || []).map(h => `<span class="aic-tag">${esc(h)}</span>`),
-      action.scheduled_at ? `<span class="aic-tag">⏰ ${esc(new Date(action.scheduled_at).toLocaleString())}</span>` : ""
+      action.scheduled_at ? `<span class="aic-tag">⏰ ${esc(window.AIVANTA_I18N?.formatDate?.(action.scheduled_at) || new Date(action.scheduled_at).toLocaleString())}</span>` : ""
     ].join("");
 
     const cardMediaHtml = (action.media || []).map(m => {
@@ -1269,32 +1269,9 @@
         setStatus("aic-chat-status", err.message, true);
       }
     });
-    $("workspace").addEventListener("change", async e => {
-      const workspaceId = e.target.value;
-      if (!workspaceId || !state.session?.access_token) return;
-      try {
-        const response = await fetch("/.netlify/functions/brand-strategy?workspace_id=" + encodeURIComponent(workspaceId), {
-          headers: { Authorization: "Bearer " + state.session.access_token }
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || "Could not load workspace brands.");
-        state.clients = Array.isArray(payload.clients) ? payload.clients : [];
-        $("client").innerHTML = state.clients.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("") || '<option value="">No brand</option>';
-        const selected = state.clients[0]?.id || "";
-        if (selected) await loadClientContext(selected);
-        else {
-          state.selectedClientId = "";
-          state.messages = [welcomeMessage()];
-          renderThread();
-        }
-      } catch (err) {
-        setStatus("aic-chat-status", err.message, true);
-      }
-    });
-
     $("login-form").addEventListener("submit", async e => {
       e.preventDefault();
-      if (!db) { setStatus("login-msg", "Supabase client is not configured.", true); return; }
+      if (!db) { setStatus("login-msg", "The page could not connect. Refresh it and try again.", true); return; }
       const { data, error } = await db.auth.signInWithPassword({
         email: $("email").value.trim(),
         password: $("password").value
