@@ -53,6 +53,10 @@
     sourceTab: "upload-video",
     workspaceId: "",
     clientId: "",
+    editingPostId: "",
+    originalPlatforms: [],
+    originalMedia: [],
+    originalContentType: "post",
     aiVideoTitle: "",
     media: null, // { id, title, kind: "image"|"video", source: "ai"|"upload", previewUrl, storagePath, assetType, editedDataUrl, coverDataUrl }
     imageEdits: { crop: "original", brightness: 100, contrast: 100, saturation: 100, zoom: 100, overlayText: "", overlayPos: "bottom", overlayColor: "#ffffff" },
@@ -493,6 +497,47 @@
     $("wf-submit-btn").textContent = mode === "schedule" ? "Schedule Post" : mode === "publish" ? "Publish Post" : "Save as Draft";
   }
 
+  async function loadPostForEdit(postId) {
+    let handoff = null;
+    try { handoff = JSON.parse(sessionStorage.getItem("aivanta_workflow_handoff_post") || "null"); } catch {}
+    if (!postId || !handoff || handoff.id !== postId) return false;
+    const clientId = String(handoff.client_id || "");
+    if (clientId && clients.some(c => c.id === clientId)) {
+      $("client").value = clientId;
+      state.clientId = clientId;
+      await Promise.all([loadAssets(), loadAccounts()]);
+    }
+    if (!state.clientId) throw new Error("Select a brand before editing this post.");
+    const response = await api("content-ops", "GET", null,
+      "?view=post_detail&client_id=" + encodeURIComponent(state.clientId) + "&post_id=" + encodeURIComponent(postId));
+    const post = response.post;
+    if (!post || post.id !== postId) throw new Error("The selected post could not be loaded.");
+    state.editingPostId = post.id;
+    state.originalPlatforms = Array.isArray(post.target_platforms) ? post.target_platforms : (handoff.target_platforms || []);
+    state.originalMedia = Array.isArray(post.media) ? post.media : [];
+    state.originalContentType = post.content_type || handoff.content_type || "post";
+    state.description.title = post.title || handoff.title || "";
+    state.description.caption = post.content || handoff.content || "";
+    state.description.hashtags = Array.isArray(post.hashtags) ? post.hashtags : (handoff.hashtags || []);
+    const firstMedia = state.originalMedia[0];
+    const assetId = firstMedia?.creative_asset_id || firstMedia?.asset_id || firstMedia?.id || "";
+    state.media = assetId ? {
+      id: assetId,
+      title: firstMedia.title || "Attached media",
+      kind: firstMedia.type === "video" || firstMedia.mime_type?.startsWith("video/") ? "video" : "image",
+      source: "existing",
+      previewUrl: firstMedia.preview_url || firstMedia.url || "",
+      storagePath: firstMedia.storage_path || "",
+      assetType: firstMedia.asset_type || "user_upload"
+    } : null;
+    renderTags();
+    renderSelectedMediaBanner();
+    updatePublishModeUI();
+    setStatus("wf-submit-status", "Existing post loaded. Changes will update this post.", "success");
+    try { sessionStorage.removeItem("aivanta_workflow_handoff_post"); } catch {}
+    return true;
+  }
+
   /* BOOT & WORKSPACE LOADING */
   async function loadClients() {
     const wsId = $("workspace").value;
@@ -545,6 +590,8 @@
     updatePublishModeUI();
     goToStep(state.step || "create", false);
     await loadClients();
+    const editPostId = new URLSearchParams(location.search).get("post_id");
+    if (editPostId) await loadPostForEdit(editPostId);
   }
 
   /* EVENT WIRING */
@@ -951,8 +998,25 @@
         payload.platform_variants = state.social.platformSettings;
         if (mode === "schedule") payload.scheduled_at = new Date(state.social.scheduledAt).toISOString();
       }
-      const res = await api("marketing-publisher", "POST", payload);
-      setStatus("wf-submit-status", res.message || "Saved successfully.", "success");
+      let res;
+      if (state.editingPostId) {
+        res = await api("content-ops", "POST", {
+          client_id: clientId,
+          action: "update_post",
+          post_id: state.editingPostId,
+          title: payload.title,
+          content: fullContent,
+          content_type: state.media?.kind === "video" ? "reel" : state.originalContentType,
+          media,
+          hashtags: state.description.hashtags || [],
+          target_platforms: state.originalPlatforms
+        });
+        state.editingPostId = "";
+        setStatus("wf-submit-status", "Post updated successfully.", "success");
+      } else {
+        res = await api("marketing-publisher", "POST", payload);
+        setStatus("wf-submit-status", res.message || "Saved successfully.", "success");
+      }
       $("wf-success-box").hidden = false;
       persistDraft(true);
     } catch (err) {
