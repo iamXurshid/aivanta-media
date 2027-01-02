@@ -144,11 +144,16 @@ assert.equal(onb.shouldAutoOpen({ user: skippedFlowUser, accounts: [], posts: []
   "a skipped tutorial must not auto-open again");
 
 const resumeUser = { id: "u-flow-resume", created_at: new Date().toISOString(), user_metadata: {} };
-onb.open({ user: resumeUser, db: skippedFlowDb });
+const resumeDb = { auth: { updateUser: ({ data }) => {
+  metaUpdates.push(data);
+  resumeUser.user_metadata = { ...resumeUser.user_metadata, ...data };
+  return Promise.resolve({ data: { user: resumeUser } });
+} } };
+onb.open({ user: resumeUser, db: resumeDb });
 onb.next();
 onb.close();
 assert.equal(onb.getState(resumeUser)?.status, "in_progress", "closing mid-tour must preserve progress");
-assert.equal(onb.maybeStart({ user: resumeUser, db: skippedFlowDb, accounts: [], posts: [] }), true,
+assert.equal(onb.maybeStart({ user: resumeUser, db: resumeDb, accounts: [], posts: [] }), true,
   "an in-progress tutorial must resume on a later login");
 assert.equal(onb.getCurrentStep(), 1, "resume must restore the last completed step");
 onb.skip();
