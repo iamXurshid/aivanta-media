@@ -23,7 +23,7 @@ global.fetch = async input => {
     return new Response(JSON.stringify(membershipAllowed ? [{ role: "owner" }] : []), { status: 200 });
   }
   if (url.includes("/rest/v1/social_accounts?")) {
-    accountQueries.push(url);
+    if (url.includes("select=id,platform,status")) accountQueries.push(url);
     const rows = ["telegram", "youtube", "x", "threads", "facebook", "instagram", "tiktok"].map((platform, index) => ({ id: "account-" + index, platform, status: "connected" }));
     return new Response(JSON.stringify(rows), { status: 200 });
   }
