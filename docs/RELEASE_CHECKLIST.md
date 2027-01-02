@@ -103,3 +103,28 @@
 - Content Operations backend: **PASS**, 9/9 groups; isolated fresh PostgreSQL migration/RLS/rollback: **PASS**; E2E: **PASS**, 6 functional flows and 9 responsive checks; PR #335 regressions: **PASS**; AI quota wiring: **PASS**.
 - Local headless browser matrix with mocked sessions: **PASS**, 93/93 (31 pages × 1440/768/390), plus 3/3 for a newly added page.
 - GitHub CI, Deploy Preview, and production: **NOT TESTED**. No GitHub merge, deployment, or remote database change. Content Operations migration remains unapplied.
+
+## Production status addendum — 2027-01-02 (Asia/Tashkent)
+
+This addendum supersedes older statements above wherever they describe the current production state. The historical entries are retained as an audit trail; do not use their old branch/PR statuses as current release evidence.
+
+- Current `main`: `ddaddeb88a2dc83b99f8417373924dbc4d03002c`.
+- Production Supabase project: `jmeiqyktdzbrcbbrbdtl`. Production database changes were explicitly authorized and applied during the Jan 1–2 release-hardening work; the old header's “STRICTLY READ-ONLY” statement is no longer current.
+- RLS hardening: the 25 legacy policy initplan optimizations were applied to production; the follow-up Advisor check reported 0 `auth_rls_initplan` warnings. Existing SECURITY DEFINER functions were reviewed; do not broadly revoke them without dependency review.
+- AI cost guard: production migrations and Gemini runtime-rate seed were applied. Workspace budgets and provider rates remain explicit controls; missing or ambiguous rates must fail closed.
+- Video worker lease/fencing and private render storage infrastructure were applied. This is infrastructure readiness only, not evidence of a completed render.
+- Super Admin: AIVANTA's custom TOTP/2FA flow was removed at the owner's request. Password login, rate limiting, audit and session expiry remain. Supabase Auth account-level MFA, if separately enforced, is outside that custom-flow change.
+- Payments: checkout now requires `AIVANTA_LIVE_PAYMENTS_ENABLED=true`; the default is disabled. Production has no live payment-provider credentials and the flag is not enabled. No real payment order or checkout has been verified.
+- Media upload: browser and server enforce a 4 MiB limit before Base64 request encoding; the Social Media Manager preflight checks PNG/JPEG/WebP/MP4 MIME types. This is a transport-size safeguard, not a claim that every platform accepts every media format.
+- Social publishing: scheduled worker endpoint health is not a successful publication. Production YouTube/TikTok connections previously showed reauthorization/decryption errors; Meta accounts were not connected. A real test publication remains owner verification.
+- Video rendering: production currently has no `video_render_jobs`, no worker heartbeat and no configured `video_render_cost_rates`. The GitHub scheduled render workflow run on Jan 1 was `skipped`; no live render is proven. Keep the workflow gated until provider credentials, voice/model/runner configuration and verified rates exist.
+- Monitoring: the sampled Netlify window returned 85 requests with HTTP 200 and no 5xx logs; `marketing-publish-worker` accounted for 58 invocations with zero observed function errors. This is availability evidence only, not end-to-end business success.
+- CI evidence: GitHub Actions run `53212305761` passed on parent commit `a130c740da07224d9e67287c962af1a0d769c13e`. No push-triggered workflow run was returned for current `ddaddeb88a2dc83b99f8417373924dbc4d03002c`; do not label that exact commit CI-verified until a run is recorded.
+
+### Remaining release blockers
+
+1. Verify one real post on each provider the owner intends to launch with; capture provider post IDs and final status.
+2. Complete paid video configuration only after account-specific provider rates and budget are entered; then run one controlled render and reconcile actual costs.
+3. Keep live payments disabled until merchant sandbox/production credentials, callbacks, reconciliation and owner approval are complete.
+4. Run a final authenticated browser smoke test for signup/login, workspace isolation, brand strategy, creative asset handoff, scheduling, admin access and billing gates.
+5. Refresh this checklist after each verified production change; never convert code presence or HTTP 200 into a PASS for an external integration.
