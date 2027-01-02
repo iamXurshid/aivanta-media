@@ -349,6 +349,7 @@ jobs:
           node --check netlify/functions/agent-worker.js
           node scripts/test-agent-manager-flow.js
           node scripts/test-agent-run-recovery.js
+          node scripts/test-agent-worker-quota-release.js
           node --check netlify/functions/instagram-insights.js
           node --check netlify/functions/meta-oauth-start.js
           node --check netlify/functions/meta-oauth-callback.js
