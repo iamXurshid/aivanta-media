@@ -41,9 +41,24 @@ assert.ok(buildScript.includes('"onboarding-tutorial.css"'), "build-public-site.
 const tutorialCode = read("onboarding-tutorial.js");
 const store = new Map();
 const metaUpdates = [];
+const domNodes = [];
+const makeDomNode = () => ({
+  className: "", id: "", hidden: false, style: {}, dataset: {}, handlers: {},
+  classList: { add() {}, remove() {} },
+  setAttribute() {},
+  addEventListener(type, handler) { this.handlers[type] = handler; },
+  focus() {},
+  getBoundingClientRect() { return { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 }; },
+  closest() { return null; }
+});
 const sandbox = {
   window: {},
-  document: { documentElement: { lang: "uz" }, body: { append() {} }, addEventListener() {}, removeEventListener() {}, querySelector: () => null, activeElement: null },
+  document: {
+    documentElement: { lang: "uz", clientWidth: 1280 },
+    body: { append(...nodes) { domNodes.push(...nodes); } },
+    createElement: makeDomNode,
+    addEventListener() {}, removeEventListener() {}, querySelector: () => null, activeElement: null
+  },
   location: { search: "", href: "https://aivanta.uz/marketing-studio.html", pathname: "/marketing-studio.html", hash: "" },
   history: { replaceState() {} },
   localStorage: {
@@ -54,6 +69,10 @@ const sandbox = {
   URL,
   URLSearchParams,
   requestAnimationFrame: cb => cb(),
+  addEventListener() {},
+  removeEventListener() {},
+  innerWidth: 1280,
+  innerHeight: 800,
   setTimeout: () => 0,
   console
 };
@@ -83,6 +102,75 @@ assert.equal(onb.shouldAutoOpen({ user: doneUser, accounts: [], posts: [] }), fa
 sandbox.location.search = "?tutorial=1";
 assert.equal(onb.shouldAutoOpen({ user: doneUser, accounts: [], posts: [] }), true, "manual replay via ?tutorial=1 must open");
 sandbox.location.search = "";
+
+// 4a. Exercise the actual tutorial controls and durable user-metadata persistence.
+const completedUser = { id: "u-flow-complete", created_at: new Date().toISOString(), user_metadata: {} };
+const completedDb = { auth: { updateUser: ({ data }) => {
+  metaUpdates.push(data);
+  completedUser.user_metadata = { ...completedUser.user_metadata, ...data };
+  return Promise.resolve({ data: { user: completedUser } });
+} } };
+onb.open({ user: completedUser, db: completedDb });
+assert.equal(onb.isOpen(), true, "open must display the tutorial");
+assert.equal(onb.getCurrentStep(), 0, "tutorial must start at the welcome step");
+onb.next();
+assert.equal(onb.getCurrentStep(), 1, "Next must advance one step");
+onb.back();
+assert.equal(onb.getCurrentStep(), 0, "Back must return to the previous step");
+for (let i = 0; i < 8; i++) onb.next();
+assert.equal(onb.getCurrentStep(), 8, "Next must reach the final step");
+onb.finish();
+assert.equal(onb.isOpen(), false, "Finish must close the tutorial");
+assert.equal(onb.getState(completedUser)?.status, "completed", "Finish must persist completed state");
+assert.equal(completedUser.user_metadata.aivanta_onboarding_v1?.status, "completed",
+  "completion must be written to durable Supabase user metadata");
+assert.ok(metaUpdates.some(update => update.aivanta_onboarding_v1?.status === "completed"),
+  "completion must call auth.updateUser");
+
+const skippedFlowUser = { id: "u-flow-skip", created_at: new Date().toISOString(), user_metadata: {} };
+const skippedFlowDb = { auth: { updateUser: ({ data }) => {
+  metaUpdates.push(data);
+  skippedFlowUser.user_metadata = { ...skippedFlowUser.user_metadata, ...data };
+  return Promise.resolve({ data: { user: skippedFlowUser } });
+} } };
+onb.open({ user: skippedFlowUser, db: skippedFlowDb });
+onb.next();
+onb.skip();
+assert.equal(onb.isOpen(), false, "Skip must close the tutorial immediately");
+assert.equal(onb.getState(skippedFlowUser)?.status, "skipped", "Skip must persist skipped state");
+assert.equal(skippedFlowUser.user_metadata.aivanta_onboarding_v1?.status, "skipped",
+  "Skip must persist to durable Supabase user metadata");
+assert.equal(onb.shouldAutoOpen({ user: skippedFlowUser, accounts: [], posts: [] }), false,
+  "a skipped tutorial must not auto-open again");
+
+const resumeUser = { id: "u-flow-resume", created_at: new Date().toISOString(), user_metadata: {} };
+onb.open({ user: resumeUser, db: skippedFlowDb });
+onb.next();
+onb.close();
+assert.equal(onb.getState(resumeUser)?.status, "in_progress", "closing mid-tour must preserve progress");
+assert.equal(onb.maybeStart({ user: resumeUser, db: skippedFlowDb, accounts: [], posts: [] }), true,
+  "an in-progress tutorial must resume on a later login");
+assert.equal(onb.getCurrentStep(), 1, "resume must restore the last completed step");
+onb.skip();
+
+const reloadSandbox = {
+  window: {},
+  document: { documentElement: { lang: "uz" }, body: { append() {} }, addEventListener() {}, removeEventListener() {}, querySelector: () => null, activeElement: null },
+  location: { search: "", href: "https://aivanta.uz/marketing-studio.html", pathname: "/marketing-studio.html", hash: "" },
+  history: { replaceState() {} },
+  localStorage: {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  },
+  URL, URLSearchParams, requestAnimationFrame: cb => cb(), setTimeout: () => 0, console
+};
+reloadSandbox.window = reloadSandbox;
+vm.runInNewContext(tutorialCode, reloadSandbox);
+assert.equal(reloadSandbox.AIVANTA_ONBOARDING.shouldAutoOpen({ user: completedUser, accounts: [], posts: [] }), false,
+  "completed tutorial must not auto-open in a fresh page context");
+assert.equal(reloadSandbox.AIVANTA_ONBOARDING.shouldAutoOpen({ user: skippedFlowUser, accounts: [], posts: [] }), false,
+  "skipped tutorial must not auto-open in a fresh page context");
 
 // 5. Home Getting Started checklist contract in workspace-shell.js
 const ws = read("workspace-shell.js");
